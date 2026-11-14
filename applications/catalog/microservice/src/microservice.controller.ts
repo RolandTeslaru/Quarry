@@ -126,21 +126,4 @@ export class CatalogMicroserviceController {
 
         return {};
     }
-
-    @MicroserviceCall(Calls.GetSignedReadUrls, { from: ['forge'] })
-    public getSignedReadUrls(principal: Principal, request: Calls.GetSignedReadUrls.Request) {
-        return this.catalog.storage.getSignedReadUrls(principal, request.datasetRid, request.sequence);
-    }
-
-    @MicroserviceCall(Calls.GetSignedWriteUrl, { from: ['forge'] })
-    public async getSignedWriteUrl(principal: Principal, request: Calls.GetSignedWriteUrl.Request) {
-        return { url: await this.catalog.storage.getSignedWriteUrl(principal, request.datasetRid, request.transactionRid, request.filename) };
-    }
-
-    @MicroserviceCall(Calls.RegisterFile, { from: ['forge'] })
-    public async registerFile(principal: Principal, request: Calls.RegisterFile.Request) {
-        await this.catalog.storage.registerFile(principal, request.datasetRid, request.transactionRid, request.filename, request.bytes);
-
-        return {};
-    }
 }

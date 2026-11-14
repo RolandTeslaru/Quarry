@@ -11,10 +11,11 @@ import {
 import { ClientProxyFactory, Transport, type ClientProxy } from '@nestjs/microservices';
 import { firstValueFrom, timeout } from 'rxjs';
 import type { z } from 'zod';
-import { Foundations, Identity } from '@quarry/shared/domain';
+import { Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RequestIdentity } from '@quarry/platform-kernel/auth/request-identity';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { ServiceTokens } from './service-tokens';
 import { getSubject } from './subjects';
 
@@ -32,13 +33,10 @@ const EXCEPTIONS: Record<number, new (message: string) => HttpException> = {
 /** How long a call may take before the caller gives up on it. */
 const CALL_TIMEOUT_MS = 60_000;
 
-/** A minted token is used again until this long before it expires. */
-const REUSE_UNTIL_MS = 60 * 60_000;
-
 /**
  * Makes microservice calls (docs/design/architecture-split.md §8) over NATS: the request, this service's
- * token, and who it acts as — the request's user (their own token), a delegate (a token the main server
- * mints for that user and work), or this service itself. A refusal comes back as the HTTP error it was.
+ * token, and who it acts as — the request's user (their own token), a delegate (a token minted here, by
+ * IdentityService, for that user and work), or this service itself. A refusal comes back as the HTTP error it was.
  * What the generated clients (`CatalogClient`, …) call; services use those, not this.
  */
 @Injectable()
@@ -46,9 +44,10 @@ export class MicroserviceCaller implements OnModuleDestroy {
 
     private client: ClientProxy | null = null;
 
-    private readonly minted = new Map<string, Promise<{ token: string; expiresAt: Date }>>();
-
-    constructor(private readonly tokens: ServiceTokens) {}
+    constructor(
+        private readonly tokens:   ServiceTokens,
+        private readonly identity: IdentityService,
+    ) {}
 
     public async call<D extends MicroserviceCall.Definition>(definition: D, principal: Principal, request: z.input<D['Request']>): Promise<z.output<D['Response']>> {
         const message: MicroserviceCall.Message = {
@@ -88,31 +87,15 @@ export class MicroserviceCaller implements OnModuleDestroy {
             return { type: 'service', reason: principal.reason };
 
         if (principal.type === 'delegate')
-            return { type: 'delegate', token: await this.getMintedToken(principal.userRid, principal.via), via: principal.via };
+            return { type: 'delegate', token: await this.identity.mintUserToken(principal.userRid, principal.via), via: principal.via };
 
-        // The request's own token when it's this user's — else one minted, as for work outside their request.
+        // The request's own token when it's this user's — else one minted, as for work outside their request,
+        // with the same scope: a scoped principal never acts through an unscoped token.
         const current = RequestIdentity.get();
 
         if (current?.token && current.userRid === principal.userRid)
             return { type: 'user', token: current.token };
 
-        return { type: 'user', token: await this.getMintedToken(principal.userRid, 'microservice-calls') };
-    }
-
-    /** A token for the user and work, from the main server — it alone mints them — reused while it lasts. */
-    private async getMintedToken(userRid: Identity.User.Rid, via: string): Promise<string> {
-        const key = `${userRid}|${via}`;
-        const cached = await this.minted.get(key);
-
-        if (!cached || cached.expiresAt.getTime() - Date.now() < REUSE_UNTIL_MS) {
-            const minting = this.call(Identity.Microservice.MintUserToken, Principal.SELF(`token for ${via}`), { userRid, via });
-
-            this.minted.set(key, minting);
-
-            // A failure isn't remembered: the next call asks again.
-            minting.catch(() => this.minted.delete(key));
-        }
-
-        return (await this.minted.get(key)!).token;
+        return { type: 'user', token: await this.identity.mintUserToken(principal.userRid, 'microservice-calls', principal.scope) };
     }
 }

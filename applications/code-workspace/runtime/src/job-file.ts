@@ -27,7 +27,7 @@ export namespace JobFile {
     export function create(
         jobRid:        Forge.Job.Rid,
         runtimeConfig: RuntimeConfig,
-        inputUrls:     Forge.API.Runtime.GetSignedInputUrls.Response['inputs'],
+        inputUrls:     Catalog.API.Dataset.GetSignedReadUrls.Response['datasets'],
     ): JobFile {
         const jobFile: JobFile = {
             jobRid,

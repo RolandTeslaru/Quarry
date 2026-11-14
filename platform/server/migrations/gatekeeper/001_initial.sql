@@ -102,20 +102,37 @@ CREATE TRIGGER epoch_on_user
 
 -- ── row-level security ──────────────────────────────────────────────────
 --
--- User and delegate transactions run as quarry_user with app.user_rid set (pool.ts);
+-- User and delegate transactions run as quarry_user with app.user_rid set (pool.ts), and
+-- app.scope when the user's token has a scope (Gatekeeper.Scope: { <rid>: <action> } as JSON);
 -- every policy asks `gatekeeper.can(<resource>, '<action>')` for that user. On-the-fly:
 -- the rank is computed per row (no materialised access table yet). Service work runs as
 -- the owner, which RLS doesn't restrict.
 
--- The current user's effective rank on a resource; 0 without a user (or for NULL).
+-- The most the current token's scope allows on a resource: 4 (no cap) without a scope, 0 outside it.
+-- Mirrors Gatekeeper.Scope.getRankCap.
+CREATE FUNCTION gatekeeper.scope_cap(p_resource text) RETURNS integer
+LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT CASE
+        WHEN nullif(current_setting('app.scope', true), '') IS NULL THEN 4
+        ELSE CASE current_setting('app.scope', true)::jsonb ->> p_resource
+            WHEN 'discover' THEN 1
+            WHEN 'read'     THEN 2
+            WHEN 'write'    THEN 3
+            WHEN 'manage'   THEN 4
+            ELSE 0
+        END
+    END
+$$;
+
+-- The current user's effective rank on a resource, capped by their token's scope; 0 without a user (or for NULL).
 CREATE FUNCTION gatekeeper.my_rank(p_resource text) RETURNS integer
 LANGUAGE sql STABLE SET search_path = '' AS $$
-    SELECT coalesce((
+    SELECT least(coalesce((
         SELECT r.rank
           FROM gatekeeper.effective_ranks(
                    ARRAY[p_resource]::foundations.rid[],
                    nullif(current_setting('app.user_rid', true), '')::identity.user_rid) AS r
-         WHERE p_resource IS NOT NULL), 0)
+         WHERE p_resource IS NOT NULL), 0), gatekeeper.scope_cap(p_resource))
 $$;
 
 -- What a policy asks for — mirrors Gatekeeper.Action (shared/domain/Gatekeeper/Action.ts).
@@ -133,9 +150,11 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
     END
 $$;
 
+-- A scoped token is never an admin, as in TokenVerifier.
 CREATE FUNCTION gatekeeper.i_am_admin() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-    SELECT EXISTS (
+    SELECT nullif(current_setting('app.scope', true), '') IS NULL
+       AND EXISTS (
         SELECT 1 FROM identity.user
          WHERE rid = nullif(current_setting('app.user_rid', true), '')
            AND workspace_role = 'admin'

@@ -28,7 +28,7 @@ export namespace Microservice {
         export const Request = z.object({
             producerRid: Resource.Rid,
             branch:      Foundations.Branch,
-            recipes:     Recipe.Schema.pick({ runtimeConfig: true, inputDatasetRids: true, outputs: true, compute: true }).array(),
+            recipes:     Recipe.Schema.pick({ runtimeConfig: true, inputDatasetRids: true, dependencies: true, outputs: true, compute: true }).array(),
         })
         export type  Request = z.infer<typeof Request>
 
@@ -36,20 +36,8 @@ export namespace Microservice {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** A job and its recipe, as the user sees them (RLS): Data Connection checking the job asking for a source's credential. */
-    export namespace GetJob {
-        export const PATTERN = "forge.get-job"
-
-        export const Request = z.object({ rid: Job.Rid })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = z.object({ job: Job.Schema, recipe: Recipe.Schema })
-        export type  Response = z.infer<typeof Response>
-    }
-
     export const Calls = {
         getBuild:       GetBuild,
-        getJob:         GetJob,
         publishRecipes: PublishRecipes,
     } satisfies MicroserviceCall.Calls
 }

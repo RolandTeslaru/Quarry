@@ -12,6 +12,7 @@ import { ForgeDB } from '../forge/forge.db';
 export interface PublishedRecipe {
     readonly runtimeConfig:     Forge.Recipe.RuntimeConfig;
     readonly inputDatasetRids:  Dataset.Rid[];
+    readonly dependencies?:     Forge.Recipe['dependencies'];    // none if omitted
     readonly outputs:           Forge.Recipe['outputs'];
     readonly compute:           Forge.Recipe.Compute;
 }
@@ -241,6 +242,7 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
                 producer_rid: producerRid,
                 branch,
                 runtime_config: json(recipe.runtimeConfig),
+                dependencies: json(recipe.dependencies ?? {}),
                 compute:      json(recipe.compute),
                 published_by: Principal.actorOf(principal),
             })

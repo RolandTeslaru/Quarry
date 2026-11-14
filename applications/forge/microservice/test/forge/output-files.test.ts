@@ -1,6 +1,5 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Dataset, Forge } from '@quarry/shared/domain';
+import { Catalog, Dataset, Forge } from '@quarry/shared/domain';
 import { literal } from '@quarry/integrations/core/duckdb';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { FileStorage } from '@quarry/platform-kernel/infra/file-storage';
@@ -8,9 +7,9 @@ import { DuckDb } from '@quarry/catalog-microservice/catalog/storage/duckdb';
 import { ForgeHarness } from '../support/forge-fixtures';
 
 /**
- * How a job's outputs are written: a signed write URL per file into the output's
- * open transaction, each file registered (its footer read, one schema per
- * output), and the outputs committed with the job when it succeeds.
+ * How a job's outputs are written, with the job's scoped token, through Catalog: a signed write URL per file into
+ * the output's open transaction, each file registered (its footer read, one schema per output), and the outputs
+ * committed with the job when it succeeds.
  */
 describe('output files', () => {
 
@@ -29,16 +28,16 @@ describe('output files', () => {
         await harness.stop();
     });
 
-    /** A claimed job reading `raw` and writing `out`. */
+    /** A claimed job reading `raw` and writing `out`, its runtime's API with the job's token, and its output's transaction. */
     async function runningJob() {
         const { projectRid, datasets } = await harness.createDatasets(admin, ['raw', 'out'], ['raw']);
 
         await harness.publish(admin, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }]);
 
         const { jobs } = await harness.build(admin, [datasets.out]);
-        const { job } = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
+        const { job, token } = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
 
-        return { datasets, job };
+        return { datasets, job, api: harness.getRuntimeApi(token), transactionRid: Forge.Job.getOutputTransactions([job])[datasets.out] };
     }
 
     /** Puts a real Parquet file where the job's runtime would: under the output's transaction. */
@@ -49,45 +48,45 @@ describe('output files', () => {
         await duckdb.with((connection) => connection.run(`COPY (${select}) TO ${literal(url)} (FORMAT parquet)`));
     }
 
-    it("hands out a signed PUT for a file in the output's open transaction", async () => {
-        const { datasets, job } = await runningJob();
+    it("hands the token a signed PUT for a file in the output's open transaction", async () => {
+        const { datasets, api, transactionRid } = await runningJob();
 
-        const { url } = await harness.jobs.getSignedOutputUrl(admin, job.rid, datasets.out, { filename: 'part-0.parquet' });
+        const { url } = await Catalog.API.Dataset.getSignedWriteUrl(api, datasets.out, transactionRid, { filename: 'part-0.parquet' });
 
-        expect(url).toContain(`/${datasets.out}/${Forge.Job.getOutputTransactions([job])[datasets.out]}/part-0.parquet?`);
+        expect(url).toContain(`/${datasets.out}/${transactionRid}/part-0.parquet?`);
         expect(url).toContain('X-Amz-Signature=');
     });
 
-    it("refuses a dataset that isn't one of the job's outputs: 404", async () => {
-        const { datasets, job } = await runningJob();
+    it('refuses the token a write to its input, which its scope only reads: 403', async () => {
+        const { datasets, api, transactionRid } = await runningJob();
 
-        await expect(harness.jobs.getSignedOutputUrl(admin, job.rid, datasets.raw, { filename: 'part-0.parquet' }))
-            .rejects.toBeInstanceOf(NotFoundException);
+        await expect(Catalog.API.Dataset.getSignedWriteUrl(api, datasets.raw, transactionRid, { filename: 'part-0.parquet' }))
+            .rejects.toMatchObject({ response: { status: 403 } });
     });
 
-    it("refuses a job that isn't running: 409", async () => {
-        const { datasets, job } = await runningJob();
+    it("refuses a transaction that isn't open any more: 409", async () => {
+        const { datasets, job, api, transactionRid } = await runningJob();
 
         await harness.forge.finishJob(job.rid, { attempt: 1, status: 'failed', failure: { message: 'test failure' }, incrementalStates: {} });
 
-        await expect(harness.jobs.getSignedOutputUrl(admin, job.rid, datasets.out, { filename: 'part-0.parquet' }))
-            .rejects.toBeInstanceOf(ConflictException);
+        await expect(Catalog.API.Dataset.getSignedWriteUrl(api, datasets.out, transactionRid, { filename: 'part-0.parquet' }))
+            .rejects.toMatchObject({ response: { status: 409 } });
     });
 
     it('commits the registered files with the job, under the schema their footers give', async () => {
-        const { datasets, job } = await runningJob();
+        const { datasets, job, api, transactionRid } = await runningJob();
 
         await writeParquet(job, datasets.out, 'part-0.parquet', `SELECT 1::BIGINT AS id, 'a' AS name`);
         await writeParquet(job, datasets.out, 'part-1.parquet', `SELECT 2::BIGINT AS id, 'b' AS name`);
-        await harness.jobs.registerOutputFile(admin, job.rid, datasets.out, { filename: 'part-0.parquet', bytes: 100 });
-        await harness.jobs.registerOutputFile(admin, job.rid, datasets.out, { filename: 'part-1.parquet', bytes: 100 });
+        await Catalog.API.Dataset.registerFile(api, datasets.out, transactionRid, { filename: 'part-0.parquet', bytes: 100 });
+        await Catalog.API.Dataset.registerFile(api, datasets.out, transactionRid, { filename: 'part-1.parquet', bytes: 100 });
 
         await harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null, incrementalStates: {} });
 
         const view = await harness.view(admin, datasets.out);
 
         expect(view.sequence).toBe(1);
-        expect(view.files.map((file) => file.logicalPath).sort()).toEqual([`${Forge.Job.getOutputTransactions([job])[datasets.out]}/part-0.parquet`, `${Forge.Job.getOutputTransactions([job])[datasets.out]}/part-1.parquet`]);
+        expect(view.files.map((file) => file.logicalPath).sort()).toEqual([`${transactionRid}/part-0.parquet`, `${transactionRid}/part-1.parquet`]);
         expect(view.files.map((file) => file.rowCount)).toEqual([1, 1]);
         expect(view.schema).toEqual({
             columns: [
@@ -99,13 +98,13 @@ describe('output files', () => {
     });
 
     it("refuses a file whose columns differ from the output's other files: 400", async () => {
-        const { datasets, job } = await runningJob();
+        const { datasets, job, api, transactionRid } = await runningJob();
 
         await writeParquet(job, datasets.out, 'part-0.parquet', `SELECT 1::BIGINT AS id`);
         await writeParquet(job, datasets.out, 'part-1.parquet', `SELECT 'x' AS other`);
-        await harness.jobs.registerOutputFile(admin, job.rid, datasets.out, { filename: 'part-0.parquet', bytes: 100 });
+        await Catalog.API.Dataset.registerFile(api, datasets.out, transactionRid, { filename: 'part-0.parquet', bytes: 100 });
 
-        await expect(harness.jobs.registerOutputFile(admin, job.rid, datasets.out, { filename: 'part-1.parquet', bytes: 100 }))
-            .rejects.toBeInstanceOf(BadRequestException);
+        await expect(Catalog.API.Dataset.registerFile(api, datasets.out, transactionRid, { filename: 'part-1.parquet', bytes: 100 }))
+            .rejects.toMatchObject({ response: { status: 400 } });
     });
 });

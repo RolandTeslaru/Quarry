@@ -11,8 +11,9 @@ import { CatalogService } from '../catalog.service';
 
 import API = Catalog.API;
 const DatasetRidParam = new ZodPipe(Dataset.Rid);
+const TransactionRidParam = new ZodPipe(Catalog.Transaction.Rid);
 
-/** Mirrors Catalog.API in @quarry/shared. */
+/** Mirrors Catalog.API in @quarry/shared. A job's runtime is a user here too: its token is its starter's, capped by its scope. */
 @Controller('catalog/datasets')
 export class CatalogController {
 
@@ -99,6 +100,21 @@ export class CatalogController {
         return { sequence: await this.catalog.storage.setSchema(principal, rid, body.schema) };
     }
 
+    /** Each dataset's files at a version, as signed read URLs: a job's pinned inputs. */
+    @Post('signed-read-urls')
+    @HttpCode(200)
+    async getSignedReadUrls(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.Dataset.GetSignedReadUrls.Request)) body: API.Dataset.GetSignedReadUrls.Request,
+    ): Promise<API.Dataset.GetSignedReadUrls.Response> {
+        const datasets: API.Dataset.GetSignedReadUrls.Response['datasets'] = {};
+
+        for (const datasetRid of Object.keys(body.versions) as Dataset.Rid[])
+            datasets[datasetRid] = await this.catalog.storage.getSignedReadUrls(principal, datasetRid, body.versions[datasetRid]);
+
+        return { datasets };
+    }
+
     @Get(':rid')
     async get(@CurrentPrincipal() principal: Principal.User, @Param('rid', DatasetRidParam) rid: Dataset.Rid): Promise<API.Dataset.Get.Response> {
         return { dataset: await this.catalog.get(principal, rid) };
@@ -113,6 +129,28 @@ export class CatalogController {
         @Body(new ZodPipe(API.Dataset.Open.Request)) body: API.Dataset.Open.Request,
     ): Promise<API.Dataset.Open.Response> {
         return this.catalog.open(principal, rid, body.application);
+    }
+
+    @Post(':rid/transactions/:transactionRid/signed-write-url')
+    @HttpCode(200)
+    async getSignedWriteUrl(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', DatasetRidParam) rid: Dataset.Rid,
+        @Param('transactionRid', TransactionRidParam) transactionRid: Catalog.Transaction.Rid,
+        @Body(new ZodPipe(API.Dataset.GetSignedWriteUrl.Request)) body: API.Dataset.GetSignedWriteUrl.Request,
+    ): Promise<API.Dataset.GetSignedWriteUrl.Response> {
+        return { url: await this.catalog.storage.getSignedWriteUrl(principal, rid, transactionRid, body.filename) };
+    }
+
+    @Post(':rid/transactions/:transactionRid/files')
+    @HttpCode(204)
+    async registerFile(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', DatasetRidParam) rid: Dataset.Rid,
+        @Param('transactionRid', TransactionRidParam) transactionRid: Catalog.Transaction.Rid,
+        @Body(new ZodPipe(API.Dataset.RegisterFile.Request)) body: API.Dataset.RegisterFile.Request,
+    ): Promise<void> {
+        await this.catalog.storage.registerFile(principal, rid, transactionRid, body.filename, body.bytes);
     }
 
     @Get(':rid/transactions/latest')

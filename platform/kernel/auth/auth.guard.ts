@@ -8,20 +8,20 @@ import { timingSafeEqual } from 'node:crypto';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
-import { TokenVerifier } from './token-verifier';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { FORGE_AGENT, INTERNAL, PUBLIC } from './current-principal';
 import { RequestIdentity } from './request-identity';
 
 /**
  * Authentication: the service token on /internal endpoints, the ForgeAgent token
- * on /forge-agent endpoints, a member's GoTrue JWT everywhere else (TokenVerifier).
+ * on /forge-agent endpoints, a member's token everywhere else (IdentityService.verifyUserToken).
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
 
     constructor(
         private readonly reflector: Reflector,
-        private readonly tokens:    TokenVerifier,
+        private readonly identity:  IdentityService,
     ) {}
 
     async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -50,7 +50,7 @@ export class AuthGuard implements CanActivate {
             return true;
         }
 
-        request.principal = await this.tokens.user(token);
+        request.principal = await this.identity.verifyUserToken(token);
         RequestIdentity.set(request.principal.userRid, token);
 
         return true;

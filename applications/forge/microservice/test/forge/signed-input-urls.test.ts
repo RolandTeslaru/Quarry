@@ -1,14 +1,15 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { decodeJwt } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Catalog, Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness } from '../support/forge-fixtures';
 
 /**
- * What a job's runtime reads with: each input pinned to a version when the job
- * is claimed, then handed out as signed read URLs — signed URLs for exactly that
- * version's files — while it runs, to whoever can read the input.
+ * What a job's runtime reads with: each input pinned to a version when the job is claimed, and the job's token,
+ * scoped to its own resources. With it, Catalog hands out signed read URLs for exactly the pinned version's files —
+ * and nothing outside the scope, whatever the job's user may read.
  */
-describe('signed input URLs', () => {
+describe('a job reading its inputs', () => {
 
     let harness: ForgeHarness;
     let admin: Principal.User;
@@ -22,59 +23,49 @@ describe('signed input URLs', () => {
         await harness.stop();
     });
 
-    /** A job reading `raw` (one committed version) into `out`, waiting to be claimed. */
-    async function scheduledJob() {
-        const { projectRid, datasets } = await harness.createDatasets(admin, ['raw', 'out'], ['raw']);
+    /** A claimed job reading `raw` (one committed version) into `out`; `other` has data, but isn't the job's. */
+    async function claimedJob() {
+        const { projectRid, datasets } = await harness.createDatasets(admin, ['raw', 'out', 'other'], ['raw', 'other']);
 
         await harness.publish(admin, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }]);
 
         const { jobs } = await harness.build(admin, [datasets.out]);
+        const claimed = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
 
-        return { projectRid, datasets, job: Object.values(jobs)[0] };
+        return { datasets, claimed, api: harness.getRuntimeApi(claimed.token) };
     }
 
     it('pins each input to its latest version when the job is claimed', async () => {
-        const { datasets, job } = await scheduledJob();
-
-        const claimed = await harness.forge.claimJob(job.rid, 1);
+        const { datasets, claimed } = await claimedJob();
 
         expect(claimed.job.inputs).toEqual({ [datasets.raw]: 1 });
     });
 
-    it("hands out a signed pass for each of the pinned version's files", async () => {
-        const { datasets, job } = await scheduledJob();
+    it("scopes the job's token to its own resources: its producer and inputs read, its outputs written", async () => {
+        const { datasets, claimed } = await claimedJob();
 
-        await harness.forge.claimJob(job.rid, 1);
+        expect(decodeJwt(claimed.token).quarry_scope).toEqual({
+            [claimed.recipe.producerRid]: 'read',
+            [datasets.raw]:               'read',
+            [datasets.out]:               'write',
+        });
+        expect(decodeJwt(claimed.token).quarry_scope).toEqual(Forge.Recipe.getJobScope(claimed.recipe));
+    });
 
-        const { inputs } = await harness.jobs.getSignedInputUrls(admin, job.rid);
+    it("hands the token a signed pass for each of the pinned version's files", async () => {
+        const { datasets, claimed, api } = await claimedJob();
+
+        const { datasets: inputs } = await Catalog.API.Dataset.getSignedReadUrls(api, { versions: claimed.job.inputs! });
 
         expect(Object.keys(inputs)).toEqual([datasets.raw]);
         expect(inputs[datasets.raw]).toMatchObject({ sequence: 1, files: [{ bytes: 4 }] });             // the harness's one-row CSV
         expect(inputs[datasets.raw].files[0].url).toMatch(new RegExp(`/${datasets.raw}/.+/part-0\\.csv\\?.*X-Amz-Signature=`));
     });
 
-    it("refuses a job that isn't running: 409", async () => {
-        const { job } = await scheduledJob();
+    it('refuses the token a dataset outside its scope, though its user may read it: 404', async () => {
+        const { datasets, api } = await claimedJob();
 
-        await expect(harness.jobs.getSignedInputUrls(admin, job.rid)).rejects.toBeInstanceOf(ConflictException);
-    });
-
-    it("refuses someone who can't see the job: 404", async () => {
-        const { job } = await scheduledJob();
-        const outsider = await harness.createUser('member');
-
-        await harness.forge.claimJob(job.rid, 1);
-
-        await expect(harness.jobs.getSignedInputUrls(outsider, job.rid)).rejects.toBeInstanceOf(NotFoundException);
-    });
-
-    it("refuses someone who sees the job but can't read its input: 403", async () => {
-        const { projectRid, job } = await scheduledJob();
-        const discoverer = await harness.createUser('member');
-
-        await harness.grant(admin, projectRid, discoverer, 'discoverer');
-        await harness.forge.claimJob(job.rid, 1);
-
-        await expect(harness.jobs.getSignedInputUrls(discoverer, job.rid)).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(Catalog.API.Dataset.getSignedReadUrls(api, { versions: { [datasets.other]: Dataset.Sequence.parse(1) } }))
+            .rejects.toMatchObject({ response: { status: 404 } });
     });
 });

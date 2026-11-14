@@ -3,7 +3,6 @@ import { Dataset } from "../Dataset/Dataset"
 import { Foundations } from "../Foundations"
 import { MicroserviceCall } from "../Foundations/MicroserviceCall"
 import { ColumnSchema } from "./ColumnSchema"
-import { SignedUrl } from "./SignedUrl"
 import { Transaction } from "./Transaction"
 import { API } from "./api"
 
@@ -193,44 +192,6 @@ export namespace Microservice {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** One version's files as signed read URLs, for a job's runtime. */
-    export namespace GetSignedReadUrls {
-        export const PATTERN = "catalog.get-signed-read-urls"
-
-        export const Request = z.object({ datasetRid: Dataset.Rid, sequence: Dataset.Sequence })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = SignedUrl.Read.Schema
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** A URL that PUTs one file into an open transaction. */
-    export namespace GetSignedWriteUrl {
-        export const PATTERN = "catalog.get-signed-write-url"
-
-        export const Request = z.object({ datasetRid: Dataset.Rid, transactionRid: Transaction.Rid, filename: z.string().min(1) })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = SignedUrl.Write.Schema
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** A file uploaded to a signed write URL, registered on its open transaction (its Parquet footer read). */
-    export namespace RegisterFile {
-        export const PATTERN = "catalog.register-file"
-
-        export const Request = z.object({
-            datasetRid:     Dataset.Rid,
-            transactionRid: Transaction.Rid,
-            filename:       z.string().min(1),
-            bytes:          z.number().int().nonnegative(),
-        })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = z.object({})
-        export type  Response = z.infer<typeof Response>
-    }
-
     export const Calls = {
         createDataset:     CreateDataset,
         get:               Get,
@@ -247,8 +208,5 @@ export namespace Microservice {
         getIncrementalStates: GetIncrementalStates,
         getLatestTransactions: GetLatestTransactions,
         getSchemas:         GetSchemas,
-        getSignedReadUrls:  GetSignedReadUrls,
-        getSignedWriteUrl:  GetSignedWriteUrl,
-        registerFile:       RegisterFile,
     } satisfies MicroserviceCall.Calls
 }

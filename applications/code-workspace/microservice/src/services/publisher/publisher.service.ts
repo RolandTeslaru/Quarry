@@ -51,6 +51,7 @@ export class PublisherService {
                     outputs,
                 },
                 inputDatasetRids,
+                dependencies: {},                       // its code is its producer's, already in its jobs' scope
                 outputs: recipeOutputs,
                 compute: transform.resources,
             });

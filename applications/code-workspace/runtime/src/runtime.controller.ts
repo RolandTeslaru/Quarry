@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import axios from 'axios';
-import { CodeWorkspace, Forge, Stdio } from '@quarry/shared/domain';
+import { Catalog, CodeWorkspace, Forge, Stdio } from '@quarry/shared/domain';
 import { requireEnv } from '@quarry/shared/server/env';
 import { System } from '@quarry/shared/server/system';
 import { JOB_FILE } from './container';
@@ -15,7 +15,8 @@ import { PythonProcess } from './processes/python-process';
 /**
  * One transform job: the workspace at the recipe's commit, its locked environment, then the transform —
  * its inputs read through signed URLs, each output file uploaded as Python finishes it. The job's token is
- * the runtime's own: Git and Forge's runtime API take it. Forge commits the files with the job.
+ * the runtime's own, scoped to the job's workspace, inputs and outputs: Git and Catalog take it, as they would a person's.
+ * Forge commits the files with the job.
  */
 @Controller()
 export class RuntimeController {
@@ -47,12 +48,13 @@ export class RuntimeController {
             await PythonProcess.installLock();
 
             // 2. What the transform reads and where it writes, in the job file Python is given.
-            const { inputs } = await Forge.API.Runtime.getSignedInputUrls(api, job.rid);
+            // Pinned when it was claimed; its outputs' transactions opened by then too.
+            const { datasets: inputs } = await Catalog.API.Dataset.getSignedReadUrls(api, { versions: job.inputs! });
 
             await fs.writeFile(JOB_FILE, JSON.stringify(JobFile.create(job.rid, runtimeConfig, inputs)));
 
             // 3. The transform, its files uploaded as it announces them.
-            const uploads = new OutputUploads(api, job.rid, JobFile.getOutputFolders(runtimeConfig));
+            const uploads = new OutputUploads(api, Forge.Job.getOutputTransactions([job]), JobFile.getOutputFolders(runtimeConfig));
             let uploadFailure: string | null = null;
 
             try {

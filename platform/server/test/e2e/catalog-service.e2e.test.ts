@@ -11,7 +11,7 @@ import { firstValueFrom } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Audit, Catalog, Identity, Library } from '@quarry/shared/domain';
 import { MainServerModule } from '@/main-server.module';
-import { SessionTokens } from '@/auth/session-tokens';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { db, destroyPool } from '@quarry/platform-kernel/db/pool';
 import { configureMainServer } from '@/http/main-server';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -72,7 +72,7 @@ describe('the Catalog service, through the main server', () => {
 
         api = axios.create({
             baseURL: `http://127.0.0.1:${port}`,
-            headers: { authorization: `Bearer ${await new SessionTokens().mint(userRid, 'e2e')}` },
+            headers: { authorization: `Bearer ${await server.get(IdentityService).mintUserToken(userRid, 'e2e')}` },
         });
     }, SERVICE_BOOT_MS + 30_000);
 

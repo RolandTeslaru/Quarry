@@ -4,7 +4,7 @@ import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import { DuckDBInstance } from '@duckdb/node-api';
 import axios, { type AxiosInstance } from 'axios';
-import { DataConnection, type Dataset, Forge, Stdio } from '@quarry/shared/domain';
+import { Catalog, DataConnection, type Dataset, Forge, Stdio } from '@quarry/shared/domain';
 import { requireEnv } from '@quarry/shared/server/env';
 import { sendEvent } from '@quarry/shared/server/stdio/stdio-server';
 import { System } from '@quarry/shared/server/system';
@@ -28,7 +28,7 @@ export class RuntimeController {
     public async run(@Payload() request: Forge.Runtime.Run.Request): Promise<Stdio.Payload<Forge.Runtime.Run.Response>> {
         const { job, recipe, token, incrementalStates } = request;
         // The agent starts this image for this runtime type only.
-        const { syncConfig } = recipe.runtimeConfig as Extract<Forge.Recipe.RuntimeConfig, { type: 'data-connection' }>;
+        const { sourceRid, syncConfig } = recipe.runtimeConfig as Extract<Forge.Recipe.RuntimeConfig, { type: 'data-connection' }>;
         const [datasetRid] = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
 
         this.log.info(`Running ${job.rid} (attempt ${job.attempt})`);
@@ -37,7 +37,7 @@ export class RuntimeController {
             baseURL: requireEnv('QUARRY_SERVER_URL'),
             headers: { authorization: `Bearer ${token}` },
         });
-        const { source, credential } = await DataConnection.API.Runtime.getConnection(api, job.rid);
+        const { source, credential } = await DataConnection.API.Runtime.getConnection(api, sourceRid);
         const definition = findDefinition(source.definitionId)!;
         const Runtime = SOURCE_RUNTIMES[source.definitionId];
         const instance = await DuckDBInstance.create(':memory:');
@@ -61,7 +61,7 @@ export class RuntimeController {
 
             sendEvent({ event: 'log', stream: 'stdout', line: `Copied ${copied.rowCount} rows` });
 
-            await this.uploadFiles(api, job.rid, datasetRid);
+            await this.uploadFiles(api, datasetRid, Forge.Job.getOutputTransactions([job])[datasetRid]);
 
             return {
                 status:            'succeeded',
@@ -75,12 +75,12 @@ export class RuntimeController {
         }
     }
 
-    /** Every file the copy wrote: a signed URL, a PUT straight to storage, then registering it. */
-    private async uploadFiles(api: AxiosInstance, jobRid: Forge.Job.Rid, datasetRid: Dataset.Rid): Promise<void> {
+    /** Every file the copy wrote: a signed URL, a PUT straight to storage, then registering it on the job's open transaction. */
+    private async uploadFiles(api: AxiosInstance, datasetRid: Dataset.Rid, transactionRid: Catalog.Transaction.Rid): Promise<void> {
         for (const filename of await fs.readdir(OUTPUT)) {
             const file = path.join(OUTPUT, filename);
             const { size } = await fs.stat(file);
-            const { url } = await Forge.API.Runtime.getSignedOutputUrl(api, jobRid, datasetRid, { filename });
+            const { url } = await Catalog.API.Dataset.getSignedWriteUrl(api, datasetRid, transactionRid, { filename });
 
             await axios.put(url, createReadStream(file), {
                 headers:          { 'content-length': String(size) },
@@ -88,7 +88,7 @@ export class RuntimeController {
                 maxContentLength: Infinity,
             });
 
-            await Forge.API.Runtime.registerOutputFile(api, jobRid, datasetRid, { filename, bytes: size });
+            await Catalog.API.Dataset.registerFile(api, datasetRid, transactionRid, { filename, bytes: size });
         }
     }
 }

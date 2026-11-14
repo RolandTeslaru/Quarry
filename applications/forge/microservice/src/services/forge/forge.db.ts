@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Dataset, Forge, Foundations, Identity, Library } from '@quarry/shared/domain';
+import { Dataset, Forge, Foundations, Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
@@ -14,6 +14,7 @@ export namespace ForgeDB {
             producer_rid: Library.Resource.Rid,
             branch:       Foundations.Branch,
             runtime_config: Forge.Recipe.RuntimeConfig,
+            dependencies: Gatekeeper.Scope.Schema,
             compute:      Forge.Recipe.Compute,
             published_by: Identity.User.Rid.nullable(),
             published_at: z.date(),
@@ -27,6 +28,7 @@ export namespace ForgeDB {
                 branch:            row.branch,
                 runtimeConfig:     row.runtime_config,
                 inputDatasetRids,
+                dependencies:      row.dependencies,
                 outputs,
                 compute:           row.compute,
                 publishedBy:       row.published_by,
@@ -127,7 +129,7 @@ export namespace ForgeDB {
     }
 
     export interface Tables {
-        'forge.recipe':                Table<typeof Recipe.Row, 'published_at'>;
+        'forge.recipe':                Table<typeof Recipe.Row, 'dependencies' | 'published_at'>;
         'forge.recipe_input_dataset':  Table<typeof RecipeInputDataset.Row>;
         'forge.recipe_output':         Table<typeof RecipeOutput.Row>;
         'forge.current_recipe':        Table<typeof CurrentRecipe.Row>;

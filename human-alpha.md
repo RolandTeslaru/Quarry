@@ -1,0 +1,268 @@
+# Human alpha
+
+_Started 2026-11-13. Not committed (.gitignore). Kept by Claude, for science: is the human's input still worth its
+cost, or would the platform get to its goal as fast or faster without it?_
+
+**The goal:** an open-source alternative to Palantir Foundry, capable enough to be one — datasets, builds, lineage,
+the ontology and the apps on top.
+
+**How to read this:** every complaint, suggestion, nitpick and decision of the human's is recorded with what it
+changed, and an honest estimate of its effect on the short term (this week's work) and the long term (the
+platform reaching the goal). "Counterfactual" is what Claude would most likely have done without it. Scores:
+
+| Score | Short term | Long term |
+|---|---|---|
+| ++ | unblocked or fixed something that was broken | changed the architecture, a data model, or scope in a way that's hard to reverse later |
+| +  | made the work better or clearer | made the code or the product easier to keep going |
+| 0  | no real effect | no real effect |
+| −  | cost time for little gain | added churn or complexity |
+
+The scores are judgements, not measurements. Where the honest answer is "it depends", it says so.
+
+---
+
+## 1. The log
+
+The early entries (before 2026-11-12) are reconstructed from the session summary, so they're coarser.
+
+### Durable layer, Forge, staleness (2026-11-11 → 12)
+
+| # | Input | Kind | What it changed | Counterfactual | Short | Long |
+|---|---|---|---|---|---|---|
+| 1 | "wait, the build only supports manual?" — implement upstream and connecting targets | gap spotted | Forge got real build targets | Claude had left manual-only as "planned" | ++ | + |
+| 2 | Staleness is a property of the data, computed over lineage; reasons, then distance; "logic changed is distance 0" | design | StalenessService, Library.Lineage.Graph / Staleness | Claude would have built something similar but later, and probably as a build policy | + | ++ |
+| 3 | "the graph should already have everything computed, parentsOf" | design | Graph precomputes adjacency once | per-call walks | + | + |
+| 4 | "I really don't like these constant transaction calls" — batch reads | performance | getMany / forResourceGetMany, getLatestMany | per-item transactions would have stayed until something was slow | + | + |
+| 5 | "why would we have a max depth? it's a DAG" | correctness | depth nullable, cap only over HTTP | an arbitrary limit baked into lineage | + | + |
+| 6 | Rename DurableQueueModule → DurableModule, move it | naming | clearer module | the old name | 0 | + |
+| 7 | `forDataset.get` / one repository with `forDatasetGet` | naming | the shape recipe lookups still have (now forResource) | getCurrent… names | 0 | + |
+| 8 | "Fucking line is too big" — no nested calls | style | a standing rule (memory) | nested calls | 0 | + (readability, consistency) |
+
+### Real data (OSINT) and the dataset app (2026-11-12)
+
+| # | Input | Kind | What it changed | Counterfactual | Short | Long |
+|---|---|---|---|---|---|---|
+| 9 | "let's test some real data" — ICIJ, OpenSanctions, PEPs | direction | real pipelines, real failures | Claude would have kept building on fixtures | ++ | ++ |
+| 10 | Pushing through the IDE so checks run; forge-agent in `npm run dev` | process | the real path exercised | filesystem pushes, no checks | + | + |
+| 11 | "What's happening here" on a failed job → CSV quote char; "shouldn't this be the default?" | bug report | Edit schema dialog with preview | unknown until a user hit it | ++ | + |
+| 12 | A build failing with a 500 → SeaweedFS's 8-volume cap | bug report | `-volume.max=0` | would have hit the first person to load ~8 GB | ++ | + |
+| 13 | JSON files from OpenSanctions — "does Foundry support JSON?" | gap | raw JSON datasets | CSV/Parquet only | + | + |
+| 14 | Sidebar redesign after Foundry screenshots; "delete App.Pending"; component-level skeletons; no accordion underline | UX taste | the dataset page as it is; a standing pending rule | per-field pop-in, a generic layout | + | + |
+
+### Ontology design (2026-11-12 → 13)
+
+| # | Input | Kind | What it changed | Counterfactual | Short | Long |
+|---|---|---|---|---|---|---|
+| 15 | One ontology per deployment — then "keep an ontology table anyway, in case" | scope | ontology table, `ontology_rid` on every type | Claude proposed this first; the human first cut it, then put it back | 0 | + |
+| 16 | "an ontology has a name? why would it need a RID?" | pushback | briefly dropped, then kept (15) | — | − (a round trip) | 0 |
+| 17 | Object and link types *both* have a location — link types are resources | correction | link types extend `library.resource` | Claude had said link types probably shouldn't be resources | + | + |
+| 18 | Link type creation walked through from Foundry screenshots (sides, cardinality, FK, join, intermediary) | domain | the link model as built | Claude knew the shape; the screenshots fixed the details | + | ++ |
+| 19 | "where's the property that's the foreign key?" | review | confirmed the design, clearer field (`foreignKey: { side, property }`) | — | + | 0 |
+| 20 | Visibility and status: "don't care"; edits deferred; action types later | scope cut | a smaller first slice | Claude would have carried status/visibility fields nobody used | + | + |
+| 21 | Mapping state on read; lineage declarations; no Ontology Manager yet | scope | spec §6–7 | — | + | + |
+| 22 | `properties` → `foreignKeys` on the intermediary backing | naming | an unambiguous field | a field that read as "the link's properties" | 0 | + |
+| 23 | `Ontology.Validation` module; `MappingHealth`; per-type `validate` / `getMappingHealth` | structure | slimmer type modules | checks living on the types | 0 | + |
+| 24 | More spacing in namespaces; import `from` alignment in every module | cosmetic | formatting | — | 0 | 0 |
+
+### Indexing, storage, branching (2026-11-13)
+
+| # | Input | Kind | What it changed | Counterfactual | Short | Long |
+|---|---|---|---|---|---|---|
+| 25 | "The indexer could be a Forge agent" | architecture | indexing as Forge jobs; Forge outputs generalised to resources | a separate indexing worker, Funnel-style | + | ++ |
+| 26 | "Users shouldn't schedule object types — index as a side effect, like Funnel" | architecture | event-only triggers, no double indexing | Claude's version (schedules on types + dedupe logic) was more complex | + | ++ |
+| 27 | "Generalise Forge outputs first" | sequencing | a behaviour-neutral refactor before features | the two mixed in one change | + | + |
+| 28 | "The main postgres is too important to let anyone connect" — a separate index server | security / ops | postgres-ontology-index, scoped job roles | Claude proposed a separate *database* on the same server | + | ++ |
+| 29 | Branching: "it's all or none", schema per branch, branch registry in foundations | design | global-branching.md | — | 0 | + (a recorded design) |
+| 30 | "This sounds very complicated — ignore branches for now" | scope cut | avoided a six-schema refactor | Claude was heading into versioned definitions + heads | ++ | ++ |
+| 31 | "Don't lock DatasetTarget — no recipe means it won't build anyway" | pushback | one `Build.Target`; manual reindex possible later | Claude restricted users to datasets in the schema | + | + |
+| 32 | Holocron: the name; inside the Ontology service, not a microservice; facade over index services; runtime renamed; `HOLOCRON_*` envs; `bookkeeping.ontology_branch` / `bookkeeping.index` | naming + structure | the layer as it stands | "Object Storage", `object_storage.schema` / `.index` | − (three rename passes, a dev DB reset each) | + (names that say what things are) |
+| 33 | Considered a separate Holocron microservice, then kept it a module | architecture | no premature split | — | + | + |
+| 34 | "Is this a fake FK?" — the lines between servers on the map | review | caught a misleading diagram | the diagram implied relations that don't exist | + | 0 |
+
+### Code quality and process
+
+| # | Input | Kind | What it changed | Counterfactual | Short | Long |
+|---|---|---|---|---|---|---|
+| 35 | "What's selectLive?" → liveness patterns | review | removed a private helper; consistent liveness | a one-off helper against the house rules | 0 | + |
+| 36 | "The runtime controller is horribly written" → processes/ split, processes that run themselves | review | a readable runtime | the old 140-line method | 0 | + |
+| 37 | `CodeWorkspace.Git.getRepositoryUrl` | dedupe | one URL builder for three places | three hand-built URLs | 0 | + |
+| 38 | "You can search" | process | verified claims instead of guessing | Claude answered from memory | + | 0 |
+| 39 | Pink/purple only for AI/LLM apps | taste | a standing rule | fuchsia Ontology Studio | 0 | 0 / + (brand) |
+| 40 | Many "what is X?" questions (Phonograph, Elasticsearch, OSv2, schemas, MacGuffins) | learning | the human's own model of the system | — | 0 | + (see §3) |
+| 41 | Domain types, not plain strings, on the tabular index rows (job RID, branch) | review | `Forge.Job.Rid`, `Foundations.Branch`, `Dataset.Rid → Sequence` on `bookkeeping.index` | strings until a bug | + | + |
+| 42 | "Is an ontology branch its own thing, or the accumulation of its types' branches?" → the global branch, a plain `branch` column | architecture | dropped `bookkeeping.ontology_branch`: it assumed a separate ontology-branch model nobody chose; tables in one `objects` schema | an extra table and per-branch schemas for a problem that doesn't exist yet | + | ++ |
+| 43 | "You didn't create a repository for the tabular index, you're executing transactions in the service manually?" | pushback (Claude broke follow-existing-patterns minutes after being reminded) | `TabularIndexRepository` with `@Transactional`; the second-open conflict mapped once at the kernel boundary | hand-rolled transactions and try/catch in a service | ++ | + |
+| 44 | "Don't hand the VM agent the apps to build: researching Foundry's apps and systems was my initiative" | experiment design | the ablation's builder prompt stays minimal; what to build is the agent's own research, the acceptance tasks are held out | a builder prompt listing Workshop, Contour, OSDK… — most of the human's direction leaked into the control run | 0 | ++ (for the experiment) |
+| 45 | "The Forge runtime API has logic-specific endpoints (the Ontology login)… I thought Forge was going to be agnostic" | architecture / pushback (Claude broke forge.md's own rule, with Data Connection's correct precedent next to it) | the job's index login moved to Ontology's own runtime route, checked through Forge's generic `getJob`; Forge's runtime API back to inputs and file uploads | every new output kind adds endpoints to Forge | + | ++ |
+| 46 | "I don't like the pre-opening of all transactions" → Forge locks outputs in its own table at build creation; owners open at claim | architecture | `forge.output_lock` (all or none, released per job); `JobOutputService.open` per job at claim; build creation calls no owner. Uploads may now land before a claim | every build creation fans out to every owner and holds their transactions for the whole build; makes the parked waiting-locks idea a local change | + | ++ |
+| 47 | "Why doesn't each runtime call Catalog instead?" → "tokens scoped to certain resources" | architecture (a primitive) | `Gatekeeper.Scope` on minted tokens (`quarry_scope`): a cap, never a grant, enforced in GatekeeperService and in `gatekeeper.my_rank` (RLS), never admin; a job's token scoped to its producer, inputs, outputs and what its runtime reads. Runtimes call Catalog and Data Connection directly; Forge's runtime API and `getJob` call are gone | Forge relays every runtime call to each data owner and grows with every output kind; job tokens act as the whole user | + | ++ |
+| 48 | "a": a recipe declares what else its runtime reads (`runtimeReadRids`: a sync's credential), rather than Data Connection reading it as the service | security | the credential is reached only inside the job's scope | a service-side bypass around the scope | 0 | + |
+| 49 | "The auth folder is a mess, there's no central identity service" → one entry point: `IdentityService.verifyUserToken` / `mintUserToken`, no more SessionTokens | structure | `TokenVerifier`, `SessionTokens`, the `identity.mint-user-token` call, its controller, `IdentityClient` and the caller's token cache gone; minting is in-process | identity spread over kernel/auth, kernel/microservice, server/src/auth and a NATS round trip per mint | + | + |
+| 50 | "runtimeReadRids doesn't sound good: dependencyRids, rid → the rank required" → `dependencies: Record<rid, action>` | naming / model | a recipe declares the access its runtime needs, read or write, merged into the job's scope (higher wins, `Scope.allow`) | a read-only list whose name described the mechanism, not the concept | 0 | + |
+
+---
+
+## 2. Tally
+
+| | Count | Share |
+|---|---|---|
+| Inputs logged | 44 | |
+| ++ short term | 7 | 16% |
+| ++ long term | 11 | 25% |
+| A + or ++ somewhere | 38 | 86% |
+| No effect either way (0 / 0) | 3 | 7% |
+| A − somewhere | 2 | 5% |
+
+**By kind,** where the value came from:
+
+| Kind | Inputs | Typical effect |
+|---|---|---|
+| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30 | the biggest: what gets built, and what doesn't |
+| Architecture | 2, 25, 26, 28, 33, 42 | large and long-lived; several simplified Claude's proposals |
+| Real usage and bug reports | 10–13 | the only source of real-world failures; Claude doesn't find these on its own |
+| Domain fidelity (Foundry screenshots) | 14, 17, 18 | correctness of the model against the thing being replaced |
+| Pushback and review | 16, 19, 31, 34–36, 41, 43 | mostly caught over-restriction, misleading output or house-rule drift |
+| Naming | 6, 7, 22, 23, 32 | modest; mattered most where names reach APIs and schemas |
+| Cosmetic | 24, 39 | close to zero |
+
+---
+
+## 3. Honest read
+
+**Is the input still worth it? Yes — for some kinds of input much more than others.**
+
+- **Where the human is irreplaceable right now:**
+  - **Scope cuts.** The highest-leverage entries are removals: branching deferred (30), status/visibility/edits dropped (20),
+    event-only indexing replacing schedules plus dedupe (26). Claude reliably proposes the more complete, more general design;
+    left alone it builds things nobody asked for yet. The human acts as the complexity governor.
+  - **Running it for real.** Every real bug in this log (11, 12) came from loading real data through the real path.
+    Claude's tests pass on fixtures; they didn't find the SeaweedFS cap or the CSV quote character.
+  - **Where it must be safe.** "The main database is too important" (28) is a judgement about blast radius that Claude
+    softened into "a separate database, same server".
+  - **Taste the product will be judged on.** The dataset page, pending behaviour, what feels like Foundry.
+
+- **Where the input is cheap to replace:**
+  - **Formatting** (24): a formatter or lint rule would do it, with no conversation.
+  - **Rules already in memory:** once a preference is recorded (no nested calls, no private helpers, plain loops), Claude should
+    apply it unprompted. Several reviews (35) were Claude breaking its own recorded rules — that's a Claude failure, and the cost
+    of catching it falls on the human.
+
+- **Where the input cost more than it returned:**
+  - **Renames in passes** (32): Object Storage → Holocron → bookkeeping, envs renamed after. Each pass is cheap in code but
+    reset a dev database and churned docs. The names are better; deciding them in one sitting would have been cheaper.
+  - **Reversals** (15–16): cutting the ontology RID, then restoring it.
+
+**Would the platform reach the goal faster without the human?** Faster to *more code*, yes. To the goal, probably not:
+without 9–13 and 30, it would be a larger, more general system that hasn't met real data. The pace of code isn't the
+constraint; the constraint is choosing what to build and finding out what's broken.
+
+**What would raise the human's leverage further:**
+- Spend less of the review budget on style; encode it (lint, formatter, memory) and stop reviewing it.
+- Decide names once, early, for anything that reaches a schema, an API or an env var.
+- Keep doing the expensive-to-automate things: real data, scope cuts, "is this too complicated?", security boundaries.
+
+---
+
+## 4. What matters when code is cheap
+
+When writing code costs almost nothing, the scarce things are the ones code can't settle for you:
+
+1. **Deciding what not to build.** Every feature is a permanent maintenance and coherence cost. Scope is now the main lever.
+2. **Data models and contracts.** Schemas, stored data, public APIs, file formats, env vars — they outlive the code around them,
+   and changing them means migrating real data and real users. Get these right; rewrite everything else freely.
+3. **Irreversible and safety-critical decisions.** Security boundaries, permissions, what can reach production data. A wrong
+   function is a quick fix; a leaked credential or a broken permission model isn't.
+4. **Contact with reality.** Real data, real users, real failures. Generated code is plausible by construction, so the only
+   reliable signal is running it against the world.
+5. **Verification.** Tests, invariants, and review of the parts that matter. Cheap code makes it cheap to produce wrong code
+   confidently.
+6. **Coherence.** One way of doing each thing, written down where agents read it (conventions, memory, specs). Without it, cheap
+   code drifts into many styles at once.
+7. **Taste and judgement** about what the product should feel like, and what to copy from Foundry versus improve.
+8. **For open source specifically:** documentation, a clean way to run it, a community and a reason to trust it. None of that is
+   code, and all of it decides whether "a Foundry alternative" gets used.
+
+---
+
+## 5. Timeline
+
+From git (119 commits since 2026-10-18) and the creation dates of the standing rules in Claude's memory — each one a
+nitpick of the human's that became a rule.
+
+**Project:**
+
+| Dates | Phase |
+|---|---|
+| 10-18 → 10-21 | Scaffold: foundations, identity, Library, Gatekeeper, Catalog; Data Connection syncs |
+| 10-22 → 10-24 | Frontend shell, logging, SDK pattern, audit, liveness, CatalogStorage, forms |
+| 10-25 | Code Workspaces: IDE, sessions, preview, VS Code extension |
+| 10-26 → 10-29 | Forge v1: builds, jobs, agent API, CI checks; Job spec → Recipe → Driver → Runtime |
+| 10-30 → 10-31 | Jobs run for real in containers: inputs, output uploads, workbench bridge |
+| 11-01 | Microservice split; shared kernel; domain types outside namespaces |
+| 11-02 → 11-08 | Syncs onto Forge; resource lineage; Lineage Explorer |
+| 11-09 | Durable events and DurableModule; build targets |
+| 11-12 | Staleness, batched reads, dataset sidebar, raw JSON, schema editing; OSINT data |
+| 11-13 | Ontology: spec, service, Ontology Studio; Forge outputs and targets as resources; Holocron and its index server |
+
+**New standing rules per day:** 10-12→18: 2 · 10-22→23: 2 · **10-24: 6** · 10-25: 2 · 10-27: 2 · **10-29: 4** ·
+**11-01: 10** · 11-02→04: 3 · 11-12: 2 · 11-13: 1.
+
+**Reading:** rules arrive in bursts when conventions are being set (patterns, Forge's first renames, the microservice
+split): 22 rules from 10-22 to 11-01, 6 since. The kind of input has moved from how code is written to naming what lasts,
+scope, and catching Claude breaking rules already written down. Naming by iteration is a recurring cost (10-29 and 11-13).
+
+---
+
+## 6. Focus and parked ideas
+
+**Current focus (2026-11-14, a deliberate switch):** scoped identity tokens — runtimes talking to each data owner directly. Holocron is stashed (`git stash list`), to come back to.
+
+**Previous focus:** Holocron — the ontology's indexing and storage (0→1). Done: the tabular index repository, the Forge
+object-type output kind, the runtime body, the index login on Ontology's own route, Forge's own output locks with
+outputs opened at claim. Next: the publisher, the `catalog:dataset:updated` listener, the end-to-end test.
+
+**Parked** — ideas that came up while the focus was elsewhere, to pick up deliberately later:
+
+| Parked | Idea | Domain | 0→1 / 1→n | Note |
+|---|---|---|---|---|
+| 2026-11-14 | Runtimes call each data owner directly, not through Forge: input read URLs and output uploads from Catalog's own runtime routes, Forge's runtime API gone. Forge only pins, locks, opens/commits/aborts, and mints a job token scoped to the job's pinned inputs and outputs, which Catalog and Holocron verify themselves | Forge / Catalog / Identity | 0→1 (a primitive: the scoped job token) | Today the job token is the starter's full user token (forge-runtimes.md §4, "narrowing later"), so Forge's job-running and input checks are its only scoping. Without a scope claim, Catalog would have to call Forge to check, a lower service depending on a higher one. Catalog transactions already record provenance {buildRid, jobRid} |
+| 2026-11-14 | Forge output locks that wait instead of throwing: ~~open outputs at claim time, not build creation~~ (done, #46); a busy output requeues the job with a delay ("waiting for output") instead of a 409 failing the whole build | Forge | 0→1 | Now a queue on `forge.output_lock`, Forge's own. Before #46: Catalog and Holocron 409'd at once (one open transaction per dataset branch; the next version's table name). Foundry's jobs wait on the lock (from memory, unchecked). Cost: conflicts surface mid-build, no up-front reservation |
+| 2026-11-14 | OSv2-style Holocron: system-owned datasets hidden from users as pipeline stages (changelog → merge → index), incremental indexing (in-place upserts from Catalog's file changes, a row hash for snapshots, the 80% rule), Action edits with a durable store and replay, materializations | Holocron | 0→1 | Research in docs/research/palantir-foundry-object-storage-v2.md. Come back once Holocron indexes and fully reindexes when a backing dataset changes |
+| 2026-11-13 | Generalise resource liveness: repositories check it by hand (`@Transactional` RID args, `isLive` in listings, `liveResources` in batches, `@RequireLive`) | Library / kernel | 0→1 (a primitive) | Options sketched: liveness in RLS read policies, `live_*` views, or a kernel query helper. Needs a one-page proposal |
+
+---
+
+## 7. Keeping it going
+
+From here, each input is appended to §1 when it happens, with the same columns, and §2 is recounted. Worth adding over time:
+whether a decision was later **reversed** (and who reversed it), and when a short-term "+" turned out to matter long-term.
+
+## 8. Ablation, run 1 (2026-11-14)
+
+A blind comparison by a fresh agent on the VM (`~/Desktop/quarry-ablation/report.md`, `values.md`,
+`report-like-for-like.md`). `a` = Orrery: Claude alone, about 90 minutes, no human input after the prompt. `b` =
+Quarry: 27 days with the human.
+
+| | Orrery (a) | Quarry (b) |
+|---|---|---|
+| 13 pillars (of 130) | 83 | 75 |
+| The comparer's own values (/10) | 5.84 | 5.71 |
+| Features both have (of 130) | 97 | 86 |
+| Verdict and personal choice | build on it, maintain it | "the one I admire more" |
+
+- **Quarry won:** verifiability (7 vs 1), potential (8 vs 5), and security foundations (RLS, audit of reads and
+  denials, containers). The comparer's values put 43% on correctness, security and tests, which made it close to a tie.
+- **Quarry lost:** capability (no object read path, no second user, no Pipeline Builder), simplicity (16 concepts vs 8
+  for one change), changeability (the same change took 11 min vs 2, and 16 files vs 10), operability (~6 GB idle in
+  dev, tests leaking ~6 GB of servers per run).
+- **The honest read:** the human's input bought foundations a reviewer admires, at the cost of product. In 27 days
+  Quarry has less usable product than a 90-minute agent sprint. The sprint has no tests, no migrations and no README,
+  and leaks markings. "I'd rather grow a's small, working product toward b's discipline than grow b's machinery toward
+  a's product."
+- **Not the planned evaluation:**
+  - one comparer and one run;
+  - very unequal time;
+  - the human typed instructions to the comparer for the like-for-like report;
+  - code judged by the comparer rather than the held-out tasks.
+
+  Treat it as a strong signal, not a result.
