@@ -143,6 +143,12 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             .execute();
     }
 
+    /** 404 unless the transaction is this dataset's, 409 unless it's still open: before a file is uploaded into it. */
+    @Transactional()
+    async assertOpen(principal: Principal, datasetRid: Dataset.Rid, rid: Catalog.Transaction.Rid): Promise<void> {
+        await this.requireOpen(datasetRid, rid);
+    }
+
     /** Commits these open transactions in this database transaction, each with the schema staged on it (`registerFile`). */
     @Transactional()
     async commitBatch(

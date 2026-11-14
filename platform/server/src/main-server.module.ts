@@ -1,7 +1,6 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from '@quarry/platform-kernel/auth/auth.guard';
-import { TokenVerifier } from '@quarry/platform-kernel/auth/token-verifier';
 import { HealthController } from '@quarry/platform-kernel/http/health.controller';
 import { InfraModule } from '@quarry/platform-kernel/infra/infra.module';
 import { DurableQueueInternalController, DurableModule } from '@quarry/platform-kernel/infra/durable';
@@ -23,8 +22,6 @@ import { AuditRelayMiddleware } from '@quarry/platform-kernel/services/Audit/aud
 import { RequestIdentityMiddleware } from '@quarry/platform-kernel/auth/request-identity';
 import { MicroserviceCallsModule } from '@quarry/platform-kernel/microservice/microservice-calls.module';
 import { ServiceTokensController } from '@/auth/service-tokens.controller';
-import { SessionTokens } from '@/auth/session-tokens';
-import { IdentityMicroserviceCallsController } from '@/services/Identity/controllers/microservice-calls.controller';
 import { KeychainMicroserviceCallsController } from '@/services/Keychain/controllers/microservice-calls.controller';
 
 /**
@@ -58,12 +55,9 @@ import { KeychainMicroserviceCallsController } from '@/services/Keychain/control
         AuditInternalController,
         ServiceTokensController,
         // microservice calls (NATS) — no HTTP route
-        IdentityMicroserviceCallsController,
         KeychainMicroserviceCallsController,
     ],
     providers: [
-        TokenVerifier,
-        SessionTokens,
         { provide: APP_GUARD, useClass: AuthGuard },
     ],
 })

@@ -281,7 +281,7 @@ export class CatalogStorage {
         };
     }
 
-    /** Where a job writes one file of an output: a URL that PUTs it into the output's open transaction. */
+    /** Where a job writes one file of an output: a URL that PUTs it into the output's open transaction, and only an open one. */
     @SecurityGate('write')
     async getSignedWriteUrl(
         principal:      Principal,
@@ -289,6 +289,8 @@ export class CatalogStorage {
         transactionRid: Catalog.Transaction.Rid,
         filename:       string,
     ): Promise<string> {
+        await this.transactions.assertOpen(principal, datasetRid, transactionRid);
+
         return this.storage.presignPut(Dataset.getStorageKey(datasetRid, transactionRid, filename));
     }
 

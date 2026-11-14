@@ -7,9 +7,8 @@ import { Build as BuildD } from "../Build"
 import { Job as JobD } from "../Job"
 import { Recipe as RecipeD } from "../Recipe"
 import * as AgentMod from "./agent"
-import * as RuntimeMod from "./runtime"
 
-/** Forge's HTTP surface for users — mirrors the forge and job http controllers. The agent's and the runtime's are `Agent` and `Runtime`. */
+/** Forge's HTTP surface for users — mirrors the forge and job http controllers. The agent's is `Agent`; a job's runtime asks its data's owners, not Forge. */
 export namespace API {
 
     /** A build and its jobs, by RID. */
@@ -123,7 +122,4 @@ export namespace API {
 
     /** ForgeAgents' own endpoints (`/api/forge-agent/…`). */
     export import Agent = AgentMod.Agent
-
-    /** A running job's runtime's endpoints (`/api/forge/jobs/…`, the job's token). */
-    export import Runtime = RuntimeMod.Runtime
 }

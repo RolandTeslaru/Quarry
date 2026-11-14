@@ -81,6 +81,14 @@ export class TransactionService {
     }
 
     /**
+     * 404 unless the transaction is this dataset's, 409 unless it's still open: a file is only ever uploaded into an
+     * open one, never over a version's.
+     */
+    async assertOpen(principal: Principal, datasetRid: Dataset.Rid, transactionRid: Catalog.Transaction.Rid): Promise<void> {
+        await this.repository.assertOpen(principal, datasetRid, transactionRid);
+    }
+
+    /**
      * Adds one file to an open transaction whose files all share one schema — a job's output; the first
      * file's schema is staged on the transaction and committed with it by `commitBatch`.
      */

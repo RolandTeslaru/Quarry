@@ -235,6 +235,11 @@ export class ForgeHarness {
         return Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job.status]));
     }
 
+    /** As a job's runtime: its own token (from the claim, scoped to its resources), straight to a service — Catalog's by default. */
+    public getRuntimeApi(token: string, baseURL = requireEnv('CATALOG_URL')): AxiosInstance {
+        return axios.create({ baseURL, headers: { authorization: `Bearer ${token}` } });
+    }
+
     /** Gives a member a role on a resource (and everything under it), as `granter` — granting is the main server's; the owner writes it here. */
     public async grant(granter: Principal.User, resourceRid: Library.Resource.Rid, member: Principal.User, role: Gatekeeper.Role.Name): Promise<void> {
         await sql`

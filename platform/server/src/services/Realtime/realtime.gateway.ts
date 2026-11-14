@@ -6,7 +6,7 @@ import { CodeWorkspace, Forge, Identity, Realtime } from '@quarry/shared/domain'
 import { System } from '@quarry/shared/server/system';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RequestIdentity } from '@quarry/platform-kernel/auth/request-identity';
-import { TokenVerifier } from '@quarry/platform-kernel/auth/token-verifier';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { redisSubscriber } from '@quarry/platform-kernel/infra/redis';
 import { ForgeClient } from '@quarry/platform-kernel/microservice/clients';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
@@ -37,7 +37,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     private readonly tokenOf = new WeakMap<WebSocket, string>();
 
     constructor(
-        private readonly tokens:     TokenVerifier,
+        private readonly identity:   IdentityService,
         private readonly gatekeeper: GatekeeperService,
         private readonly forge:      ForgeClient,
     ) {
@@ -75,7 +75,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
         }
 
         try {
-            this.principals.set(socket, await this.tokens.user(token));
+            this.principals.set(socket, await this.identity.verifyUserToken(token));
             this.tokenOf.set(socket, token);
         }
         catch {

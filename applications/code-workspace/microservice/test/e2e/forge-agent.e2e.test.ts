@@ -159,6 +159,7 @@ describe('a real ForgeAgent', () => {
             recipes.push({
                 runtimeConfig:     Forge.Recipe.RuntimeConfig.parse({ type: 'code-workspace', ...code, transform: `pkg.${shape.name}.${shape.name}`, inputs, outputs }),
                 inputDatasetRids:  Object.values(inputs),
+                dependencies:      {},
                 outputs: Object.fromEntries(Object.values(outputs).map((datasetRid) => [datasetRid, { kind: 'dataset' as const, transaction: { type: 'snapshot' as const } }])),
                 compute:           { cpuCores: 1, memoryGb: 4 },
             });

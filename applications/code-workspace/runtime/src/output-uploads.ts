@@ -2,7 +2,7 @@ import { createReadStream, promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import axios, { type AxiosInstance } from 'axios';
 import { z } from 'zod';
-import { type Dataset, Forge, Stdio } from '@quarry/shared/domain';
+import { Catalog, type Dataset, Stdio } from '@quarry/shared/domain';
 
 /** What Python announces on its events pipe when one of an output's files is complete. */
 const FileReady = Stdio.Event.Base.extend({
@@ -36,9 +36,9 @@ export class OutputUploads {
     private readonly uploading: Promise<void>;
 
     constructor(
-        private readonly api:     AxiosInstance,
-        private readonly jobRid:  Forge.Job.Rid,
-        private readonly outputs: Record<string, OutputFolder>,
+        private readonly api:          AxiosInstance,
+        private readonly transactions: Record<Dataset.Rid, Catalog.Transaction.Rid>,      // the job's, one open on each output
+        private readonly outputs:      Record<string, OutputFolder>,
     ) {
         this.uploading = this.uploadAll();
     }
@@ -112,9 +112,10 @@ export class OutputUploads {
 
     private async upload(file: FileReady): Promise<void> {
         const { datasetRid } = this.outputs[file.output];
+        const transactionRid = this.transactions[datasetRid];
         const filename = path.basename(file.path);
         const { size } = await fs.stat(file.path);
-        const { url } = await Forge.API.Runtime.getSignedOutputUrl(this.api, this.jobRid, datasetRid, { filename });
+        const { url } = await Catalog.API.Dataset.getSignedWriteUrl(this.api, datasetRid, transactionRid, { filename });
 
         await axios.put(url, createReadStream(file.path), {
             headers:          { 'content-length': String(size) },
@@ -122,7 +123,7 @@ export class OutputUploads {
             maxContentLength: Infinity,
         });
 
-        await Forge.API.Runtime.registerOutputFile(this.api, this.jobRid, datasetRid, {
+        await Catalog.API.Dataset.registerFile(this.api, datasetRid, transactionRid, {
             filename,
             bytes: size,
         });

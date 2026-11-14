@@ -2,7 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { TokenVerifier } from '@quarry/platform-kernel/auth/token-verifier';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { ForgeHarness } from '../support/forge-fixtures';
 
 /**
@@ -52,7 +52,7 @@ describe('the ForgeAgent API', () => {
 
         const { jobs } = await harness.build(starter, [datasets.out]);
         const claimed = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
-        const actingAs = await harness.get(TokenVerifier).user(claimed.token);
+        const actingAs = await harness.get(IdentityService).verifyUserToken(claimed.token);
 
         expect(actingAs.userRid).toBe(starter.userRid);
     });

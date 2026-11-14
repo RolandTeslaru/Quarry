@@ -4,6 +4,7 @@ import { Dataset } from "../Dataset/Dataset"
 import { Sync } from "../DataConnection/Sync"
 import { Source } from "../DataConnection/Source"
 import { Resource } from "../Library/Resource"
+import { Scope } from "../Gatekeeper/Scope"
 import { User } from "../Identity/User"
 import { Workspace } from "../CodeWorkspace/Workspace"
 import { Git } from "../CodeWorkspace/Git"
@@ -65,6 +66,7 @@ export namespace Recipe {
         branch:            Foundations.Branch,
         runtimeConfig:     RuntimeConfig,
         inputDatasetRids:  Dataset.Rid.array(),          // a set; the runtime matches them to the code's parameters
+        dependencies:      Scope.Schema.default({}),      // what else its runtime touches, and how: a sync's credential, read — not an input, not lineage, not its computation
         outputs:           z.record(Resource.Rid, Output)                   // each resource it writes, and how a job writes it
             .refine((outputs) => Object.keys(outputs).length > 0, "A recipe writes at least one resource"),
         compute:           Compute,
@@ -84,6 +86,28 @@ export namespace Recipe {
 
     /** The resources the recipe writes, whatever their kind. */
     export const getOutputs = (recipe: Pick<Recipe, "outputs">) => Object.keys(recipe.outputs) as Resource.Rid[]
+
+    /**
+     * What a job of the recipe may touch, as its token's scope: read on its producer (its code, or its source), its
+     * dependencies as declared, read on its inputs, write on its outputs — the higher where one appears twice.
+     * Nothing else, whatever its user may do.
+     */
+    export function getJobScope(recipe: Pick<Recipe, "producerRid" | "dependencies" | "inputDatasetRids" | "outputs">): Scope {
+        const scope: Scope = {}
+
+        Scope.allow(scope, recipe.producerRid, "read")
+
+        for (const rid of Object.keys(recipe.dependencies) as Resource.Rid[])
+            Scope.allow(scope, rid, recipe.dependencies[rid])
+
+        for (const rid of recipe.inputDatasetRids)
+            Scope.allow(scope, rid, "read")
+
+        for (const rid of getOutputs(recipe))
+            Scope.allow(scope, rid, "write")
+
+        return scope
+    }
 
     /** The datasets the recipe writes, and how a job writes each. */
     export function getDatasetOutputs(recipe: Pick<Recipe, "outputs">): Record<Dataset.Rid, OutputTransaction> {

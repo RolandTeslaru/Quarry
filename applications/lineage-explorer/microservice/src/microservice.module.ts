@@ -3,7 +3,6 @@ import { APP_GUARD } from '@nestjs/core';
 
 import { AuthGuard }                 from '@quarry/platform-kernel/auth/auth.guard';
 import { RequestIdentityMiddleware } from '@quarry/platform-kernel/auth/request-identity';
-import { TokenVerifier }             from '@quarry/platform-kernel/auth/token-verifier';
 import { HealthController }          from '@quarry/platform-kernel/http/health.controller';
 import { InfraModule }               from '@quarry/platform-kernel/infra/infra.module';
 import { DurableModule }             from '@quarry/platform-kernel/infra/durable';
@@ -40,7 +39,6 @@ import { ExplorationModule }         from '@quarry/lineage-explorer-microservice
         ExplorationController,
     ],
     providers: [
-        TokenVerifier,
         { provide: APP_GUARD, useClass: AuthGuard },
     ],
 })

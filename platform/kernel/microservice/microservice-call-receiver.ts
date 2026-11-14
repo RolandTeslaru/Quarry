@@ -5,7 +5,7 @@ import { Foundations } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RequestIdentity } from '@quarry/platform-kernel/auth/request-identity';
-import { TokenVerifier } from '@quarry/platform-kernel/auth/token-verifier';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { ServiceTokens } from './service-tokens';
 
 import MicroserviceCall = Foundations.MicroserviceCall;
@@ -28,7 +28,7 @@ export class MicroserviceCallReceiver {
 
     constructor(
         private readonly serviceTokens: ServiceTokens,
-        private readonly userTokens:    TokenVerifier,
+        private readonly identity:      IdentityService,
     ) {}
 
     public async receive<R>(
@@ -60,7 +60,7 @@ export class MicroserviceCallReceiver {
         if (actingAs.type === 'service')
             return Principal.SELF(`${caller}: ${actingAs.reason}`);
 
-        const user = await this.userTokens.user(actingAs.token);
+        const user = await this.identity.verifyUserToken(actingAs.token);
 
         return actingAs.type === 'delegate' ? Principal.delegate(user.userRid, actingAs.via) : user;
     }

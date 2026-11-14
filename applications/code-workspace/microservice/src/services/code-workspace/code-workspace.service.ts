@@ -10,15 +10,11 @@ import { RequireLive } from '@quarry/platform-kernel/db/liveness';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { IdentityClient } from '@quarry/platform-kernel/microservice/clients';
 import { CodeWorkspaceRepository } from './code-workspace.repository';
 import { CIService } from '../ci/ci.service';
 import { GitRepos } from '../git/git-repos';
 import { CodeWorkspaceWorkerClient } from './worker/code-workspace-worker.client';
 import { TEMPLATES, TEMPLATES_WIRE, type TemplateParams, type WorkspaceTemplate } from './templates';
-
-/** Minting a session's token is the service's own call: the main server mints it for the session's user. */
-const SESSIONS = Principal.SELF('code-workspace.sessions');
 
 /**
  * Code Workspaces — library resources, each a bare Git repository of
@@ -44,7 +40,6 @@ export class CodeWorkspaceService {
         private readonly gitRepos:        GitRepos,
         private readonly repository:      CodeWorkspaceRepository,
         private readonly worker:          CodeWorkspaceWorkerClient,
-        private readonly identityClient:  IdentityClient,
         public readonly ci:               CIService,
     ) {}
 
@@ -138,7 +133,7 @@ export class CodeWorkspaceService {
         const user = await this.identity.getUser(principal, principal.userRid);
 
         return {
-            token: (await this.identityClient.mintUserToken(SESSIONS, { userRid: principal.userRid, via: principal.via })).token,
+            token: await this.identity.mintUserToken(principal.userRid, principal.via),
             user:  { name: user.displayName, email: user.email },
         };
     }

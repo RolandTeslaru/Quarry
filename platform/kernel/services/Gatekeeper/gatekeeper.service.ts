@@ -10,7 +10,8 @@ const OWNER: Gatekeeper.Role.Rank = 4;
 
 /**
  * Answers "may this principal do this action on this resource?" for every
- * service. Service principals bypass checks. See docs/design/gatekeeper.md.
+ * service. Service principals bypass checks; a scoped token's user is capped
+ * by its scope. See docs/design/gatekeeper.md.
  */
 @Injectable()
 export class GatekeeperService {
@@ -114,6 +115,15 @@ export class GatekeeperService {
                 RequestMemo.set(key(rid), rank);
             }
         }
+
+        // The user's own ranks are what's remembered; a scoped token gets no more than its scope allows.
+        if (principal.type === 'user' && principal.scope)
+            for (const rid of rids) {
+                const cap = Gatekeeper.Scope.getRankCap(principal.scope, rid);
+
+                if (cap < result.get(rid)!)
+                    result.set(rid, cap);
+            }
 
         return result;
     }

@@ -6,8 +6,8 @@ import { DataConnectionHarness, type PostgresLogin } from '../support/data-conne
 
 /**
  * The credential boundary: a source's credential goes only to someone who may use it
- * (read on the credential), and its values only to a running job. They never appear
- * in anything a user gets.
+ * (read on the credential), and its values only to a job's token scoped to that source
+ * and credential. They never appear in anything a user gets.
  */
 describe('source credentials', () => {
 
@@ -75,21 +75,33 @@ describe('source credentials', () => {
 
     describe('a running job', () => {
 
+        /** What a sync job's token gives its runtime: its starter, scoped as Forge scopes the job (Forge.Recipe.getJobScope). */
+        async function asSyncJob(starter: Principal.User, sync: DataConnection.Sync): Promise<Principal.User> {
+            const recipe = await harness.getCurrentRecipe(admin, sync.outputDatasetRid);
+
+            return { ...starter, workspaceRole: 'member', via: 'forge-job', scope: Forge.Recipe.getJobScope(recipe!) };
+        }
+
         it("gets the credential's values, and its source", async () => {
             const sync = await harness.createSync(admin, source);
-            const job = await harness.runningJob(editor, sync);
 
-            const connection = await harness.dataConnection.getJobConnection({ ...editor, via: 'forge-job' }, job.rid);
+            const connection = await harness.dataConnection.getJobConnection(await asSyncJob(editor, sync), source.rid);
 
             expect(connection.source.rid).toBe(source.rid);
             expect(connection.credential).toMatchObject({ host: LOGIN.host, password: LOGIN.password });
         });
 
         it("refuses a person's own session, whatever they may read", async () => {
-            const sync = await harness.createSync(admin, source);
-            const job = await harness.runningJob(admin, sync);
+            await expect(harness.dataConnection.getJobConnection(admin, source.rid)).rejects.toBeInstanceOf(ForbiddenException);
+        });
 
-            await expect(harness.dataConnection.getJobConnection(admin, job.rid)).rejects.toBeInstanceOf(ForbiddenException);
+        it("refuses a job another source's credential, though its starter may read it: outside its scope, 404", async () => {
+            const sync = await harness.createSync(admin, source);
+            const other = await harness.sources.create(admin, {
+                parentRid: projectRid, name: 'Same login, other source', description: null, definitionId: 'postgres', config: {}, credentialRid: credential.rid, outputFolderRid: null,
+            });
+
+            await expect(harness.dataConnection.getJobConnection(await asSyncJob(editor, sync), other.rid)).rejects.toBeInstanceOf(NotFoundException);
         });
 
         it("refuses a job started by someone who can't read the credential", async () => {
@@ -100,9 +112,8 @@ describe('source credentials', () => {
                 parentRid: projectRid, name: 'Hidden login', description: null, definitionId: 'postgres', config: {}, credentialRid: hidden.rid, outputFolderRid: null,
             });
             const sync = await harness.createSync(admin, hiddenSource);
-            const job = await harness.runningJob(editor, sync);
 
-            await expect(harness.dataConnection.getJobConnection({ ...editor, via: 'forge-job' }, job.rid)).rejects.toBeInstanceOf(NotFoundException);
+            await expect(harness.dataConnection.getJobConnection(await asSyncJob(editor, sync), hiddenSource.rid)).rejects.toBeInstanceOf(NotFoundException);
         });
     });
 

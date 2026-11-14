@@ -66,8 +66,8 @@ export interface Database<T> {
  * Builds a schema's database module. A user's (or delegate's) transaction runs
  * as this process's user role with `app.user_rid` set — a member of `quarry_user`,
  * so every table's row-level security applies; the policies ask Gatekeeper's rank
- * function for that user (gatekeeper/001_initial.sql). `app.via` names a delegate's
- * job, for logs. Service transactions stay on the process's login: the owner in the
+ * function for that user (gatekeeper/001_initial.sql), capped by `app.scope`, the
+ * token's scope, when it has one. `app.via` names a delegate's job, for logs. Service transactions stay on the process's login: the owner in the
  * main server, which RLS doesn't restrict; a service's own login elsewhere.
  */
 export function defineDatabase<T>(): Database<T> {
@@ -75,8 +75,9 @@ export function defineDatabase<T>(): Database<T> {
         asUser: (principal, fn) =>
             db().transaction().execute(async (trx) => {
                 const via = principal.type === 'delegate' ? principal.via : '';
+                const scope = principal.type === 'user' && principal.scope ? JSON.stringify(principal.scope) : '';
 
-                await sql`select set_config('app.user_rid', ${principal.userRid}, true), set_config('app.via', ${via}, true)`.execute(trx);
+                await sql`select set_config('app.user_rid', ${principal.userRid}, true), set_config('app.via', ${via}, true), set_config('app.scope', ${scope}, true)`.execute(trx);
                 await sql`set local role ${sql.id(getLogin().userRole)}`.execute(trx);
 
                 return fn(trx as unknown as Transaction<T>);

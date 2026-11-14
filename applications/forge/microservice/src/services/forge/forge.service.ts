@@ -5,7 +5,8 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
-import { CatalogClient, IdentityClient } from '@quarry/platform-kernel/microservice/clients';
+import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { ForgeRepository } from './repository/forge.repository';
 import type { PlannedJob } from '../job/job.repository';
 import { RecipeService } from '../recipe/recipe.service';
@@ -33,7 +34,7 @@ export class ForgeService {
 
         private readonly jobs:       JobService,
         private readonly catalog:    CatalogClient,
-        private readonly identity:   IdentityClient,
+        private readonly identity:   IdentityService,
         private readonly repository: ForgeRepository,
         private readonly realtime:   RealtimeService,
         
@@ -204,8 +205,8 @@ export class ForgeService {
 
     /**
      * Grants the claim: once per attempt, from scheduled. 409 if this attempt isn't waiting to be claimed.
-     * Each input is pinned to its latest version now. With the claim, a token for the build's starter:
-     * the job's runtime acts as them.
+     * Each input is pinned to its latest version now. With the claim, a token for the build's starter, scoped
+     * to the job's own resources: the job's runtime acts as them, there and nowhere else.
      */
     public async claimJob(rid: Forge.Job.Rid, attempt: number): Promise<Forge.API.Agent.Claim.Response> {
         const waiting = await this.jobs.getJob(AGENT, rid);
@@ -239,11 +240,12 @@ export class ForgeService {
                 incrementalOutputs.push(datasetRid);
         }
 
+        
         return {
             job,
             recipe,
             incrementalStates: await this.catalog.getIncrementalStates(AGENT, { datasetRids: incrementalOutputs }),
-            token: (await this.identity.mintUserToken(AGENT, { userRid: build.createdBy!, via: 'forge-job' })).token,
+            token: await this.identity.mintUserToken(build.createdBy!, 'forge-job', Forge.Recipe.getJobScope(recipe)),
         };
     }
 

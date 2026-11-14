@@ -2,7 +2,6 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { Transport, type MicroserviceOptions } from '@nestjs/microservices';
 import type { Foundations } from '@quarry/shared/domain';
-import { TokenVerifier } from '@quarry/platform-kernel/auth/token-verifier';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { IdentityModule } from '@quarry/platform-kernel/services/Identity/identity.module';
 import { MicroserviceCallReceiver } from './microservice-call-receiver';
@@ -22,7 +21,7 @@ export class MicroserviceCallsModule {
             module:    MicroserviceCallsModule,
             global:    true,
             imports:   [IdentityModule],
-            providers: [{ provide: SERVICE_NAME, useValue: options.service }, ServiceTokens, MicroserviceCaller, MicroserviceCallReceiver, TokenVerifier],
+            providers: [{ provide: SERVICE_NAME, useValue: options.service }, ServiceTokens, MicroserviceCaller, MicroserviceCallReceiver],
             exports:   [SERVICE_NAME, ServiceTokens, MicroserviceCaller, MicroserviceCallReceiver],
         };
     }

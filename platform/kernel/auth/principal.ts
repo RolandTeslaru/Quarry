@@ -1,4 +1,4 @@
-import { Identity } from '@quarry/shared/domain';
+import type { Gatekeeper, Identity } from '@quarry/shared/domain';
 
 /**
  * Who is acting. Every repository method and every gated service method takes
@@ -17,6 +17,11 @@ export namespace Principal {
          * someone's own session. Gatekeeper never reads it: only a route that must refuse a person checks it.
          */
         readonly via?:          string;
+        /**
+         * What the token may do at most, by resource (a Forge job's own inputs and outputs); absent: everything
+         * the user may. Gatekeeper and the RLS policies cap the user's rank with it; a scoped token is never an admin.
+         */
+        readonly scope?:        Gatekeeper.Scope;
     }
 
     /**

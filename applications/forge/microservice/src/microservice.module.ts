@@ -3,7 +3,6 @@ import { APP_GUARD } from '@nestjs/core';
 
 import { AuthGuard }                                     from '@quarry/platform-kernel/auth/auth.guard';
 import { RequestIdentityMiddleware }                     from '@quarry/platform-kernel/auth/request-identity';
-import { TokenVerifier }                                 from '@quarry/platform-kernel/auth/token-verifier';
 import { HealthController }                              from '@quarry/platform-kernel/http/health.controller';
 import { InfraModule }                                   from '@quarry/platform-kernel/infra/infra.module';
 import { DurableQueueInternalController, DurableModule } from '@quarry/platform-kernel/infra/durable';
@@ -19,7 +18,6 @@ import { ForgeModule }                                   from '@quarry/forge-mic
 import { ForgeController }                               from '@quarry/forge-microservice/services/forge/controllers/http.controller';
 import { ForgeAgentController }                          from '@quarry/forge-microservice/services/forge/controllers/agent-http.controller';
 import { JobController }                                 from '@quarry/forge-microservice/services/job/controllers/http.controller';
-import { JobRuntimeController }                          from '@quarry/forge-microservice/services/job/controllers/runtime-http.controller';
 import { ForgeMicroserviceController }                   from '@quarry/forge-microservice/microservice.controller';
 
 /**
@@ -44,8 +42,6 @@ import { ForgeMicroserviceController }                   from '@quarry/forge-mic
         HealthController,
         ForgeController,
         JobController,
-        // /api/forge/jobs/… for a running job's runtime
-        JobRuntimeController,
         // /api/forge-agent/… — the ForgeAgent token only
         ForgeAgentController,
         ForgeMicroserviceController,
@@ -53,7 +49,6 @@ import { ForgeMicroserviceController }                   from '@quarry/forge-mic
         DurableQueueInternalController,
     ],
     providers: [
-        TokenVerifier,
         { provide: APP_GUARD, useClass: AuthGuard },
     ],
 })

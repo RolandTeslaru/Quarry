@@ -6,7 +6,7 @@ import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realt
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
-import { IdentityClient } from '@quarry/platform-kernel/microservice/clients';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { CheckRunRepository, type NewCheckRun, type QueuedCheckRuns } from './check-run.repository';
 import { GitRepos } from '../git/git-repos';
 import { getErrorMessage, getLogTail, getParseFailedSteps, layOutSteps, readCheckConfig } from './check-config';
@@ -33,7 +33,7 @@ export class CIService {
 
         private readonly repository:    CheckRunRepository,
         private readonly gitRepos:      GitRepos,
-        private readonly identity:      IdentityClient,
+        private readonly identity:      IdentityService,
         private readonly realtime:      RealtimeService,
         private readonly publisher:     PublisherService,
         @InjectDurableQueue(CI.DurableQueue.RunCheck)
@@ -131,7 +131,7 @@ export class CIService {
         this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
 
         const config = await readCheckConfig(this.gitRepos, checkRun.workspaceRid, checkRun.commit);
-        const { token } = await this.identity.mintUserToken(WORKER, { userRid: checkRun.pushedBy!, via: 'check' });
+        const token = await this.identity.mintUserToken(checkRun.pushedBy!, 'check');
 
         return { checkRun, steps: config.steps, token };
     }
