@@ -25,7 +25,7 @@ const COLLAPSIBLE = cn(
     'max-sm:invisible max-sm:opacity-0',
 )
 
-const SECTION_LABEL = cn(COLLAPSIBLE, 'px-3 py-3 text-[10px] font-semibold tracking-[1.2px] text-muted-foreground')
+const SECTION_LABEL = cn(COLLAPSIBLE, 'px-3 py-3 text-[11px] font-semibold tracking-wider uppercase text-muted-foreground')
 
 // Every link's icon sits in a 32px slot (`NavIcon`): app glyphs fill it, 16px icons are
 // centred in it. With the sidebar's 8px and the link's 4px padding, every icon is

@@ -24,15 +24,15 @@ export function ChoiceList<Value extends string>({ value, choices, onChange, cla
         <RadioGroup
             value={value}
             onValueChange={next => onChange(next as Value)}
-            className={cn('gap-0 overflow-hidden rounded-lg border', className)}
+            className={cn('surface gap-0 overflow-hidden rounded-lg border', className)}
             {...props}
         >
             {(Object.keys(choices) as Value[]).map(choice => (
                 <label
                     key={choice}
                     className={cn(
-                        'flex cursor-pointer items-start gap-3 border-b px-3 py-2.5 last:border-b-0',
-                        value === choice ? 'bg-accent' : 'hover:bg-accent/50',
+                        'flex cursor-pointer items-start gap-3 border-b border-b-secondary px-3 py-2.5 last:border-b-0',
+                        value === choice ? 'bg-accent' : 'hover:bg-muted',
                     )}
                 >
                     <RadioGroupItem value={choice} className='mt-0.5' />

@@ -6,7 +6,7 @@ import type { DataConnection, Forge } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { dateTime } from '@/utils/format'
+import { DateTime } from '@/components/DateTime'
 
 interface Props {
     sync: DataConnection.Sync
@@ -60,8 +60,8 @@ export function RunHistory({ sync }: Props) {
                                     <Table.Cell>
                                         <BuildStatus status={build.status} />
                                     </Table.Cell>
-                                    <Table.Cell>{dateTime(build.createdAt)}</Table.Cell>
-                                    <Table.Cell>{dateTime(build.finishedAt)}</Table.Cell>
+                                    <Table.Cell><DateTime value={build.createdAt} /></Table.Cell>
+                                    <Table.Cell><DateTime value={build.finishedAt} /></Table.Cell>
                                     <Table.Cell>
                                         <RunDetails build={build} />
                                     </Table.Cell>

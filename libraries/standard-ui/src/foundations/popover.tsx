@@ -88,7 +88,7 @@ const Content: PopoverComponents.Content = ({
 Content.displayName = PopoverPrimitive.Content.displayName
 
 const popoverItemVariants = cva(
-    'cursor-pointer font-roboto-mono relative gap-2 px-2 py-[6px] rounded-lg flex text-xs border border-transparent ',
+    'cursor-pointer relative gap-2 px-2 py-[6px] rounded-lg flex text-xs border border-transparent ',
     {
         variants: {
             variant: {

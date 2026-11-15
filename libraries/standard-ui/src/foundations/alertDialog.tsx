@@ -102,14 +102,14 @@ const Footer: AlertDialogComponents.Footer = ({ className, ...rest }) => (
 
 const Title: AlertDialogComponents.Title = ({ className, ...rest }) => (
     <AlertDialogPrimitive.Title
-        className={cn('text-lg  text-foreground antialiased font-semibold font-roboto-mono', className)}
+        className={cn('type-section-title', className)}
         {...rest}
     />
 )
 
 const Description: AlertDialogComponents.Description = ({ className, ...rest }) => (
     <AlertDialogPrimitive.Description
-        className={cn('text-sm text-muted-foreground max-w-[500px] font-inter', className)}
+        className={cn('text-sm text-muted-foreground max-w-[500px]', className)}
         {...rest}
     />
 )

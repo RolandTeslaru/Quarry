@@ -123,7 +123,7 @@ const CommandBarCommand = React.forwardRef<HTMLButtonElement, CommandProps>(
                 className={cn(commandBarCommandVariants({ variant: disabled ? 'disabled' : 'default' }), className)}
                 {...props}
             >
-                <span className='text-xs font-roboto-mono'>{label}</span>
+                <span className='text-xs'>{label}</span>
                 <span className={shortcutStyles}>
                     {shortcut.label ? shortcut.label.toUpperCase() : shortcut.shortcut.toUpperCase()}
                 </span>

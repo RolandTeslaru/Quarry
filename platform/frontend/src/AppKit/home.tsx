@@ -129,7 +129,7 @@ function Title({ className, children, ...props }: ComponentProps<'h1'>) {
     return (
         <h1
             data-slot='app-home-title'
-            className={cn('self-end text-5xl font-semibold tracking-tight text-foreground [grid-area:title]', className)}
+            className={cn('self-end type-hero [grid-area:title]', className)}
             {...props}
         >
             {children ?? app.label}
@@ -218,8 +218,8 @@ function Section({ title, meta, actions, className, children, ...props }: Sectio
     return (
         <section data-slot='app-home-section' className={cn('px-6 py-5', className)} {...props}>
             <div className='mb-3 flex min-h-8 items-center gap-2'>
-                <h2 className='text-sm font-semibold text-foreground'>{title}</h2>
-                {meta && <span className='text-xs text-muted-foreground'>{meta}</span>}
+                <h2 className='type-section-title'>{title}</h2>
+                {meta && <span className='type-secondary'>{meta}</span>}
                 {actions && <Actions>{actions}</Actions>}
             </div>
             {children}

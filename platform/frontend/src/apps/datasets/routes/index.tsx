@@ -6,7 +6,8 @@ import { Home } from '@/AppKit'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceLink } from '@/components/ResourceLink'
-import { dateTime, number } from '@/utils/format'
+import { DateTime } from '@/components/DateTime'
+import { number } from '@/utils/format'
 
 export const Route = createFileRoute('/_shell/datasets/')({
     component: DatasetsHome,
@@ -72,7 +73,7 @@ function DatasetsHome() {
                                             <ResourceLink resource={dataset} />
                                         </Table.Cell>
                                         <Table.Cell>{number(dataset.lastSequence)}</Table.Cell>
-                                        <Table.Cell>{dateTime(dataset.updatedAt)}</Table.Cell>
+                                        <Table.Cell><DateTime value={dataset.updatedAt} /></Table.Cell>
                                     </Table.Row>
                                 ))}
                             </Table.Body>

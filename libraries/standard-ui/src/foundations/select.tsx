@@ -220,13 +220,14 @@ const Item: SelectComponents.Item = ({ className, children, size, description, .
                 // not mirrored into the closed trigger via Select.Value.
                 <div className='flex min-w-0 flex-col gap-0.5'>
                     <SelectPrimitive.ItemText>
-                        <span>{children}</span>
+                        <span className='flex min-w-0 items-center gap-2'>{children}</span>
                     </SelectPrimitive.ItemText>
                     <span data-slot='select-item-description' className='text-muted-foreground text-xs font-normal whitespace-normal'>{description}</span>
                 </div>
             ) : (
+                // A row: an icon beside the text, here and in the trigger's copy of it (svgs are blocks otherwise).
                 <SelectPrimitive.ItemText>
-                    <span>{children}</span>
+                    <span className='flex min-w-0 items-center gap-2'>{children}</span>
                 </SelectPrimitive.ItemText>
             )}
         </SelectPrimitive.Item>

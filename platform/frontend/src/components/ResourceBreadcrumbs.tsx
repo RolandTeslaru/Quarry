@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import type { Library } from '@quarry/shared/domain'
@@ -7,11 +7,13 @@ import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 
 interface Props {
-    rid: Library.Resource.Rid
+    rid:   Library.Resource.Rid
+    /** A crumb before the resource's folders: the app's own root, as the Library's. */
+    root?: ReactNode
 }
 
 /** An app navbar's breadcrumbs for a library resource: its folders, then its name as the title. */
-export function ResourceBreadcrumbs({ rid }: Props) {
+export function ResourceBreadcrumbs({ rid, root }: Props) {
     const [path, [pathRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, rid),
         query => [query.path(rid)],
@@ -22,6 +24,13 @@ export function ResourceBreadcrumbs({ rid }: Props) {
 
     return (
         <App.Nav.Breadcrumbs>
+            {root && (
+                <>
+                    <Breadcrumb.Item>{root}</Breadcrumb.Item>
+                    <Breadcrumb.Separator />
+                </>
+            )}
+
             {ancestors.map(ancestor => (
                 <Fragment key={ancestor.rid}>
                     <Breadcrumb.Item>

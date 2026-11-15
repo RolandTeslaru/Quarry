@@ -1,5 +1,6 @@
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
 import { Form } from '@quarry/standard-ui/foundations/form'
+import { HelpTip } from '@quarry/standard-ui/foundations/helpTip'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
@@ -52,13 +53,13 @@ export function MappingStep({ form, objectType }: Props) {
 
             {kind !== 'create' && (
                 <p className='flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground'>
-                    The
+                    Whoever runs it picks the
                     <span className='inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-medium text-foreground'>
                         <TypeIcon ui={objectType.ui} size={16} />
                         {objectParameter.displayName}
                     </span>
-                    parameter picks the object to modify
-                    {kind === 'create-or-modify' && '; left empty, it creates one'}.
+                    to change, in its form
+                    {kind === 'create-or-modify' && '; left empty, it adds a new one'}.
                 </p>
             )}
 
@@ -66,7 +67,14 @@ export function MappingStep({ form, objectType }: Props) {
                 <div className={`${ROW} pb-1 text-xs text-muted-foreground`}>
                     <span>Property</span>
                     <span />
-                    <span>Map to</span>
+                    <span className='flex items-center gap-1'>
+                        Map to
+                        <HelpTip label='About mapping'>
+                            Where the property’s new value comes from when someone runs the action. Its own name: a field in the
+                            action’s form, filled in by whoever runs it. Static value: the same value every time. Current user and
+                            Current time: who runs it, and when. Generated ID: a new unique ID. Not mapped: left as it is.
+                        </HelpTip>
+                    </span>
                     <span />
                 </div>
 

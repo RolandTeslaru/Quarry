@@ -158,6 +158,7 @@ const preset: Config = {
                 background: 'var(--background)',
                 foreground: 'var(--foreground)',
                 'placeholder-foreground': 'var(--placeholder-foreground)',
+                'disabled-foreground': 'var(--disabled-foreground)',
                 primary: {
                     DEFAULT: 'var(--primary)',
                     foreground: 'var(--primary-foreground)',

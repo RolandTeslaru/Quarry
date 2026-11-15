@@ -66,10 +66,10 @@ export type ActionTypeForm = UseFormReturn<FormInput, unknown, FormOutput>
 
 
 export const STEPS = [
-    { id: 'action-type', title: 'Action type',   description: 'The object type it changes, and how.' },
-    { id: 'mapping',     title: 'Mapping',       description: 'Where each property’s new value comes from: the form, or a value of its own.' },
-    { id: 'metadata',    title: 'Metadata',      description: 'What it’s called in apps and in code.' },
-    { id: 'location',    title: 'Save location', description: 'Where it lives in the Library.' },
+    { id: 'action-type', title: 'Action type',   description: 'The object type it changes, and what it does: create, change or delete its objects.' },
+    { id: 'mapping',     title: 'Mapping',       description: 'For each property, where its new value comes from when someone runs the action: a field in its form, or a fixed value.' },
+    { id: 'metadata',    title: 'Metadata',      description: 'Its name: what people see, and what code calls it.' },
+    { id: 'location',    title: 'Save location', description: 'Where it’s kept in the Library.' },
 ] as const satisfies readonly DialogSDK.WizardTemplate.Step[]
 
 export type StepId = (typeof STEPS)[number]['id']
@@ -89,25 +89,25 @@ export const KINDS: Record<Kind, { icon: IconName; title: string; description: s
     'create': {
         icon:        'cube-add',
         title:       'Create object',
-        description: 'Adds a new object. Its primary key comes from the form or is generated.',
+        description: 'Adds a new object, with the values filled in its form.',
         verb:        'Create',
     },
     'modify': {
         icon:        'edit',
         title:       'Modify object',
-        description: 'Edits the object picked in the form. Only the properties it maps are written.',
+        description: 'Changes an object picked in its form. Only the properties you map are changed.',
         verb:        'Modify',
     },
     'create-or-modify': {
         icon:        'insert',
         title:       'Modify or create object',
-        description: 'Edits the object picked, or creates a new one when none is.',
+        description: 'Changes the object picked in its form, or adds a new one when none is picked.',
         verb:        'Create or modify',
     },
     'delete': {
         icon:        'cube-remove',
         title:       'Delete object',
-        description: 'Deletes the object picked in the form.',
+        description: 'Deletes the object picked in its form.',
         verb:        'Delete',
     },
 }

@@ -45,7 +45,7 @@ function Content({ className, sideOffset = 0, children, ...props }: Tooltip.Cont
            data-[side=top]:slide-in-from-bottom-2
            z-50 w-fit
            origin-(--radix-tooltip-content-transform-origin)
-           rounded-md px-3 py-1.5 text-xs text-balance`,
+           rounded-md px-3 py-1.5 text-xs font-medium text-balance`,
                     className,
                 )}
                 {...props}

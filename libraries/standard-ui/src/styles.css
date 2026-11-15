@@ -64,7 +64,7 @@ body {
 }
 
 code {
-    font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+    font-family: var(--font-mono);
 }
 
 *::-webkit-scrollbar {
@@ -91,7 +91,10 @@ code {
 :root,
 .light {
     --background: theme(--color-gray-100);
-    --foreground: #2c1810;
+    /* Two text colours and a disabled one, from Blueprint's palette (docs/design/typography.md §2): content, and what describes it. */
+    --foreground: #1c2127;
+    --muted-foreground: #5f6b7c;
+    --disabled-foreground: #abb3bf;
 
     --surface: #ffffff;
     --surface-panel: #ffffff;
@@ -104,10 +107,10 @@ code {
     --material-opacity-sidebar: 80%;
 
     --card: var(--surface);
-    --card-foreground: theme(--color-stone-600);
+    --card-foreground: var(--foreground);
 
     --popover: theme(--color-white);
-    --popover-foreground: theme(--color-black);
+    --popover-foreground: var(--foreground);
     --popover-border: var(--border);
 
     --primary: theme(--color-sky-600);
@@ -116,19 +119,20 @@ code {
     --primary-hover: theme(--color-sky-700);
     --ring: color-mix(in oklch, theme(--color-sky-400) 55%, transparent);
 
-    --secondary: var(--color-neutral-200);
-    --secondary-foreground: var(--color-neutral-700);
+    /* Tints from Blueprint's light grays, as the dark theme's are from its dark grays (Foundry measured: selected
+       #F0F1F4, hover #F7F8FA): light gray 4 for what's highlighted or selected, light gray 5 for hover. */
+    --secondary: #edeff2;
+    --secondary-foreground: var(--foreground);
 
-    --accent: theme(--color-neutral-300);
-    --accent-foreground: theme(--color-neutral-700);
+    --accent: #edeff2;
+    --accent-foreground: var(--foreground);
 
     --destructive: theme(--color-red-500);
     /* Blueprint's light divider tint; 18% lands on Foundry's rendered rgb(211 212 214) over white panels. */
     --border: rgba(17, 20, 24, 0.18);
-    --separator: rgb(190 188 186);
+    --separator: #c5cbd3;
 
-    --muted: oklch(95.2% 0 0);
-    --muted-foreground: theme(--color-neutral-500);
+    --muted: #f6f7f9;
 
     /* Status surfaces — notifications (NotificationSDK) and other status messages */
     --success-background: theme(--color-emerald-100);
@@ -144,7 +148,7 @@ code {
     --input-shadow: 0 1px 1px rgb(0 0 0 / 0.1);
 
     --radius: 8px;
-    --canvas-dot: #8f867f;
+    --canvas-dot: #abb3bf;
 
     --port-Message: theme(--color-blue-400);
     --port-Message-foreground: theme(--color-blue-400);
@@ -217,6 +221,7 @@ code {
     /* Translucent, so a hover reads the same on every layer. */
     --muted: color-mix(in srgb, var(--gray-3) 15%, transparent);
     --muted-foreground: var(--light-gray-1);
+    --disabled-foreground: color-mix(in srgb, var(--light-gray-1) 60%, transparent);
 
     --success-background: theme(--color-emerald-950);
     --success-foreground: theme(--color-emerald-400);
@@ -239,6 +244,70 @@ code {
     --ring: color-mix(in oklch, #4c90f0 55%, transparent);
     --canvas-dot: var(--dark-gray-5);
     --placeholder-foreground: var(--gray-2);
+}
+
+/*
+ * Text roles (docs/design/typography.md §3): size, line height, weight and colour in one class, so an element takes a
+ * role, never a size. `type-`, not `text-`: tailwind-merge would read `text-label` as a colour and drop the real one.
+ * A role's colour gives way to a colour class on the same element (`type-secondary text-destructive`).
+ */
+@utility type-hero {
+    font-size: 3rem;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--foreground);
+}
+
+@utility type-page-title {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    font-weight: 600;
+    color: var(--foreground);
+}
+
+@utility type-section-title {
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: 600;
+    color: var(--foreground);
+}
+
+@utility type-body {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+    color: var(--foreground);
+}
+
+@utility type-label {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+    color: var(--foreground);
+}
+
+@utility type-secondary {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 400;
+    color: var(--muted-foreground);
+}
+
+@utility type-column-header {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+}
+
+@utility type-eyebrow {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
 }
 
 @theme inline {
