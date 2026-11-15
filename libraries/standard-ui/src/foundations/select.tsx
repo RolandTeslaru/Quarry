@@ -222,7 +222,7 @@ const Item: SelectComponents.Item = ({ className, children, size, description, .
                     <SelectPrimitive.ItemText>
                         <span>{children}</span>
                     </SelectPrimitive.ItemText>
-                    <span className='text-muted-foreground text-xs font-normal whitespace-normal'>{description}</span>
+                    <span data-slot='select-item-description' className='text-muted-foreground text-xs font-normal whitespace-normal'>{description}</span>
                 </div>
             ) : (
                 <SelectPrimitive.ItemText>

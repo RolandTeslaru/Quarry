@@ -26,12 +26,13 @@ async function openInQuarry(quarry: Quarry, rid: Library.Resource.Rid): Promise<
  * The path in a reference replaced by the resource's RID, and the path kept
  * as a comment at the end of the line — the line stays readable.
  */
-async function useRid(uri: vscode.Uri, reference: Reference.Schema, rid: Library.Resource.Rid): Promise<void> {
+async function useRid(uriString: string, reference: Reference.Schema, rid: Library.Resource.Rid): Promise<void> {
+    const uri = vscode.Uri.parse(uriString)
     const document = await vscode.workspace.openTextDocument(uri)
     const start = document.positionAt(reference.start)
     const end = document.positionAt(reference.end)
 
-    // Only if the code hasn't changed under the lens since it was drawn.
+    // Only if the code hasn't changed under the hover since it was shown.
     if (document.getText(new vscode.Range(start, end)) !== reference.value)
         return
 

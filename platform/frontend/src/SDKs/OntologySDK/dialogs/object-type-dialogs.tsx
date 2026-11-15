@@ -8,12 +8,13 @@ import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Textarea } from '@quarry/standard-ui/foundations/textarea'
-import { type Catalog, Dataset, Library, Ontology } from '@quarry/shared/domain'
+import { Dataset, Library, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { DEFAULT_OBJECT_TYPE_UI } from '../ui/ObjectTypeIcon'
+import { DEFAULT_OBJECT_TYPE_UI } from '../ui/TypeIcon'
+import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
 import { ObjectTypeUiPicker } from '../ui/ObjectTypeUiPicker'
 import { OntologySDK } from '../sdk'
 
@@ -80,9 +81,10 @@ type FormInput  = z.input<typeof Schema>
 type FormOutput = z.output<typeof Schema>
 
 const STEPS = [
-    { id: 'datasource', title: 'Datasource', description: 'The dataset whose rows are the objects: one row, one object.' },
-    { id: 'metadata',   title: 'Metadata',   description: 'What it’s called in apps and in code, and where it lives in the Library.' },
-    { id: 'properties', title: 'Properties', description: 'The columns it maps, and the properties that identify and title an object.' },
+    { id: 'datasource', title: 'Datasource',    description: 'The dataset whose rows are the objects: one row, one object.' },
+    { id: 'metadata',   title: 'Metadata',      description: 'What it’s called in apps and in code.' },
+    { id: 'properties', title: 'Properties',    description: 'The columns it maps, and the properties that identify and title an object.' },
+    { id: 'location',   title: 'Save location', description: 'Where it lives in the Library.' },
 ] as const
 
 type StepId = (typeof STEPS)[number]['id']
@@ -90,31 +92,24 @@ type StepId = (typeof STEPS)[number]['id']
 /** What each step asks for — validated before Next leaves it. */
 const FIELDS: Record<StepId, (keyof FormInput)[]> = {
     datasource: ['backingDatasetRid'],
-    metadata:   ['ui', 'name', 'pluralDisplayName', 'apiName', 'description', 'parentRid'],
+    metadata:   ['ui', 'name', 'pluralDisplayName', 'apiName', 'description'],
     properties: ['properties', 'primaryKey', 'titleProperty'],
+    location:   ['parentRid'],
 }
 
-/** A property per column a property can map: `binary` ones have no property type. */
-function getPropertyRows(schema: Catalog.ColumnSchema): PropertyRow[] {
-    const rows: PropertyRow[] = []
+/** The plural suggested for a name, until the user writes their own: Entity → Entities, Address → Addresses. */
+function getSuggestedPlural(name: string): string {
+    if (!name)
+        return ''
 
-    for (const column of schema.columns) {
-        const type = Ontology.Property.getTypeOf(column.type)
+    if (/[^aeiou]y$/i.test(name))
+        return `${name.slice(0, -1)}ies`
 
-        if (type)
-            rows.push({
-                column:      column.name,
-                type,
-                displayName: Ontology.Naming.getDisplayName(column.name),
-                apiName:     Ontology.Naming.getCamelCase(column.name),
-            })
-    }
+    if (/(s|x|z|ch|sh)$/i.test(name))
+        return `${name}es`
 
-    return rows
+    return `${name}s`
 }
-
-/** The plural suggested for a name, until the user writes their own. */
-const getSuggestedPlural = (name: string) => name ? `${name}s` : ''
 
 interface Props {
     /** Where it goes, if known (the Library folder it was started from); otherwise its dataset's folder. */
@@ -149,7 +144,7 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
 
     const submitting = form.formState.isSubmitting
 
-    // Another dataset: its own columns, read when Next leaves this step. Placed beside it unless placed already.
+    // Another dataset: its own columns, checked when Next leaves this step. Placed beside it unless placed already.
     function selectDataset(dataset: Library.Resource.Base) {
         form.setValue('backingDatasetRid', dataset.rid, { shouldValidate: true })
         properties.replace([])
@@ -162,9 +157,6 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
 
     /** Its columns, as the properties to start from — or why it has none. Kept when coming back to the same dataset. */
     async function readDataset(): Promise<boolean> {
-        if (form.getValues('properties').length > 0)
-            return true
-
         const datasetRid = form.getValues('backingDatasetRid') as Dataset.Rid
 
         try {
@@ -175,8 +167,6 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
 
                 return false
             }
-
-            properties.replace(getPropertyRows(view.schema))
 
             return true
         }
@@ -214,7 +204,7 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
 
     async function submit(request: FormOutput) {
         try {
-            const objectType = await OntologySDK.actions.createObjectType(request)
+            const objectType = await OntologySDK.actions.objectType.create(request)
 
             NotificationSDK.toast.success(`Created object type ${objectType.name}`)
             DialogSDK.actions.pop(dialog.entry.dialogId)
@@ -271,6 +261,25 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
                                     properties={properties}
                                 />
                             )
+
+                        case 'location':
+                            return (
+                                <Form.Field control={form.control} name='parentRid' render={({ field }) => (
+                                    <Form.Item>
+                                        <Form.Label>Location</Form.Label>
+                                        <Form.Description>The project or folder it's saved to.</Form.Description>
+                                        <Form.Control>
+                                            <ResourceInput
+                                                value={(field.value as Library.Resource.Rid | undefined) ?? null}
+                                                onChange={location => field.onChange(location.rid)}
+                                                accept={['project', 'folder']}
+                                                placeholder='Choose a project or folder…'
+                                            />
+                                        </Form.Control>
+                                        <Form.Message />
+                                    </Form.Item>
+                                )} />
+                            )
                     }
                 }}
             />
@@ -285,7 +294,7 @@ interface MetadataStepProps {
     onRename: (name: string) => void
 }
 
-/** Its icon, names, description and place in the Library. */
+/** Its icon, names and description. */
 function MetadataStep({ form, onRename }: MetadataStepProps) {
     return (
         <>
@@ -328,7 +337,7 @@ function MetadataStep({ form, onRename }: MetadataStepProps) {
                     <Form.Label>API name</Form.Label>
                     <Form.Description>What code calls it: PascalCase, unique in the ontology.</Form.Description>
                     <Form.Control>
-                        <Input {...field} className='font-mono' placeholder='FlightAlert' />
+                        <Input {...field} placeholder='FlightAlert' />
                     </Form.Control>
                     <Form.Message />
                 </Form.Item>
@@ -339,21 +348,6 @@ function MetadataStep({ form, onRename }: MetadataStepProps) {
                     <Form.Label>Description</Form.Label>
                     <Form.Control>
                         <Textarea {...field} value={field.value ?? ''} placeholder='Optional' />
-                    </Form.Control>
-                    <Form.Message />
-                </Form.Item>
-            )} />
-
-            <Form.Field control={form.control} name='parentRid' render={({ field }) => (
-                <Form.Item>
-                    <Form.Label>Location</Form.Label>
-                    <Form.Control>
-                        <ResourceInput
-                            value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                            onChange={location => field.onChange(location.rid)}
-                            accept={['project', 'folder']}
-                            placeholder='Choose a project or folder…'
-                        />
                     </Form.Control>
                     <Form.Message />
                 </Form.Item>
@@ -411,6 +405,27 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
             form.setValue('titleProperty', apiName)
     }
 
+    // A row for every column no row maps yet, in the dataset's order.
+    function addAllColumns() {
+        const mapped = new Set<string>()
+
+        for (const row of form.getValues('properties'))
+            mapped.add(row.column)
+
+        for (const column of Object.keys(columns)) {
+            if (mapped.has(column))
+                continue
+
+            // Focus stays on the button: there's no one row to type into.
+            properties.append({
+                column,
+                type:        columns[column],
+                displayName: Ontology.Naming.getDisplayName(column),
+                apiName:     Ontology.Naming.getCamelCase(column),
+            }, { shouldFocus: false })
+        }
+    }
+
     // The first column no row maps yet, or the first column.
     function addProperty() {
         const mapped = new Set<string>()
@@ -438,18 +453,20 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
         <>
             {/* The rows scroll on their own: the header, Add property, and the key and title stay in view. */}
             <section className='flex min-h-0 flex-1 flex-col'>
-                <div className='grid shrink-0 grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)_minmax(0,1fr)_2rem] gap-2 border-b pb-1.5 text-xs text-muted-foreground'>
-                    <span>Column</span>
-                    <span>Type</span>
-                    <span>Name</span>
-                    <span>API name</span>
-                </div>
+                {rows.length > 0 && (
+                    <div className='grid shrink-0 grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)_minmax(0,1fr)_2rem] gap-2 pb-1 text-xs text-muted-foreground'>
+                        <span>Column</span>
+                        <span>Type</span>
+                        <span>Name</span>
+                        <span>API name</span>
+                    </div>
+                )}
 
                 <div className='flex min-h-0 flex-col overflow-y-auto'>
                     {properties.fields.map((property, index) => (
                         <div
                             key={property.id}
-                            className='grid grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)_minmax(0,1fr)_2rem] items-start gap-2 border-b py-1.5'
+                            className='grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)_minmax(0,1fr)_2rem] items-start gap-2 py-1'
                         >
                             <Form.Field control={form.control} name={`properties.${index}.column`} render={({ field }) => (
                                 <Form.Item>
@@ -469,7 +486,9 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                                 </Form.Item>
                             )} />
 
-                            <span className='py-1.5 font-mono text-xs text-muted-foreground'>{rows[index]?.type}</span>
+                            <span className='flex h-7 items-center'>
+                                {rows[index] && <PropertyTypeIcon type={rows[index].type} />}
+                            </span>
 
                             <Form.Field control={form.control} name={`properties.${index}.displayName`} render={({ field }) => (
                                 <Form.Item>
@@ -487,7 +506,6 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                                             size='sm'
                                             {...field}
                                             onChange={event => renameProperty(index, event.target.value)}
-                                            className='font-mono'
                                         />
                                     </Form.Control>
                                     <Form.Message />
@@ -505,9 +523,24 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                     ))}
                 </div>
 
-                <Button type='button' variant='minimal' icon='plus' className='mt-1 shrink-0 self-start' onClick={addProperty}>
-                    Add property
-                </Button>
+                {rows.length === 0 && (
+                    <p className='py-2 text-sm text-muted-foreground'>No properties yet: add the columns that describe an object, or all of them.</p>
+                )}
+
+                <div className='mt-1 flex shrink-0 items-center gap-1'>
+                    <Button type='button' variant='minimal' icon='plus' onClick={addProperty}>
+                        Add property
+                    </Button>
+                    <Button
+                        type='button'
+                        variant='minimal'
+                        icon='add-column-right'
+                        disabled={rows.length >= Object.keys(columns).length}
+                        onClick={addAllColumns}
+                    >
+                        Add all columns
+                    </Button>
+                </div>
 
                 <ErrorNotice error={form.formState.errors.properties?.root?.message ?? form.formState.errors.properties?.message ?? null} />
             </section>
@@ -516,6 +549,7 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                 <Form.Field control={form.control} name='primaryKey' render={({ field }) => (
                     <Form.Item>
                         <Form.Label>Primary key</Form.Label>
+                        <Form.Description>A string, integer or long, unique to each row.</Form.Description>
                         <Select.Root value={field.value} onValueChange={field.onChange}>
                             <Form.Control>
                                 <Select.Trigger size='default'>
@@ -524,11 +558,15 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                             </Form.Control>
                             <Select.Content>
                                 {rows.map((row, index) => Ontology.Property.PRIMARY_KEY_TYPES.includes(row.type) && row.apiName && (
-                                    <Select.Item key={index} value={row.apiName}>{row.displayName}</Select.Item>
+                                    <Select.Item key={index} value={row.apiName}>
+                                        <span className='flex items-center gap-2'>
+                                            <PropertyTypeIcon type={row.type} />
+                                            {row.displayName}
+                                        </span>
+                                    </Select.Item>
                                 ))}
                             </Select.Content>
                         </Select.Root>
-                        <Form.Description>A string, integer or long, unique to each row.</Form.Description>
                         <Form.Message />
                     </Form.Item>
                 )} />
@@ -536,6 +574,7 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                 <Form.Field control={form.control} name='titleProperty' render={({ field }) => (
                     <Form.Item>
                         <Form.Label>Title</Form.Label>
+                        <Form.Description>What an object is called wherever it's shown.</Form.Description>
                         <Select.Root value={field.value} onValueChange={field.onChange}>
                             <Form.Control>
                                 <Select.Trigger size='default'>
@@ -544,11 +583,15 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                             </Form.Control>
                             <Select.Content>
                                 {rows.map((row, index) => row.apiName && (
-                                    <Select.Item key={index} value={row.apiName}>{row.displayName}</Select.Item>
+                                    <Select.Item key={index} value={row.apiName}>
+                                        <span className='flex items-center gap-2'>
+                                            <PropertyTypeIcon type={row.type} />
+                                            {row.displayName}
+                                        </span>
+                                    </Select.Item>
                                 ))}
                             </Select.Content>
                         </Select.Root>
-                        <Form.Description>What an object is called wherever it's shown.</Form.Description>
                         <Form.Message />
                     </Form.Item>
                 )} />
