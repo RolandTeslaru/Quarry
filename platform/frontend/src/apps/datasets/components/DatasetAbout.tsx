@@ -182,8 +182,7 @@ interface LastTransactionProps {
 
 /** The transaction that made the latest version: its kind, who started it, when and for how long, and what wrote it. */
 function LastTransaction({ transaction, userName }: LastTransactionProps) {
-    const buildRid = transaction.provenance.buildRid
-    const jobRid = transaction.provenance.jobRid
+    const provenance = transaction.provenance
 
     return (
         <Details>
@@ -198,8 +197,8 @@ function LastTransaction({ transaction, userName }: LastTransactionProps) {
                     ? <span title={dateTime(transaction.finishedAt)}>{ago(transaction.finishedAt)} · took {duration(transaction.startedAt, transaction.finishedAt)}</span>
                     : '—'}
             </Detail>
-            {typeof buildRid === 'string' && <Detail label='Build'><Copyable value={buildRid} what='Build RID' /></Detail>}
-            {typeof jobRid === 'string' && <Detail label='Job'><Copyable value={jobRid} what='Job RID' /></Detail>}
+            {provenance.type === 'forge-job' && <Detail label='Build'><Copyable value={provenance.buildRid} what='Build RID' /></Detail>}
+            {provenance.type === 'forge-job' && <Detail label='Job'><Copyable value={provenance.jobRid} what='Job RID' /></Detail>}
             <Detail label='RID'><Copyable value={transaction.rid} what='Transaction RID' /></Detail>
         </Details>
     )
@@ -321,18 +320,21 @@ function FreshnessLabel({ tone, icon, children }: FreshnessLabelProps) {
     )
 }
 
-/** How the latest version was written: an upload, a build (linked to Forge), or a schema edit. */
+/** How the latest version was written: a build (linked to Forge), an upload, a schema edit, or the API. */
 function UpdatedVia({ transaction }: { transaction: Catalog.Transaction | null }) {
     if (!transaction)
         return <span className='text-muted-foreground'>—</span>
 
-    if (transaction.provenance.schemaEdit)
-        return <span>Schema edit</span>
-
-    if (transaction.provenance.jobRid)
-        return <Link to='/forge' className='hover:underline'>Build</Link>
-
-    return <span>Upload</span>
+    switch (transaction.provenance.type) {
+        case 'forge-job':
+            return <Link to='/forge' className='hover:underline'>Build</Link>
+        case 'user-upload':
+            return <span>Upload</span>
+        case 'user-schema-edit':
+            return <span>Schema edit</span>
+        case 'user-api':
+            return <span>API</span>
+    }
 }
 
 /** "CSV · comma-separated, quoted with \"", "Parquet", or "Raw JSON files · no schema" */

@@ -5,7 +5,7 @@ import type { OutputFolder } from './output-uploads';
 
 type RuntimeConfig = Extract<Forge.Recipe.RuntimeConfig, { type: 'code-workspace' }>;
 
-/** JOB_FILE's contents, read by `quarry.transforms.run`: the transform, and its inputs and outputs by parameter. */
+/** What `quarry.transforms.run` reads on stdin: the transform, and its inputs and outputs by parameter. */
 export interface JobFile {
     readonly jobRid:    string;
     readonly transform: string;

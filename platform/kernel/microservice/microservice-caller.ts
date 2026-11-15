@@ -90,12 +90,17 @@ export class MicroserviceCaller implements OnModuleDestroy {
             return { type: 'delegate', token: await this.identity.mintUserToken(principal.userRid, principal.via), via: principal.via };
 
         // The request's own token when it's this user's — else one minted, as for work outside their request,
-        // with the same scope: a scoped principal never acts through an unscoped token.
+        // with the same scope and provenance: a scoped principal never acts through an unscoped token.
         const current = RequestIdentity.get();
 
         if (current?.token && current.userRid === principal.userRid)
             return { type: 'user', token: current.token };
 
-        return { type: 'user', token: await this.identity.mintUserToken(principal.userRid, 'microservice-calls', principal.scope) };
+        const token = await this.identity.mintUserToken(principal.userRid, 'microservice-calls', {
+            scope:      principal.scope,
+            provenance: principal.provenance,
+        });
+
+        return { type: 'user', token };
     }
 }

@@ -1,11 +1,12 @@
-import { createReadStream, promises as fs } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import { DuckDBInstance } from '@duckdb/node-api';
-import axios, { type AxiosInstance } from 'axios';
-import { Catalog, DataConnection, type Dataset, Forge, Stdio } from '@quarry/shared/domain';
+import axios from 'axios';
+import { DataConnection, type Dataset, Forge, Stdio } from '@quarry/shared/domain';
 import { requireEnv } from '@quarry/shared/server/env';
+import { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
 import { sendEvent } from '@quarry/shared/server/stdio/stdio-server';
 import { System } from '@quarry/shared/server/system';
 import { findDefinition } from '@quarry/integrations/definitions';
@@ -16,8 +17,8 @@ const OUTPUT = '/tmp/out/';
 
 /**
  * One sync: the job's source and credential from Data Connection, the copy to a local folder through its
- * integration, then each file uploaded through a signed URL and registered on the output's open transaction.
- * The job's token is the runtime's own. Forge commits the files with the job, and how far it got with them.
+ * integration, then each file uploaded through a signed URL and registered on the output's transaction — opened
+ * here, and committed here with how far the copy got. The job's token is the runtime's own.
  */
 @Controller()
 export class RuntimeController {
@@ -26,7 +27,7 @@ export class RuntimeController {
 
     @MessagePattern('run')
     public async run(@Payload() request: Forge.Runtime.Run.Request): Promise<Stdio.Payload<Forge.Runtime.Run.Response>> {
-        const { job, recipe, token, incrementalStates } = request;
+        const { job, recipe, token } = request;
         // The agent starts this image for this runtime type only.
         const { sourceRid, syncConfig } = recipe.runtimeConfig as Extract<Forge.Recipe.RuntimeConfig, { type: 'data-connection' }>;
         const [datasetRid] = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
@@ -51,23 +52,31 @@ export class RuntimeController {
 
         await fs.mkdir(OUTPUT, { recursive: true });
 
+        const catalog = new CatalogHelper(api);
+        const states  = await catalog.getIncrementalStates([datasetRid]);
+
+        await catalog.openTransactions(recipe);
+
         try {
             await runtime.open();
 
             const copied = await runtime.sync(definition.sync.Config.parse(syncConfig) as never, {
                 destination: OUTPUT,
-                state:       incrementalStates[datasetRid] ?? null,
+                state:       states[datasetRid],
             });
 
             sendEvent({ event: 'log', stream: 'stdout', line: `Copied ${copied.rowCount} rows` });
 
-            await this.uploadFiles(api, datasetRid, Forge.Job.getOutputTransactions([job])[datasetRid]);
+            await this.uploadFiles(catalog, datasetRid);
 
-            return {
-                status:            'succeeded',
-                failure:           null,
-                incrementalStates: { [datasetRid]: copied.state },
-            };
+            await catalog.commitTransactions({ [datasetRid]: copied.state });
+
+            return { status: 'succeeded', failure: null };
+        }
+        catch (error) {
+            await catalog.abortTransactions();
+
+            throw error;
         }
         finally {
             await runtime.close();
@@ -75,20 +84,10 @@ export class RuntimeController {
         }
     }
 
-    /** Every file the copy wrote: a signed URL, a PUT straight to storage, then registering it on the job's open transaction. */
-    private async uploadFiles(api: AxiosInstance, datasetRid: Dataset.Rid, transactionRid: Catalog.Transaction.Rid): Promise<void> {
-        for (const filename of await fs.readdir(OUTPUT)) {
-            const file = path.join(OUTPUT, filename);
-            const { size } = await fs.stat(file);
-            const { url } = await Catalog.API.Dataset.getSignedWriteUrl(api, datasetRid, transactionRid, { filename });
+    // Every file the copy wrote, into the output's transaction.
+    private async uploadFiles(catalog: CatalogHelper, datasetRid: Dataset.Rid): Promise<void> {
 
-            await axios.put(url, createReadStream(file), {
-                headers:          { 'content-length': String(size) },
-                maxBodyLength:    Infinity,
-                maxContentLength: Infinity,
-            });
-
-            await Catalog.API.Dataset.registerFile(api, datasetRid, transactionRid, { filename, bytes: size });
-        }
+        for (const filename of await fs.readdir(OUTPUT))
+            await catalog.uploadFile(datasetRid, path.join(OUTPUT, filename));
     }
 }

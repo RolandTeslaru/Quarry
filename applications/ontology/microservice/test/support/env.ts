@@ -3,8 +3,10 @@
 import 'reflect-metadata';
 import { inject } from 'vitest';
 import { useTestEnv } from '@quarry/platform-kernel/testing/test-env';
+import { useOntologyIndexTestEnv } from './ontology-index-test-env';
 
 useTestEnv();
+useOntologyIndexTestEnv();
 
 process.env.QUARRY_SERVER_URL = inject('serverUrl');
 process.env.CATALOG_URL = inject('catalogUrl');

@@ -1,9 +1,9 @@
 """One transform, as a Forge job runs it (docs/design/forge-runtimes.md).
 
-    python -m quarry.transforms.run <job.json>
+    python -m quarry.transforms.run < job.json
 
 Run by the runtime, as the transform user, in the workspace's checkout at the
-recipe's commit. The job file names the transform; gives each input parameter
+recipe's commit. The job, on stdin, names the transform; gives each input parameter
 its pinned version's files as signed URLs, with the dataset's schema (how to
 read them, for CSV); and each output parameter a folder to write into.
 
@@ -33,7 +33,7 @@ FILE_BYTES = 256 * 1024 * 1024
 
 
 def main() -> int:
-    job = json.loads(Path(sys.argv[1]).read_text())
+    job = json.load(sys.stdin)
     events = os.fdopen(int(os.environ["QUARRY_EVENTS_FD"]), "w")
     pipeline = load_pipeline(Path.cwd())
     candidate = pipeline.transforms.get(job["transform"])

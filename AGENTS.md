@@ -4,10 +4,13 @@ These rules apply to all code written or changed in this repository. Follow them
 when implementing features, scaffolding, refactoring, and fixing bugs. Scaffolding
 must meet the same standard as finished code.
 
-The user's explicit instructions take precedence. Preserve established Quarry
-architecture and naming. Use PretzelGraph's source as the reference for frontend
-code organization and writing style; adapt its patterns to Quarry's domain and
-Blueprint components.
+The user's explicit instructions take precedence. Next comes PretzelGraph
+(`~/Desktop/Pretzel/PretzelGraph`), the user's own hand-written code and the
+standard for code quality, frontend and backend: a pattern it uses overrides any
+rule in this file or in an agent's memory. Before following a rule here that
+stops you writing something, check how PretzelGraph does it. Preserve established
+Quarry architecture and naming; adapt PretzelGraph's patterns to Quarry's domain
+and Blueprint components.
 
 ## Hard rule: no defensive noise
 
@@ -33,24 +36,14 @@ hide it with a guard.
 
 ## Hard rule: plain, readable code
 
-- No private or `_` helper methods in services. Write the steps inline in the
-  public method. A real domain concept goes in its shared namespace instead.
 - No wrapper methods that only forward to another service or class. Expose the
   sub-service (`service.ci`, `service.gitRepos`) and call it directly. A method
   earns its place by doing something, such as a gate.
 - No dense one-liners: no ternary inside a template string or an exception, no
   `.map(x => cond ? { ...x, a } : x)`, no object literal with several fields on
-  one line. Write `if`/`else`, a `for` loop, one field per line.
+  one line. Write `if`/`else`, one field per line.
 - Don't mutate through an alias (`const step = steps[i]; step.status = …`).
   Replace the element where everyone can see it.
-- Don't build a collection in one line: no chained `map` / `flatMap` / `filter`,
-  no `new Map(xs.flatMap((x) => x.ys.map((y) => [y, x.rid] as const)))`, no
-  `new Set(xs.filter(…).map(…))`. Declare the `Record` or `Set`, then fill it in a
-  `for` loop.
-- Anything that carries a RID goes in a `Record<Rid, X>` by default, even if
-  nothing looks it up yet. Converting it with `Object.values` where an array is
-  needed reads better than building a map later. Use an array only where order is
-  the point.
 - A collection of IDs that isn't serialized is a `Set`, checked with `.has` — never
   an array checked with `.includes`. It stays an array only where it's stored as
   JSON or sent over HTTP or NATS (`JSON.stringify` drops a `Set`).
@@ -170,8 +163,8 @@ return (
   `helpers.ts`, re-exported from the namespace (`Build.Plan.create`).
 - A name says what something is and who it's for: `PlannedJob`, `enqueueJobs` /
   `withdrawJobs`, `getSignedReadUrls`, `externalInputs`. Avoid names that suggest the
-  wrong caller or effect (`startJobs` for something that only queues, `…ForBuild`
-  read as "called by a build"), and words that need context to resolve ("here").
+  wrong effect (`startJobs` for something that only queues), and words that need
+  context to resolve ("here").
 - Use domain RID types instead of plain strings when the value is a known RID.
   Name them `rid`, `sourceRid`, `datasetRid`, and similar; do not rename RIDs to IDs.
 - Use explicit types for public action contracts, SDK state, and component props.

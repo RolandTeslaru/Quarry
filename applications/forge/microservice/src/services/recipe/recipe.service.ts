@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Forge, type Dataset, type Foundations, type Library } from '@quarry/shared/domain';
+import { Forge, type Foundations, type Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { RecipeRepository, type PublishedRecipe } from './recipe.repository';
@@ -34,28 +34,28 @@ export class RecipeService {
         return published;
     }
 
-    /** The recipe computing a dataset now: the first of `branches` with one for it wins. */
-    public readonly forDataset = {
-        get: (principal: Principal, datasetRid: Dataset.Rid, branches: Foundations.Branch[]): Promise<Forge.Recipe | null> =>
-            this.repository.forDatasetGet(principal, datasetRid, branches),
+    /** The recipe computing a resource now — a dataset, so far: the first of `branches` with one for it wins. */
+    public readonly forResource = {
+        get: (principal: Principal, resourceRid: Library.Resource.Rid, branches: Foundations.Branch[]): Promise<Forge.Recipe | null> =>
+            this.repository.forResourceGet(principal, resourceRid, branches),
 
-        /** Each dataset's, by dataset, in one read; one nothing builds is left out. */
-        getMany: (principal: Principal, datasetRids: Dataset.Rid[], branches: Foundations.Branch[]): Promise<Record<Dataset.Rid, Forge.Recipe>> =>
-            this.repository.forDatasetGetMany(principal, datasetRids, branches),
+        /** Each resource's, by resource, in one read; one nothing builds is left out. */
+        getMany: (principal: Principal, resourceRids: Library.Resource.Rid[], branches: Foundations.Branch[]): Promise<Record<Library.Resource.Rid, Forge.Recipe>> =>
+            this.repository.forResourceGetMany(principal, resourceRids, branches),
     };
 
-    /** The recipes computing several datasets now, by RID: a recipe writing several of them is one. */
-    public readonly forDatasets = {
-        /** A dataset nothing builds is a conflict. */
-        get: async (principal: Principal, datasetRids: Dataset.Rid[], branches: Foundations.Branch[]): Promise<Record<Forge.Recipe.Rid, Forge.Recipe>> => {
-            const byDataset = await this.repository.forDatasetGetMany(principal, datasetRids, branches);
+    /** The recipes computing several resources now, by RID: a recipe writing several of them is one. */
+    public readonly forResources = {
+        /** A resource nothing builds is a conflict. */
+        get: async (principal: Principal, resourceRids: Library.Resource.Rid[], branches: Foundations.Branch[]): Promise<Record<Forge.Recipe.Rid, Forge.Recipe>> => {
+            const byResource = await this.repository.forResourceGetMany(principal, resourceRids, branches);
             const recipes: Record<Forge.Recipe.Rid, Forge.Recipe> = {};
 
-            for (const datasetRid of datasetRids) {
-                const recipe = byDataset[datasetRid];
+            for (const resourceRid of resourceRids) {
+                const recipe = byResource[resourceRid];
 
                 if (!recipe)
-                    throw new ConflictException(`Nothing builds ${datasetRid} on ${branches.join(' or ')}`);
+                    throw new ConflictException(`Nothing builds ${resourceRid} on ${branches.join(' or ')}`);
 
                 recipes[recipe.rid] = recipe;
             }
@@ -64,20 +64,20 @@ export class RecipeService {
         },
 
         /**
-         * And every recipe upstream of them, walking each recipe's inputs one hop at a time — one read per hop.
-         * A dataset nothing builds — given or reached — ends the walk: it's read as it is.
+         * And every recipe upstream of them, walking each recipe's input datasets one hop at a time — one read per
+         * hop. A resource nothing builds — given or reached — ends the walk: it's read as it is.
          */
-        getUpstream: async (principal: Principal, datasetRids: Dataset.Rid[], branches: Foundations.Branch[]): Promise<Record<Forge.Recipe.Rid, Forge.Recipe>> => {
+        getUpstream: async (principal: Principal, resourceRids: Library.Resource.Rid[], branches: Foundations.Branch[]): Promise<Record<Forge.Recipe.Rid, Forge.Recipe>> => {
             const recipes: Record<Forge.Recipe.Rid, Forge.Recipe> = {};
-            const seen = new Set<Dataset.Rid>(datasetRids);
+            const seen = new Set<Library.Resource.Rid>(resourceRids);
             let frontier = [...seen];
 
             while (frontier.length > 0) {
-                const byDataset = await this.repository.forDatasetGetMany(principal, frontier, branches);
+                const byResource = await this.repository.forResourceGetMany(principal, frontier, branches);
 
                 frontier = [];
 
-                for (const recipe of Object.values(byDataset)) {
+                for (const recipe of Object.values(byResource)) {
                     if (recipes[recipe.rid])
                         continue;
 

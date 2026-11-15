@@ -1,5 +1,4 @@
 import { z } from "zod"
-import { Transaction } from "../Catalog/Transaction"
 import { Stdio } from "../Stdio/Stdio"
 import { Job } from "./Job"
 import { Recipe } from "./Recipe"
@@ -18,14 +17,12 @@ export namespace Runtime {
             job:     Job.Schema,
             recipe:  Recipe.Schema,
             token:   z.string(),          // the runtime's to use, never its children's
-            incrementalStates: Transaction.Incremental.States,   // how far each incremental output got, for an append to continue from
         })
         export type  Request = z.infer<typeof Request>
 
         export const Response = Stdio.Response.Base.extend({
             status:  z.enum(["succeeded", "failed"]),
-            failure: z.object({ message: z.string() }).nullable(),
-            incrementalStates: Transaction.Incremental.States.optional(),   // how far this run got: committed with its outputs
+            failure: z.object({ message: z.string() }).nullable(),   // succeeded: its outputs are committed already
         })
         export type  Response = z.infer<typeof Response>
     }

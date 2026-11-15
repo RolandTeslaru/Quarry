@@ -51,13 +51,12 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
             throw error;
         }
 
-        const { job, recipe, token, incrementalStates } = claimed;
+        const { job, recipe, token } = claimed;
 
         this.log.info(`Picked up ${message.jobRid} (attempt ${message.attempt})`, {
             build:     job.buildRid,
             recipe:    recipe.rid,
             runtime:   recipe.runtimeConfig.type,
-            outputs:   Object.keys(job.outputs).length,
         });
 
         const onLog = (log: Stdio.Event.Log) => this.log.info(log.line, {
@@ -94,7 +93,6 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
                 job,
                 recipe,
                 token,
-                incrementalStates,
             });
         }
         catch (error) {

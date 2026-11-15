@@ -144,7 +144,7 @@ describe('the Catalog service, through the main server', () => {
 
         it("acts as a delegate: a run's transaction, opened for the user, records who opened it", async () => {
             const dataset = await catalogFromDataConnection.createDataset(user(), { parentRid: projectRid, name: `delegated ${randomUUID().slice(0, 8)}`, description: null });
-            const transaction = await catalogFromDataConnection.openTransaction(Principal.delegate(userRid, 'sync:e2e'), { datasetRid: dataset.rid, type: 'snapshot', provenance: { test: true } });
+            const transaction = await catalogFromDataConnection.openTransaction(Principal.delegate(userRid, 'sync:e2e'), { datasetRid: dataset.rid, type: 'snapshot', provenance: { type: 'user-api' } });
 
             expect(transaction).toMatchObject({ datasetRid: dataset.rid, status: 'open' });
 

@@ -9,9 +9,11 @@ import { User } from "../Identity/User"
 import { Workspace } from "../CodeWorkspace/Workspace"
 import { Git } from "../CodeWorkspace/Git"
 import { ModuleFunctionPath } from "../CodeWorkspace/ModuleFunctionPath"
+import { ObjectType } from "../Ontology/ObjectType"
+import { Property } from "../Ontology/Property"
 
 /**
- * How to compute some resources — datasets, so far: the runtime that runs it,
+ * How to compute some resources — datasets, and object types' indexes: the runtime that runs it,
  * its input datasets and its outputs. Published by producers (a workspace's checks, per commit);
  * builds only read them. Immutable — a new version is a new recipe.
  */
@@ -38,6 +40,12 @@ export namespace Recipe {
             syncRid:    Sync.Rid,
             syncConfig: Sync.Config,                             // what to copy, as the sync said when this was published
         }),
+        z.object({
+            type:          z.literal("holocron"),
+            objectTypeRid: ObjectType.Rid,
+            primaryKey:    Property.ApiName,
+            properties:    z.record(Property.ApiName, z.object({ type: Property.Type, column: z.string() })),   // each loaded from its column
+        }),
     ])
     export type RuntimeConfig = z.infer<typeof RuntimeConfig>
 
@@ -48,9 +56,10 @@ export namespace Recipe {
     ])
     export type OutputTransaction = z.infer<typeof OutputTransaction>
 
-    /** One resource the recipe writes, by its kind: what Forge opens, commits and aborts for it. Datasets only, so far. */
+    /** One resource the recipe writes, by its kind: a dataset's transaction its runtime opens and commits, an object type's index version Forge does. */
     export const Output = z.discriminatedUnion("kind", [
         z.object({ kind: z.literal("dataset"), transaction: OutputTransaction }),
+        z.object({ kind: z.literal("object-type") }),                      // its index, in Holocron (Ontology)
     ])
     export type Output = z.infer<typeof Output>
 
@@ -121,6 +130,17 @@ export namespace Recipe {
         }
 
         return datasets
+    }
+
+    /** The object types whose indexes the recipe writes. */
+    export function getObjectTypeOutputs(recipe: Pick<Recipe, "outputs">): ObjectType.Rid[] {
+        const objectTypes: ObjectType.Rid[] = []
+
+        for (const rid of getOutputs(recipe))
+            if (recipe.outputs[rid].kind === "object-type")
+                objectTypes.push(rid as ObjectType.Rid)
+
+        return objectTypes
     }
 
     /** The resources some recipes write and the datasets they read. */

@@ -316,9 +316,10 @@ describe('a real ForgeAgent', () => {
             expect(after.status).toBe('succeeded');
         }
 
+        // A canceled job's runtime was killed before it committed: what it opened was aborted, or lapses.
         for (const job of Object.values(jobs))
-            for (const transactionRid of Object.values(Forge.Job.getOutputTransactions([job])))
-                expect(await harness.transactionStatus(transactionRid)).toBe('aborted');
+            if (job.status === 'canceled')
+                expect(await harness.getJobTransactionStatuses(job.rid)).not.toContain('committed');
     });
 
     it('drops the outcome of a job canceled while it ran (the agent gets 409 on finish)', async () => {

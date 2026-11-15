@@ -1,65 +1,79 @@
 import { Injectable } from '@nestjs/common';
-import { Forge } from '@quarry/shared/domain';
+import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
-import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
 import { ForgeDB } from '../forge.db';
 import { BuildRepository, type NewBuild } from './build.repository';
+import { OutputLockRepository } from './output-lock.repository';
 import { JobRepository, type PlannedJob } from '../../job/job.repository';
 
-/**
- * The `forge` schema's writes that span builds and jobs: each is a method here, so
- * it is one transaction — the sub-repositories' calls join it. `build` exposes only
- * what is safe on its own: the pieces of those writes (start, finish, end, …) stay
- * private (`_build`, `_job`), so a service can't commit half. Jobs on their own are
- * JobService's (its JobRepository), recipes RecipeService's.
- *
- * Jobs reach ForgeAgents through a durable queue (docs/design/durable-queues.md):
- * a job's message is added in the transaction that schedules it, and acked in the
- * one that starts it or ends its build.
- */
+import Build = Forge.Build;
+import Job = Forge.Job;
+import RunJob = Forge.Queue.RunJob;
+import Resource = Library.Resource;
+
+
+// The `forge` schema's writes that span builds and jobs. Each is one method here, so it's one transaction: the
+// sub-repositories' calls join it. `build` exposes only what's safe on its own (get, list); the pieces of these
+// writes (insert, lock, end, …) stay private, so a service can't commit half. Jobs on their own are JobService's,
+// recipes RecipeService's.
+//
+// Jobs reach ForgeAgents through a durable queue (docs/design/durable-queues.md): a job's message is added in the
+// transaction that schedules it, and acked in the one that claims it or ends its build.
+//
+// Lock order, everywhere: the build row before any job row. Another order deadlocks, and sibling jobs finishing
+// at once each see the other's outcome.
 @Injectable()
 export class ForgeRepository extends Repository(ForgeDB.database) {
 
     public readonly build: Pick<BuildRepository, 'get' | 'list'>;
 
     constructor(
-        private readonly _build:   BuildRepository,
-        private readonly _job:     JobRepository,
-        private readonly _catalog: CatalogClient,
+        private readonly builds:      BuildRepository,
+        private readonly jobs:        JobRepository,
+        private readonly outputLocks: OutputLockRepository,
+
         @InjectDurableQueue(Forge.DurableQueue.RunJob)
-        private readonly _runJobQueue: DurableQueueHandle<typeof Forge.Queue.RunJob.Definition>,
+        private readonly runJobQueue: DurableQueueHandle<typeof RunJob.Definition>,
+
         @InjectDurableEvent(Forge.DurableEvent.JobSucceeded)
-        private readonly _durableJobSucceededEvent: DurableEventHandle<typeof Forge.DurableEvent.JobSucceeded>,
+        private readonly jobSucceededEvent: DurableEventHandle<typeof Forge.DurableEvent.JobSucceeded>,
+
         @InjectDurableEvent(Forge.DurableEvent.JobFailed)
-        private readonly _durableJobFailedEvent: DurableEventHandle<typeof Forge.DurableEvent.JobFailed>,
+        private readonly jobFailedEvent: DurableEventHandle<typeof Forge.DurableEvent.JobFailed>,
     ) {
         super();
 
-        this.build = _build;
+        this.build = builds;
     }
 
-    // ── builds ──────────────────────────────────────────────────────────
 
-    /** The build and its jobs — and its roots' messages — in one transaction. Returns the jobs as created. */
+
+    // The build, its jobs, each output locked for the job that writes it, and its roots' messages. 409 if another
+    // build holds one of the outputs.
     @Transactional()
     public async initializeBuild(
         principal:   Principal,
         build:       NewBuild,
-        plannedJobs: Record<Forge.Job.Rid, PlannedJob>,
-    ): Promise<Record<Forge.Job.Rid, Forge.Job>> {
-        await this._build.insert(principal, build);
+        plannedJobs: Record<Job.Rid, PlannedJob>,
+        writers:     Record<Resource.Rid, Job.Rid>,
+    ): Promise<Record<Job.Rid, Job>> {
+
+        await this.builds.insert(principal, build);
 
         // Nothing out of date: a build with nothing to do, finished as it starts.
         if (Object.keys(plannedJobs).length === 0) {
-            await this._build.end(principal, build.rid, 'succeeded', new Date());
+            await this.builds.end(principal, build.rid, 'succeeded', new Date());
 
             return {};
         }
 
-        const jobs = await this._job.insert(principal, build, plannedJobs);
-        const roots: Forge.Job[] = [];
+        const jobs = await this.jobs.insert(principal, build, plannedJobs);
+
+        await this.outputLocks.take(principal, build, writers);
+
+        const roots: Job[] = [];
 
         for (const job of Object.values(jobs))
             if (job.status === 'scheduled')
@@ -70,19 +84,20 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         return jobs;
     }
 
-    /**
-     * The build and its unfinished jobs, canceled. Null if it had already finished; otherwise the canceled jobs.
-     * The build is locked before any job row, as finishJob and cancelForFailure lock it: another order deadlocks.
-     */
+
+
+    // Null if the build had already finished; otherwise the jobs canceled.
     @Transactional()
-    public async cancelBuild(principal: Principal, rid: Forge.Build.Rid): Promise<Forge.Job[] | null> {
-        await this._build.lock(principal, rid);
+    public async cancelBuild(principal: Principal, rid: Build.Rid): Promise<Job[] | null> {
+
+        await this.builds.lock(principal, rid);
 
         const finishedAt = new Date();
 
-        const canceled = await this._job.cancelUnfinished(principal, rid, finishedAt);
+        const canceled = await this.jobs.cancelUnfinished(principal, rid, finishedAt);
+        const ended    = await this.builds.end(principal, rid, 'canceled', finishedAt);
 
-        if (!await this._build.end(principal, rid, 'canceled', finishedAt)) {
+        if (!ended) {
             // A finished build has no unfinished jobs, so nothing was canceled above — unless that broke.
             if (canceled.length > 0)
                 throw new Error(`Build ${rid} had finished with unfinished jobs`);
@@ -90,43 +105,52 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
             return null;
         }
 
-        await this.withdrawJobs(canceled);                         // their messages won't be taken now
+        await this.withdrawJobs(canceled);
+        await this.outputLocks.release(principal, canceled);
 
         return canceled;
     }
 
-    /**
-     * A job failed: as its build's `onJobFailure` says, its descendants' unfinished jobs are canceled,
-     * or all the build's are. The build ends — failed — once nothing is left unfinished. Returns the canceled jobs.
-     */
-    @Transactional()
-    public async cancelForFailure(principal: Principal, failed: Forge.Job): Promise<Forge.Job[]> {
-        const build = await this._build.lock(principal, failed.buildRid);
-        const finishedAt = new Date();
-        let canceled: Forge.Job[];
 
-        if (build.onJobFailure === 'cancel-build')
-            canceled = await this._job.cancelUnfinished(principal, build.rid, finishedAt);
-        else
-            canceled = await this._job.cancelUnfinishedOf(principal, build.rid, Forge.Build.Plan.getDescendants(build.plan, failed.recipeRid), finishedAt);
+
+    // As the build's `onJobFailure` says: the failed job's descendants are canceled, or every unfinished job is.
+    // The build ends, failed, once nothing is left unfinished.
+    @Transactional()
+    public async cancelForFailure(principal: Principal, failed: Job): Promise<Job[]> {
+
+        const build      = await this.builds.lock(principal, failed.buildRid);
+        const finishedAt = new Date();
+
+        let canceled: Job[];
+
+        if (build.onJobFailure === 'cancel-build') {
+            canceled = await this.jobs.cancelUnfinished(principal, build.rid, finishedAt);
+        }
+        else {
+            const descendants = Build.Plan.getDescendants(build.plan, failed.recipeRid);
+
+            canceled = await this.jobs.cancelUnfinishedOf(principal, build.rid, descendants, finishedAt);
+        }
 
         await this.endBuildIfDone(principal, build.rid);
         await this.withdrawJobs(canceled);
+        await this.outputLocks.release(principal, canceled);
 
         return canceled;
     }
 
-    // ── running jobs (ForgeAgents) ──────────────────────────────────────
 
-    /** A ForgeAgent claims the job, its inputs pinned, and its message is acked. Null if this attempt isn't waiting to be claimed. */
+
+    // A ForgeAgent claims the job, its inputs pinned. Null if this attempt isn't waiting to be claimed.
     @Transactional()
     public async claimJob(
         principal: Principal,
-        rid:       Forge.Job.Rid,
+        rid:       Job.Rid,
         attempt:   number,
-        inputs:    NonNullable<Forge.Job['inputs']>,
-    ): Promise<Forge.Job | null> {
-        const job = await this._job.claim(principal, rid, attempt, inputs);
+        inputs:    NonNullable<Job['inputs']>,
+    ): Promise<Job | null> {
+
+        const job = await this.jobs.claim(principal, rid, attempt, inputs);
 
         if (!job)
             return null;
@@ -136,39 +160,39 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         return job;
     }
 
-    /**
-     * Records how the running attempt ended, then advances its build: on success,
-     * its outputs are committed (Catalog's commitTransactions call, before this transaction commits) and
-     * each child whose parents have all succeeded goes `waiting → scheduled`;
-     * nothing left unfinished → the build is done. Null if this attempt wasn't
-     * running. The scheduled jobs' messages are added, and `forge:job:succeeded` or
-     * `forge:job:failed` published; returns them.
-     */
+
+
+    // Records how the running attempt ended, releases its outputs, and advances its build: on success, each child
+    // whose parents have all succeeded is scheduled. Null if this attempt wasn't running.
     @Transactional()
     public async finishJob(
         principal: Principal,
-        rid:       Forge.Job.Rid,
+        rid:       Job.Rid,
         outcome:   Forge.API.Agent.Finish.Request,
-    ): Promise<{ job: Forge.Job; scheduled: Forge.Job[] } | null> {
-        // Before any job row: sibling jobs finishing at once each see the other's outcome, and the order matches cancelBuild's.
-        const build = await this._build.lockForJob(principal, rid);
-        const job = await this._job.finish(principal, rid, outcome);
+    ): Promise<{ job: Job; scheduled: Job[] } | null> {
+
+        const build = await this.builds.lockForJob(principal, rid);
+        const job   = await this.jobs.finish(principal, rid, outcome);
 
         if (!job)
             return null;
 
-        let scheduled: Forge.Job[] = [];
+        await this.outputLocks.release(principal, [job]);
 
-        // Its outputs become new versions before any child is scheduled: a child pins its inputs when it's claimed.
+        const event = { payload: { job }, eventId: job.rid };
+
+        let scheduled: Job[] = [];
+
+        // Its runtime committed what it wrote before reporting, so a child, pinning its inputs when it's claimed,
+        // reads the new versions.
         if (outcome.status === 'succeeded') {
-            await this._catalog.commitTransactions(principal, { transactions: Forge.Job.getOutputTransactions([job]), incrementalStates: outcome.incrementalStates });
-
             scheduled = await this.scheduleReadyChildren(principal, build, job);
 
-            await this._durableJobSucceededEvent.publish([{ payload: { job }, eventId: job.rid }]);
+            await this.jobSucceededEvent.publish([event]);
         }
-        else
-            await this._durableJobFailedEvent.publish([{ payload: { job }, eventId: job.rid }]);
+        else {
+            await this.jobFailedEvent.publish([event]);
+        }
 
         await this.enqueueJobs(scheduled);
         await this.endBuildIfDone(principal, job.buildRid);
@@ -176,25 +200,47 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         return { job, scheduled };
     }
 
-    // ── helpers ─────────────────────────────────────────────────────────
 
-    /** Queues scheduled jobs for the ForgeAgents: their run-job messages, into the outbox — in the transaction that scheduled them. */
-    private async enqueueJobs(jobs: Forge.Job[]): Promise<void> {
-        await this._runJobQueue.add(jobs.map((job) => {
-            const message = Forge.Job.getQueueMessage(job);
 
-            return { message, jobId: Forge.Queue.RunJob.getQueueJobId(message) };
-        }));
+    // Their run-job messages, into the outbox, in the transaction that scheduled them.
+    private async enqueueJobs(jobs: Job[]): Promise<void> {
+
+        const entries: { message: RunJob.Job; jobId: string }[] = [];
+
+        for (const job of jobs) {
+            const message = Job.getQueueMessage(job);
+
+            entries.push({
+                message,
+                jobId: RunJob.getQueueJobId(message),
+            });
+        }
+
+        await this.runJobQueue.add(entries);
     }
 
-    /** Withdraws jobs from the agents' queue — claimed, or never to be: their messages out of the outbox. Jobs that never had one (waiting) are no-ops. */
-    private async withdrawJobs(jobs: Forge.Job[]): Promise<void> {
-        await this._runJobQueue.ack(jobs.map((job) => Forge.Queue.RunJob.getQueueJobId(Forge.Job.getQueueMessage(job))));
+
+
+    // Claimed, or never to be: their messages out of the outbox. A waiting job never had one: a no-op.
+    private async withdrawJobs(jobs: Job[]): Promise<void> {
+
+        const jobIds: string[] = [];
+
+        for (const job of jobs) {
+            const message = Job.getQueueMessage(job);
+
+            jobIds.push(RunJob.getQueueJobId(message));
+        }
+
+        await this.runJobQueue.ack(jobIds);
     }
 
-    /** The finished job's children whose parents have all succeeded: `waiting → scheduled`. */
-    private async scheduleReadyChildren(principal: Principal, build: Forge.Build, finished: Forge.Job): Promise<Forge.Job[]> {
-        const jobs = await this._job.listByBuild(principal, finished.buildRid);
+
+
+    // The finished job's children whose parents have all succeeded: `waiting → scheduled`.
+    private async scheduleReadyChildren(principal: Principal, build: Build, finished: Job): Promise<Job[]> {
+
+        const jobs = await this.jobs.listByBuild(principal, finished.buildRid);
 
         const succeeded = new Set<Forge.Recipe.Rid>();
 
@@ -202,18 +248,26 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
             if (job.status === 'succeeded')
                 succeeded.add(job.recipeRid);
 
-        const ready = Forge.Build.Plan.getReadyChildren(build.plan, finished.recipeRid, succeeded);
+        const ready = Build.Plan.getReadyChildren(build.plan, finished.recipeRid, succeeded);
 
-        return this._job.schedule(principal, finished.buildRid, ready);
+        return this.jobs.schedule(principal, finished.buildRid, ready);
     }
 
-    /** No job left unfinished → the build succeeded, or failed if one of them did. */
-    private async endBuildIfDone(principal: Principal, buildRid: Forge.Build.Rid): Promise<void> {
-        const jobs = await this._job.listByBuild(principal, buildRid);
 
-        if (jobs.some((job) => Forge.Job.UNFINISHED.includes(job.status)))
+
+    // No job left unfinished: the build succeeded, or failed if one of them did.
+    private async endBuildIfDone(principal: Principal, buildRid: Build.Rid): Promise<void> {
+
+        const jobs = await this.jobs.listByBuild(principal, buildRid);
+
+        if (jobs.some((job) => Job.UNFINISHED.includes(job.status)))
             return;
 
-        await this._build.end(principal, buildRid, jobs.some((job) => job.status === 'failed') ? 'failed' : 'succeeded', new Date());
+        let status: 'succeeded' | 'failed' = 'succeeded';
+
+        if (jobs.some((job) => job.status === 'failed'))
+            status = 'failed';
+
+        await this.builds.end(principal, buildRid, status, new Date());
     }
 }

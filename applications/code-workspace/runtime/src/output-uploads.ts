@@ -1,8 +1,7 @@
-import { createReadStream, promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import axios, { type AxiosInstance } from 'axios';
 import { z } from 'zod';
-import { Catalog, type Dataset, Stdio } from '@quarry/shared/domain';
+import { type Dataset, Stdio } from '@quarry/shared/domain';
+import type { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
 
 /** What Python announces on its events pipe when one of an output's files is complete. */
 const FileReady = Stdio.Event.Base.extend({
@@ -19,9 +18,9 @@ export interface OutputFolder {
 }
 
 /**
- * A job's output files, uploaded one at a time as Python announces them, while it writes the next: an upload
- * pass, a PUT straight to storage, then registering the file. The first failure stops the uploads; `finish`
- * waits for the last and says what failed, if anything.
+ * A job's output files, uploaded one at a time as Python announces them, while it writes the next, into the
+ * outputs' open transactions. The first failure stops the uploads; `finish` waits for the last and says what
+ * failed, if anything.
  */
 export class OutputUploads {
 
@@ -36,9 +35,8 @@ export class OutputUploads {
     private readonly uploading: Promise<void>;
 
     constructor(
-        private readonly api:          AxiosInstance,
-        private readonly transactions: Record<Dataset.Rid, Catalog.Transaction.Rid>,      // the job's, one open on each output
-        private readonly outputs:      Record<string, OutputFolder>,
+        private readonly catalog: CatalogHelper,           // its transactions open on the outputs
+        private readonly outputs: Record<string, OutputFolder>,
     ) {
         this.uploading = this.uploadAll();
     }
@@ -111,21 +109,9 @@ export class OutputUploads {
     }
 
     private async upload(file: FileReady): Promise<void> {
+
         const { datasetRid } = this.outputs[file.output];
-        const transactionRid = this.transactions[datasetRid];
-        const filename = path.basename(file.path);
-        const { size } = await fs.stat(file.path);
-        const { url } = await Catalog.API.Dataset.getSignedWriteUrl(this.api, datasetRid, transactionRid, { filename });
 
-        await axios.put(url, createReadStream(file.path), {
-            headers:          { 'content-length': String(size) },
-            maxBodyLength:    Infinity,
-            maxContentLength: Infinity,
-        });
-
-        await Catalog.API.Dataset.registerFile(this.api, datasetRid, transactionRid, {
-            filename,
-            bytes: size,
-        });
+        await this.catalog.uploadFile(datasetRid, file.path);
     }
 }

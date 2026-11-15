@@ -41,9 +41,12 @@ class SqlMigrationProvider implements MigrationProvider {
  */
 export const SCHEMAS = ['foundations', 'durable', 'identity', 'library', 'gatekeeper', 'keychain', 'catalog', 'data_connection', 'code_workspace', 'forge', 'lineage_explorer', 'ontology', 'audit'] as const;
 
-/** Every schema from `migrationsRoot` (`<root>/<schema>/*.sql`) — the main server's `MIGRATIONS_FOLDER`: it alone migrates. */
-export async function migrateAll(db: Kysely<unknown>, migrationsRoot: string): Promise<void> {
-    for (const schema of SCHEMAS) {
+/**
+ * Every schema from `migrationsRoot` (`<root>/<schema>/*.sql`), in order — the main server's own database by
+ * default (`MIGRATIONS_FOLDER`, `SCHEMAS`). A database another service owns passes its own folder and schemas.
+ */
+export async function migrateAll(db: Kysely<unknown>, migrationsRoot: string, schemas: readonly string[] = SCHEMAS): Promise<void> {
+    for (const schema of schemas) {
         const migrator = new Migrator({
             db,
             provider:             new SqlMigrationProvider(path.join(migrationsRoot, schema)),

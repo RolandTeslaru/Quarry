@@ -35,14 +35,15 @@ export class LineageService {
         return LibraryDB.LineageGraph.toDomain(await this.repository.getUpstream(principal, rid, branch, walk));
     }
 
-    /** What feeds any of these resources, in one walk from all of them. */
+    /** What feeds any of these resources, in one walk from all of them: only through resources of these types, if given. */
     public async getUpstreamOfMany(
         principal: Principal,
         rids:      Library.Resource.Rid[],
         branch:    Foundations.Branch,
         walk:      Library.Lineage.Walk,
+        types?:    Library.Resource.Type[],
     ): Promise<Library.Lineage.Graph> {
-        const rows = await this.repository.getUpstreamOfMany(principal, rids, branch, walk);
+        const rows = await this.repository.getUpstreamOfMany(principal, rids, branch, walk, types);
 
         return LibraryDB.LineageGraph.toDomain(rows);
     }

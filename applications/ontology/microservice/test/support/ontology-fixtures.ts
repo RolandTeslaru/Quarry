@@ -42,6 +42,11 @@ export class OntologyHarness {
         return new OntologyHarness(await NestFactory.createApplicationContext(OntologyMicroserviceModule, { logger: false }), owner);
     }
 
+    /** Get the Nest context's other providers. */
+    public get<T>(type: new (...args: never[]) => T): T {
+        return this.app.get(type);
+    }
+
     public async stop(): Promise<void> {
         await this.app.close();
         await destroyPool();

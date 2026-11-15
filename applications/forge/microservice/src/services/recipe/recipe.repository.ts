@@ -123,38 +123,38 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
         return published;
     }
 
-    /** The recipe computing the dataset on the first of `branches` that has one; null if none does. */
+    /** The recipe computing the resource on the first of `branches` that has one; null if none does. */
     @Transactional()
-    public async forDatasetGet(
-        principal:  Principal,
-        datasetRid: Dataset.Rid,
-        branches:   Foundations.Branch[],
+    public async forResourceGet(
+        principal:   Principal,
+        resourceRid: Library.Resource.Rid,
+        branches:    Foundations.Branch[],
     ): Promise<Forge.Recipe | null> {
-        const recipes = await this.forDatasetGetMany(principal, [datasetRid], branches);
+        const recipes = await this.forResourceGetMany(principal, [resourceRid], branches);
 
-        return recipes[datasetRid] ?? null;
+        return recipes[resourceRid] ?? null;
     }
 
-    /** Each dataset's recipe on the first of `branches` that has one, by dataset; one none has is left out. */
+    /** Each resource's recipe on the first of `branches` that has one, by resource; one none has is left out. */
     @Transactional()
-    public async forDatasetGetMany(
-        principal:   Principal,
-        datasetRids: Dataset.Rid[],
-        branches:    Foundations.Branch[],
-    ): Promise<Record<Dataset.Rid, Forge.Recipe>> {
-        const byDataset: Record<Dataset.Rid, Forge.Recipe> = {};
+    public async forResourceGetMany(
+        principal:    Principal,
+        resourceRids: Library.Resource.Rid[],
+        branches:     Foundations.Branch[],
+    ): Promise<Record<Library.Resource.Rid, Forge.Recipe>> {
+        const byResource: Record<Library.Resource.Rid, Forge.Recipe> = {};
 
-        if (datasetRids.length === 0)
-            return byDataset;
+        if (resourceRids.length === 0)
+            return byResource;
 
         const pointers = await this.trx
             .selectFrom('forge.current_recipe')
             .selectAll()
-            .where('resource_rid', 'in', datasetRids)
+            .where('resource_rid', 'in', resourceRids)
             .where('branch', 'in', branches)
             .execute();
 
-        // Each dataset's pointer on the earliest of `branches` that has one.
+        // Each resource's pointer on the earliest of `branches` that has one.
         const chosen: Record<Library.Resource.Rid, Forge.Recipe.Rid> = {};
 
         for (const branch of [...branches].reverse())
@@ -164,11 +164,11 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
 
         const recipes = await this.getMany(principal, Object.values(chosen));
 
-        for (const datasetRid of datasetRids)
-            if (chosen[datasetRid])
-                byDataset[datasetRid] = recipes[chosen[datasetRid]];
+        for (const resourceRid of resourceRids)
+            if (chosen[resourceRid])
+                byResource[resourceRid] = recipes[chosen[resourceRid]];
 
-        return byDataset;
+        return byResource;
     }
 
     @Transactional()

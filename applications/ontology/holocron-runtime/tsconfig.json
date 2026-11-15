@@ -4,7 +4,8 @@
         "module": "ESNext",
         "moduleResolution": "Bundler",
         "paths": {
-            "@quarry/shared/*": ["../../../libraries/shared/*"]
+            "@quarry/shared/*": ["../../../libraries/shared/*"],
+            "@quarry/integrations/*": ["../../../libraries/integrations/*"]
         },
         "rootDir": "../../..",
         "outDir": "./dist",

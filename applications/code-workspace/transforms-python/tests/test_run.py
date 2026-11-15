@@ -24,7 +24,7 @@ PIPELINE = """
 
 
 def run_job(root: Path, name: str, body: str) -> tuple[subprocess.CompletedProcess[str], list[dict]]:
-    """`python -m quarry.transforms.run job.json` in the workspace's root, as the runtime runs it: its events on a pipe."""
+    """`python -m quarry.transforms.run` in the workspace's root, as the runtime runs it: the job on stdin, its events on a pipe."""
     transform = textwrap.indent(textwrap.dedent(body).strip(), "    ")
     files = {
         "src/sales/__init__.py": "",
@@ -67,12 +67,11 @@ def run_job(root: Path, name: str, body: str) -> tuple[subprocess.CompletedProce
         },
     }
 
-    (root / "job.json").write_text(json.dumps(job))
-
     read, write = os.pipe()
 
     result = subprocess.run(
-        [sys.executable, "-m", "quarry.transforms.run", str(root / "job.json")],
+        [sys.executable, "-m", "quarry.transforms.run"],
+        input=json.dumps(job),
         cwd=root,
         env={**os.environ, "PYTHONPATH": str(SRC), "QUARRY_EVENTS_FD": str(write)},
         pass_fds=(write,),

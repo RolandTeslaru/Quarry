@@ -5,7 +5,7 @@ import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import type { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 
-/** The `forge` schema: recipes, builds, jobs. */
+/** The `forge` schema: recipes, builds, jobs, and the locks on what builds write. */
 export namespace ForgeDB {
 
     export namespace Recipe {
@@ -104,7 +104,6 @@ export namespace ForgeDB {
             attempt:      z.number().int(),
             failure:      z.object({ message: z.string() }).nullable(),
             inputs:       z.record(Dataset.Rid, Dataset.Sequence).nullable(),
-            outputs:      z.record(Library.Resource.Rid, Forge.Job.Output),
             scheduled_at: z.date().nullable(),
             started_at:   z.date().nullable(),
             heartbeat_at: z.date().nullable(),
@@ -119,13 +118,22 @@ export namespace ForgeDB {
             status:      row.status,
             attempt:     row.attempt,
             inputs:      row.inputs,
-            outputs:     row.outputs,
             failure:     row.failure,
             scheduledAt: row.scheduled_at,
             startedAt:   row.started_at,
             heartbeatAt: row.heartbeat_at,
             finishedAt:  row.finished_at,
         });
+    }
+
+    export namespace OutputLock {
+        export const Row = z.object({
+            resource_rid: Library.Resource.Rid,
+            branch:       Foundations.Branch,
+            build_rid:    Forge.Build.Rid,
+            job_rid:      Forge.Job.Rid,
+        });
+        export type Row = z.infer<typeof Row>;
     }
 
     export interface Tables {
@@ -135,6 +143,7 @@ export namespace ForgeDB {
         'forge.current_recipe':        Table<typeof CurrentRecipe.Row>;
         'forge.build':                   Table<typeof Build.Row, 'fallback_branches' | 'force_build' | 'on_job_failure' | 'retry_count' | 'status' | 'created_at' | 'finished_at'>;
         'forge.job':                     Table<typeof Job.Row, 'status' | 'attempt' | 'failure' | 'inputs' | 'scheduled_at' | 'started_at' | 'heartbeat_at' | 'finished_at'>;
+        'forge.output_lock':             Table<typeof OutputLock.Row>;
     }
 
     export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>();

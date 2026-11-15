@@ -1,7 +1,8 @@
 import { ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Dataset, Forge } from '@quarry/shared/domain';
+import { Catalog, type Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { ForgeHarness } from '../support/forge-fixtures';
 
@@ -82,81 +83,46 @@ describe('the ForgeAgent API', () => {
         await harness.forge.claimJob(job.rid, 1);
 
         expect(await harness.jobs.heartbeatJob(job.rid, 2)).toEqual({ action: 'stop' });
-        await expect(harness.forge.finishJob(job.rid, { attempt: 2, status: 'succeeded', failure: null, incrementalStates: {} }))
+        await expect(harness.forge.finishJob(job.rid, { attempt: 2, status: 'succeeded', failure: null }))
             .rejects.toBeInstanceOf(ConflictException);
         expect(await harness.jobs.heartbeatJob(job.rid, 1)).toEqual({ action: 'continue' });
     });
 
-    it("commits a succeeded job's outputs: each becomes the dataset's next version", async () => {
+    it("opens nothing when it's claimed: the runtime opens the job's outputs with its token, as the job's, and commits them before it finishes", async () => {
         const job = await scheduledJob();
-        const [datasetRid] = Object.keys(job.outputs) as Dataset.Rid[];
+        const { recipe, token } = await harness.forge.claimJob(job.rid, job.attempt);
+        const [datasetRid] = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
 
-        expect(await harness.transactionStatus(Forge.Job.getOutputTransactions([job])[datasetRid])).toBe('open');
+        expect(await harness.openTransactions(datasetRid)).toBe(0);
 
-        await harness.run(job);
+        const api = harness.getRuntimeApi(token);
+        const { transactions: [opened] } = await Catalog.API.Transaction.open(api, { openings: Forge.Recipe.getDatasetOutputs(recipe) });
 
-        expect(await harness.transactionStatus(Forge.Job.getOutputTransactions([job])[datasetRid])).toBe('committed');
+        expect(opened.provenance).toEqual({ type: 'forge-job', buildRid: job.buildRid, jobRid: job.rid });
+
+        await Catalog.API.Transaction.commit(api, { transactions: { [datasetRid]: opened.rid } });
+        await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
+
         expect((await harness.catalog.get(user, { rid: datasetRid })).lastSequence).toBe(1);
     });
 
-    describe('an incremental output', () => {
+    it("refuses the runtime its outputs while one is still being written by an upload: 409, and none of them opened", async () => {
+        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'free', 'busy'], ['raw']);
 
-        /** A recipe appending to one dataset, by a column. */
-        async function incrementalRecipe() {
-            const { projectRid, datasets } = await harness.createDatasets(user, ['out']);
+        await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['free', 'busy'] }]);
 
-            await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: [], outputs: ['out'], outputTransaction: { type: 'append', incrementalColumn: 'updated_at' } }]);
+        const { jobs } = await harness.build(user, [datasets.free]);
+        const [job] = Object.values(jobs);
 
-            return datasets.out;
-        }
+        const userApi = await harness.getApi(user, requireEnv('CATALOG_URL'));
 
-        /** Builds the dataset and claims its job. Forced: with no inputs, it reads a source Forge can't see — never out of date, as a sync. */
-        async function claimNext(datasetRid: Dataset.Rid) {
-            const { jobs } = await harness.buildTarget(user, { type: 'manual', datasetRids: [datasetRid] }, 'cancel-descendants', true);
-            const [job] = Object.values(jobs);
+        await Catalog.API.Transaction.open(userApi, { openings: { [datasets.busy]: { type: 'append', incrementalColumn: null } } });
 
-            return harness.forge.claimJob(job.rid, job.attempt);
-        }
+        const { recipe, token } = await harness.forge.claimJob(job.rid, job.attempt);
+        const opening = Catalog.API.Transaction.open(harness.getRuntimeApi(token), { openings: Forge.Recipe.getDatasetOutputs(recipe) });
 
-        it('starts with no mark, and picks up where the last run got to', async () => {
-            const out = await incrementalRecipe();
-            const first = await claimNext(out);
-
-            expect(first.incrementalStates).toEqual({ [out]: null });
-
-            await harness.forge.finishJob(first.job.rid, { attempt: 1, status: 'succeeded', failure: null, incrementalStates: { [out]: '2026-11-01' } });
-
-            expect((await claimNext(out)).incrementalStates).toEqual({ [out]: '2026-11-01' });
-        });
-
-        it("doesn't advance the mark when the run fails", async () => {
-            const out = await incrementalRecipe();
-            const first = await claimNext(out);
-
-            await harness.forge.finishJob(first.job.rid, { attempt: 1, status: 'succeeded', failure: null, incrementalStates: { [out]: 'a' } });
-
-            const second = await claimNext(out);
-
-            await harness.forge.finishJob(second.job.rid, { attempt: 1, status: 'failed', failure: { message: 'no' }, incrementalStates: { [out]: 'b' } });
-
-            expect((await claimNext(out)).incrementalStates).toEqual({ [out]: 'a' });
-        });
-
-        it('gives a snapshot output no mark', async () => {
-            const { projectRid, datasets } = await harness.createDatasets(user, ['out']);
-
-            await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: [], outputs: ['out'] }]);
-
-            expect((await claimNext(datasets.out)).incrementalStates).toEqual({});
-        });
-    });
-
-    it("aborts a failed job's outputs", async () => {
-        const job = await scheduledJob();
-        const [transactionRid] = Object.values(Forge.Job.getOutputTransactions([job]));
-
-        await harness.run(job, 'failed');
-
-        expect(await harness.transactionStatus(transactionRid)).toBe('aborted');
+        await expect(opening).rejects.toMatchObject({ response: { status: 409 } });
+        expect(await harness.openTransactions(datasets.free)).toBe(0);
+        expect(await harness.openTransactions(datasets.busy)).toBe(1);                    // the upload's, untouched
     });
 });

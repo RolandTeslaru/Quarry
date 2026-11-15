@@ -144,7 +144,7 @@ export class CodeWorkspaceHarness {
         return Forge.API.createBuild(await this.getApi(principal, requireEnv('FORGE_URL')), {
             branch:           MAIN,
             fallbackBranches: [],
-            target:           { type: 'manual', datasetRids },
+            target:           { type: 'manual', resourceRids: datasetRids },
         });
     }
 
@@ -165,11 +165,11 @@ export class CodeWorkspaceHarness {
         await sql`delete from durable.outbox where queue_name = ${queueName}`.execute(this.owner);
     }
 
-    /** The status of a Catalog transaction (this service can't read them; the test can). */
-    public async transactionStatus(rid: Catalog.Transaction.Rid): Promise<string | undefined> {
-        const { rows } = await sql<{ status: string }>`select status from catalog.transaction where rid = ${rid}`.execute(this.owner);
+    /** The statuses of the transactions a job's runtime opened: Catalog records the job, from its token's provenance. */
+    public async getJobTransactionStatuses(jobRid: Forge.Job.Rid): Promise<string[]> {
+        const { rows } = await sql<{ status: string }>`select status from catalog.transaction where provenance ->> 'jobRid' = ${jobRid}`.execute(this.owner);
 
-        return rows[0]?.status;
+        return rows.map((row) => row.status);
     }
 }
 

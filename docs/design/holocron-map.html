@@ -1,0 +1,571 @@
+<!doctype html>
+<!--
+    Quarry Holocron Map — how Holocron, the ontology's object storage, lays out its tabular index on its own Postgres server
+    (postgres-ontology-index), beside the type definitions in the main database. Open this file in a browser.
+
+    An illustration with example rows, not a snapshot: the definitions are ontology/001_initial.sql (main
+    database) and applications/ontology/microservice/migrations/bookkeeping/001_initial.sql (index server).
+    The version tables are created at runtime, one per indexed type and version. Design: ontology-indexer.md;
+    branches and other ontologies are later (global-branching.md), drawn here to show where they'd go.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holocron Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+    --bg: #f5f6f4;
+    --surface: #ffffff;
+    --raised: #eef0ec;
+    --fg: #1c211d;
+    --muted: #5d665f;
+    --line: #d5dad3;
+    --line-strong: #aeb6ad;
+
+    --main: #1f8f6f;     --main-tint: #e2f4ee;     --main-ink: #0b4f3e;
+    --storage: #2f74c0;  --storage-tint: #e4eefa;  --storage-ink: #143d6b;
+    --schema: #0e8a99;   --schema-tint: #dff3f5;   --schema-ink: #0a4a52;
+    --later: #b8860b;    --later-tint: #f8efd8;    --later-ink: #5c4204;
+    --build: #cf5a2e;    --build-tint: #fbebe4;    --build-ink: #7a2c12;
+
+    --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #121513; --surface: #1a1e1b; --raised: #232825; --fg: #e6ebe6; --muted: #9aa49c;
+        --line: #2f3631; --line-strong: #4a534c;
+        --main: #4cc5a0; --main-tint: #143a2f; --main-ink: #c6f2e3;
+        --storage: #6aa8ef; --storage-tint: #182f4d; --storage-ink: #d2e6ff;
+        --schema: #4fc3d1; --schema-tint: #123a3f; --schema-ink: #c9f1f5;
+        --later: #e3b341; --later-tint: #3d3012; --later-ink: #fbe7b5;
+        --build: #f08a5d; --build-tint: #45231a; --build-ink: #ffd9c9;
+        color-scheme: dark;
+    }
+}
+:root[data-theme="dark"] {
+    --bg: #121513; --surface: #1a1e1b; --raised: #232825; --fg: #e6ebe6; --muted: #9aa49c;
+    --line: #2f3631; --line-strong: #4a534c;
+    --main: #4cc5a0; --main-tint: #143a2f; --main-ink: #c6f2e3;
+    --storage: #6aa8ef; --storage-tint: #182f4d; --storage-ink: #d2e6ff;
+    --schema: #4fc3d1; --schema-tint: #123a3f; --schema-ink: #c9f1f5;
+    --later: #e3b341; --later-tint: #3d3012; --later-ink: #fbe7b5;
+    --build: #f08a5d; --build-tint: #45231a; --build-ink: #ffd9c9;
+    color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 13px; display: flex; flex-direction: column; }
+
+header { padding: 18px 24px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+h1 { font-family: var(--display); font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+header p { margin: 0; color: var(--muted); max-width: 980px; line-height: 1.5; }
+.legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { overflow: visible; }
+
+/* The map: dragged to pan, pinched or ctrl/⌘-scrolled to zoom. The canvas keeps its own size; a transform moves it. */
+main { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; user-select: none;
+       background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 22px 22px; }
+main.panning { cursor: grabbing; }
+#canvas { position: absolute; left: 0; top: 0; width: 2420px; height: 1200px; transform-origin: 0 0; }
+
+.controls { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 4px;
+            background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); cursor: default; }
+.controls button { font: 500 13px var(--body); color: var(--fg); background: transparent; border: 0; border-radius: 7px; min-width: 32px; height: 30px; padding: 0 10px; cursor: pointer; }
+.controls button:hover { background: var(--raised); }
+.controls button:focus-visible { outline: 2px solid var(--storage); outline-offset: 1px; }
+.controls output { font: 12px var(--mono); color: var(--muted); min-width: 48px; text-align: center; }
+.hint { position: absolute; left: 16px; bottom: 16px; z-index: 2; color: var(--muted); font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+#wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+
+.group { position: absolute; border: 1.5px dashed var(--line-strong); border-radius: 14px; }
+.group > .label { position: absolute; top: -11px; left: 14px; padding: 0 8px; background: var(--bg); font-family: var(--display); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.group > .label small { font-family: var(--body); font-weight: 400; color: var(--muted); margin-left: 6px; }
+.group.server { border-style: solid; border-width: 2px; }
+.group.main    { border-color: var(--main); }    .group.main > .label    { color: var(--main-ink); }
+.group.storage { border-color: var(--storage); } .group.storage > .label { color: var(--storage-ink); }
+.group.schema  { border-color: var(--schema); }  .group.schema > .label  { color: var(--schema-ink); }
+.group.later   { border-color: var(--later); }   .group.later > .label   { color: var(--later-ink); }
+
+.card { position: absolute; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
+.card .head { padding: 7px 10px; font-family: var(--mono); font-weight: 500; font-size: 12.5px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.card .head small { font-family: var(--body); color: inherit; opacity: 0.8; font-size: 11.5px; white-space: nowrap; }
+.card.main    .head { background: var(--main-tint);    color: var(--main-ink); }
+.card.storage .head { background: var(--storage-tint); color: var(--storage-ink); }
+.card.schema  .head { background: var(--schema-tint);  color: var(--schema-ink); }
+.card.later   .head { background: var(--later-tint);   color: var(--later-ink); }
+.card.build   { border-style: dashed; border-color: var(--build); }
+.card.build   .head { background: var(--build-tint);   color: var(--build-ink); }
+.card .note { padding: 6px 10px; color: var(--muted); font-size: 11.5px; line-height: 1.4; border-top: 1px solid var(--line); background: var(--raised); }
+
+.col { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; padding: 4px 10px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 12px; align-items: center; }
+.col .type { color: var(--muted); }
+.col .key { font-family: var(--body); font-size: 10.5px; font-weight: 600; color: var(--muted); min-width: 22px; text-align: right; }
+
+table.rows { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 11.5px; }
+table.rows th { text-align: left; font-family: var(--body); font-weight: 600; font-size: 11px; color: var(--muted); padding: 4px 8px; border-top: 1px solid var(--line); background: var(--raised); white-space: nowrap; }
+table.rows td { padding: 4px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+table.rows tr.later td { color: var(--later-ink); background: var(--later-tint); }
+
+.wire { fill: none; stroke-width: 1.4; }
+.wire.fk     { stroke: var(--storage); }
+.wire.lookup { stroke: var(--storage); stroke-dasharray: 5 4; }
+.wire.cross  { stroke: var(--main); stroke-dasharray: 2 4; stroke-width: 1.6; }
+.wire.link   { stroke: var(--schema); stroke-dasharray: 1 3; stroke-width: 2; stroke-linecap: round; }
+</style>
+</head>
+<body>
+<header>
+    <h1>Holocron Map</h1>
+    <p>
+        Holocron, the ontology's object storage, keeps its tabular index on its own Postgres server. Types are defined in the main database; on the index
+        server, <code>bookkeeping.ontology_branch</code> gives each (ontology, branch) a Postgres schema named after its id, and
+        <code>bookkeeping.index</code> points each indexed type at its live version table inside it: its <code>ontology_branch_id</code> is an ontology branch row's <code>id</code>, which names the Postgres schema <code>s_&lt;id without dashes&gt;</code>. Every id is shown by its ends (<code>01a1…d1a01</code>) — hover one for it in full. A rebuild writes the next
+        version beside the live one; committing moves the pointer and drops the old table. Example rows; amber is later.
+    </p>
+    <div class="legend">
+        <span><svg width="34" height="8"><path class="wire fk" d="M0 4 H34"/></svg>foreign key (same server)</span>
+        <span><svg width="34" height="8"><path class="wire lookup" d="M0 4 H34"/></svg>looked up by name, no constraint</span>
+        <span><svg width="34" height="8"><path class="wire cross" d="M0 4 H34"/></svg>by RID across servers, no constraint</span>
+        <span><svg width="34" height="8"><path class="wire link" d="M0 4 H34"/></svg>an ontology link, followed by query</span>
+    </div>
+</header>
+<main id="viewport">
+    <div id="canvas">
+        <svg id="wires"></svg>
+    </div>
+    <div class="hint">Drag to pan · pinch or ctrl/⌘ + scroll to zoom · 0 to fit</div>
+    <div class="controls">
+        <button id="zoom-out" aria-label="Zoom out">−</button>
+        <output id="zoom-level">100%</output>
+        <button id="zoom-in" aria-label="Zoom in">+</button>
+        <button id="zoom-fit">Fit</button>
+    </div>
+</main>
+<script>
+(() => {
+    // Example values, kept whole: UUIDs, the RIDs built on them, schema row ids, and the names derived from them. crop() shortens them on screen.
+
+    const TYPE = {
+        officer: '01a1c2f3-7d8e-7c10-b5a4-3e9f6d2c8b17',
+        entity:  '01a1c3e7-b2a9-7f42-81d6-5c0e4a9b3f28',
+        ticket:  '01a1ca04-6e3b-7a19-9c27-8d1f5b6e0a43',
+        related: '01a1c5d8-2f41-7b6e-a093-7e2c1d4f8b69',
+        employer: '01a1c4f9-a07c-7d35-b812-6a3e0c9d2f14',
+    };
+    const SCHEMA = {
+        main:     '01a1d6f0-3c2e-7b41-9a77-2f0c8e5d1a01',
+        airports: '01a1d7a2-9e5b-7c38-8f40-6b1d3a7c2e92',
+        other:    '01a1d8b3-4f07-7e21-a5c9-0d8e2b6f4a37',
+    };
+
+    const objectTypeRid = (uuid) => `ri.ontology.main.object-type.${uuid}`;
+    const linkTypeRid = (uuid) => `ri.ontology.main.link-type.${uuid}`;
+    const schemaName = (id) => `s_${id.replaceAll('-', '')}`;
+
+    // Every UUID shown cut to its ends — in a RID, a schema name or a table name alike — so one id reads the same
+    // wherever it appears (`01a1…d1a01`). The full text is the element's tooltip.
+    const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32}/g;
+    const crop = (text) => text.replace(UUIDS, (uuid) => {
+        const hex = uuid.replaceAll('-', '');
+
+        return `${hex.slice(0, 4)}…${hex.slice(-5)}`;
+    });
+    const ONTOLOGY = {
+        default:    'ri.ontology.main.ontology.00000000-0000-7000-8000-000000000000',
+        automation: 'ri.ontology.main.ontology.01a1c9e4-52b7-7d03-8e16-4b0a9f2c7d55',
+    };
+    const tableName = (prefix, uuid, version) => `${prefix}_${uuid.replaceAll('-', '')}_v${version}`;
+
+    // Cards: where they sit, how they look, and either their columns ([name, type, key]) or example rows.
+    const CARDS = {
+        'ontology.ontology': {
+            x: 60, y: 130, w: 520, tone: 'main', title: 'ontology.ontology', sub: 'one per deployment',
+            header: ['rid', 'api_name'],
+            rows: { default: [ONTOLOGY.default, 'default'], automation: [ONTOLOGY.automation, 'automation'] },
+            later: ['automation'],
+        },
+        'ontology.object_type': {
+            x: 60, y: 340, w: 520, tone: 'main', title: 'ontology.object_type', sub: 'definitions',
+            header: ['rid', 'api_name', 'ontology'],
+            rows: {
+                officer: [objectTypeRid(TYPE.officer), 'Officer', 'default'],
+                entity:  [objectTypeRid(TYPE.entity), 'Entity', 'default'],
+                ticket:  [objectTypeRid(TYPE.ticket), 'Ticket', 'automation'],
+            },
+            later: ['ticket'],
+        },
+        'ontology.link_type': {
+            x: 60, y: 580, w: 520, tone: 'main', title: 'ontology.link_type', sub: 'definitions',
+            header: ['rid', 'between', 'backing'],
+            rows: {
+                employer: [linkTypeRid(TYPE.employer), 'Officer ↔ Entity', 'foreign key'],
+                related:  [linkTypeRid(TYPE.related), 'Officer ↔ Entity', 'join dataset'],
+            },
+        },
+
+        'bookkeeping.ontology_branch': {
+            x: 660, y: 130, w: 760, tone: 'storage', title: 'bookkeeping.ontology_branch', sub: 'one row per (ontology, branch) with something indexed',
+            header: ['id', 'ontology_rid', 'branch', '→ its Postgres schema (derived, not a column)'],
+            rows: {
+                a1b2: [SCHEMA.main, ONTOLOGY.default, 'main', schemaName(SCHEMA.main)],
+                d4e5: [SCHEMA.airports, ONTOLOGY.default, 'feature/airports', schemaName(SCHEMA.airports)],
+                f789: [SCHEMA.other, ONTOLOGY.automation, 'main', schemaName(SCHEMA.other)],
+            },
+            later: ['d4e5', 'f789'],
+        },
+        'bookkeeping.index': {
+            x: 660, y: 400, w: 760, tone: 'storage', title: 'bookkeeping.index', sub: 'the live version, per type and branch',
+            header: ['resource_rid', 'branch', 'ontology_branch_id', 'table_name'],
+            rows: {
+                officer:  [objectTypeRid(TYPE.officer), 'main', SCHEMA.main, tableName('ot', TYPE.officer, 3)],
+                entity:   [objectTypeRid(TYPE.entity), 'main', SCHEMA.main, tableName('ot', TYPE.entity, 7)],
+                related:  [linkTypeRid(TYPE.related), 'main', SCHEMA.main, tableName('lt', TYPE.related, 2)],
+                officerB: [objectTypeRid(TYPE.officer), 'feature/airports', SCHEMA.airports, tableName('ot', TYPE.officer, 1)],
+                ticket:   [objectTypeRid(TYPE.ticket), 'main', SCHEMA.other, tableName('ot', TYPE.ticket, 1)],
+            },
+            later: ['officerB', 'ticket'],
+            note: 'Also per row: kind (tabular), version, inputs { dataset: sequence }, job_rid, committed_at. Primary key (resource_rid, branch, kind). '
+                + 'To read Officer on main: this row → ontology_branch_id + table_name → select … from s_<ontology_branch_id without dashes>.<table_name>.',
+        },
+
+        's_a1b2.ot_o1f3_v3': {
+            x: 1560, y: 150, w: 330, tone: 'schema', title: tableName('ot', TYPE.officer, 3), sub: 'Officer · live',
+            columns: [['"nodeId"', 'text', 'PK'], ['"name"', 'text', ''], ['"entityId"', 'text', 'IDX'], ['"age"', 'bigint', '']],
+            note: 'Named after the object type\'s RID, plus a version. Columns are property API names. IDX: a B-tree for the foreign-key link to Entity.',
+        },
+        's_a1b2.ot_o1f3_v4': {
+            x: 1560, y: 450, w: 330, tone: 'build', title: tableName('ot', TYPE.officer, 4), sub: 'Officer · being built',
+            columns: [['"nodeId"', 'text', 'PK'], ['"name"', 'text', ''], ['"entityId"', 'text', ''], ['"age"', 'bigint', '']],
+            note: 'Exists only during a build, in no index row yet. The job\'s role may only INSERT here. Commit: indexes built, pointer moved to v4, v3 dropped. Failure: v4 dropped.',
+        },
+        's_a1b2.ot_e7b2_v7': {
+            x: 2000, y: 150, w: 320, tone: 'schema', title: tableName('ot', TYPE.entity, 7), sub: 'Entity · live',
+            columns: [['"nodeId"', 'text', 'PK'], ['"name"', 'text', ''], ['"jurisdiction"', 'text', '']],
+        },
+        's_a1b2.lt_r2d8_v2': {
+            x: 2000, y: 420, w: 320, tone: 'schema', title: tableName('lt', TYPE.related, 2), sub: 'join-dataset link · live',
+            columns: [['"a"', 'text', 'PK IDX'], ['"b"', 'text', 'PK IDX']],
+            note: 'Pairs: a holds an Officer\'s key, b an Entity\'s. Foreign-key links get no table.',
+        },
+
+        's_d4e5.ot_o1f3_v1': {
+            x: 1560, y: 900, w: 330, tone: 'later', title: tableName('ot', TYPE.officer, 1), sub: 'Officer · on feature/airports',
+            columns: [['"nodeId"', 'text', 'PK'], ['"name"', 'text', ''], ['"entityId"', 'text', 'IDX'], ['"age"', 'bigint', '']],
+            note: 'Indexed on the branch on request, from the dataset\'s branch of the same name. Entity wasn\'t: no table here.',
+        },
+        's_f789.ot_t4c9_v1': {
+            x: 2000, y: 900, w: 320, tone: 'later', title: tableName('ot', TYPE.ticket, 1), sub: 'Ticket · another ontology',
+            columns: [['"ticketId"', 'text', 'PK'], ['"title"', 'text', '']],
+        },
+    };
+
+    // Dashed boxes around cards: [label, small, tone, members, server?]
+    const GROUPS = [
+        ['Main database', 'postgres · 5432 — migrated by the main server', 'main', ['ontology.ontology', 'ontology.object_type', 'ontology.link_type'], true],
+        ['Index server', 'postgres-ontology-index · 5433 — migrated by the Ontology service (Holocron)', 'storage', ['bookkeeping.ontology_branch', 'bookkeeping.index', 's_a1b2.ot_o1f3_v3', 's_a1b2.ot_o1f3_v4', 's_a1b2.ot_e7b2_v7', 's_a1b2.lt_r2d8_v2', 's_d4e5.ot_o1f3_v1', 's_f789.ot_t4c9_v1'], true],
+        [`schema ${schemaName(SCHEMA.main)}`, 'default ontology · main', 'schema', ['s_a1b2.ot_o1f3_v3', 's_a1b2.ot_o1f3_v4', 's_a1b2.ot_e7b2_v7', 's_a1b2.lt_r2d8_v2']],
+        [`schema ${schemaName(SCHEMA.airports)}`, 'default · feature/airports', 'later', ['s_d4e5.ot_o1f3_v1']],
+        [`schema ${schemaName(SCHEMA.other)}`, 'automation · main', 'later', ['s_f789.ot_t4c9_v1']],
+    ];
+
+    // [from card:row-or-column, to card:row-or-column (or a card), kind]
+    const WIRES = [
+        ['bookkeeping.ontology_branch:a1b2', 'ontology.ontology:default', 'cross'],
+        ['bookkeeping.ontology_branch:d4e5', 'ontology.ontology:default', 'cross'],
+        ['bookkeeping.ontology_branch:f789', 'ontology.ontology:automation', 'cross'],
+
+        ['bookkeeping.index:officer', 'ontology.object_type:officer', 'cross'],
+        ['bookkeeping.index:entity', 'ontology.object_type:entity', 'cross'],
+        ['bookkeeping.index:related', 'ontology.link_type:related', 'cross'],
+        ['bookkeeping.index:ticket', 'ontology.object_type:ticket', 'cross'],
+
+        ['bookkeeping.index:officer', 'bookkeeping.ontology_branch:a1b2', 'fk'],
+        ['bookkeeping.index:officerB', 'bookkeeping.ontology_branch:d4e5', 'fk'],
+        ['bookkeeping.index:ticket', 'bookkeeping.ontology_branch:f789', 'fk'],
+
+        ['bookkeeping.index:officer', 's_a1b2.ot_o1f3_v3', 'lookup'],
+        ['bookkeeping.index:entity', 's_a1b2.ot_e7b2_v7', 'lookup'],
+        ['bookkeeping.index:related', 's_a1b2.lt_r2d8_v2', 'lookup'],
+        ['bookkeeping.index:officerB', 's_d4e5.ot_o1f3_v1', 'lookup'],
+        ['bookkeeping.index:ticket', 's_f789.ot_t4c9_v1', 'lookup'],
+
+        ['s_a1b2.ot_o1f3_v3:"entityId"', 's_a1b2.ot_e7b2_v7:"nodeId"', 'link'],
+        ['s_a1b2.lt_r2d8_v2:"a"', 's_a1b2.ot_o1f3_v3:"nodeId"', 'link'],
+        ['s_a1b2.lt_r2d8_v2:"b"', 's_a1b2.ot_e7b2_v7:"nodeId"', 'link'],
+    ];
+
+    const canvas = document.getElementById('canvas');
+    const viewport = document.getElementById('viewport');
+    const view = { scale: 1, x: 0, y: 0, moved: false };
+    const wires = document.getElementById('wires');
+    const anchors = {};
+
+    const element = (tag, className, text) => {
+        const node = document.createElement(tag);
+
+        if (className)
+            node.className = className;
+
+        if (text !== undefined) {
+            node.textContent = crop(text);
+
+            if (node.textContent !== text)
+                node.title = text;
+        }
+
+        return node;
+    };
+
+    for (const [id, card] of Object.entries(CARDS)) {
+        const node = element('div', `card ${card.tone}`);
+        const head = element('div', 'head');
+
+        node.style.left = `${card.x}px`;
+        node.style.top = `${card.y}px`;
+        node.style.width = `${card.w}px`;
+        head.append(element('span', '', card.title), element('small', '', card.sub));
+        node.append(head);
+        anchors[id] = node;
+
+        if (card.columns)
+            for (const [name, type, key] of card.columns) {
+                const row = element('div', 'col');
+
+                row.append(element('span', '', name), element('span', 'type', type), element('span', 'key', key));
+                node.append(row);
+                anchors[`${id}:${name}`] = row;
+            }
+
+        if (card.rows) {
+            const table = element('table', 'rows');
+            const header = element('tr');
+
+            for (const name of card.header)
+                header.append(element('th', '', name));
+
+            table.append(header);
+
+            for (const [key, cells] of Object.entries(card.rows)) {
+                const row = element('tr', (card.later ?? []).includes(key) ? 'later' : '');
+
+                for (const cell of cells)
+                    row.append(element('td', '', cell));
+
+                table.append(row);
+                anchors[`${id}:${key}`] = row;
+            }
+
+            node.append(table);
+        }
+
+        if (card.note)
+            node.append(element('div', 'note', card.note));
+
+        canvas.append(node);
+    }
+
+    // Where a node sits on the canvas, in the canvas's own pixels: undoes the pan and zoom transform.
+    const box = (node) => {
+        const outer = canvas.getBoundingClientRect();
+        const inner = node.getBoundingClientRect();
+
+        return {
+            left:   (inner.left - outer.left) / view.scale,
+            right:  (inner.right - outer.left) / view.scale,
+            top:    (inner.top - outer.top) / view.scale,
+            bottom: (inner.bottom - outer.top) / view.scale,
+        };
+    };
+
+    // The boxes around cards, and the wires: both from where the cards ended up, so drawn again once fonts load.
+    const frame = () => {
+        for (const old of canvas.querySelectorAll('.group'))
+            old.remove();
+
+        for (const [label, small, tone, members, server] of GROUPS) {
+            const boxes = members.map((member) => box(anchors[member]));
+            const pad = server ? 26 : 12;
+            const group = element('div', `group ${tone}${server ? ' server' : ''}`);
+            const title = element('div', 'label', label);
+            const left = Math.min(...boxes.map((b) => b.left)) - pad;
+            const top = Math.min(...boxes.map((b) => b.top)) - pad - (server ? 10 : 6);
+            const right = Math.max(...boxes.map((b) => b.right)) + pad;
+            const bottom = Math.max(...boxes.map((b) => b.bottom)) + pad;
+
+            title.append(element('small', '', small));
+            group.append(title);
+            group.style.left = `${left}px`;
+            group.style.top = `${top}px`;
+            group.style.width = `${right - left}px`;
+            group.style.height = `${bottom - top}px`;
+            canvas.insertBefore(group, canvas.firstChild);
+        }
+    };
+
+    // A wire leaves the side facing its target; two anchors in one column loop out to the right.
+    const draw = () => {
+        wires.replaceChildren();
+
+        for (const [from, to, kind] of WIRES) {
+            const a = box(anchors[from]);
+            const b = box(anchors[to]);
+            const ay = (a.top + a.bottom) / 2;
+            const by = to.includes(':') ? (b.top + b.bottom) / 2 : b.top + 16;
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            let d;
+
+            if (Math.abs(a.left - b.left) < 40) {
+                const x = Math.max(a.right, b.right);
+                const bend = 46;
+
+                d = `M ${a.right} ${ay} C ${x + bend} ${ay}, ${x + bend} ${by}, ${b.right} ${by}`;
+            }
+            else if (b.left > a.right) {
+                const mid = (a.right + b.left) / 2;
+
+                d = `M ${a.right} ${ay} C ${mid} ${ay}, ${mid} ${by}, ${b.left} ${by}`;
+            }
+            else {
+                const mid = (a.left + b.right) / 2;
+
+                d = `M ${a.left} ${ay} C ${mid} ${ay}, ${mid} ${by}, ${b.right} ${by}`;
+            }
+
+            path.setAttribute('d', d);
+            path.setAttribute('class', `wire ${kind}`);
+            wires.append(path);
+        }
+    };
+
+    // ── pan and zoom ────────────────────────────────────────────────────
+
+    const MIN_SCALE = 0.2;
+    const MAX_SCALE = 3;
+    const level = document.getElementById('zoom-level');
+
+    // The viewer's own pan or zoom: from then on, a resized window keeps their view.
+    const move = () => {
+        view.moved = true;
+        apply();
+    };
+
+    const apply = () => {
+        canvas.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+        level.textContent = `${Math.round(view.scale * 100)}%`;
+    };
+
+    // Zooms by `factor`, keeping the canvas point under (cx, cy) — viewport pixels — where it is.
+    const zoomAt = (factor, cx, cy) => {
+        const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale * factor));
+
+        view.x = cx - (cx - view.x) * (scale / view.scale);
+        view.y = cy - (cy - view.y) * (scale / view.scale);
+        view.scale = scale;
+        move();
+    };
+
+    const zoomAtCentre = (factor) => {
+        const rect = viewport.getBoundingClientRect();
+
+        zoomAt(factor, rect.width / 2, rect.height / 2);
+    };
+
+    // The whole map in view, centred, never larger than life.
+    const fit = () => {
+        const rect = viewport.getBoundingClientRect();
+        const margin = 48;
+        const scale = Math.min(1, (rect.width - margin) / canvas.offsetWidth, (rect.height - margin) / canvas.offsetHeight);
+
+        view.scale = Math.max(MIN_SCALE, scale);
+        view.x = (rect.width - canvas.offsetWidth * view.scale) / 2;
+        view.y = (rect.height - canvas.offsetHeight * view.scale) / 2;
+        view.moved = false;
+        apply();
+    };
+
+    window.addEventListener('resize', () => {
+        if (!view.moved)
+            fit();
+    });
+
+    // A trackpad pinch and ctrl/⌘ + wheel zoom; any other scroll pans.
+    viewport.addEventListener('wheel', (event) => {
+        event.preventDefault();
+
+        if (event.ctrlKey || event.metaKey) {
+            const rect = viewport.getBoundingClientRect();
+
+            zoomAt(Math.exp(-event.deltaY * 0.01), event.clientX - rect.left, event.clientY - rect.top);
+            return;
+        }
+
+        view.x -= event.deltaX;
+        view.y -= event.deltaY;
+        move();
+    }, { passive: false });
+
+    let drag = null;
+
+    viewport.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || event.target.closest('.controls, .hint'))
+            return;
+
+        drag = { id: event.pointerId, x: event.clientX - view.x, y: event.clientY - view.y };
+        viewport.setPointerCapture(event.pointerId);
+        viewport.classList.add('panning');
+    });
+
+    viewport.addEventListener('pointermove', (event) => {
+        if (!drag || event.pointerId !== drag.id)
+            return;
+
+        view.x = event.clientX - drag.x;
+        view.y = event.clientY - drag.y;
+        move();
+    });
+
+    const endDrag = (event) => {
+        if (!drag || event.pointerId !== drag.id)
+            return;
+
+        drag = null;
+        viewport.classList.remove('panning');
+    };
+
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
+
+    document.getElementById('zoom-in').addEventListener('click', () => zoomAtCentre(1.25));
+    document.getElementById('zoom-out').addEventListener('click', () => zoomAtCentre(0.8));
+    document.getElementById('zoom-fit').addEventListener('click', fit);
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === '+' || event.key === '=')
+            zoomAtCentre(1.25);
+
+        if (event.key === '-')
+            zoomAtCentre(0.8);
+
+        if (event.key === '0')
+            fit();
+    });
+
+    frame();
+    draw();
+    fit();
+    document.fonts.ready.then(() => {
+        frame();
+        draw();
+    });
+})();
+</script>
+</body>
+</html>

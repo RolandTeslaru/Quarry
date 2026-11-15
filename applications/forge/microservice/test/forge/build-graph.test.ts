@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Forge } from '@quarry/shared/domain';
+import { Catalog, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness } from '../support/forge-fixtures';
 
@@ -22,7 +22,7 @@ describe('a build of several dependent datasets', () => {
         await harness.stop();
     });
 
-    it("opens each output the way its recipe says: an incremental append carries its column", async () => {
+    it("opens nothing when a job is claimed: its runtime opens each output the way its recipe says, recorded as the job's", async () => {
         const { projectRid, datasets } = await harness.createDatasets(user, ['a', 'b']);
         const recipes = await harness.publish(user, projectRid, datasets, [
             { name: 'A', inputs: [], outputs: ['a'], outputTransaction: { type: 'append', incrementalColumn: 'updated_at' } },
@@ -32,9 +32,21 @@ describe('a build of several dependent datasets', () => {
         const { build } = await harness.build(user, [datasets.a, datasets.b]);
         const { jobs } = await harness.jobsByRecipe(user, build.rid, recipes);
 
-        expect(await harness.transactionWrite(Forge.Job.getOutputTransactions([jobs.A])[datasets.a])).toEqual({ type: 'append', incremental: { column: 'updated_at', state: null } });
-        expect(await harness.transactionWrite(Forge.Job.getOutputTransactions([jobs.B])[datasets.b])).toEqual({ type: 'snapshot', incremental: null });
+        const A = await harness.forge.claimJob(jobs.A.rid, 1);
+        const B = await harness.forge.claimJob(jobs.B.rid, 1);
 
+        expect(await harness.openTransactions(datasets.a)).toBe(0);
+        expect(await harness.openTransactions(datasets.b)).toBe(0);
+
+        const { transactions: [a] } = await Catalog.API.Transaction.open(harness.getRuntimeApi(A.token), { openings: Forge.Recipe.getDatasetOutputs(A.recipe) });
+        const { transactions: [b] } = await Catalog.API.Transaction.open(harness.getRuntimeApi(B.token), { openings: Forge.Recipe.getDatasetOutputs(B.recipe) });
+
+        expect(a).toMatchObject({ datasetRid: datasets.a, type: 'append', incremental: { column: 'updated_at', state: null } });
+        expect(a.provenance).toEqual({ type: 'forge-job', buildRid: build.rid, jobRid: jobs.A.rid });
+        expect(b).toMatchObject({ datasetRid: datasets.b, type: 'snapshot' });
+
+        await Catalog.API.Transaction.abort(harness.getRuntimeApi(A.token), { transactions: { [datasets.a]: a.rid } });
+        await Catalog.API.Transaction.abort(harness.getRuntimeApi(B.token), { transactions: { [datasets.b]: b.rid } });
         await harness.forge.cancelBuild(user, build.rid);
     });
 
@@ -133,9 +145,10 @@ describe('a build of several dependent datasets', () => {
         // Targeting only a1: A still writes a2 (a job's outputs update together).
         const single = await harness.build(user, [datasets.a1]);
         const [job] = Object.values(single.jobs);
+        const { recipe } = await harness.forge.claimJob(job.rid, 1);
 
         expect(Object.keys(single.jobs)).toHaveLength(1);
-        expect(Object.keys(job.outputs).sort()).toEqual([datasets.a1, datasets.a2].sort());
+        expect(Object.keys(recipe.outputs).sort()).toEqual([datasets.a1, datasets.a2].sort());
         await harness.forge.cancelBuild(user, single.build.rid);
 
         const { build } = await harness.build(user, [datasets.a1, datasets.a2, datasets.b, datasets.c]);
@@ -176,11 +189,11 @@ describe('a build of several dependent datasets', () => {
 
         expect(after.build.status).toBe('failed');
         expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'failed', C: 'succeeded', D: 'canceled' });
-        expect(await harness.transactionStatus(Forge.Job.getOutputTransactions([after.jobs.C])[datasets.c])).toBe('committed');
-        expect(await harness.transactionStatus(Forge.Job.getOutputTransactions([after.jobs.D])[datasets.d])).toBe('aborted');
+        expect(await harness.getJobTransaction(after.jobs.C, datasets.c)).toMatchObject({ status: 'committed' });
+        expect(await harness.openTransactions(datasets.d)).toBe(0);                     // canceled before it was claimed
     });
 
-    it("cancels the rest when a job fails, with cancel-build, and aborts their outputs — the one that succeeded keeps its version", async () => {
+    it("cancels the rest when a job fails, with cancel-build — the one that succeeded keeps its version", async () => {
         const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a', 'b', 'c', 'd'], ['raw']);
         const recipes = await harness.publish(user, projectRid, datasets, [
             { name: 'A', inputs: ['raw'],    outputs: ['a'] },
@@ -203,14 +216,15 @@ describe('a build of several dependent datasets', () => {
         expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'failed', C: 'canceled', D: 'canceled' });
         expect(after.jobs.B.failure).toEqual({ message: 'test failure' });
 
-        expect(await harness.transactionStatus(Forge.Job.getOutputTransactions([after.jobs.A])[datasets.a])).toBe('committed');
+        expect(await harness.getJobTransaction(after.jobs.A, datasets.a)).toMatchObject({ status: 'committed' });
+        expect(await harness.getJobTransaction(after.jobs.B, datasets.b)).toMatchObject({ status: 'aborted' });
 
-        for (const job of [after.jobs.B, after.jobs.C, after.jobs.D])
-            for (const transactionRid of Object.values(Forge.Job.getOutputTransactions([job])))
-                expect(await harness.transactionStatus(transactionRid)).toBe('aborted');
+        // Canceled before they were claimed: nothing was opened for them.
+        for (const name of ['c', 'd'])
+            expect(await harness.openTransactions(datasets[name])).toBe(0);
     });
 
-    it('cancels a build mid-way: unfinished jobs canceled, their outputs released', async () => {
+    it('cancels a build mid-way: unfinished jobs canceled, their outputs unlocked', async () => {
         const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a', 'b'], ['raw']);
         const recipes = await harness.publish(user, projectRid, datasets, [
             { name: 'A', inputs: ['raw'], outputs: ['a'] },
@@ -220,13 +234,13 @@ describe('a build of several dependent datasets', () => {
         const { build } = await harness.build(user, [datasets.a, datasets.b]);
         const { jobs } = await harness.jobsByRecipe(user, build.rid, recipes);
 
-        await harness.forge.claimJob(jobs.A.rid, 1);                                   // A running, B waiting
+        await harness.forge.claimJob(jobs.A.rid, 1);                                     // A running, B waiting
 
         const canceled = await harness.forge.cancelBuild(user, build.rid);
 
         expect(canceled.build.status).toBe('canceled');
         expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'canceled', B: 'canceled' });
-        expect(await harness.transactionStatus(Forge.Job.getOutputTransactions([jobs.B])[datasets.b])).toBe('aborted');
+        expect(await harness.getOutputLocks(build.rid)).toEqual([]);
 
         // The running job's agent hears it on its next heartbeat; a new build can write the outputs again.
         expect(await harness.jobs.heartbeatJob(jobs.A.rid, 1)).toEqual({ action: 'stop' });

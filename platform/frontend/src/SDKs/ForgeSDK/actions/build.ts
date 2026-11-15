@@ -19,7 +19,7 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
 
     /** The builds of one dataset, newest first. */
     public async listForDataset(datasetRid: Dataset.Rid): Promise<Forge.API.ListBuilds.Response> {
-        const data = await Forge.API.listBuilds(api, { datasetRid })
+        const data = await Forge.API.listBuilds(api, { resourceRid: datasetRid })
 
         this.sdk.setState(state => {
             state.datasetBuilds[datasetRid] = data.builds
@@ -45,7 +45,7 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
             const { build } = await Forge.API.createBuild(api, {
                 branch:           Foundations.MAIN_BRANCH,
                 fallbackBranches: [],
-                target:           { type: 'manual', datasetRids: [datasetRid] },
+                target:           { type: 'manual', resourceRids: [datasetRid] },
                 forceBuild,
             })
 

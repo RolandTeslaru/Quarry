@@ -70,8 +70,8 @@ export async function buildTransform(quarry: Quarry, uri: vscode.Uri | undefined
             if (!checked)
                 return
 
-            const datasetRids = await getOutputRids(api, transform)
-            const { build } = await Forge.API.createBuild(api, { branch, target: { type: 'manual', datasetRids } })
+            const resourceRids = await getOutputRids(api, transform)
+            const { build } = await Forge.API.createBuild(api, { branch, target: { type: 'manual', resourceRids } })
 
             progress.report({ message: 'running…' })
 

@@ -8,6 +8,7 @@ import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { Catalog, CodeWorkspace, Dataset, type Durable, Forge, Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
+import { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { destroyPool, useDatabaseLogin } from '@quarry/platform-kernel/db/pool';
 import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
@@ -178,7 +179,7 @@ export class ForgeHarness {
         datasetRids:  Dataset.Rid[],
         onJobFailure: Forge.Build.OnJobFailure = 'cancel-descendants',
     ): Promise<Forge.API.CreateBuild.Response> {
-        return this.buildTarget(principal, { type: 'manual', datasetRids }, onJobFailure);
+        return this.buildTarget(principal, { type: 'manual', resourceRids: datasetRids }, onJobFailure);
     }
 
     /** A build of this target on main — of what's out of date, unless forced. */
@@ -198,15 +199,28 @@ export class ForgeHarness {
         });
     }
 
-    /** Plays a ForgeAgent for one job: claim, then finish with this outcome. */
-    public async run(job: Forge.Job, status: 'succeeded' | 'failed' = 'succeeded'): Promise<void> {
-        await this.forge.claimJob(job.rid, job.attempt);
+    /**
+     * Plays a ForgeAgent and its runtime for one job: claim; open the job's datasets with its token; commit them if
+     * it succeeded, abort them if not; then finish with that outcome. Returns the job as claimed.
+     */
+    public async run(job: Forge.Job, status: 'succeeded' | 'failed' = 'succeeded'): Promise<Forge.Job> {
+        const { job: claimed, recipe, token } = await this.forge.claimJob(job.rid, job.attempt);
+        const catalog = new CatalogHelper(this.getRuntimeApi(token));
+
+        await catalog.openTransactions(recipe);
+
+        if (status === 'succeeded')
+            await catalog.commitTransactions();
+        else
+            await catalog.abortTransactions();
+
         await this.forge.finishJob(job.rid, {
             attempt: job.attempt,
             status,
             failure: status === 'failed' ? { message: 'test failure' } : null,
-            incrementalStates: {},
         });
+
+        return claimed;
     }
 
     /** The build's jobs now, by the name of the recipe each runs. */
@@ -313,12 +327,28 @@ export class ForgeHarness {
         return rows.map((row) => ({ eventId: row.job_id, payload: row.payload }));
     }
 
-    /** How many transactions are open on a dataset — the lock a build or upload holds. */
+    /** The resources a build holds locked, sorted. */
+    public async getOutputLocks(buildRid: Forge.Build.Rid): Promise<string[]> {
+        const { rows } = await sql<{ resource_rid: string }>`
+            select resource_rid from forge.output_lock where build_rid = ${buildRid} order by resource_rid`.execute(this.owner);
+
+        return rows.map((row) => row.resource_rid);
+    }
+
+    /** How many transactions are open on a dataset: a claimed job's, or an upload's. */
     public async openTransactions(datasetRid: Dataset.Rid): Promise<number> {
         const { rows } = await sql<{ n: number }>`
             select count(*)::int as n from catalog.transaction where dataset_rid = ${datasetRid} and status = 'open'`.execute(this.owner);
 
         return rows[0].n;
+    }
+
+    /** The transaction a job's runtime opened on a dataset: Catalog records the job, from its token's provenance. */
+    public async getJobTransaction(job: Pick<Forge.Job, 'rid'>, datasetRid: Dataset.Rid): Promise<{ rid: Catalog.Transaction.Rid; status: string } | undefined> {
+        const { rows } = await sql<{ rid: Catalog.Transaction.Rid; status: string }>`
+            select rid, status from catalog.transaction where dataset_rid = ${datasetRid} and provenance ->> 'jobRid' = ${job.rid}`.execute(this.owner);
+
+        return rows[0];
     }
 
     /** A Catalog transaction's type and incremental mark (Forge can't read them; the test can). */

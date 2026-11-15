@@ -3,6 +3,7 @@ import type { AxiosInstance } from "axios"
 import { Branch, MAIN_BRANCH } from "../../Foundations/Branch"
 import { Dataset as DatasetD } from "../../Dataset/Dataset"
 import { Lineage as LineageD } from "../../Library/Lineage"
+import { Resource as ResourceD } from "../../Library/Resource"
 import { Build as BuildD } from "../Build"
 import { Job as JobD } from "../Job"
 import { Recipe as RecipeD } from "../Recipe"
@@ -33,10 +34,10 @@ export namespace API {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Builds the caller can see, newest first — all of them, or one dataset's. */
+    /** Builds the caller can see, newest first — all of them, or one resource's. */
     export namespace ListBuilds {
         export const Query = z.object({
-            datasetRid: DatasetD.Rid.optional(),
+            resourceRid: ResourceD.Rid.optional(),
             limit:      z.coerce.number().int().min(1).max(200).default(50),
         })
         export type  Query = z.infer<typeof Query>

@@ -42,10 +42,11 @@ export namespace CatalogDB {
             status:      Catalog.Transaction.Status,
             sequence:    DatasetD.Sequence.nullable(),
             schema:      Catalog.ColumnSchema.Schema.nullable(),
-            provenance:  z.record(z.string(), z.unknown()),
+            provenance:  Catalog.Transaction.Provenance.Schema,
             incremental: Catalog.Transaction.Incremental.Schema.nullable(),
             started_by:  Identity.User.Rid.nullable(),
             started_at:  z.date(),
+            expires_at:  z.date().nullable(),
             finished_at: z.date().nullable(),
         });
         export type Row = z.infer<typeof Row>;
@@ -62,6 +63,7 @@ export namespace CatalogDB {
             incremental: row.incremental,
             startedBy:  row.started_by,
             startedAt:  row.started_at,
+            expiresAt:  row.expires_at,
             finishedAt: row.finished_at,
         });
     }
@@ -95,7 +97,7 @@ export namespace CatalogDB {
     export interface Tables {
         'catalog.dataset':          Table<typeof Dataset.Row, 'type'>;
         'catalog.branch':           Table<typeof Branch.Row, 'last_sequence' | 'created_at'>;
-        'catalog.transaction':      Table<typeof Transaction.Row, 'status' | 'sequence' | 'schema' | 'provenance' | 'started_at' | 'finished_at'>;
+        'catalog.transaction':      Table<typeof Transaction.Row, 'status' | 'sequence' | 'schema' | 'started_at' | 'expires_at' | 'finished_at'>;
         'catalog.transaction_change': Table<typeof TransactionChange.Row>;
     }
 
