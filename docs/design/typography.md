@@ -42,6 +42,8 @@ Tints behind things — hover, selected, highlighted — come from the same pale
 
 A list or a control people pick from sits on `surface` (white), like an input, not on a dialog's translucent body.
 
+**Two kinds of hover.** The *active item* of a menu, select, command bar or picker — the one Enter would pick, which follows the pointer — is `bg-highlight text-highlight-foreground`: the primary tinted 10% (20% dark), with its text, description and icon in the primary's darker shade (Blueprint's selected menu item). Everything else people hover — table and list rows, choice rows, sidebar items, buttons — is the grey `--muted`. What's chosen is a tick, never a tint, so blue always means "Enter picks this".
+
 Rules:
 - **Content is never grey.** A table's cells, a list's rows and an input's value are primary, inside a card too (`--card-foreground` is primary, not a grey of its own).
 - **One grey.** Secondary text is one colour everywhere, not a lighter grey for "even less important": hierarchy beyond that comes from size and position.
