@@ -44,6 +44,46 @@ export namespace ObjectType {
         export type  Response = z.infer<typeof Response>
     }
 
+    /**
+     * A page of the object types the caller can read, by name, as meta: a picker's list, loaded as it scrolls.
+     * `query` matches names and API names anywhere, ignoring case.
+     */
+    export namespace Meta {
+        export namespace List {
+            export const Query = z.object({
+                query:  z.string().trim().default(""),
+                offset: z.coerce.number().int().min(0).default(0),
+                limit:  z.coerce.number().int().min(1).max(100).default(50),
+            })
+            export type  Query = z.infer<typeof Query>
+
+            export const Response = z.object({
+                objectTypes: ObjectTypeD.Meta.Schema.array(),
+                nextOffset:  z.number().int().nullable(),    // the next page's `offset`; null: this was the last
+            })
+            export type  Response = z.infer<typeof Response>
+        }
+
+        /** These object types as meta, by RID: one the caller can't read is left out. What a list of links or actions names. */
+        export namespace GetMany {
+            export const Request = z.object({ rids: ObjectTypeD.Rid.array() })
+            export type  Request = z.infer<typeof Request>
+
+            export const Response = z.object({ objectTypes: z.record(ObjectTypeD.Rid, ObjectTypeD.Meta.Schema) })
+            export type  Response = z.infer<typeof Response>
+        }
+
+        export async function list(api: AxiosInstance, query: z.input<typeof List.Query> = {}): Promise<List.Response> {
+            const { data } = await api.get("/api/ontology/object-types/meta", { params: query })
+            return List.Response.parse(data)
+        }
+
+        export async function getMany(api: AxiosInstance, req: GetMany.Request): Promise<GetMany.Response> {
+            const { data } = await api.post("/api/ontology/object-types/meta/get-many", req)
+            return GetMany.Response.parse(data)
+        }
+    }
+
     export namespace Get {
         export const Response = WithMappingHealth
         export type  Response = z.infer<typeof Response>

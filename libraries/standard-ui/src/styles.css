@@ -100,8 +100,8 @@ code {
     --surface-elevated-sidebar: #ffffff;
     /* Behind an app home's dither: the surface in light mode, near black in dark. */
     --backdrop: var(--surface);
-    --material-opacity-content: 90%;
-    --material-opacity-sidebar: 70%;
+    --material-opacity-content: 94%;
+    --material-opacity-sidebar: 80%;
 
     --card: var(--surface);
     --card-foreground: theme(--color-stone-600);

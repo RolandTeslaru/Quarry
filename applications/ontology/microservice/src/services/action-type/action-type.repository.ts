@@ -79,7 +79,7 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
     public async list(principal: Principal): Promise<ActionType[]> {
 
         const rows = await this.selectJoined()
-            .orderBy('r.name')
+            .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
         return rows.map(Rows.fromJoined);
@@ -93,7 +93,7 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
         const rows = await this.selectJoined()
             .where('a.object_type_rid', '=', objectTypeRid)
-            .orderBy('r.name')
+            .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
         return rows.map(Rows.fromJoined);

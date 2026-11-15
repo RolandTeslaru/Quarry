@@ -91,7 +91,7 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
                 'o.primary_key', 'o.title_property', 'o.properties',
             ])
             .where(isLive('r.rid'))
-            .orderBy('r.name')
+            .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
         const objectTypes: Ontology.ObjectType[] = [];
@@ -100,6 +100,68 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
             objectTypes.push(OntologyDB.ObjectType.fromJoined(row));
 
         return objectTypes;
+    }
+
+    /**
+     * A page of the live object types the principal can read (RLS), by name, without their properties: one more
+     * than the page is read, to know whether another follows.
+     */
+    @Transactional()
+    async listMeta(principal: Principal, { query, offset, limit }: Ontology.API.ObjectType.Meta.List.Query) {
+        const pattern = `%${escapeLike(query)}%`;
+
+        const rows = await this.selectMetas()
+            .where(eb => eb.or([
+                eb('r.name', 'ilike', pattern),
+                eb('o.api_name', 'ilike', pattern),
+            ]))
+            .orderBy(eb => eb.fn('lower', ['r.name']))
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
+            .execute();
+
+        const objectTypes: Ontology.ObjectType.Meta[] = [];
+
+        for (const row of rows.slice(0, limit))
+            objectTypes.push(OntologyDB.ObjectType.fromMetaJoined(row));
+
+        return { objectTypes, hasMore: rows.length > limit };
+    }
+
+    /** These object types as meta, by RID: one the principal can't read is left out. */
+    @Transactional()
+    async getMetas(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>> {
+        const objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta> = {};
+
+        if (rids.length === 0)
+            return objectTypes;
+
+        const rows = await this.selectMetas()
+            .where('o.rid', 'in', rids)
+            .execute();
+
+        for (const row of rows) {
+            const objectType = OntologyDB.ObjectType.fromMetaJoined(row);
+
+            objectTypes[objectType.rid] = objectType;
+        }
+
+        return objectTypes;
+    }
+
+    // Live object types joined with their library rows, their properties counted rather than read.
+    private selectMetas() {
+        return this.trx
+            .selectFrom('ontology.object_type as o')
+            .innerJoin('library.resource as r', 'r.rid', 'o.rid')
+            .selectAll('r')
+            .select([
+                'o.ontology_rid', 'o.api_name', 'o.plural_display_name', 'o.ui', 'o.backing_dataset_rid',
+                'o.primary_key', 'o.title_property',
+            ])
+            .select(eb => eb.fn<number>('jsonb_array_length', ['o.properties']).as('property_count'))
+            .where(isLive('r.rid'));
     }
 
     /** Null if the principal can't read it. A trashed one — or one in something trashed — is @Transactional's 404. */
@@ -138,4 +200,9 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
 
         return objectTypes;
     }
+}
+
+// A LIKE pattern matching the text itself: its wildcards and the escape character, escaped.
+function escapeLike(text: string): string {
+    return text.replace(/[\\%_]/g, character => `\\${character}`);
 }

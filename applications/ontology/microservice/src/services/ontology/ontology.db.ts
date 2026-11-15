@@ -59,6 +59,25 @@ export namespace OntologyDB {
             }, resource);
         };
 
+        /** A meta row as listing selects it: joined with its library row, with its properties' count instead of them. */
+        export type MetaJoined = Omit<Joined, 'properties'> & { property_count: number };
+
+        export const fromMetaJoined = (joined: MetaJoined) => {
+            const { ontology_rid, api_name, plural_display_name, ui, backing_dataset_rid, primary_key, title_property, property_count, ...resource } = joined;
+
+            return Ontology.ObjectType.Meta.Schema.parse({
+                ...LibraryDB.Resource.toBase(resource),
+                ontologyRid:       ontology_rid,
+                apiName:           api_name,
+                pluralDisplayName: plural_display_name,
+                ui,
+                backingDatasetRid: backing_dataset_rid,
+                primaryKey:        primary_key,
+                titleProperty:     title_property,
+                propertyCount:     property_count,
+            });
+        };
+
         /** Its properties as stored, in display order. */
         export function toPropertyRows(properties: Ontology.ObjectType['properties']): PropertyRow[] {
             const rows: PropertyRow[] = [];

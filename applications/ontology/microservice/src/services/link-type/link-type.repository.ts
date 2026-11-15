@@ -95,7 +95,7 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
             .selectAll('r')
             .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
             .where(isLive('r.rid'))
-            .orderBy('r.name')
+            .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
         const linkTypes: Ontology.LinkType[] = [];
@@ -116,7 +116,7 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
             .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
             .where((eb) => eb.or([eb('l.a_object_type_rid', '=', objectTypeRid), eb('l.b_object_type_rid', '=', objectTypeRid)]))
             .where(isLive('r.rid'))
-            .orderBy('r.name')
+            .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
         const linkTypes: Ontology.LinkType[] = [];

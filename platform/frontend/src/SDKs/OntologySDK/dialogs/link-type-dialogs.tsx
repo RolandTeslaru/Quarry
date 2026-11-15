@@ -6,17 +6,19 @@ import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
+import { Label } from '@quarry/standard-ui/foundations/label'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@quarry/standard-ui/foundations/input-group'
 import { Select } from '@quarry/standard-ui/foundations/select'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
-import { cn } from '@quarry/standard-ui/utils/cn'
 import { Dataset, Library, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { ObjectTypeIcon } from '../ui/ObjectTypeIcon'
+import { TypeIcon } from '../ui/TypeIcon'
+import { ChoiceList } from '../ui/ChoiceList'
+import { ObjectTypePicker } from '../ui/ObjectTypePicker'
+import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
 import { OntologySDK } from '../sdk'
 
 type Kind = Ontology.LinkType.Backing['kind']
@@ -109,6 +111,7 @@ const STEPS = [
     { id: 'kind',      title: 'Relationship type', description: 'Where the pairs of linked objects come from.' },
     { id: 'resources', title: 'Link resources',    description: 'The object types to link, and what joins them.' },
     { id: 'names',     title: 'Link type names',   description: 'What each side calls the other, in apps and in code.' },
+    { id: 'location',  title: 'Save location',     description: 'Where it lives in the Library.' },
 ] as const
 
 type StepId = (typeof STEPS)[number]['id']
@@ -117,7 +120,8 @@ type StepId = (typeof STEPS)[number]['id']
 const FIELDS: Record<StepId, FieldPath<FormInput>[]> = {
     kind:      ['backing.kind'],
     resources: ['sides.a.objectTypeRid', 'sides.b.objectTypeRid', 'backing'],
-    names:     ['sides', 'parentRid'],
+    names:     ['sides'],
+    location:  ['parentRid'],
 }
 
 interface Props {
@@ -133,15 +137,22 @@ export function openCreateLinkTypeDialog(args: { parentRid?: Library.Resource.Ri
     ))
 }
 
-/** The wizard from the first frame: the object types load inside it, and the second step waits for them. */
+/** The object types chosen so far: both sides', and the intermediary's when one backs the link. */
+function getChosenRids(sides: FormInput['sides'], backing: FormInput['backing']): Ontology.ObjectType.Rid[] {
+    const rids: Ontology.ObjectType.Rid[] = []
+
+    for (const side of SIDE_KEYS)
+        if (sides[side].objectTypeRid)
+            rids.push(sides[side].objectTypeRid as Ontology.ObjectType.Rid)
+
+    if (backing.kind === 'object' && backing.objectTypeRid)
+        rids.push(backing.objectTypeRid as Ontology.ObjectType.Rid)
+
+    return rids
+}
+
+/** The wizard from the first frame: the pickers load the object types to choose from, a page at a time. */
 function LinkTypeWizard({ parentRid, dialog }: Props) {
-    const [, [objectTypesRequest]] = OntologySDK.useWith(() => null, query => [query.objectTypes])
-
-    const objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType> = {}
-
-    for (const objectType of objectTypesRequest.data ?? [])
-        objectTypes[objectType.rid] = objectType
-
     const form = useForm<FormInput, unknown, FormOutput>({
         resolver:      zodResolver(Schema),
         defaultValues: {
@@ -157,6 +168,20 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
     // Read here so the names' dirty state is kept: a name the user typed isn't replaced by a suggestion.
     const { dirtyFields } = form.formState
     const submitting = form.formState.isSubmitting
+
+    // Only the chosen ones, in full: the sides' and the intermediary's properties are what the keys are chosen from.
+    const chosenRids = getChosenRids(form.watch('sides'), form.watch('backing'))
+
+    const [, chosenRequests] = OntologySDK.useWith(
+        () => null,
+        query => chosenRids.map(rid => query.objectType(rid)),
+    )
+
+    const objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType> = {}
+
+    for (const request of chosenRequests)
+        if (request.data)
+            objectTypes[request.data.rid] = request.data
 
     // A foreign key's side leads to one object; the other to many, unless it's made one-to-one. Both many otherwise.
     function setCardinalities(backing: FormInput['backing']) {
@@ -177,7 +202,7 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
     }
 
     // Each side's names after the other side's object type — singular or plural by what it leads to — unless typed.
-    function suggestNames() {
+    function suggestNames(objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>) {
         const sides = form.getValues('sides')
 
         for (const side of SIDE_KEYS) {
@@ -199,14 +224,28 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
             return false
 
         if (id === 'resources')
-            suggestNames()
+            suggestNames(await fetchSides())
 
         return true
     }
 
+    // Both sides' object types, whole: read again on leaving the step, so the names follow what's chosen now.
+    async function fetchSides() {
+        const sides = form.getValues('sides')
+        const chosen: Record<Ontology.ObjectType.Rid, Ontology.ObjectType> = {}
+
+        for (const side of SIDE_KEYS) {
+            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(sides[side].objectTypeRid as Ontology.ObjectType.Rid))
+
+            chosen[objectType.rid] = objectType
+        }
+
+        return chosen
+    }
+
     async function submit(request: FormOutput) {
         try {
-            const linkType = await OntologySDK.actions.createLinkType(request)
+            const linkType = await OntologySDK.actions.linkType.create(request)
 
             NotificationSDK.toast.success(`Created link type ${linkType.name}`)
             DialogSDK.actions.pop(dialog.entry.dialogId)
@@ -222,7 +261,8 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
                 {...dialog}
                 title='Create a link type'
                 steps={STEPS}
-                contentClassName='w-[640px]'
+                className='h-[min(680px,calc(100vh-64px))]'
+                contentClassName='w-[720px]'
                 onNext={leaveStep}
                 onSubmit={form.handleSubmit(submit)}
                 submitLabel='Create'
@@ -234,16 +274,29 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
                             return <KindStep form={form} onSelect={kind => selectBacking(EMPTY_BACKINGS[kind])} />
 
                         case 'resources':
-                            if (objectTypesRequest.isPending)
-                                return <Spinner className='size-6' role='status' aria-label='Loading object types' />
-
-                            if (objectTypesRequest.error)
-                                return <ErrorNotice error={objectTypesRequest.error} />
-
                             return <ResourcesStep form={form} objectTypes={objectTypes} onSelectBacking={selectBacking} />
 
                         case 'names':
-                            return <NamesStep form={form} objectTypes={objectTypes} onCardinality={suggestNames} />
+                            return <NamesStep form={form} objectTypes={objectTypes} onCardinality={() => suggestNames(objectTypes)} />
+
+                        case 'location':
+                            return (
+                                <Form.Field control={form.control} name='parentRid' render={({ field }) => (
+                                    <Form.Item>
+                                        <Form.Label>Location</Form.Label>
+                                        <Form.Description>The project or folder it's saved to.</Form.Description>
+                                        <Form.Control>
+                                            <ResourceInput
+                                                value={(field.value as Library.Resource.Rid | undefined) ?? null}
+                                                onChange={location => field.onChange(location.rid)}
+                                                accept={['project', 'folder']}
+                                                placeholder='Choose a project or folder…'
+                                            />
+                                        </Form.Control>
+                                        <Form.Message />
+                                    </Form.Item>
+                                )} />
+                            )
                     }
                 }}
             />
@@ -256,33 +309,9 @@ interface KindStepProps {
     onSelect: (kind: Kind) => void
 }
 
-/** The three ways to back a link, as cards: choosing one starts its backing over. */
+/** The three ways to back a link: choosing one starts its backing over. */
 function KindStep({ form, onSelect }: KindStepProps) {
-    const kind = form.watch('backing.kind')
-
-    return (
-        <div role='radiogroup' aria-label='Relationship type' className='flex flex-col gap-2'>
-            {(Object.keys(KINDS) as Kind[]).map(item => (
-                <button
-                    key={item}
-                    type='button'
-                    role='radio'
-                    aria-checked={kind === item}
-                    onClick={() => onSelect(item)}
-                    className={cn(
-                        'flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left',
-                        kind === item ? 'border-primary bg-primary/10' : 'hover:bg-accent/50',
-                    )}
-                >
-                    <Icon name={KINDS[item].icon} size={16} className='mt-0.5 shrink-0 text-muted-foreground' />
-                    <span className='flex min-w-0 flex-col gap-0.5'>
-                        <span className='text-sm font-medium text-foreground'>{KINDS[item].title}</span>
-                        <span className='text-xs text-muted-foreground'>{KINDS[item].description}</span>
-                    </span>
-                </button>
-            ))}
-        </div>
-    )
+    return <ChoiceList aria-label='Relationship type' value={form.watch('backing.kind')} choices={KINDS} onChange={onSelect} />
 }
 
 interface ResourcesStepProps {
@@ -330,11 +359,15 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
     }
 
     // The first object type chosen also places the link type, unless it's placed already.
-    function selectObjectType(side: SideKey, rid: string) {
+    async function selectObjectType(side: SideKey, rid: Ontology.ObjectType.Rid) {
         form.setValue(`sides.${side}.objectTypeRid`, rid, { shouldValidate: true })
 
-        if (!form.getValues('parentRid'))
-            form.setValue('parentRid', objectTypes[rid as Ontology.ObjectType.Rid].parentRid)
+        if (form.getValues('parentRid'))
+            return
+
+        const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(rid))
+
+        form.setValue('parentRid', objectType.parentRid)
     }
 
     function renderSide(side: SideKey) {
@@ -346,10 +379,9 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 <Form.Field control={form.control} name={`sides.${side}.objectTypeRid`} render={({ field }) => (
                     <Form.Item>
                         <Form.Label>{side === 'a' ? 'Object type' : 'Linked to'}</Form.Label>
-                        <ObjectTypeSelect
+                        <ObjectTypePicker
                             value={field.value ?? ''}
-                            objectTypes={objectTypes}
-                            onChange={rid => selectObjectType(side, rid)}
+                            onChange={rid => void selectObjectType(side, rid)}
                         />
                         <Form.Message />
                     </Form.Item>
@@ -371,11 +403,13 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 )}
 
                 {backing.kind === 'foreign-key' && backing.foreignKey.side !== side && (
-                    <div className='flex flex-col gap-2'>
-                        <span className='text-sm font-medium'>Primary key</span>
-                        <span className='flex h-8 items-center gap-2 rounded-lg border bg-muted/40 px-2.5 text-sm text-muted-foreground'>
-                            <Icon name='key' size={12} />
+                    <div className='grid gap-2'>
+                        <Label>Primary key</Label>
+                        {/* Read-only: an input's box with a muted fill and no chevron. */}
+                        <span className='flex h-8 items-center gap-2 rounded-md border border-input-border bg-muted/40 px-2.5 text-sm'>
+                            {objectType && <PropertyTypeIcon type={objectType.properties[objectType.primaryKey].type} />}
                             {objectType ? objectType.properties[objectType.primaryKey].displayName : '—'}
+                            <Icon name='key' size={12} className='ml-auto text-muted-foreground' />
                         </span>
                     </div>
                 )}
@@ -391,12 +425,18 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                                     </Select.Trigger>
                                 </Form.Control>
                                 <Select.Content>
-                                    {(viewRequest?.data?.view.schema?.columns ?? []).map(column => (
-                                        <Select.Item key={column.name} value={column.name}>
-                                            {column.name}
-                                            <span className='font-mono text-xs text-muted-foreground'>{column.type}</span>
-                                        </Select.Item>
-                                    ))}
+                                    {(viewRequest?.data?.view.schema?.columns ?? []).map(column => {
+                                        const type = Ontology.Property.getTypeOf(column.type)
+
+                                        return (
+                                            <Select.Item key={column.name} value={column.name}>
+                                                <span className='flex items-center gap-2'>
+                                                    {type && <PropertyTypeIcon type={type} />}
+                                                    {column.name}
+                                                </span>
+                                            </Select.Item>
+                                        )
+                                    })}
                                 </Select.Content>
                             </Select.Root>
                             <Form.Message />
@@ -446,9 +486,8 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 <Form.Field control={form.control} name='backing.objectTypeRid' render={({ field }) => (
                     <Form.Item>
                         <Form.Label>Intermediary object type</Form.Label>
-                        <ObjectTypeSelect
+                        <ObjectTypePicker
                             value={field.value}
-                            objectTypes={objectTypes}
                             onChange={rid => onSelectBacking({ kind: 'object', objectTypeRid: rid, foreignKeys: { a: '', b: '' } })}
                         />
                         <Form.Message />
@@ -488,7 +527,7 @@ interface NamesStepProps {
     onCardinality: () => void
 }
 
-/** Each side read as a sentence — "Each Flight Alert has one Flight" — then its names; where the link type lives. */
+/** Each side read as a sentence — "Each Flight Alert has one Flight" — then its names. */
 function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
     const sides = form.watch('sides')
     const backing = form.watch('backing')
@@ -532,7 +571,8 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
                             <ObjectTypeName objectType={to} plural={cardinality === 'many'} />
                         </p>
 
-                        <div className='grid grid-cols-2 gap-3'>
+                        {/* The API name gets the wider column: it carries the other side's name and the call around it. */}
+                        <div className='grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3'>
                             <Form.Field control={form.control} name={`sides.${side}.displayName`} render={({ field }) => (
                                 <Form.Item>
                                     <Form.Label>Name</Form.Label>
@@ -547,13 +587,13 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
                                 <Form.Item>
                                     <Form.Label>API name</Form.Label>
                                     <InputGroup>
-                                        <InputGroupAddon className='font-mono text-xs'>
+                                        <InputGroupAddon className='font-normal'>
                                             {Ontology.Naming.getCamelCase(from.apiName)}.
                                         </InputGroupAddon>
                                         <Form.Control>
-                                            <InputGroupInput {...field} className='font-mono' />
+                                            <InputGroupInput {...field} />
                                         </Form.Control>
-                                        <InputGroupAddon align='inline-end' className='font-mono text-xs'>
+                                        <InputGroupAddon align='inline-end' className='font-normal'>
                                             {cardinality === 'one' ? '.get()' : '.all()'}
                                         </InputGroupAddon>
                                     </InputGroup>
@@ -564,21 +604,6 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
                     </section>
                 )
             })}
-
-            <Form.Field control={form.control} name='parentRid' render={({ field }) => (
-                <Form.Item>
-                    <Form.Label>Location</Form.Label>
-                    <Form.Control>
-                        <ResourceInput
-                            value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                            onChange={location => field.onChange(location.rid)}
-                            accept={['project', 'folder']}
-                            placeholder='Choose a project or folder…'
-                        />
-                    </Form.Control>
-                    <Form.Message />
-                </Form.Item>
-            )} />
         </>
     )
 }
@@ -592,35 +617,9 @@ interface ObjectTypeNameProps {
 function ObjectTypeName({ objectType, plural = false }: ObjectTypeNameProps) {
     return (
         <span className='inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-medium'>
-            <ObjectTypeIcon ui={objectType.ui} size={12} />
+            <TypeIcon ui={objectType.ui} size={16} />
             {plural ? objectType.pluralDisplayName : objectType.name}
         </span>
-    )
-}
-
-interface ObjectTypeSelectProps {
-    value:       string
-    objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>
-    onChange:    (rid: string) => void
-}
-
-function ObjectTypeSelect({ value, objectTypes, onChange }: ObjectTypeSelectProps) {
-    return (
-        <Select.Root value={value} onValueChange={onChange}>
-            <Form.Control>
-                <Select.Trigger size='default'>
-                    <Select.Value placeholder='Choose an object type…' />
-                </Select.Trigger>
-            </Form.Control>
-            <Select.Content>
-                {Object.values(objectTypes).map(objectType => (
-                    <Select.Item key={objectType.rid} value={objectType.rid}>
-                        <ObjectTypeIcon ui={objectType.ui} />
-                        {objectType.name}
-                    </Select.Item>
-                ))}
-            </Select.Content>
-        </Select.Root>
     )
 }
 
@@ -642,8 +641,10 @@ function PropertySelect({ value, properties, placeholder, onChange }: PropertySe
             <Select.Content>
                 {Object.keys(properties).map(apiName => (
                     <Select.Item key={apiName} value={apiName}>
-                        {properties[apiName].displayName}
-                        <span className='font-mono text-xs text-muted-foreground'>{properties[apiName].type}</span>
+                        <span className='flex items-center gap-2'>
+                            <PropertyTypeIcon type={properties[apiName].type} />
+                            {properties[apiName].displayName}
+                        </span>
                     </Select.Item>
                 ))}
             </Select.Content>

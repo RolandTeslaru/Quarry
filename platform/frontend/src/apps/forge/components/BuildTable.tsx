@@ -33,8 +33,8 @@ export function BuildTable({ builds }: BuildTableProps) {
                             </div>
                         </Table.Cell>
                         <Table.Cell>{build.branch}</Table.Cell>
-                        <Table.Cell>{dateTime(build.createdAt)}</Table.Cell>
-                        <Table.Cell>{dateTime(build.finishedAt)}</Table.Cell>
+                        <Table.Cell className='whitespace-nowrap'>{dateTime(build.createdAt)}</Table.Cell>
+                        <Table.Cell className='whitespace-nowrap'>{dateTime(build.finishedAt)}</Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>
