@@ -39,5 +39,12 @@ export namespace Job {
 
     /** Not finished: it may still run, or is running. */
     export const UNFINISHED: readonly Status[] = ["waiting", "scheduled", "running"]
+
+    /** Returns the unfinished jobs among these jobs, by their RID. */
+    export function getUnfinishedJobs(jobs: Job[]): Record<string, Job> {
+        const result: Record<string, Job> = {}
+        for (const job of jobs) { if (UNFINISHED.includes(job.status)) { result[job.rid] = job } }
+        return result
+    }
 }
 export type Job = z.infer<typeof Job.Schema>
