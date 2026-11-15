@@ -7,9 +7,10 @@
 #   2. The PR's files, checked out to be read, never run, with its diff against its base.
 #   3. Claude, with read-only tools (Read, Grep, Glob) and the reviewer's instructions from master
 #      (.claude/agents/pretzel-reviewer.md), beside a PretzelGraph checkout. No shell, no GitHub.
-#   4. This script posts what Claude wrote.
+#   4. This script posts what Claude wrote, as the PZ Quality GitHub App: `<its slug>[bot]`, not the user.
 #
-# Once, as this user: install Claude Code and log in (`claude`, then /login), and `gh auth login`. Then:
+# Once, as this user: install Claude Code and log in (`claude`, then /login), and put the app's ID and private key in
+# ~/.config/pz-quality/ as `app-id` and `private-key.pem`, readable by this user only. Then:
 #   crontab:  */5 * * * * $HOME/pretzel-review/review-prs.sh >> $HOME/.local/state/pretzel-review/log 2>&1
 
 set -euo pipefail
@@ -21,6 +22,7 @@ PRETZELGRAPH_URL=https://github.com/RolandTeslaru/Pretzel-Graph.git
 
 WORK=$HOME/pretzel-review
 STATE=$HOME/.local/state/pretzel-review
+APP=$HOME/.config/pz-quality
 MARKER='<!-- pretzel-review -->'
 
 # cron's PATH is bare; Claude Code's installer puts `claude` here.
@@ -30,6 +32,57 @@ export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
 log() {
     echo "$(date '+%F %T') $*"
+}
+
+
+
+# What a JWT wants: base64 without padding, URL-safe.
+base64url() {
+    openssl base64 -A | tr '+/' '-_' | tr -d '='
+}
+
+
+
+# The app's own calls take its JWT as a Bearer token, which gh doesn't send.
+github_as_app() {
+
+    local jwt=$1 method=$2 path=$3
+
+    curl -fsS -X "$method" \
+        -H "Authorization: Bearer $jwt" \
+        -H "Accept: application/vnd.github+json" \
+        "https://api.github.com/$path"
+}
+
+
+
+# A JWT signed with the app's private key, good for nine minutes: what GitHub trades for the app's tokens.
+get_app_jwt() {
+
+    local now
+    now=$(date +%s)
+
+    local header payload signature
+    header=$(printf '{"alg":"RS256","typ":"JWT"}' | base64url)
+    payload=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$(cat "$APP/app-id")" | base64url)
+    signature=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$APP/private-key.pem" | base64url)
+
+    echo "$header.$payload.$signature"
+}
+
+
+
+# The app's token for Quarry, good for an hour, for every gh call this run; and the login its comments show.
+authenticate_as_app() {
+
+    local jwt installation
+    jwt=$(get_app_jwt)
+    installation=$(github_as_app "$jwt" GET "repos/$REPO/installation" | jq -r .id)
+
+    GH_TOKEN=$(github_as_app "$jwt" POST "app/installations/$installation/access_tokens" | jq -r .token)
+    BOT=$(github_as_app "$jwt" GET app | jq -r '.slug + "[bot]"')
+
+    export GH_TOKEN
 }
 
 
@@ -96,7 +149,7 @@ report, in the format your instructions give."
 
 
 
-# One comment per PR, found by its marker and edited in place on each new commit.
+# One comment per PR, the app's own, found by its marker and edited in place on each new commit.
 post_review() {
 
     local number=$1 sha=$2 review=$3
@@ -112,7 +165,7 @@ post_review() {
 
     local existing
     existing=$(gh api "repos/$REPO/issues/$number/comments" --paginate \
-        --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | tail -n 1)
+        --jq ".[] | select(.user.login == \"$BOT\" and (.body | startswith(\"$MARKER\"))) | .id" | tail -n 1)
 
     if [ -n "$existing" ]; then
         gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F "body=@$body" > /dev/null
@@ -131,6 +184,7 @@ main() {
     exec 9> "$STATE/lock"
     flock -n 9 || exit 0
 
+    authenticate_as_app
     update_checkouts
     write_instructions
 
