@@ -1,5 +1,7 @@
 # Splitting Quarry into services
 
+**Undone on 2026-11-15:** Quarry runs as one server again. The applications keep their packages and boundaries; the processes, NATS, service tokens and per-service logins are gone — see [§12](#12-back-to-one-process-2026-11-15). Everything above §12 is the record of the split.
+
 _Plan, 2026-10-31. Not started. From [architecture-today.md](architecture-today.md) (the system as built) and the decisions taken in discussion that day. What's decided is in §1; what each piece becomes in §2–§6; the cross-service writes and how each stays consistent in §7; how services call each other in §8; the order in §10; what's still open in §11._
 
 ## 1. Decisions
@@ -384,7 +386,48 @@ Data Connection before Forge: it uses the microservice-calls framework (§8) the
 
 ## 11. Open questions
 
+_Moot since §12, but for GoTrue's signing and the gateway's reach._
+
 - **Each service's own secret** for requesting its service tokens — where it lives, how it's rotated.
 - **GoTrue's signing**: whether the deployed GoTrue supports asymmetric JWT signing keys; until it does, every server verifying user JWTs holds `GOTRUE_JWT_SECRET`, which can mint them.
 - **The gateway's reach.** It authorizes channels with Gatekeeper (sources, workspaces) and, for a build, a call to Forge (phase 3). Revisit if another domain's visibility stops being a Gatekeeper check.
 - **§5's role membership** — verified in step 1.
+
+## 12. Back to one process (2026-11-15)
+
+**Why.** Idle, the seven CRUD processes took about 6 GB in dev (ts-node). The split was there for organization, not scaling: a CRUD server scales by running more copies of the whole server, and the work that needs isolation — Docker, Spark, DuckDB at scale, git — already runs in the executors. What the split was worth keeping is its boundaries: each application its own package, reached only through its facade, writing only its own schema.
+
+**Decisions**
+
+| Decision | Choice |
+|---|---|
+| Processes | **One server**, `platform/server`, with every application's module. The ForgeAgent, the Code Workspace worker, the system worker and the job runtimes stay apart |
+| Layout | Unchanged: `applications/<application>/microservice/` (the folder names stay for now), `platform/kernel`, `platform/server` |
+| Calls between applications | **Direct injection of the application's facade** — `ForgeService`, `CatalogService`. No in-process client layer: in one process it would only forward |
+| The boundary | Enforced, not a convention: each application's `src/index.ts` exports its module and its facade; other packages' tsconfig paths and its `package.json` `exports` map to that file alone; its Nest module exports the facade only; `package-boundaries.test.ts`. Sub-services are private behind the facade, which may forward to them for other applications (`ForgeService.publishRecipes`) |
+| Database | **One pool on the owner's login.** Each application's database module names its roles — `defineDatabase({ user: 'forge_user', service: 'forge_service' })` — and every transaction switches to them (`SET LOCAL ROLE`); the platform's modules keep `main_user` and the owner. Postgres still refuses Forge writing `catalog.*`. `main_user`'s grants left over from before the split, on the products' tables, are gone |
+| Transactions | A repository joins an open transaction only if it is the same application's, or the platform's (Library, the outbox); another application's — reached through its facade — opens its own, on its own roles, as the call over NATS did |
+
+**As built**
+
+| Part | What it is | Where |
+|---|---|---|
+| **`KernelModule`** | What every service's root repeated: queues and storage, `DurableModule.forRoot()`, the kernel's modules (Identity, Library, Gatekeeper, Keychain, Audit, Realtime), the auth guard, the request middleware, health, the durable-queue sweep. Once per server; an application's tests import it beside the application | `platform/kernel/kernel.module.ts` |
+| **Applications' modules** | Each controller is registered by the module that provides its service; `microservice.module.ts`, `main.ts` and `load-env.ts` are gone. Catalog, Forge, Code Workspaces and Lineage Explorer are one module each (`CatalogModule`, `ForgeModule`, `CodeWorkspaceModule`, `ExplorationModule`); Data Connection's root is `DataConnectionModule` (Source, Sync), Ontology's `OntologyModule` (ObjectType, LinkType, Holocron) | `applications/*/microservice/src/` |
+| **Facades** | Catalog: `createDataset`, `get`, `getByReference`, `getOrCreateByReference`, `assertNotEmpty`, `getLatestTransactions`, `getSchemas`; `storage` is private. Forge: `getBuild`, `publishRecipes`; `recipes`, `staleness` and `jobs` are private. Data Connection, Code Workspaces, Lineage Explorer and Ontology offer other applications nothing | `catalog.service.ts`, `forge.service.ts` |
+| **Who injects whom** | Forge → Catalog; Ontology → Catalog; Data Connection → Catalog, Forge, Keychain; Code Workspaces → Catalog, Forge; the realtime gateway → Forge. Acyclic | each application's module `imports` |
+| **Keychain** | Its service, repository and module moved to the kernel, so Data Connection injects `KeychainService`; its controller stays the server's | `platform/kernel/services/Keychain/` |
+| **The main server** | `MainServerModule` = `KernelModule`, the realtime gateway, the six applications, and the platform's controllers. One port (`PORT`, 4000), one migration run, no proxy; Ontology's index database migrates as its module starts (`TabularIndexDatabase.onModuleInit`) | `platform/server/src/{main-server.module,api}.ts` |
+| **Gone** | `platform/kernel/microservice/` (clients, caller, receiver, service tokens, subjects), the `*.Microservice` contracts and `Foundations.MicroserviceCall`, the 15 handlers, `RequestIdentity` (it only carried a request's token to the next call), the service-token endpoint, the service proxy, `setServiceLogins`, NATS in docker-compose, each service's port, URL, login and secret in `.env` | |
+| **Workers** | They call the one server: `api` (`QUARRY_SERVER_URL`) for every internal endpoint; the ForgeAgent's API at `QUARRY_SERVER_URL` too (it was `FORGE_URL`); one durable-queue sweep for every queue | `shared/server/internal-api.ts`, system worker processors, `forge-microservice-api.client.ts` |
+| **Dev** | `npm run dev` starts the server, the ForgeAgent, the Code Workspace worker, the system worker and the frontend; `npm run infra` no NATS. One server under ts-node: about 810 MB, against about 6 GB for the seven | root `package.json` |
+
+**Tests** — no processes started once per run any more. Each application's harness serves `KernelModule` and its application's module in the test's process, over HTTP on a free port (`startTestServer`, which sets `QUARRY_SERVER_URL`), so a test's HTTP calls — Catalog's uploads, Forge's builds, the ForgeAgent's claim — reach the same server. The platform's tests boot the whole `MainServerModule`, with Holocron's test index database (`ontology-index-test-env.ts`, now the kernel's). Changed with it: the roles test switches to `catalog_service` itself; Lineage Explorer's fixtures write lineage through the owner (`declareLineage`: a producer declares it inside its own transaction); Data Connection's credential tests read through `KeychainService`; the lineage-over-HTTP test moved to the platform's tests (`test/e2e/lineage.e2e.test.ts`), the Library's routes being the platform's; the Catalog end-to-end test of the proxy and NATS is gone.
+
+**Unverified — found while merging, failing on `master` too:**
+- Forge's `refuses a target nothing builds`: an `upstream` target nothing builds reaches `LineageRepository.walk` with no RIDs — `where rid in ()`, a syntax error — and answers 500, not 409.
+- The ForgeAgent end-to-end tests (Code Workspaces, Data Connection): the runtime images (`quarry/*-runtime:dev`) predate the code they run; jobs fail on a response the runtime can't parse. Rebuilding them (`npm run build:*-runtime`) should be the fix.
+
+**Still open:** the `microservice/` folder and package names; the platform's controllers living in the server while their services are the kernel's (a leftover of the split — in one process they could sit beside their services, and an application's test server would serve the platform's routes too); the Dockerfile, already stale before this (it copies `applications/data-connection/worker`).
+
+**To run it:** `npm run dev:all`. A dev database migrated before doesn't need resetting — already-applied migrations are skipped; reset it for the removed grants to apply there. The per-service lines in `.env` are ignored and can go; `docker compose stop nats`.

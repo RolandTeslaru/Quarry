@@ -246,9 +246,9 @@ The declarer is the type itself, not the ontology: the ontology isn't a resource
 
 ## 8. Service and API
 
-An Ontology microservice, `applications/ontology/microservice`, owns the `ontology` schema, the way Catalog owns `catalog`. It asks Catalog for dataset schemas, and Library for resources and lineage, through calls. It doesn't read their tables.
+Ontology, `applications/ontology/microservice` — a module of the server — owns the `ontology` schema, the way Catalog owns `catalog`. It asks Catalog for dataset schemas (`CatalogService`), and Library for resources and lineage. It doesn't read their tables.
 
-Browsers go through the main server's proxy at `/api/ontology`:
+Browsers reach it at `/api/ontology`:
 
 | Route | |
 | --- | --- |
