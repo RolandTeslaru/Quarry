@@ -24,7 +24,7 @@ export class SourceService {
     private readonly log = System.log.withContext('DataConnection');
 
     constructor(
-        readonly gatekeeper:           GatekeeperService,
+        private readonly gatekeeper:   GatekeeperService,
         readonly audit:                AuditService,
         private readonly keychain:     KeychainService,
         private readonly library:      LibraryService,

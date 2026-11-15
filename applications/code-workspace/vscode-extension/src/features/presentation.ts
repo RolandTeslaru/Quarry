@@ -11,6 +11,7 @@ export const TYPE_ICONS: Record<Library.Resource.Type, string> = {
     'lineage-exploration': 'type-hierarchy',
     'object-type': 'symbol-class',
     'link-type':   'link',
+    'action-type': 'send',
 }
 
 export const TYPE_LABELS: Record<Library.Resource.Type, string> = {
@@ -23,4 +24,5 @@ export const TYPE_LABELS: Record<Library.Resource.Type, string> = {
     'lineage-exploration': 'lineage exploration',
     'object-type': 'object type',
     'link-type':   'link type',
+    'action-type': 'action type',
 }

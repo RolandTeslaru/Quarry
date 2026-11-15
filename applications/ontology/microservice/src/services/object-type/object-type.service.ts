@@ -16,8 +16,8 @@ import API = Ontology.API.ObjectType;
 export class ObjectTypeService {
 
     constructor(
-        public  readonly gatekeeper: GatekeeperService,
-        public  readonly repository: ObjectTypeRepository,
+        private readonly gatekeeper: GatekeeperService,
+        private readonly repository: ObjectTypeRepository,
         private readonly catalog:    CatalogService,
     ) {}
 
@@ -39,6 +39,19 @@ export class ObjectTypeService {
         });
 
         return { objectType, mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schema) };
+    }
+
+    // Every live object type the principal can read, by name.
+    async list(principal: Principal): Promise<API.List.Response> {
+
+        const objectTypes = await this.repository.list(principal);
+
+        return { objectTypes };
+    }
+
+    // These object types, by RID: one the principal can't read is left out.
+    async getMany(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
+        return this.repository.getMany(principal, rids);
     }
 
     /** The object type, and each property's mapping health against its backing dataset now. */

@@ -73,7 +73,7 @@ interface Inferred {
 export class CatalogStorage {
 
     constructor(
-        public readonly gatekeeper:         GatekeeperService,
+        private readonly gatekeeper:        GatekeeperService,
         public readonly audit:              AuditService,
         private readonly transactions:      TransactionService,
         private readonly datasetRepository: DatasetRepository,

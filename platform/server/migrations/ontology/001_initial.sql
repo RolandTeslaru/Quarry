@@ -1,8 +1,8 @@
 -- 001_initial — the `ontology` schema.
 --
--- The Ontology's type layer (docs/design/ontology.md): the ontology, its object types and link types.
--- Object types and link types are library resources ('object-type', 'link-type'), so names, the tree,
--- trash and Gatekeeper grants come from library. The ontology isn't one: it's the scope they sit in.
+-- The Ontology's type layer (docs/design/ontology.md): the ontology, its object types, link types and action types.
+-- Those three are library resources ('object-type', 'link-type', 'action-type'), so names, the tree, trash and
+-- Gatekeeper grants come from library. The ontology isn't one: it's the scope they sit in.
 --
 -- Living document until launch: schema changes are edits to this file, not new
 -- numbered migrations. Source of truth for the design: docs/design/ontology.md.
@@ -13,6 +13,7 @@ CREATE SCHEMA IF NOT EXISTS ontology;
 CREATE DOMAIN ontology.ontology_rid    AS foundations.rid CHECK (VALUE LIKE 'ri.ontology.main.ontology.%');
 CREATE DOMAIN ontology.object_type_rid AS foundations.rid CHECK (VALUE LIKE 'ri.ontology.main.object-type.%');
 CREATE DOMAIN ontology.link_type_rid   AS foundations.rid CHECK (VALUE LIKE 'ri.ontology.main.link-type.%');
+CREATE DOMAIN ontology.action_type_rid AS foundations.rid CHECK (VALUE LIKE 'ri.ontology.main.action-type.%');
 
 -- One per deployment, seeded here (Ontology.DEFAULT_RID): every type is created in it, nothing creates another yet.
 CREATE TABLE ontology.ontology (
@@ -59,6 +60,23 @@ CREATE TABLE ontology.link_type (
 CREATE INDEX link_type_a ON ontology.link_type (a_object_type_rid);
 CREATE INDEX link_type_b ON ontology.link_type (b_object_type_rid);
 
+-- One way to change one object type's objects (Ontology.ActionType): its parameters are the form, its rule what a
+-- submission writes. Its object type is a column, so it can't be deleted from under it.
+CREATE TABLE ontology.action_type (
+    rid              ontology.action_type_rid PRIMARY KEY,
+    type             text NOT NULL DEFAULT 'action-type' CHECK (type = 'action-type'),
+    ontology_rid     ontology.ontology_rid NOT NULL REFERENCES ontology.ontology(rid),
+    api_name         text NOT NULL,                  -- camelCase: 'closeTicket'
+    ui               jsonb NOT NULL,                 -- { icon, color }
+    object_type_rid  ontology.object_type_rid NOT NULL REFERENCES ontology.object_type(rid) ON DELETE RESTRICT,
+    parameters       jsonb NOT NULL,                 -- [{ apiName, displayName, description, type, required }], in form order
+    rule             jsonb NOT NULL,                 -- Ontology.ActionType.Rule: { kind, objectParameter?, mappings? }
+    FOREIGN KEY (rid, type) REFERENCES library.resource (rid, type) ON DELETE RESTRICT,
+    UNIQUE (ontology_rid, api_name)
+);
+
+CREATE INDEX action_type_object_type ON ontology.action_type (object_type_rid);     -- an object type's action types
+
 -- ── row-level security (gatekeeper/001_initial.sql explains the setup) ─────
 --
 -- The ontology is everyone's to read and nobody's to change. A type's definition is its contents
@@ -79,5 +97,11 @@ CREATE POLICY create_ ON ontology.link_type FOR INSERT TO quarry_user WITH CHECK
 CREATE POLICY replace ON ontology.link_type FOR UPDATE TO quarry_user
     USING (gatekeeper.can(rid, 'write')) WITH CHECK (gatekeeper.can(rid, 'write'));
 
+ALTER TABLE ontology.action_type ENABLE ROW LEVEL SECURITY;
+CREATE POLICY read    ON ontology.action_type FOR SELECT TO quarry_user USING (gatekeeper.can(rid, 'read'));
+CREATE POLICY create_ ON ontology.action_type FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(rid, 'write'));
+CREATE POLICY replace ON ontology.action_type FOR UPDATE TO quarry_user
+    USING (gatekeeper.can(rid, 'write')) WITH CHECK (gatekeeper.can(rid, 'write'));
+
 -- ── the service's roles: ontology_service, ontology_user (foundations.create_service_roles) ──
-SELECT foundations.create_service_roles('ontology', ARRAY['object-type', 'link-type']);
+SELECT foundations.create_service_roles('ontology', ARRAY['object-type', 'link-type', 'action-type']);

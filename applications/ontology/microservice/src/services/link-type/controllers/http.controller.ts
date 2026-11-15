@@ -25,7 +25,7 @@ export class LinkTypeController {
 
     @Get('link-types')
     async list(@CurrentPrincipal() principal: Principal.User): Promise<API.LinkType.List.Response> {
-        return { linkTypes: await this.linkTypes.repository.list(principal) };
+        return this.linkTypes.list(principal);
     }
 
     @Get('link-types/:rid')
@@ -50,6 +50,6 @@ export class LinkTypeController {
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
     ): Promise<API.ObjectType.ListLinkTypes.Response> {
-        return { linkTypes: await this.linkTypes.listForObjectType(principal, rid) };
+        return this.linkTypes.listForObjectType(principal, rid);
     }
 }

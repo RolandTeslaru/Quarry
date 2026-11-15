@@ -19,7 +19,7 @@ export function SecurityGate(action: Gatekeeper.Action.Name, options: AssertOpti
 
     // Any principal type: a method may take a narrower one (Principal.User) that an outer decorator guarantees.
     return function <M extends (principal: never, rid: never, ...rest: never[]) => Promise<unknown>>(
-        _target:    { gatekeeper: GatekeeperService },      // the class must inject GatekeeperService
+        _target:    object,                                 // the class injects GatekeeperService as `gatekeeper`, private is fine
         _key:       string | symbol,
         descriptor: TypedPropertyDescriptor<M> & RidSecond<M>,
     ): void {

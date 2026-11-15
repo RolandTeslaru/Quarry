@@ -87,8 +87,8 @@ describe('link types', () => {
         expect(linkType).toMatchObject({ type: 'link-type', name: 'Officer ↔ Entity', ontologyRid: Ontology.DEFAULT_RID });
         expect(mappingHealth).toEqual({ foreignKey: 'ok' });
         expect(await harness.linkTypes.get(user, linkType.rid)).toEqual({ linkType, mappingHealth });
-        expect((await harness.linkTypes.listForObjectType(user, entity.rid)).map((link) => link.rid)).toContain(linkType.rid);
-        expect((await harness.linkTypes.listForObjectType(user, officer.rid)).map((link) => link.rid)).toContain(linkType.rid);
+        expect((await harness.linkTypes.listForObjectType(user, entity.rid)).linkTypes.map((link) => link.rid)).toContain(linkType.rid);
+        expect((await harness.linkTypes.listForObjectType(user, officer.rid)).linkTypes.map((link) => link.rid)).toContain(linkType.rid);
 
         const { edges } = await harness.library.lineage.getUpstream(user, linkType.rid, Foundations.MAIN_BRANCH);
         const upstreams = edges.map((edge) => edge.upstreamRid).sort();
@@ -178,7 +178,7 @@ describe('link types', () => {
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
         ));
 
-        expect((await harness.linkTypes.repository.list(user)).map((link) => link.rid)).toContain(linkType.rid);
+        expect((await harness.linkTypes.list(user)).linkTypes.map((link) => link.rid)).toContain(linkType.rid);
     });
 
     it('refuses an object type it can\'t find, and lists none for one', async () => {

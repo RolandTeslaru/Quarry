@@ -32,7 +32,7 @@ export class KeychainService implements OnModuleInit {
     private readonly log = System.log.withContext('Keychain');
 
     constructor(
-        readonly gatekeeper:         GatekeeperService,
+        private readonly gatekeeper: GatekeeperService,
         readonly audit:              AuditService,
         private readonly repository: KeychainRepository,
     ) {}
