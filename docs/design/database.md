@@ -634,10 +634,10 @@ Syncs are **not** library resources: they live under their source and have no in
 
 | Role | Used by | Access |
 |---|---|---|
-| The connecting role (`DATABASE_URL`) | Migrations; **service** transactions (system work) | Owns every schema; as owner it isn't subject to RLS |
+| The connecting role (`DATABASE_URL`) | The server's one login: migrations; the platform's **service** transactions (system work) | Owns every schema; as owner it isn't subject to RLS |
 | `quarry_user` (NOLOGIN, created by `foundations/001`) | **The group every policy names** (`TO quarry_user`) — no privileges of its own | none; its members get the policies |
-| `main_user` (NOLOGIN, `foundations/001`), member of `quarry_user` | The main server's **user and delegate** transactions: `asUser` runs `SET LOCAL ROLE main_user` after `set_config('app.user_rid', …)` | `SELECT`/`INSERT`/`UPDATE` per table as needed, filtered by RLS; `INSERT` only on `foundations.outbox`; `SELECT` only on `audit.access_event` |
-| `catalog_service` (login; password set at boot from `CATALOG_DATABASE_URL`), `catalog_user` (NOLOGIN, member of `quarry_user`) — `catalog/001` | The Catalog service: its system work, and its users' transactions ([architecture-split.md](architecture-split.md) §5) | `catalog.*`; reads of `identity`, `library`, `gatekeeper.role`; `library.resource` writes of type `dataset` (and new folders) only, by restrictive policies; `INSERT` on `foundations.outbox` |
+| `main_user` (NOLOGIN, `foundations/001`), member of `quarry_user` | The platform's **user and delegate** transactions (Identity, Library, Gatekeeper, Keychain, Audit): `asUser` runs `SET LOCAL ROLE main_user` after `set_config('app.user_rid', …)` | `SELECT`/`INSERT`/`UPDATE` per table as needed, filtered by RLS; `INSERT` only on `foundations.outbox`; `SELECT` only on `audit.access_event` |
+| `<schema>_service`, `<schema>_user` (NOLOGIN; `_user` a member of `quarry_user`) per application — `foundations.create_service_roles`, called by each application's `001` (`catalog_service`, `catalog_user`, …) | An application's system work, and its users' transactions: its database module switches to them (`defineDatabase({ user, service })`, `SET LOCAL ROLE`) ([architecture-split.md](architecture-split.md) §5, §12) | its own schema (`catalog.*` for Catalog); reads of `identity`, `library`, `gatekeeper.role`; `library.resource` writes of its own types (Catalog: `dataset`) and new folders only, by restrictive policies; lineage edges; `INSERT` on the outbox |
 | GoTrue's own role | GoTrue | `auth` only |
 
 **How a policy decides.** `gatekeeper.can(rid, 'read')` — the SQL twin of `GatekeeperService.can` — compares the current user's effective rank (`gatekeeper.my_rank`: `effective_ranks` with `app.user_rid`; 0 without a user) with the action's minimum (`gatekeeper.action`: discover · read · write · manage, mirroring `Gatekeeper.Action`; a misspelt action fails the domain check). Computed per row, on the fly — a materialised access table can replace it later without changing the policies:
@@ -658,7 +658,7 @@ Not resource-scoped, so no RLS: `identity.*` (admin-checked in the server), `lib
 
 What RLS does to errors: hidden rows are simply absent — a get is a 404, an UPDATE or DELETE that touches nothing is a 404 too (`requireAffected`): *doesn't exist, or not yours*. A refused insert or update raises SQLSTATE 42501, which `catchDatabaseErrors` maps to 403. A create under a parent that exists but is hidden is a 404, not a 403 (`@EnsureResource` checks the parent is visible), so a refused create never reveals a hidden resource.
 
-Service boundaries (rule 1) are enforced at compile time by typed database modules, not by Postgres roles. If a service is ever split into its own process, it gets its own role with grants on its schema plus `SELECT` on the foundation schemas.
+Application boundaries (rule 1) are enforced twice: at compile time by typed database modules, and by Postgres — each application's transactions run as its own roles, granted its schema whole and the platform's tables read, so a query on another application's schema is refused.
 
 ---
 

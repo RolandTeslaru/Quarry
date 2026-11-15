@@ -46,7 +46,7 @@ hide it with a guard.
   Replace the element where everyone can see it.
 - A collection of IDs that isn't serialized is a `Set`, checked with `.has` — never
   an array checked with `.includes`. It stays an array only where it's stored as
-  JSON or sent over HTTP or NATS (`JSON.stringify` drops a `Set`).
+  JSON or sent over HTTP (`JSON.stringify` drops a `Set`).
 - Pass data in the shape it already has. Don't flatten a `Record` with
   `Object.values` to hand it to a helper that could take the `Record`.
 - Comments: most methods get none. Never restate the name, signature or code.
@@ -323,15 +323,24 @@ if (projectsRequest.isError)
 
 - Controllers validate contracts; services own business orchestration;
   repositories own SQL and transactions.
-- Only Quarry's servers — the main server and each service, each on its own
-  database login — access the application database. Workers and executors use
-  their service's internal API contracts.
-- Services call other services' public interfaces, not their repositories or DB
-  modules: across processes, through microservice calls (`CatalogClient`, …), never
-  each other's HTTP. A repository method may call its own repository's other methods: a decorated call made inside a running
-  one joins its transaction (same principal only; another throws). It calls another service's repository only to
-  share one transaction across schemas, and only one that service's module exports for that (AuditRepository:
-  `recordOpen`). Everything else goes through services.
+- Only Quarry's one server (`platform/server`, every application's module in one
+  process) accesses the application database. Workers and executors use the
+  server's internal API contracts.
+- An application reaches another only through its facade — the one service its
+  module exports (`ForgeService`, `CatalogService`) — injected directly, never its
+  sub-services, repositories or DB modules, and never its HTTP. Its `src/index.ts`
+  exports only its module and facade, and other packages' paths map to that file
+  alone (`package-boundaries.test.ts`). A facade may forward to its own sub-service
+  for another application (`ForgeService.publishRecipes`); inside an application,
+  sub-services are used directly.
+- A repository method may call its own repository's other methods: a decorated call made inside a running
+  one joins its transaction (same principal only; another throws). Only the same application's repositories and
+  the platform's (Library, the outbox) join; another application's opens a transaction of its own, on its own
+  roles. It calls another service's repository only to share one transaction across schemas, and only one that
+  service's module exports for that (AuditRepository: `recordOpen`). Everything else goes through services.
+- Each application's database module names its roles (`defineDatabase({ user: 'forge_user', service:
+  'forge_service' })`): one pool, and each transaction switches to its application's role, so Postgres keeps an
+  application to its own schema.
 - Preserve the caller's principal through service and repository calls. Use
   service principals only for actual system work.
 - Keep resource creation atomic through the existing `@Transactional` and
@@ -351,16 +360,18 @@ if (projectsRequest.isError)
   `services/<concept>/`: its module, its service, its repository, and a
   `controllers/` folder with one controller per caller — `http.controller.ts`
   (users), `internal-http.controller.ts` (workers), `runtime-http.controller.ts`,
-  `agent-http.controller.ts`, `microservice-calls.controller.ts` (other services) —
-  each with its own guard. A new caller is a new controller, not a new service;
-  a new service is for a new concept.
-- A service package's `src/` holds only its root (`main.ts`, `load-env.ts`,
-  `microservice.module.ts`, `microservice.controller.ts`) beside `services/`. Don't
-  leave `src/` flat (applications/forge/server is the reference).
+  `agent-http.controller.ts` — each with its own guard, registered by the module
+  that provides its service. A new caller is a new controller, not a new service;
+  a new service is for a new concept. Other applications aren't an audience: they
+  inject the facade.
+- An application package's `src/` holds only its entry (`index.ts`) and, with more
+  than one concept, its root module beside `services/`. Its module's `exports` is
+  its facade, nothing more. Don't leave `src/` flat (applications/forge/microservice
+  is the reference). The guard, the request middleware and the kernel's modules are
+  `KernelModule`'s, once per server — never repeated in an application.
 - A domain's API contracts are named `<Server>.API.<Audience>`: the namespace's owner
   serves them, the sub-namespace names who calls. `Forge.API` (users),
-  `Forge.API.Agent`, `Forge.API.Runtime`, `<Domain>.API.Internal` (workers),
-  `<Domain>.Microservice` (other services, over NATS).
+  `Forge.API.Agent`, `Forge.API.Runtime`, `<Domain>.API.Internal` (workers).
 
 ## 12. Comments and verification
 

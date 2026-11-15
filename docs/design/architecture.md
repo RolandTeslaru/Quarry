@@ -1,6 +1,6 @@
 # Quarry — Architecture & File Structure
 
-_For the system as built today — every process, schema, check and channel — see [architecture-today.md](architecture-today.md)._
+_Since 2026-11-15 Quarry runs as **one server** (`platform/server`) with every application's module, beside the ForgeAgent, the workers and the job runtimes — the current shape, packages and boundaries are in [architecture-split.md §12](architecture-split.md#12-back-to-one-process-2026-11-15) and the [README](../../README.md). This draft predates the split and much since; [architecture-today.md](architecture-today.md) is the 2026-10-31 snapshot._
 
 _Draft, 2026-10-13. Scope: layer 1 — Identity, Library, Gatekeeper, Keychain (credentials), Catalog (datasets), Data Connection (sources → syncs). Ontology, transforms and builds come later and aren't laid out here._
 
@@ -214,7 +214,7 @@ Both are NestJS apps like the server, but without controllers beyond `GET /healt
 
 ## 3. Services in detail
 
-Naming follows Pretzel: `<name>.module.ts`, `.service.ts`, `.repository.ts`, `.db.ts` (database module: rows, tables, `toDomain`), `.processor.ts` (BullMQ consumer). A module's entry points sit in `controllers/`: `http.controller.ts` (public, through the main server), `internal-http.controller.ts` (`/api/internal/…`, for the workers), `microservice-calls.controller.ts` (NATS, for other services — a service's root `microservice.controller.ts`) — only those it has; classes keep the module prefix (`CatalogController`, `CatalogInternalController`, `CatalogMicroserviceController`).
+Naming follows Pretzel: `<name>.module.ts`, `.service.ts`, `.repository.ts`, `.db.ts` (database module: rows, tables, `toDomain`), `.processor.ts` (BullMQ consumer). A module's entry points sit in `controllers/`: `http.controller.ts` (public), `internal-http.controller.ts` (`/api/internal/…`, for the workers), `runtime-http.controller.ts`, `agent-http.controller.ts` — only those it has, registered by the module that provides its service; classes keep the module prefix (`CatalogController`, `CatalogInternalController`). Other applications aren't an audience: they inject the facade (AGENTS.md §10).
 
 ### Identity — schema `identity`
 
@@ -294,7 +294,7 @@ services/Catalog/
 ├── dataset.repository.ts         create (library row + dataset + branch main), get
 ```
 
-Beside it, its own module (`src/transaction/`, in the Catalog microservice):
+Beside it, its own module (`src/transaction/`, inside Catalog):
 
 ```
 transaction/
@@ -311,28 +311,28 @@ transaction/
 ### DataConnection — schema `data_connection`
 
 ```
-applications/data-connection/server/src/
-├── microservice.module.ts          the three modules + their controllers
-├── data-connection.db.ts           DataConnectionDB: Source/Sync/SyncRun rows, Tables
-├── source/
-│   ├── source.module.ts            no runtimes; KeychainClient for credentials
-│   ├── source.service.ts           SourceService: create, get, open, list, credentialOf; probes (test, explore, preview —
-│   │                               request–reply to the Data Connection worker)
-│   ├── source.repository.ts        create (library row + source), get, open, list
-│   └── controllers/http.controller.ts           /api/data-connection/sources, /definitions, /:rid, /open, /test, /explore, /tables/…/preview
-├── sync/
-│   ├── sync.module.ts              CatalogClient for output datasets
-│   ├── sync.service.ts             SyncService: create (output dataset + scheduler), list, run, scheduled, require
-│   ├── sync-definition.ts          the integration's sync definition; a new sync's config, validated
-│   ├── sync.repository.ts          create, get, listForSource, listScheduled
-│   ├── controllers/http.controller.ts           /:rid/syncs, /:rid/syncs/:syncRid/run
-│   └── controllers/internal-http.controller.ts  system worker only: /api/internal/syncs/scheduled
-└── sync-run/
-    ├── sync-run.module.ts
-    ├── sync-run.service.ts         SyncRunService: list; the lifecycle the workers drive (start, heartbeat, complete, fail, reap)
-    ├── sync-run.repository.ts      start, attachTransaction, heartbeat, succeed, fail, latestState, list, stuck
-    ├── controllers/http.controller.ts           /:rid/syncs/:syncRid/runs
-    └── controllers/internal-http.controller.ts  workers only: /api/internal/sync-runs (start, heartbeat, complete, fail, reap)
+applications/data-connection/microservice/src/
+├── index.ts                        the entry other packages see: DataConnectionModule (it offers them nothing)
+└── services/
+    ├── data-connection/
+    │   ├── data-connection.module.ts   the root: Source, Sync; a running sync job's runtime controller
+    │   ├── data-connection.db.ts       DataConnectionDB: Source/Sync rows, Tables (data_connection_user / _service)
+    │   ├── data-connection.service.ts  a running job's connection: its source and the credential, decrypted
+    │   └── controllers/runtime-http.controller.ts   /api/data-connection/jobs/… — the job's token only
+    ├── source/
+    │   ├── source.module.ts            KeychainModule for credentials; its controller
+    │   ├── source.service.ts           SourceService: create, get, open, list, credentialOf; probes
+    │   ├── source-probes.ts            test, explore, preview against the source system
+    │   ├── source.repository.ts        create (library row + source), get, open, list
+    │   └── controllers/http.controller.ts   /api/data-connection/sources, /definitions, /:rid, /open, /test, /explore, …
+    ├── sync/
+    │   ├── sync.module.ts              CatalogModule for output datasets, ForgeModule for recipes; its controller
+    │   ├── sync.service.ts             SyncService: create (output dataset, then publish), list
+    │   ├── sync-definition.ts          the integration's sync definition; a new sync's config, validated
+    │   ├── sync.repository.ts          create, get, listForSource
+    │   └── controllers/http.controller.ts   /:rid/syncs
+    └── publisher/
+        └── publisher.service.ts        a source's enabled syncs → its recipes, through ForgeService.publishRecipes
 ```
 
 | Tables | `data_connection.source` · `data_connection.sync` · `data_connection.sync_run` |

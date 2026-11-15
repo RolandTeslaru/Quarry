@@ -88,7 +88,7 @@ Purge isn't built. Library will be its entry point (`library.purge`, [jobs.md](j
 
 ## 8. Lineage Explorer
 
-Lineage is the Library's. The Lineage Explorer service (`applications/lineage-explorer/microservice`) only owns saved **explorations**, on its own schema and login, reached through the main server's proxy at `/api/lineage-explorer`.
+Lineage is the Library's. The Lineage Explorer service (`applications/lineage-explorer/microservice`) only owns saved **explorations**, on its own schema and roles, at `/api/lineage-explorer`.
 
 An exploration (`LineageExplorer.Exploration`) is a library resource of type `lineage-exploration`, so folders, sharing and trash come from Library and Gatekeeper. Foundry calls them graphs; here a `LineageExplorer.Graph` is the working copy of one, and `Dataset.View` already takes "view". Listings use `LineageExplorer.Exploration.Meta`, which leaves out `nodes`.
 
