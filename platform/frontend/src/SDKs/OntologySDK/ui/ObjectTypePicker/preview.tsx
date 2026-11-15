@@ -1,5 +1,5 @@
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
-import { Icon } from '@quarry/standard-ui/icons'
+import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import type { Ontology } from '@quarry/shared/domain'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { OntologySDK } from '../../sdk'
@@ -14,7 +14,7 @@ interface Props {
 export function Preview({ rid }: Props) {
     const [, [objectTypeRequest]] = OntologySDK.useWith(
         () => null,
-        query => [{ ...query.objectType(rid as Ontology.ObjectType.Rid), enabled: rid !== null }],
+        query => [query.objectType(rid)],
     )
 
     if (rid === null)
@@ -53,15 +53,32 @@ export function Preview({ rid }: Props) {
                     Properties ({Object.keys(objectType.properties).length})
                 </h3>
 
-                {Object.keys(objectType.properties).map(apiName => (
+                {Object.entries(objectType.properties).map(([apiName, property]) => (
                     <div key={apiName} className='flex h-8 items-center gap-2 px-2.5 text-sm'>
-                        <PropertyTypeIcon type={objectType.properties[apiName].type} />
-                        <span className='min-w-0 flex-1 truncate'>{objectType.properties[apiName].displayName}</span>
-                        {apiName === objectType.primaryKey && <Icon name='key' size={12} aria-label='Primary key' className='shrink-0 text-muted-foreground' />}
-                        {apiName === objectType.titleProperty && <Icon name='bookmark' size={12} aria-label='Title' className='shrink-0 text-muted-foreground' />}
+                        <PropertyTypeIcon type={property.type} />
+                        <span className='min-w-0 flex-1 truncate'>{property.displayName}</span>
+                        {apiName === objectType.primaryKey && <RoleMarker icon='key' label='Primary key' />}
+                        {apiName === objectType.titleProperty && <RoleMarker icon='bookmark' label='Title' />}
                     </div>
                 ))}
             </section>
         </div>
+    )
+}
+
+interface RoleMarkerProps {
+    icon:  IconName
+    label: string
+}
+
+/** What a property is to its object type — its primary key, its title — at the end of its row. */
+function RoleMarker({ icon, label }: RoleMarkerProps) {
+    return (
+        <Icon
+            name={icon}
+            size={12}
+            aria-label={label}
+            className='shrink-0 text-muted-foreground'
+        />
     )
 }

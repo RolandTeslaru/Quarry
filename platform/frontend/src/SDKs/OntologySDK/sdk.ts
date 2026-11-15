@@ -43,10 +43,11 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
             staleTime: 0,
         }),
         /** One object type, whole: its properties included. */
-        objectType: (rid: Ontology.ObjectType.Rid) => ({
+        objectType: (rid: Ontology.ObjectType.Rid | null) => ({
             queryKey: ['ontology', 'objectTypes', 'one', rid] as const,
-            queryFn: () => this.actions.objectType.get(rid),
+            queryFn: () => this.actions.objectType.get(rid!),
             staleTime: 0,
+            enabled: rid !== null,
         }),
         /** Every link type the user can read, by name. */
         linkTypes: {

@@ -27,7 +27,7 @@ export function ChoiceList<Value extends string>({ value, choices, onChange, cla
             className={cn('surface gap-0 overflow-hidden rounded-lg border', className)}
             {...props}
         >
-            {(Object.keys(choices) as Value[]).map(choice => (
+            {(Object.entries(choices) as [Value, Choice][]).map(([choice, { icon, title, description }]) => (
                 <label
                     key={choice}
                     className={cn(
@@ -37,11 +37,11 @@ export function ChoiceList<Value extends string>({ value, choices, onChange, cla
                 >
                     <RadioGroupItem value={choice} className='mt-0.5' />
 
-                    <Icon name={choices[choice].icon} size={16} className='mt-px shrink-0 text-muted-foreground' />
+                    <Icon name={icon} size={16} className='mt-px shrink-0 text-muted-foreground' />
 
                     <span className='flex min-w-0 flex-col gap-0.5'>
-                        <span className='text-sm font-medium text-foreground'>{choices[choice].title}</span>
-                        <span className='text-xs text-muted-foreground'>{choices[choice].description}</span>
+                        <span className='text-sm font-medium text-foreground'>{title}</span>
+                        <span className='text-xs text-muted-foreground'>{description}</span>
                     </span>
                 </label>
             ))}

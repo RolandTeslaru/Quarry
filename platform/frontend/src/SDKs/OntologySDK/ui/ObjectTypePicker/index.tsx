@@ -33,17 +33,16 @@ export function ObjectTypePicker({ value, onChange, placeholder = 'Select object
 
     const listRef = useRef<HTMLDivElement>(null)
 
+    const selectedRid = value === '' ? null : value as Ontology.ObjectType.Rid
+
     const [, [selectedRequest]] = OntologySDK.useWith(
         () => null,
-        query => [{ ...query.objectType(value as Ontology.ObjectType.Rid), enabled: value !== '' }],
+        query => [query.objectType(selectedRid)],
     )
 
     const metasRequest = useInfiniteQuery({ ...OntologySDK.query.objectTypeMetas(search), enabled: open })
 
-    const metas: Ontology.ObjectType.Meta[] = []
-
-    for (const page of metasRequest.data?.pages ?? [])
-        metas.push(...page.objectTypes)
+    const metas = metasRequest.data?.pages.flatMap(page => page.objectTypes) ?? []
 
     const active = metas[activeIndex] ?? null
 

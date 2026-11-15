@@ -49,8 +49,11 @@ export class ObjectTypeService {
         return { objectTypes };
     }
 
+
+
     /** A page of the object types the principal can read, as meta: a picker's list. */
     async listMeta(principal: Principal, query: API.Meta.List.Query): Promise<API.Meta.List.Response> {
+
         const { objectTypes, hasMore } = await this.repository.listMeta(principal, query);
 
         return {
@@ -59,17 +62,27 @@ export class ObjectTypeService {
         };
     }
 
+
+
     /** These object types as meta, by RID: one the principal can't read is left out. */
     async getMetas(principal: Principal, { rids }: API.Meta.GetMany.Request): Promise<API.Meta.GetMany.Response> {
-        const objectTypes = await this.repository.getMetas(principal, rids);
 
-        return { objectTypes };
+        const metas = await this.repository.getMetas(principal, rids);
+
+        return {
+            objectTypes: Object.fromEntries(metas.map(meta => [meta.rid, meta])),
+        };
     }
+
+
 
     // These object types, by RID: one the principal can't read is left out.
     async getMany(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
+
         return this.repository.getMany(principal, rids);
     }
+
+
 
     /** The object type, and each property's mapping health against its backing dataset now. */
     async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response> {

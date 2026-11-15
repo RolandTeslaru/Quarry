@@ -62,30 +62,34 @@ export namespace ActionType {
     // Where a property's new value comes from.
     export namespace Mapping {
 
-        export const Schema = z.discriminatedUnion("from", [
-            // A parameter of the property's type
-            z.object({
-                from:      z.literal("parameter"),
-                parameter: Parameter.ApiName,
-            }),
-            // Fixed: never in the form. Dates and timestamps as ISO strings.
-            z.object({
-                from:  z.literal("static"),
-                value: z.union([z.string(), z.number(), z.boolean()]).nullable(),
-            }),
-            // The submitting user's RID: string properties only
-            z.object({
-                from: z.literal("current-user"),
-            }),
-            // When the action starts executing: timestamp properties only
-            z.object({
-                from: z.literal("current-time"),
-            }),
-            // A new UUID: a create's string primary key only
-            z.object({
-                from: z.literal("generated"),
-            }),
-        ])
+        // A parameter of the property's type
+        export const FromParameter = z.object({
+            from:      z.literal("parameter"),
+            parameter: Parameter.ApiName,
+        })
+
+        // Fixed: never in the form. Dates and timestamps as ISO strings.
+        export const Static = z.object({
+            from:  z.literal("static"),
+            value: z.union([z.string(), z.number(), z.boolean()]).nullable(),
+        })
+
+        // The submitting user's RID: string properties only
+        export const CurrentUser = z.object({
+            from: z.literal("current-user"),
+        })
+
+        // When the action starts executing: timestamp properties only
+        export const CurrentTime = z.object({
+            from: z.literal("current-time"),
+        })
+
+        // A new UUID: a create's string primary key only
+        export const Generated = z.object({
+            from: z.literal("generated"),
+        })
+
+        export const Schema = z.discriminatedUnion("from", [FromParameter, Static, CurrentUser, CurrentTime, Generated])
     }
     export type Mapping = z.infer<typeof Mapping.Schema>
 
@@ -97,30 +101,33 @@ export namespace ActionType {
 
         const Mappings = z.record(Property.ApiName, Mapping.Schema)
 
-        export const Schema = z.discriminatedUnion("kind", [
-            // A new object: its mappings must give the primary key
-            z.object({
-                kind:     z.literal("create"),
-                mappings: Mappings,
-            }),
-            // The object its object parameter picks: only the properties it maps are written
-            z.object({
-                kind:            z.literal("modify"),
-                objectParameter: Parameter.ApiName,
-                mappings:        Mappings,
-            }),
-            // The object picked, or a new one when the object parameter, optional here, is left empty
-            z.object({
-                kind:            z.literal("create-or-modify"),
-                objectParameter: Parameter.ApiName,
-                mappings:        Mappings,
-            }),
-            // The object its object parameter picks
-            z.object({
-                kind:            z.literal("delete"),
-                objectParameter: Parameter.ApiName,
-            }),
-        ])
+        // A new object: its mappings must give the primary key
+        export const Create = z.object({
+            kind:     z.literal("create"),
+            mappings: Mappings,
+        })
+
+        // The object its object parameter picks: only the properties it maps are written
+        export const Modify = z.object({
+            kind:            z.literal("modify"),
+            objectParameter: Parameter.ApiName,
+            mappings:        Mappings,
+        })
+
+        // The object picked, or a new one when the object parameter, optional here, is left empty
+        export const CreateOrModify = z.object({
+            kind:            z.literal("create-or-modify"),
+            objectParameter: Parameter.ApiName,
+            mappings:        Mappings,
+        })
+
+        // The object its object parameter picks
+        export const Delete = z.object({
+            kind:            z.literal("delete"),
+            objectParameter: Parameter.ApiName,
+        })
+
+        export const Schema = z.discriminatedUnion("kind", [Create, Modify, CreateOrModify, Delete])
     }
     export type Rule = z.infer<typeof Rule.Schema>
 
@@ -150,9 +157,3 @@ export namespace ActionType {
     export type  Definition = z.infer<typeof Definition>
 }
 export type ActionType = z.infer<typeof ActionType.Schema>
-
-
-
-namespace Kinetics {
-
-}
