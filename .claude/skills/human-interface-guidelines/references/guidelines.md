@@ -73,6 +73,7 @@ A banner is never the first thing a step shows.
 
 - Tables: `whitespace-nowrap` where cells are short; body primary, headers 12 grey; digits `tabular-nums`; dates in `<time>` (`DateTime`). On app homes, the header row sticks under the toolbar (Home handles it).
 - App homes scroll as one page; the toolbar sticks; the card is as tall as its content.
+- Tabs in a bar sit on its bottom border: the underline replaces the border under the active tab, never floats above it (`Home.Toolbar` stretches its tab list to do this).
 - Pickers for many items: Foundry-style popover — search, `X.Meta` list loaded a page at a time (`useInfiniteQuery`, `NextPage` sentinel), the active item in full beside it (fetched only for that one), arrow keys and Enter, pointer arrow kept. Wizards fetch only what's chosen (`query.objectType(rid)`), never the full list.
 - PretzelGraph's Meta convention: `X.Meta.Schema = X.Schema.omit({ heavy fields })` (+ `.extend` for a count), `X.API.Meta.list` (`Query` with `offset`/`limit`, `nextOffset`), `Meta.getMany` by RIDs as a POST.
 - Select items with an icon: the item text is a row (`select.tsx` does it once) — svgs are blocks otherwise and stack above the text.

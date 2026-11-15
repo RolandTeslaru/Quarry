@@ -169,7 +169,7 @@ function Actions({ className, ...props }: ComponentProps<'div'>) {
 const STICKY_TABLE_HEADER = `
     [&_[data-slot=table-container]]:overflow-visible
     [&_[data-slot=table-header]]:sticky [&_[data-slot=table-header]]:top-0 [&_[data-slot=table-header]]:z-[5]
-    has-[[data-slot=app-home-toolbar]]:[&_[data-slot=table-header]]:top-16
+    has-[[data-slot=app-home-toolbar]]:[&_[data-slot=table-header]]:top-12
     [&_[data-slot=table-header]]:surface [&_[data-slot=table-header]]:shadow-[inset_0_-1px_0_var(--border)]
     [&_[data-slot=table-header]_tr]:border-b-0`
 
@@ -194,12 +194,16 @@ function Content({ className, children, ...props }: ComponentProps<'main'>) {
     )
 }
 
+// Tabs in the toolbar run its full height and 1px past it, so their underline lies on the toolbar's bottom border
+// instead of floating above it.
+const TOOLBAR_TABS = '[&>[data-slot=tabs-list]]:-mb-px [&>[data-slot=tabs-list]]:self-stretch'
+
 /** A bar across the top of the panel — tabs, a search — that sticks to the top of the screen as it scrolls. Its height is fixed: tables' header rows stick right under it. */
 function Toolbar({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
             data-slot='app-home-toolbar'
-            className={cn('surface sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b px-6', className)}
+            className={cn('surface sticky top-0 z-10 flex h-12 shrink-0 items-center gap-3 border-b px-6', TOOLBAR_TABS, className)}
             {...props}
         />
     )
