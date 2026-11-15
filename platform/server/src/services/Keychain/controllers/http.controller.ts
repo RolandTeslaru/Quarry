@@ -3,7 +3,7 @@ import { Keychain } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
-import { KeychainService } from '../keychain.service';
+import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 
 import API = Keychain.API;
 const CredentialRidParam = new ZodPipe(Keychain.Credential.Rid);

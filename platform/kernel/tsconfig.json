@@ -9,6 +9,9 @@
             ],
             "@quarry/shared/*": [
                 "../../libraries/shared/*"
+            ],
+            "@quarry/integrations/*": [
+                "../../libraries/integrations/*"
             ]
         },
         "rootDir": "../..",

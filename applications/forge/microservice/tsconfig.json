@@ -7,6 +7,9 @@
             "@quarry/forge-microservice/*": [
                 "./src/*"
             ],
+            "@quarry/catalog-microservice": [
+                "../../catalog/microservice/src/index.ts"
+            ],
             "@quarry/platform-kernel/*": [
                 "../../../platform/kernel/*"
             ],

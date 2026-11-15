@@ -1,21 +1,27 @@
 import { randomUUID } from 'node:crypto';
-import type { INestApplicationContext } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { Module } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { destroyPool, useDatabaseLogin } from '@quarry/platform-kernel/db/pool';
+import { destroyPool } from '@quarry/platform-kernel/db/pool';
+import { KernelModule } from '@quarry/platform-kernel/kernel.module';
+import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ExplorationService } from '@quarry/lineage-explorer-microservice/services/exploration/exploration.service';
-import { LineageExplorerMicroserviceModule } from '@quarry/lineage-explorer-microservice/microservice.module';
+import { ExplorationModule } from '@quarry/lineage-explorer-microservice/services/exploration/exploration.module';
+
+/** Lineage Explorer on the platform, as the server runs it. */
+@Module({ imports: [KernelModule, ExplorationModule] })
+class LineageExplorerTestModule {}
 
 /**
- * The Lineage Explorer service's modules in one Nest context, **on its own database login**, against
- * the test database and Redis. Users, projects and grants are the platform's to write: the fixtures
- * write them through the owner's connection.
+ * Lineage Explorer's module in this process on the platform and serving HTTP (startTestServer) — its
+ * transactions on its own roles — against the test database and Redis. Users, projects and grants are the
+ * platform's to write: the fixtures write them through the owner's connection.
  */
 export class LineageExplorerHarness {
 
@@ -23,7 +29,7 @@ export class LineageExplorerHarness {
     public readonly library:      LibraryService;
 
     private constructor(
-        private readonly app:   INestApplicationContext,
+        private readonly app:   NestExpressApplication,
         private readonly owner: Kysely<unknown>,
     ) {
         this.explorations = app.get(ExplorationService);
@@ -31,11 +37,9 @@ export class LineageExplorerHarness {
     }
 
     public static async start(): Promise<LineageExplorerHarness> {
-        useDatabaseLogin({ url: requireEnv('LINEAGE_EXPLORER_DATABASE_URL'), userRole: 'lineage_explorer_user' });
-
         const owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: requireEnv('DATABASE_URL'), max: 2 }) }) });
 
-        return new LineageExplorerHarness(await NestFactory.createApplicationContext(LineageExplorerMicroserviceModule, { logger: false }), owner);
+        return new LineageExplorerHarness(await startTestServer(LineageExplorerTestModule), owner);
     }
 
     public async stop(): Promise<void> {
@@ -44,7 +48,7 @@ export class LineageExplorerHarness {
         await this.owner.destroy();
     }
 
-    /** The main server's HTTP API, as the user — with a token signed as GoTrue's are. */
+    /** The test server's HTTP API, as the user — with a token signed as GoTrue's are. */
     public async getApi(principal: Principal.User): Promise<AxiosInstance> {
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: 'HS256' })
@@ -96,6 +100,20 @@ export class LineageExplorerHarness {
         await sql`
             insert into gatekeeper.role_grant (resource_rid, user_rid, role, granted_by)
             values (${resourceRid}, ${member.userRid}, ${role}, ${granter.userRid})`.execute(this.owner);
+    }
+
+    /**
+     * The lineage a producer declares on main — a recipe's inputs to its outputs, say. A producer declares it inside
+     * its own transaction, on its own roles; the owner writes it here, replacing what `declaredByRid` declared before.
+     */
+    public async declareLineage(declaredByRid: Library.Resource.Rid, edges: Pick<Library.Lineage.Edge, 'upstreamRid' | 'downstreamRid'>[]): Promise<void> {
+        await sql`delete from library.lineage_edge where declared_by_rid = ${declaredByRid} and branch = ${Foundations.MAIN_BRANCH}`.execute(this.owner);
+
+        for (const edge of edges) {
+            await sql`
+                insert into library.lineage_edge (upstream_rid, downstream_rid, branch, declared_by_rid)
+                values (${edge.upstreamRid}, ${edge.downstreamRid}, ${Foundations.MAIN_BRANCH}, ${declaredByRid})`.execute(this.owner);
+        }
     }
 
     /** Trashes a resource whatever its type; the owner writes it here. */

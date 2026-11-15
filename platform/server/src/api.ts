@@ -8,31 +8,21 @@ import { MainServerModule } from './main-server.module';
 import { db } from '@quarry/platform-kernel/db/pool';
 import { migrateAll } from '@quarry/platform-kernel/db/migrator';
 import { MIGRATIONS_FOLDER } from './migrations-folder';
-import { setServiceLogins } from '@quarry/platform-kernel/db/service-logins';
 import { configureMainServer } from './http/main-server';
-import { connectMicroserviceCalls } from '@quarry/platform-kernel/microservice/microservice-calls.module';
 
 System.log.setAppName('Server');
 
 const log = System.log.withContext('Server');
 
 async function bootstrap(): Promise<void> {
-    // The main server owns migrations: the services and workers start after it and never migrate.
+    // The server owns migrations: the workers start after it and never migrate. Ontology's index database
+    // migrates as its module starts (TabularIndexDatabase).
     await migrateAll(db(), MIGRATIONS_FOLDER);
-    await setServiceLogins(db());
 
     const app = await NestFactory.create<NestExpressApplication>(MainServerModule);
 
-    configureMainServer(app, {
-        catalog:        process.env.CATALOG_URL ?? 'http://localhost:4010',
-        dataConnection: process.env.DATA_CONNECTION_URL ?? 'http://localhost:4020',
-        forge:          process.env.FORGE_URL ?? 'http://localhost:4030',
-        codeWorkspace:  process.env.CODE_WORKSPACE_URL ?? 'http://localhost:4040',
-        lineageExplorer: process.env.LINEAGE_EXPLORER_URL ?? 'http://localhost:4050',
-        ontology:       process.env.ONTOLOGY_URL ?? 'http://localhost:4060',
-    });
+    configureMainServer(app);
     app.enableShutdownHooks();
-    await connectMicroserviceCalls(app, 'main');
 
     const port = Number(process.env.PORT ?? 4000);
 

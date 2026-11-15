@@ -7,6 +7,12 @@
             "@quarry/code-workspace-microservice/*": [
                 "./src/*"
             ],
+            "@quarry/catalog-microservice": [
+                "../../catalog/microservice/src/index.ts"
+            ],
+            "@quarry/forge-microservice": [
+                "../../forge/microservice/src/index.ts"
+            ],
             "@quarry/platform-kernel/*": [
                 "../../../platform/kernel/*"
             ],

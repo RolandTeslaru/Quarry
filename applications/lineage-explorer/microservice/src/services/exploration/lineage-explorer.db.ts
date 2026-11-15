@@ -37,5 +37,5 @@ export namespace LineageExplorerDB {
         'lineage_explorer.exploration': Table<typeof Exploration.Row, 'type' | 'nodes' | 'legend' | 'edge_type'>;
     }
 
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>();
+    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'lineage_explorer_user', service: 'lineage_explorer_service' });
 }

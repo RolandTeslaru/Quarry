@@ -5,7 +5,7 @@ import { findDefinition, SOURCE_DEFINITIONS_WIRE } from '@quarry/integrations/de
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
-import { KeychainClient } from '@quarry/platform-kernel/microservice/clients';
+import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { Audit } from '@quarry/platform-kernel/services/Audit/audit.decorator';
@@ -26,7 +26,7 @@ export class SourceService {
     constructor(
         readonly gatekeeper:           GatekeeperService,
         readonly audit:                AuditService,
-        private readonly keychain:     KeychainClient,
+        private readonly keychain:     KeychainService,
         private readonly library:      LibraryService,
         private readonly probes:       SourceProbes,
         private readonly repository:   SourceRepository,
@@ -63,7 +63,7 @@ export class SourceService {
             throw new BadRequestException(`A ${definition.displayName} source takes no credential`);
 
         if (template && request.credentialRid) {
-            const credential = await this.keychain.getEncryptedBlob(principal, { credentialRid: request.credentialRid });
+            const credential = await this.keychain.getEncryptedBlob(principal, request.credentialRid);
 
             if (credential.templateId !== template.id)
                 throw new BadRequestException(`A ${definition.displayName} source needs a ${template.displayName} credential, not '${credential.templateId}'`);
@@ -148,7 +148,7 @@ export class SourceService {
 
     /** The source's credential, encrypted, for the worker — asserts the principal may use it (read). */
     async credentialOf(principal: Principal, source: DataConnection.Source): Promise<Keychain.Credential.Encrypted | null> {
-        return source.credentialRid ? this.keychain.getEncryptedBlob(principal, { credentialRid: source.credentialRid }) : null;
+        return source.credentialRid ? this.keychain.getEncryptedBlob(principal, source.credentialRid) : null;
     }
 
     /** The live source the principal can discover (RLS), or 404. */

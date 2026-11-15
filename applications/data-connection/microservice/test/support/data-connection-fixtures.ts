@@ -1,20 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import type { INestApplicationContext } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { Module } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { Catalog, DataConnection, Dataset, Forge, Foundations, type Gatekeeper, Identity, Keychain, Library, Storage } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { destroyPool, useDatabaseLogin } from '@quarry/platform-kernel/db/pool';
-import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
+import { destroyPool } from '@quarry/platform-kernel/db/pool';
+import { KernelModule } from '@quarry/platform-kernel/kernel.module';
+import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
+import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { DataConnectionService } from '@quarry/data-connection-microservice/services/data-connection/data-connection.service';
 import { SourceService } from '@quarry/data-connection-microservice/services/source/source.service';
 import { SyncService } from '@quarry/data-connection-microservice/services/sync/sync.service';
-import { DataConnectionMicroserviceModule } from '@quarry/data-connection-microservice/microservice.module';
+import { DataConnectionModule } from '@quarry/data-connection-microservice/services/data-connection/data-connection.module';
 
 /** The Postgres credential's values a source logs in with. Defaults: nothing listens there — fine unless something connects. */
 export interface PostgresLogin {
@@ -27,41 +30,44 @@ export interface PostgresLogin {
 
 const NOWHERE: PostgresLogin = { host: '127.0.0.1', port: 1, database: 'nowhere', user: 'nobody', password: 'secret-that-must-not-leak' };
 
+/** Data Connection on the platform — Catalog and Forge with it, as it imports them — as the server runs them. */
+@Module({ imports: [KernelModule, DataConnectionModule] })
+class DataConnectionTestModule {}
+
 /**
- * The Data Connection service's modules in one Nest context, **on its own database login**, against the
- * test database and Redis — with the main server, Catalog and Forge running as processes
- * (test/support/global-setup.ts) for its microservice calls, as in production. Users, projects and grants
- * are the platform's to write: the fixtures write them through the owner's connection; credentials
- * and the datasets' versions through the main server's and Catalog's HTTP APIs, as the user.
+ * Data Connection's module, with Catalog's and Forge's, in this process on the platform and serving HTTP
+ * (startTestServer) — its transactions on its own roles — against the test database and Redis. Users,
+ * projects and grants are the platform's to write: the fixtures write them through the owner's connection;
+ * credentials through Keychain, the datasets' versions through Catalog's HTTP API, as the user.
  */
 export class DataConnectionHarness {
 
     public readonly dataConnection: DataConnectionService;
     public readonly sources:        SourceService;
     public readonly syncs:          SyncService;
-    /** Catalog, as Data Connection calls it — microservice calls, as the user or delegate. */
-    public readonly catalog:        CatalogClient;
+    /** Catalog, as Data Connection calls it. */
+    public readonly catalog:        CatalogService;
+    public readonly keychain:       KeychainService;
     public readonly library:        LibraryService;
     public readonly gatekeeper:     GatekeeperService;
 
     private constructor(
-        private readonly app:   INestApplicationContext,
+        private readonly app:   NestExpressApplication,
         private readonly owner: Kysely<unknown>,
     ) {
         this.dataConnection = app.get(DataConnectionService);
         this.sources = app.get(SourceService);
         this.syncs = app.get(SyncService);
-        this.catalog = app.get(CatalogClient);
+        this.catalog = app.get(CatalogService);
+        this.keychain = app.get(KeychainService);
         this.library = app.get(LibraryService);
         this.gatekeeper = app.get(GatekeeperService);
     }
 
     public static async start(): Promise<DataConnectionHarness> {
-        useDatabaseLogin({ url: requireEnv('DATA_CONNECTION_DATABASE_URL'), userRole: 'data_connection_user' });
-
         const owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: requireEnv('DATABASE_URL'), max: 2 }) }) });
 
-        return new DataConnectionHarness(await NestFactory.createApplicationContext(DataConnectionMicroserviceModule, { logger: false }), owner);
+        return new DataConnectionHarness(await startTestServer(DataConnectionTestModule), owner);
     }
 
     public async stop(): Promise<void> {
@@ -70,7 +76,7 @@ export class DataConnectionHarness {
         await this.owner.destroy();
     }
 
-    /** The main server's or a service's HTTP API, as the user — with a token signed as GoTrue's are. */
+    /** The test server's HTTP API, as the user — with a token signed as GoTrue's are. */
     public async getApi(principal: Principal.User, baseURL = requireEnv('QUARRY_SERVER_URL')): Promise<AxiosInstance> {
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: 'HS256' })
@@ -115,15 +121,13 @@ export class DataConnectionHarness {
 
     /** A Postgres credential in the folder, through Keychain — the main server's HTTP API, as the user. */
     public async createCredential(principal: Principal.User, parentRid: Library.Resource.Rid, login: PostgresLogin = NOWHERE): Promise<Keychain.Credential> {
-        const { credential } = await Keychain.API.Credential.create(await this.getApi(principal), {
+        return this.keychain.create(principal, {
             parentRid,
             name:        `Login ${randomUUID()}`,
             description: null,
             templateId:  'postgres',
             values:      { ...login, ssl: false },
         });
-
-        return credential;
     }
 
     /** Trashes a resource whatever its type — the Library app's, in the main server; the owner writes it here. */
@@ -167,28 +171,28 @@ export class DataConnectionHarness {
 
     /** A running job of the sync, started by the user: a build of its dataset, forced as a sync's run is, claimed as a ForgeAgent would. */
     public async runningJob(principal: Principal.User, sync: DataConnection.Sync): Promise<Forge.Job> {
-        const { jobs } = await Forge.API.createBuild(await this.getApi(principal, requireEnv('FORGE_URL')), {
+        const { jobs } = await Forge.API.createBuild(await this.getApi(principal), {
             branch:           Foundations.MAIN_BRANCH,
             fallbackBranches: [],
             target:           { type: 'manual', resourceRids: [sync.outputDatasetRid] },
             forceBuild:       true,
         });
         const [job] = Object.values(jobs);
-        const agent = axios.create({ baseURL: requireEnv('FORGE_URL'), headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` } });
+        const agent = axios.create({ baseURL: requireEnv('QUARRY_SERVER_URL'), headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` } });
 
         return (await Forge.API.Agent.claim(agent, job.rid, { attempt: job.attempt })).job;
     }
 
     /** What computes the dataset on main — Forge's HTTP API, as the user; null if nothing does. */
     public async getCurrentRecipe(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Forge.Recipe | null> {
-        const { recipe } = await Forge.API.getCurrentRecipe(await this.getApi(principal, requireEnv('FORGE_URL')), { datasetRid, branch: Foundations.MAIN_BRANCH });
+        const { recipe } = await Forge.API.getCurrentRecipe(await this.getApi(principal), { datasetRid, branch: Foundations.MAIN_BRANCH });
 
         return recipe;
     }
 
     /** The output dataset's current version on main — Catalog's HTTP API, as the user. */
     public async view(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.View> {
-        const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal, requireEnv('CATALOG_URL')), datasetRid);
+        const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal), datasetRid);
 
         return view;
     }

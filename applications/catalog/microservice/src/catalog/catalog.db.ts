@@ -101,5 +101,5 @@ export namespace CatalogDB {
         'catalog.transaction_change': Table<typeof TransactionChange.Row>;
     }
 
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>();
+    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'catalog_user', service: 'catalog_service' });
 }

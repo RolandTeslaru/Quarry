@@ -3,7 +3,6 @@ import '../load-env';
 
 import { System } from '@quarry/shared/server/system';
 import { db, destroyPool } from '@quarry/platform-kernel/db/pool';
-import { setServiceLogins } from '@quarry/platform-kernel/db/service-logins';
 import { migrateAll } from '@quarry/platform-kernel/db/migrator';
 import { MIGRATIONS_FOLDER } from '../migrations-folder';
 
@@ -13,7 +12,6 @@ const log = System.log.withContext('Migrate');
 
 async function main(): Promise<void> {
     await migrateAll(db(), MIGRATIONS_FOLDER);
-    await setServiceLogins(db());
     await destroyPool();
 }
 

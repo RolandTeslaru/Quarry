@@ -75,7 +75,7 @@ describe('explorations', () => {
         expect(before.graph.edges).toEqual({});
         expect(Object.keys(before.graph.nodes).sort()).toEqual([a, b].sort());
 
-        await harness.library.lineage.declare(user, projectRid, MAIN, [
+        await harness.declareLineage(projectRid, [
             { upstreamRid: a, downstreamRid: b },
             { upstreamRid: b, downstreamRid: other },        // not on the canvas
         ]);
@@ -144,7 +144,7 @@ describe('explorations', () => {
         const exploration = await create(shared, nodes);
 
         await harness.grant(user, shared, viewer, 'viewer');
-        await harness.library.lineage.declare(user, shared, MAIN, []);
+        await harness.declareLineage(shared, []);
 
         const opened = await harness.explorations.open(viewer, exploration.rid, APPLICATION);
 
@@ -157,7 +157,7 @@ describe('explorations', () => {
         const { a, b } = await harness.createFolders(user, projectRid, ['a', 'b']);
         const exploration = await create(projectRid, { [a]: { x: 0, y: 0 }, [b]: { x: 200, y: 0 } });
 
-        await harness.library.lineage.declare(user, projectRid, MAIN, [{ upstreamRid: a, downstreamRid: b }]);
+        await harness.declareLineage(projectRid, [{ upstreamRid: a, downstreamRid: b }]);
         await harness.trash(user, b);
 
         const opened = await harness.explorations.open(user, exploration.rid, APPLICATION);

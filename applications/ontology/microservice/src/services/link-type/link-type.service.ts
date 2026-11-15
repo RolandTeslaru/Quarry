@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { LinkTypeRepository, type LinkTypeDefinition } from './link-type.repository';
@@ -19,7 +19,7 @@ export class LinkTypeService {
         public  readonly gatekeeper:  GatekeeperService,
         public  readonly repository:  LinkTypeRepository,
         private readonly objectTypes: ObjectTypeService,
-        private readonly catalog:     CatalogClient,
+        private readonly catalog:     CatalogService,
     ) {}
 
     /**
@@ -105,7 +105,7 @@ export class LinkTypeService {
         let joinDatasetSchema: Ontology.Validation.LinkType.Context['joinDatasetSchema'] = null;
 
         if (definition.backing.kind === 'dataset') {
-            const schemas = await this.catalog.getSchemas(principal, { datasetRids: [definition.backing.datasetRid] });
+            const schemas = await this.catalog.getSchemas(principal, [definition.backing.datasetRid]);
 
             joinDatasetSchema = schemas[definition.backing.datasetRid];
         }

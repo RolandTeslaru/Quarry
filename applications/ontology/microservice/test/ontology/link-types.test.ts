@@ -49,7 +49,7 @@ describe('link types', () => {
     });
 
     async function createObjectType(name: string, backingDatasetRid: Dataset.Rid, properties: Ontology.ObjectType['properties'], primaryKey: string): Promise<Ontology.ObjectType> {
-        const { objectType } = await harness.as(user, () => harness.objectTypes.create(user, {
+        const { objectType } = await harness.objectTypes.create(user, {
             parentRid:         projectRid,
             name,
             description:       null,
@@ -60,7 +60,7 @@ describe('link types', () => {
             primaryKey,
             titleProperty:     primaryKey,
             properties,
-        }));
+        });
 
         return objectType;
     }
@@ -76,19 +76,19 @@ describe('link types', () => {
     }
 
     it("by a foreign key: named after its object types, listed from both, its lineage from both", async () => {
-        const { linkType, mappingHealth } = await harness.as(user, () => harness.linkTypes.create(user, {
+        const { linkType, mappingHealth } = await harness.linkTypes.create(user, {
             ...request(
                 { a: side(officer, 'employer', 'one'), b: side(entity, 'employees', 'many') },
                 { kind: 'foreign-key', foreignKey: { side: 'a', property: 'entityId' } },
             ),
             name: null,
-        }));
+        });
 
         expect(linkType).toMatchObject({ type: 'link-type', name: 'Officer ↔ Entity', ontologyRid: Ontology.DEFAULT_RID });
         expect(mappingHealth).toEqual({ foreignKey: 'ok' });
-        expect(await harness.as(user, () => harness.linkTypes.get(user, linkType.rid))).toEqual({ linkType, mappingHealth });
-        expect((await harness.as(user, () => harness.linkTypes.listForObjectType(user, entity.rid))).map((link) => link.rid)).toContain(linkType.rid);
-        expect((await harness.as(user, () => harness.linkTypes.listForObjectType(user, officer.rid))).map((link) => link.rid)).toContain(linkType.rid);
+        expect(await harness.linkTypes.get(user, linkType.rid)).toEqual({ linkType, mappingHealth });
+        expect((await harness.linkTypes.listForObjectType(user, entity.rid)).map((link) => link.rid)).toContain(linkType.rid);
+        expect((await harness.linkTypes.listForObjectType(user, officer.rid)).map((link) => link.rid)).toContain(linkType.rid);
 
         const { edges } = await harness.library.lineage.getUpstream(user, linkType.rid, Foundations.MAIN_BRANCH);
         const upstreams = edges.map((edge) => edge.upstreamRid).sort();
@@ -97,22 +97,22 @@ describe('link types', () => {
     });
 
     it('by a foreign key: refuses the wrong cardinality, and a key of another type than what it points at', async () => {
-        await expect(harness.as(user, () => harness.linkTypes.create(user, request(
+        await expect(harness.linkTypes.create(user, request(
             { a: side(officer, 'employerMany', 'many'), b: side(entity, 'employeesMany', 'many') },
             { kind: 'foreign-key', foreignKey: { side: 'a', property: 'entityId' } },
-        )))).rejects.toThrow(/holds the foreign key, so it leads to one object/);
+        ))).rejects.toThrow(/holds the foreign key, so it leads to one object/);
 
-        await expect(harness.as(user, () => harness.linkTypes.create(user, request(
+        await expect(harness.linkTypes.create(user, request(
             { a: side(officer, 'byAge', 'one'), b: side(entity, 'ofAge', 'many') },
             { kind: 'foreign-key', foreignKey: { side: 'a', property: 'age' } },
-        )))).rejects.toThrow(/foreignKey: not the same type as the primary key/);
+        ))).rejects.toThrow(/foreignKey: not the same type as the primary key/);
     });
 
     it('by a join dataset: many to many, a column per side, its lineage from the dataset too', async () => {
-        const { linkType, mappingHealth } = await harness.as(user, () => harness.linkTypes.create(user, request(
+        const { linkType, mappingHealth } = await harness.linkTypes.create(user, request(
             { a: side(officer, 'relatedEntities', 'many'), b: side(entity, 'relatedOfficers', 'many') },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
-        )));
+        ));
 
         expect(mappingHealth).toEqual({ a: 'ok', b: 'ok' });
 
@@ -120,63 +120,63 @@ describe('link types', () => {
 
         expect(edges.map((edge) => edge.upstreamRid)).toContain(relationships);
 
-        await expect(harness.as(user, () => harness.linkTypes.create(user, request(
+        await expect(harness.linkTypes.create(user, request(
             { a: side(officer, 'missingEntities', 'many'), b: side(entity, 'missingOfficers', 'many') },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'nope' } },
-        )))).rejects.toThrow(/b: not there/);
+        ))).rejects.toThrow(/b: not there/);
     });
 
     it('through an intermediary object type: how a link gets properties of its own', async () => {
-        const { linkType, mappingHealth } = await harness.as(user, () => harness.linkTypes.create(user, request(
+        const { linkType, mappingHealth } = await harness.linkTypes.create(user, request(
             { a: side(officer, 'heldPositionsAt', 'many'), b: side(entity, 'positionHolders', 'many') },
             { kind: 'object', objectTypeRid: position.rid, foreignKeys: { a: 'officerId', b: 'entityId' } },
-        )));
+        ));
 
         expect(mappingHealth).toEqual({ a: 'ok', b: 'ok' });
         expect((await harness.library.lineage.getUpstream(user, linkType.rid, Foundations.MAIN_BRANCH)).edges.map((edge) => edge.upstreamRid)).toContain(position.rid);
     });
 
     it("names each side once on its object type: not a property's name, not another link's, not both sides of a self-link", async () => {
-        await harness.as(user, () => harness.linkTypes.create(user, request(
+        await harness.linkTypes.create(user, request(
             { a: side(officer, 'colleagues', 'many'), b: side(entity, 'staff', 'many') },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
-        )));
+        ));
 
-        await expect(harness.as(user, () => harness.linkTypes.create(user, request(
+        await expect(harness.linkTypes.create(user, request(
             { a: side(officer, 'name', 'many'), b: side(entity, 'staffNamed', 'many') },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
-        )))).rejects.toThrow(/Side a: its object type has a property named name/);
+        ))).rejects.toThrow(/Side a: its object type has a property named name/);
 
-        await expect(harness.as(user, () => harness.linkTypes.create(user, request(
+        await expect(harness.linkTypes.create(user, request(
             { a: side(officer, 'colleagues', 'many'), b: side(entity, 'otherStaff', 'many') },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
-        )))).rejects.toThrow(/Side a: another link of its object type is already named colleagues/);
+        ))).rejects.toThrow(/Side a: another link of its object type is already named colleagues/);
 
-        await expect(harness.as(user, () => harness.linkTypes.create(user, request(
+        await expect(harness.linkTypes.create(user, request(
             { a: side(officer, 'relatives', 'many'), b: side(officer, 'relatives', 'many') },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
-        )))).rejects.toBeInstanceOf(BadRequestException);
+        ))).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('is replaced whole: its own names are free to keep', async () => {
-        const { linkType } = await harness.as(user, () => harness.linkTypes.create(user, request(
+        const { linkType } = await harness.linkTypes.create(user, request(
             { a: side(officer, 'partners', 'many'), b: side(entity, 'partneredWith', 'many') },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
-        )));
+        ));
 
-        const { linkType: replaced } = await harness.as(user, () => harness.linkTypes.replace(user, linkType.rid, {
+        const { linkType: replaced } = await harness.linkTypes.replace(user, linkType.rid, {
             sides:   { a: side(officer, 'partners', 'many'), b: side(entity, 'partnerOfficers', 'many') },
             backing: linkType.backing,
-        }));
+        });
 
         expect(replaced.sides.b.apiName).toBe('partnerOfficers');
     });
 
     it('is listed with every link type its reader can see', async () => {
-        const { linkType } = await harness.as(user, () => harness.linkTypes.create(user, request(
+        const { linkType } = await harness.linkTypes.create(user, request(
             { a: side(officer, 'listedEntities', 'many'), b: side(entity, 'listedOfficers', 'many') },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
-        )));
+        ));
 
         expect((await harness.linkTypes.repository.list(user)).map((link) => link.rid)).toContain(linkType.rid);
     });
@@ -184,11 +184,11 @@ describe('link types', () => {
     it('refuses an object type it can\'t find, and lists none for one', async () => {
         const unknown = Ontology.ObjectType.createRid();
 
-        await expect(harness.as(user, () => harness.linkTypes.create(user, request(
+        await expect(harness.linkTypes.create(user, request(
             { a: side(officer, 'ghosts', 'many'), b: { ...side(entity, 'ghostOfficers', 'many'), objectTypeRid: unknown } },
             { kind: 'dataset', datasetRid: relationships, columns: { a: 'from_id', b: 'to_id' } },
-        )))).rejects.toBeInstanceOf(NotFoundException);
+        ))).rejects.toBeInstanceOf(NotFoundException);
 
-        await expect(harness.as(user, () => harness.linkTypes.listForObjectType(user, unknown))).rejects.toBeInstanceOf(NotFoundException);
+        await expect(harness.linkTypes.listForObjectType(user, unknown)).rejects.toBeInstanceOf(NotFoundException);
     });
 });

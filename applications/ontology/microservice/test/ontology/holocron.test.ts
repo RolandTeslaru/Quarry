@@ -35,7 +35,7 @@ describe('Holocron, for index jobs', () => {
 
     async function createObjectType(): Promise<Ontology.ObjectType> {
         const apiName = `OffshoreEntity${Math.floor(Math.random() * 1e9)}`;
-        const { objectType } = await harness.as(user, () => harness.objectTypes.create(user, {
+        const { objectType } = await harness.objectTypes.create(user, {
             parentRid:         projectRid,
             name:              apiName,
             description:       null,
@@ -50,7 +50,7 @@ describe('Holocron, for index jobs', () => {
                 name:      { displayName: 'Name', description: null, type: 'string', column: 'name' },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', column: 'valuation' },
             },
-        }));
+        });
 
         return objectType;
     }
@@ -74,7 +74,7 @@ describe('Holocron, for index jobs', () => {
         const objectType = await createObjectType();
         const job = asJob();
 
-        const connection = await harness.as(job, () => holocron.openIndexVersion(job, objectType.rid));
+        const connection = await holocron.openIndexVersion(job, objectType.rid);
         const open = await holocron.tabular.getNextVersion(HOLOCRON, getIndex(objectType));
 
         const { rows: columns } = await sql<{ column_name: string; data_type: string }>`
@@ -99,12 +99,12 @@ describe('Holocron, for index jobs', () => {
         const jobRid = Forge.Job.createRid();
         const job = asJob(jobRid);
 
-        await harness.as(job, () => holocron.openIndexVersion(job, objectType.rid));
-        await harness.as(job, () => holocron.commitIndexVersion(job, objectType.rid, { [entities]: 1 as Dataset.Sequence }));
+        await holocron.openIndexVersion(job, objectType.rid);
+        await holocron.commitIndexVersion(job, objectType.rid, { [entities]: 1 as Dataset.Sequence });
 
         expect(await holocron.getLiveIndexVersions([objectType.rid], MAIN)).toEqual({ [objectType.rid]: { version: 1, jobRid } });
 
-        const next = await harness.as(job, () => holocron.openIndexVersion(job, objectType.rid));
+        const next = await holocron.openIndexVersion(job, objectType.rid);
 
         expect(next.table).toBe((await holocron.tabular.getNextVersion(HOLOCRON, getIndex(objectType))).tableName);
         expect(next.table).toMatch(/_v2$/);
@@ -114,13 +114,13 @@ describe('Holocron, for index jobs', () => {
         const objectType = await createObjectType();
         const job = asJob();
 
-        const first = await harness.as(job, () => holocron.openIndexVersion(job, objectType.rid));
+        const first = await holocron.openIndexVersion(job, objectType.rid);
 
-        await harness.as(job, () => holocron.abortIndexVersion(job, objectType.rid));
+        await holocron.abortIndexVersion(job, objectType.rid);
 
         expect(await holocron.getLiveIndexVersions([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
 
-        const again = await harness.as(job, () => holocron.openIndexVersion(job, objectType.rid));
+        const again = await holocron.openIndexVersion(job, objectType.rid);
 
         expect(again.table).toBe(first.table);
     });
@@ -128,6 +128,6 @@ describe('Holocron, for index jobs', () => {
     it("refuses anyone but a running job: a person's own session can't open a version", async () => {
         const objectType = await createObjectType();
 
-        await expect(harness.as(user, () => holocron.openIndexVersion(user, objectType.rid))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(holocron.openIndexVersion(user, objectType.rid)).rejects.toBeInstanceOf(ForbiddenException);
     });
 });

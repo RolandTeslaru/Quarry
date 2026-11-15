@@ -5,7 +5,7 @@ import { LineageExplorerHarness } from '../support/lineage-explorer-fixtures';
 
 const MAIN = Foundations.MAIN_BRANCH;
 
-/** The service as a process, reached through the main server's proxy with the shared API clients. */
+/** Lineage Explorer over HTTP, with the shared API clients. */
 describe('explorations over HTTP', () => {
 
     let harness: LineageExplorerHarness;
@@ -25,7 +25,7 @@ describe('explorations over HTTP', () => {
         const projectRid = await harness.createProject(user);
         const { a, b } = await harness.createFolders(user, projectRid, ['a', 'b']);
 
-        await harness.library.lineage.declare(user, projectRid, MAIN, [{ upstreamRid: a, downstreamRid: b }]);
+        await harness.declareLineage(projectRid, [{ upstreamRid: a, downstreamRid: b }]);
 
         const { exploration } = await LineageExplorer.API.Exploration.create(api, {
             parentRid:   projectRid,

@@ -5,7 +5,6 @@ import * as LinkTypeMod     from "./LinkType"
 import * as ValidationMod   from "./Validation"
 import * as NamingMod       from "./Naming"
 import * as ApiMod          from "./api"
-import * as MicroserviceMod from "./microservice"
 
 /** Quarry's model of the world on top of datasets: its types (docs/design/ontology.md). One ontology per deployment. */
 export namespace Ontology {
@@ -20,6 +19,5 @@ export namespace Ontology {
     export import Naming     = NamingMod.Naming
 
     export import API          = ApiMod.API
-    export import Microservice = MicroserviceMod.Microservice
 }
 export type Ontology = OntologyMod.Ontology

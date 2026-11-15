@@ -2,9 +2,10 @@
     "extends": "./tsconfig.json",
     "compilerOptions": {
         "noEmit": true,
-        // The tests also reach Catalog's DuckDB, to write real Parquet where a job's runtime would; the service never does.
+        // The tests also reach Catalog's DuckDB, to write real Parquet where a job's runtime would; Forge's code never does.
         "paths": {
             "@quarry/forge-microservice/*":     ["./src/*"],
+            "@quarry/catalog-microservice":     ["../../catalog/microservice/src/index.ts"],
             "@quarry/catalog-microservice/*":   ["../../catalog/microservice/src/*"],
             "@quarry/platform-kernel/*":  ["../../../platform/kernel/*"],
             "@quarry/shared/*":           ["../../../libraries/shared/*"],

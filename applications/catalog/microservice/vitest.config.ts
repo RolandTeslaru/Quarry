@@ -3,18 +3,18 @@ import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
 /**
- * The Catalog service's tests, against a real Postgres and Redis — on the service's own database
- * login (test/support/catalog-fixtures.ts). The schema is the main server's migrations.
+ * Catalog's tests, against a real Postgres and Redis — its module on the platform, in the test's process
+ * (test/support), as the server runs it. The schema is the main server's migrations.
  * SWC compiles, so Nest's decorator metadata is emitted (esbuild doesn't).
  */
 export default defineConfig({
     plugins: [swc.vite({ module: { type: 'es6' } })],
     resolve: {
         alias: [
-            { find: /^@quarry\/catalog-microservice\/(.*)$/,  replacement: path.resolve(__dirname, 'src/$1') },
-            { find: /^@quarry\/platform-kernel\/(.*)$/,  replacement: path.resolve(__dirname, '../../../platform/kernel/$1') },
-            { find: /^@quarry\/shared\/(.*)$/,           replacement: path.resolve(__dirname, '../../../libraries/shared/$1') },
-            { find: /^@quarry\/integrations\/(.*)$/,     replacement: path.resolve(__dirname, '../../../libraries/integrations/$1') },
+            { find: /^@quarry\/catalog-microservice\/(.*)$/, replacement: path.resolve(__dirname, 'src/$1') },
+            { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../../../platform/kernel/$1') },
+            { find: /^@quarry\/shared\/(.*)$/,          replacement: path.resolve(__dirname, '../../../libraries/shared/$1') },
+            { find: /^@quarry\/integrations\/(.*)$/,    replacement: path.resolve(__dirname, '../../../libraries/integrations/$1') },
         ],
     },
     test: {

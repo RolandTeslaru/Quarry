@@ -60,5 +60,5 @@ export namespace DataConnectionDB {
         'data_connection.sync':     Table<typeof Sync.Row, 'enabled' | 'created_at'>;
     }
 
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>();
+    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'data_connection_user', service: 'data_connection_service' });
 }

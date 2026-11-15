@@ -1,24 +1,31 @@
 import { randomUUID } from 'node:crypto';
-import type { INestApplicationContext } from '@nestjs/common';
+import { type INestApplicationContext, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { type Catalog, type Dataset, Identity, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { CatalogMicroserviceModule } from '@quarry/catalog-microservice/microservice.module';
-import { destroyPool, useDatabaseLogin } from '@quarry/platform-kernel/db/pool';
+import { destroyPool } from '@quarry/platform-kernel/db/pool';
+import { KernelModule } from '@quarry/platform-kernel/kernel.module';
+import { CatalogModule } from '@quarry/catalog-microservice/catalog/catalog.module';
 import { CatalogService } from '@quarry/catalog-microservice/catalog/catalog.service';
+import { CatalogStorage } from '@quarry/catalog-microservice/catalog/storage/catalog-storage.service';
 import { TransactionService } from '@quarry/catalog-microservice/transaction/transaction.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 
+/** Catalog on the platform, as the server runs it. */
+@Module({ imports: [KernelModule, CatalogModule] })
+class CatalogTestModule {}
+
 /**
- * The Catalog service's modules in one Nest context, **on its own database login** — catalog_service,
- * and catalog_user for a user's transaction — as the service runs (catalog-service.ts). Users and
- * projects are the platform's to write, so the fixtures write them through the owner's connection.
+ * Catalog's module in one Nest context, on the platform — its transactions as catalog_service, and
+ * catalog_user for a user's, as the server runs them. Users and projects are the platform's to write, so
+ * the fixtures write them through the owner's connection.
  */
 export class CatalogHarness {
 
     public readonly catalog: CatalogService;
+    public readonly storage: CatalogStorage;
     public readonly transaction: TransactionService;
     public readonly library: LibraryService;
 
@@ -27,16 +34,15 @@ export class CatalogHarness {
         private readonly owner: Kysely<unknown>,
     ) {
         this.catalog = app.get(CatalogService);
+        this.storage = app.get(CatalogStorage);
         this.transaction = app.get(TransactionService);
         this.library = app.get(LibraryService);
     }
 
     public static async start(): Promise<CatalogHarness> {
-        useDatabaseLogin({ url: requireEnv('CATALOG_DATABASE_URL'), userRole: 'catalog_user' });
-
         const owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: requireEnv('DATABASE_URL'), max: 2 }) }) });
 
-        return new CatalogHarness(await NestFactory.createApplicationContext(CatalogMicroserviceModule, { logger: false }), owner);
+        return new CatalogHarness(await NestFactory.createApplicationContext(CatalogTestModule, { logger: false }), owner);
     }
 
     public async stop(): Promise<void> {
@@ -56,7 +62,7 @@ export class CatalogHarness {
         return { type: 'user', userRid, workspaceRole };
     }
 
-    /** A project, inserted by the owner — the Catalog service can't create one. */
+    /** A project, inserted by the owner — Catalog can't create one. */
     public async createProject(principal: Principal.User): Promise<Library.Project.Rid> {
         const rid = Library.Project.createRid();
 
@@ -67,7 +73,7 @@ export class CatalogHarness {
         return rid;
     }
 
-    /** A project with a dataset per name, the datasets created by the Catalog service as the user. */
+    /** A project with a dataset per name, the datasets created by Catalog as the user. */
     public async createDatasets(principal: Principal.User, names: string[]): Promise<{ projectRid: Library.Project.Rid; datasets: Record<string, Dataset.Rid> }> {
         const projectRid = await this.createProject(principal);
         const datasets: Record<string, Dataset.Rid> = {};

@@ -34,22 +34,22 @@ GRANT quarry_user TO main_user;             -- the policies apply to it
 GRANT main_user TO CURRENT_USER;            -- so the main server's connection may SET ROLE to it
 GRANT USAGE ON SCHEMA foundations TO main_user;
 
--- ── a service's roles (docs/design/architecture-split.md §5) ────────────────
+-- ── an application's roles ────────────────────────────────────────────────────
 --
--- Called once by each service's own schema's migration, after its tables — `SELECT
--- foundations.create_service_roles('catalog', ARRAY['dataset'])`:
+-- Called once by each application's own schema's migration, after its tables — `SELECT
+-- foundations.create_service_roles('catalog', ARRAY['dataset'])`. The server connects as the owner;
+-- each of the application's transactions switches to one of these (db/pool.ts, defineDatabase):
 --
---   <schema>_service   the service's login (its password set at boot from <SERVICE>_DATABASE_URL —
---                      db/service-logins.ts) and its own work (Principal.SELF): its schema's tables
---                      whole, the platform's tables read, the outbox it relays, durable events' listeners.
---   <schema>_user      a user's or delegate's transaction in the service: a member of quarry_user, so
+--   <schema>_service   the application's own work (Principal.SELF): its schema's tables whole, the
+--                      platform's tables read, the outbox it relays, durable events' listeners.
+--   <schema>_user      a user's or delegate's transaction in the application: a member of quarry_user, so
 --                      every policy applies; its schema's tables (RLS decides what it may do with them —
 --                      a command with no policy is refused), the platform's tables read, Library rows
 --                      of its own resource types (and new folders), lineage edges, the outbox to append,
 --                      durable events to publish.
 --
--- Neither can touch another product's schema; that goes through the other service's calls. Kysely's
--- migration history, kept in each schema, isn't the service's: only the main server migrates.
+-- Neither can touch another application's schema; that goes through the other application's facade, in
+-- a transaction of its own. Kysely's migration history, kept in each schema, isn't the application's.
 CREATE FUNCTION foundations.create_service_roles(p_schema text, p_resource_types text[]) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE

@@ -48,16 +48,16 @@ describe('object types', () => {
 
     it('is created from a dataset in the default ontology: a library resource, its properties in order, every mapping ok', async () => {
         const created = request();
-        const { objectType, mappingHealth } = await harness.as(user, () => harness.objectTypes.create(user, created));
+        const { objectType, mappingHealth } = await harness.objectTypes.create(user, created);
 
         expect(objectType).toMatchObject({ type: 'object-type', name: created.name, parentRid: projectRid, ontologyRid: Ontology.DEFAULT_RID, backingDatasetRid: entities });
         expect(Object.keys(objectType.properties)).toEqual(['nodeId', 'name', 'valuation']);
         expect(mappingHealth).toEqual({ nodeId: 'ok', name: 'ok', valuation: 'ok' });
-        expect(await harness.as(user, () => harness.objectTypes.get(user, objectType.rid))).toEqual({ objectType, mappingHealth });
+        expect(await harness.objectTypes.get(user, objectType.rid)).toEqual({ objectType, mappingHealth });
     });
 
     it('declares its lineage: its backing dataset → it', async () => {
-        const { objectType } = await harness.as(user, () => harness.objectTypes.create(user, request()));
+        const { objectType } = await harness.objectTypes.create(user, request());
         const { edges } = await harness.library.lineage.getUpstream(user, objectType.rid, Foundations.MAIN_BRANCH);
 
         expect(edges).toMatchObject([{ upstreamRid: entities, downstreamRid: objectType.rid, declaredByRid: objectType.rid }]);
@@ -71,7 +71,7 @@ describe('object types', () => {
             valuation: { displayName: 'Valuation', description: null, type: 'double' as const, column: 'valuation' },
         };
 
-        const refused = harness.as(user, () => harness.objectTypes.create(user, request({ properties, primaryKey: 'valuation', titleProperty: 'title' })));
+        const refused = harness.objectTypes.create(user, request({ properties, primaryKey: 'valuation', titleProperty: 'title' }));
 
         await expect(refused).rejects.toBeInstanceOf(BadRequestException);
         await expect(refused).rejects.toThrow(/name: column name isn't a long.*address: the backing dataset has no column address.*primary key valuation is a double.*title title isn't one of its properties/);
@@ -80,69 +80,69 @@ describe('object types', () => {
     it('refuses a dataset with no columns yet', async () => {
         const empty = await harness.createDataset(user, projectRid, 'empty', null);
 
-        await expect(harness.as(user, () => harness.objectTypes.create(user, request({ backingDatasetRid: empty })))).rejects.toThrow(/has no columns/);
+        await expect(harness.objectTypes.create(user, request({ backingDatasetRid: empty }))).rejects.toThrow(/has no columns/);
     });
 
     it('takes an API name once per ontology', async () => {
         const first = request();
 
-        await harness.as(user, () => harness.objectTypes.create(user, first));
+        await harness.objectTypes.create(user, first);
 
-        await expect(harness.as(user, () => harness.objectTypes.create(user, request({ apiName: first.apiName, name: `${first.name} again` })))).rejects.toBeInstanceOf(ConflictException);
+        await expect(harness.objectTypes.create(user, request({ apiName: first.apiName, name: `${first.name} again` }))).rejects.toBeInstanceOf(ConflictException);
     });
 
     it("reads its mappingHealth against the dataset's schema now: a dropped column is missing, a retyped one incompatible", async () => {
         const dataset = await harness.createDataset(user, projectRid, 'changing', 'node_id,name,valuation\ne1,Acme,1.5\n');
-        const { objectType } = await harness.as(user, () => harness.objectTypes.create(user, request({ backingDatasetRid: dataset })));
+        const { objectType } = await harness.objectTypes.create(user, request({ backingDatasetRid: dataset }));
 
         await harness.upload(user, dataset, 'node_id,valuation\ne1,high\n');
 
-        expect((await harness.as(user, () => harness.objectTypes.get(user, objectType.rid))).mappingHealth).toEqual({ nodeId: 'ok', name: 'missing-column', valuation: 'incompatible-type' });
+        expect((await harness.objectTypes.get(user, objectType.rid)).mappingHealth).toEqual({ nodeId: 'ok', name: 'missing-column', valuation: 'incompatible-type' });
     });
 
     it('reads every mapping as missing once its backing dataset is trashed', async () => {
         const dataset = await harness.createDataset(user, projectRid, 'trashed', 'node_id,name,valuation\ne1,Acme,1.5\n');
-        const { objectType } = await harness.as(user, () => harness.objectTypes.create(user, request({ backingDatasetRid: dataset })));
+        const { objectType } = await harness.objectTypes.create(user, request({ backingDatasetRid: dataset }));
 
         await harness.trash(user, dataset);
 
-        expect((await harness.as(user, () => harness.objectTypes.get(user, objectType.rid))).mappingHealth).toEqual({ nodeId: 'missing-column', name: 'missing-column', valuation: 'missing-column' });
+        expect((await harness.objectTypes.get(user, objectType.rid)).mappingHealth).toEqual({ nodeId: 'missing-column', name: 'missing-column', valuation: 'missing-column' });
     });
 
     it('is replaced whole, checked again, with its lineage redeclared for a new backing dataset', async () => {
-        const { objectType } = await harness.as(user, () => harness.objectTypes.create(user, request()));
+        const { objectType } = await harness.objectTypes.create(user, request());
         const officers = await harness.createDataset(user, projectRid, 'officers', 'node_id,name\no1,Ada\n');
 
-        const { objectType: replaced, mappingHealth } = await harness.as(user, () => harness.objectTypes.replace(user, objectType.rid, {
+        const { objectType: replaced, mappingHealth } = await harness.objectTypes.replace(user, objectType.rid, {
             ...request({ apiName: objectType.apiName }),
             backingDatasetRid: officers,
             properties: {
                 nodeId: { displayName: 'Node ID', description: null, type: 'string', column: 'node_id' },
                 name:   { displayName: 'Name', description: null, type: 'string', column: 'name' },
             },
-        }));
+        });
 
         expect(replaced).toMatchObject({ rid: objectType.rid, backingDatasetRid: officers });
         expect(mappingHealth).toEqual({ nodeId: 'ok', name: 'ok' });
         expect((await harness.library.lineage.getUpstream(user, objectType.rid, Foundations.MAIN_BRANCH)).edges).toMatchObject([{ upstreamRid: officers }]);
 
-        await expect(harness.as(user, () => harness.objectTypes.replace(user, objectType.rid, { ...request({ apiName: objectType.apiName }), titleProperty: 'nope' }))).rejects.toBeInstanceOf(BadRequestException);
+        await expect(harness.objectTypes.replace(user, objectType.rid, { ...request({ apiName: objectType.apiName }), titleProperty: 'nope' })).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('is hidden from someone with no access, and read-only to a viewer', async () => {
-        const { objectType } = await harness.as(user, () => harness.objectTypes.create(user, request()));
+        const { objectType } = await harness.objectTypes.create(user, request());
         const stranger = await harness.createUser('member');
         const viewer = await harness.createUser('member');
 
         await harness.grant(user, projectRid, viewer, 'viewer');
 
-        await expect(harness.as(stranger, () => harness.objectTypes.get(stranger, objectType.rid))).rejects.toBeInstanceOf(NotFoundException);
-        expect((await harness.as(viewer, () => harness.objectTypes.get(viewer, objectType.rid))).objectType.rid).toBe(objectType.rid);
-        await expect(harness.as(viewer, () => harness.objectTypes.replace(viewer, objectType.rid, request({ apiName: objectType.apiName })))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(harness.objectTypes.get(stranger, objectType.rid)).rejects.toBeInstanceOf(NotFoundException);
+        expect((await harness.objectTypes.get(viewer, objectType.rid)).objectType.rid).toBe(objectType.rid);
+        await expect(harness.objectTypes.replace(viewer, objectType.rid, request({ apiName: objectType.apiName }))).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('is listed by name with every object type its reader can see, and not to someone with no access', async () => {
-        const { objectType } = await harness.as(user, () => harness.objectTypes.create(user, request()));
+        const { objectType } = await harness.objectTypes.create(user, request());
         const stranger = await harness.createUser('member');
 
         const listed = await harness.objectTypes.repository.list(user);

@@ -77,8 +77,5 @@ CREATE POLICY create_  ON data_connection.sync FOR INSERT TO quarry_user
 -- Runs: started and finished by the run's delegate (manual: whoever pressed run; scheduled: the sync's creator).
 
 
-GRANT USAGE ON SCHEMA data_connection TO main_user;
-GRANT SELECT, INSERT ON data_connection.source, data_connection.sync TO main_user;
-
 -- ── the service's roles: data_connection_service, data_connection_user (foundations.create_service_roles) ──
 SELECT foundations.create_service_roles('data_connection', ARRAY['source']);

@@ -3,8 +3,8 @@ import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
 /**
- * The Lineage Explorer service's tests, against a real Postgres, Redis and NATS — on the service's own
- * database login. The schema is the main server's migrations (test/support/global-setup.ts).
+ * Lineage Explorer's tests, against a real Postgres and Redis — its module on the platform, in the test's process
+ * (test/support), as the server runs it. The schema is the main server's migrations.
  * SWC compiles, so Nest's decorator metadata is emitted (esbuild doesn't).
  */
 export default defineConfig({
@@ -12,8 +12,9 @@ export default defineConfig({
     resolve: {
         alias: [
             { find: /^@quarry\/lineage-explorer-microservice\/(.*)$/, replacement: path.resolve(__dirname, 'src/$1') },
-            { find: /^@quarry\/platform-kernel\/(.*)$/,  replacement: path.resolve(__dirname, '../../../platform/kernel/$1') },
-            { find: /^@quarry\/shared\/(.*)$/,           replacement: path.resolve(__dirname, '../../../libraries/shared/$1') },
+            { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../../../platform/kernel/$1') },
+            { find: /^@quarry\/shared\/(.*)$/,          replacement: path.resolve(__dirname, '../../../libraries/shared/$1') },
+            { find: /^@quarry\/integrations\/(.*)$/,    replacement: path.resolve(__dirname, '../../../libraries/integrations/$1') },
         ],
     },
     test: {

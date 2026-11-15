@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { ObjectTypeRepository } from './object-type.repository';
 
@@ -18,14 +18,14 @@ export class ObjectTypeService {
     constructor(
         public  readonly gatekeeper: GatekeeperService,
         public  readonly repository: ObjectTypeRepository,
-        private readonly catalog:    CatalogClient,
+        private readonly catalog:    CatalogService,
     ) {}
 
     /** Needs write on the parent folder (RLS, on the library row) and read on the backing dataset. */
     async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
-        const schemas = await this.catalog.getSchemas(principal, { datasetRids: [request.backingDatasetRid] });
+        const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
         const schema = schemas[request.backingDatasetRid];
         const problems = Ontology.Validation.ObjectType.validate(request, schema);
 
@@ -48,7 +48,7 @@ export class ObjectTypeService {
         if (!objectType)
             throw new NotFoundException('Not found');
 
-        const schemas = await this.catalog.getSchemas(principal, { datasetRids: [objectType.backingDatasetRid] });
+        const schemas = await this.catalog.getSchemas(principal, [objectType.backingDatasetRid]);
 
         return { 
             objectType, 
@@ -64,7 +64,7 @@ export class ObjectTypeService {
         await this.gatekeeper.assert(principal, 'write', rid);
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
-        const schemas = await this.catalog.getSchemas(principal, { datasetRids: [request.backingDatasetRid] });
+        const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
         const problems = Ontology.Validation.ObjectType.validate(request, schemas[request.backingDatasetRid]);
 
         if (problems.length > 0)

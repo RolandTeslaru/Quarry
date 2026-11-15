@@ -4,8 +4,8 @@ import { TEST_DATABASE, TEST_GIT_ROOT, useTestEnv, withDatabase } from './test-e
 
 /**
  * Once per test run, for any package's tests: a fresh test database, migrated from the main server's
- * migrations (they're living files, so it's rebuilt rather than reused), the services' logins set, an
- * empty test Redis database, and no test Git repositories.
+ * migrations (they're living files, so it's rebuilt rather than reused), an empty test Redis database,
+ * and no test Git repositories.
  */
 export async function setUpTestDatabase(migrationsFolder: string): Promise<void> {
     const databaseUrl = useTestEnv();
@@ -18,10 +18,8 @@ export async function setUpTestDatabase(migrationsFolder: string): Promise<void>
 
     const { db, destroyPool } = await import('../db/pool');
     const { migrateAll } = await import('../db/migrator');
-    const { setServiceLogins } = await import('../db/service-logins');
 
     await migrateAll(db(), migrationsFolder);
-    await setServiceLogins(db());
     await destroyPool();
 
     const { default: Redis } = await import('ioredis');

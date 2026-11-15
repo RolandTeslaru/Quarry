@@ -57,7 +57,7 @@ interface Inferred {
 
 
 // Files in, rows out (Foundry's model): an uploaded file is stored exactly as it came, in one transaction, and the
-// dataset's schema says how to read it. Reached as `catalog.storage`. upload() in order:
+// dataset's schema says how to read it. Catalog's own: its controller and CatalogService. upload() in order:
 //
 //   1. Open the transaction (snapshot or append): RLS answers whether the principal may write here at all,
 //      before anything about the file is.

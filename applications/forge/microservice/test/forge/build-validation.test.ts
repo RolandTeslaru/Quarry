@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, Foundations } from '@quarry/shared/domain';
 import { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { ForgeHarness, MAIN } from '../support/forge-fixtures';
 
 /** What a build refuses before it locks anything, and the lock itself: all of a build's outputs, or none — Forge's own, apart from what a claimed job opens. */
@@ -193,7 +192,7 @@ describe('initializing a build', () => {
             const { jobs } = await harness.build(user, [datasets.out]);
             const [job] = Object.values(jobs);
 
-            const userApi = await harness.getApi(user, requireEnv('CATALOG_URL'));
+            const userApi = await harness.getApi(user);
             const upload  = { openings: { [datasets.out]: { type: 'append' as const, incrementalColumn: null } } };
 
             // The build's lock keeps out other builds only.

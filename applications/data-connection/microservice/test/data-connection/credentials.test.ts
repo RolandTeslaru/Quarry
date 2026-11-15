@@ -127,9 +127,9 @@ describe('source credentials', () => {
                 await harness.sources.open(viewer, source.rid, 'data-connection'),
                 await harness.sources.list(viewer),
                 await harness.syncs.list(viewer, source.rid),
-                // Keychain's own API — the main server's — as the viewer.
-                await Keychain.API.Credential.get(await harness.getApi(viewer), credential.rid),
-                await Keychain.API.Credential.list(await harness.getApi(viewer)),
+                // Keychain's own, behind its API, as the viewer.
+                await harness.keychain.get(viewer, credential.rid),
+                await harness.keychain.list(viewer),
             ];
 
             for (const response of responses) {

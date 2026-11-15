@@ -123,5 +123,5 @@ export namespace OntologyDB {
         'ontology.link_type':   Table<typeof LinkType.Row, 'type'>;
     }
 
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>();
+    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'ontology_user', service: 'ontology_service' });
 }

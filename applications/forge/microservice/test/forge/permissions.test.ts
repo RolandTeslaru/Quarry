@@ -149,12 +149,12 @@ describe('build and recipe permissions', () => {
     describe('recipes', () => {
 
         it('the current recipe is visible to whoever can discover the dataset and its producer', async () => {
-            await expect(harness.forge.recipes.forResource.get(discoverer, datasets.out, [MAIN])).resolves.toMatchObject({ rid: recipe.rid });
-            await expect(harness.forge.recipes.forResource.get(outsider, datasets.out, [MAIN])).resolves.toBeNull();
+            await expect(harness.recipes.forResource.get(discoverer, datasets.out, [MAIN])).resolves.toMatchObject({ rid: recipe.rid });
+            await expect(harness.recipes.forResource.get(outsider, datasets.out, [MAIN])).resolves.toBeNull();
         });
 
         it('publishing needs write on the producer and the outputs: an editor may', async () => {
-            const published = await harness.forge.recipes.publish(editor, projectRid, MAIN, [{
+            const published = await harness.recipes.publish(editor, projectRid, MAIN, [{
                 runtimeConfig:     recipe.runtimeConfig,
                 inputDatasetRids:  [datasets.raw],
                 outputs: { [datasets.out2]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
@@ -165,7 +165,7 @@ describe('build and recipe permissions', () => {
         });
 
         it('a viewer may not publish: 403', async () => {
-            await expect(harness.forge.recipes.publish(viewer, projectRid, MAIN, [{
+            await expect(harness.recipes.publish(viewer, projectRid, MAIN, [{
                 runtimeConfig:     recipe.runtimeConfig,
                 inputDatasetRids:  [datasets.raw],
                 outputs: { [datasets.out]: { kind: 'dataset', transaction: { type: 'snapshot' } } },

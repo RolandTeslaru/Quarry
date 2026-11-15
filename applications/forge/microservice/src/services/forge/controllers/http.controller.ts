@@ -4,6 +4,8 @@ import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { ForgeService } from '../forge.service';
+import { RecipeService } from '../../recipe/recipe.service';
+import { StalenessService } from '../../staleness/staleness.service';
 
 import API = Forge.API;
 const BuildRidParam = new ZodPipe(Forge.Build.Rid);
@@ -12,7 +14,11 @@ const BuildRidParam = new ZodPipe(Forge.Build.Rid);
 @Controller('forge')
 export class ForgeController {
 
-    constructor(private readonly forge: ForgeService) {}
+    constructor(
+        private readonly forge:     ForgeService,
+        private readonly recipes:   RecipeService,
+        private readonly staleness: StalenessService,
+    ) {}
 
     @Post('builds')
     public async createBuild(
@@ -54,7 +60,7 @@ export class ForgeController {
         @CurrentPrincipal() principal: Principal.User,
         @Body(new ZodPipe(API.GetStaleness.Request)) body: API.GetStaleness.Request,
     ): Promise<API.GetStaleness.Response> {
-        return { staleness: await this.forge.staleness.get(principal, body.datasetRids, [body.branch]) };
+        return { staleness: await this.staleness.get(principal, body.datasetRids, [body.branch]) };
     }
 
     @Get('recipes/current')
@@ -62,6 +68,6 @@ export class ForgeController {
         @CurrentPrincipal() principal: Principal.User,
         @Query(new ZodPipe(API.GetCurrentRecipe.Query)) query: API.GetCurrentRecipe.Query,
     ): Promise<API.GetCurrentRecipe.Response> {
-        return { recipe: await this.forge.recipes.forResource.get(principal, query.datasetRid, [query.branch]) };
+        return { recipe: await this.recipes.forResource.get(principal, query.datasetRid, [query.branch]) };
     }
 }

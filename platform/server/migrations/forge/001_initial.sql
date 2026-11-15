@@ -180,12 +180,6 @@ CREATE POLICY discover ON forge.output_lock FOR SELECT TO quarry_user USING (gat
 CREATE POLICY take     ON forge.output_lock FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(resource_rid, 'write'));
 CREATE POLICY release  ON forge.output_lock FOR DELETE TO quarry_user USING (forge.writes(forge.targets_of(build_rid)));
 
-GRANT USAGE ON SCHEMA forge TO main_user;
-GRANT SELECT, INSERT ON forge.recipe, forge.recipe_input_dataset, forge.recipe_output TO main_user;
-GRANT SELECT, INSERT, DELETE ON forge.current_recipe TO main_user;
-GRANT SELECT, INSERT, UPDATE ON forge.build, forge.job TO main_user;
-GRANT SELECT, INSERT, DELETE ON forge.output_lock TO main_user;
-
 -- ── the service's roles: forge_service, forge_user (foundations.create_service_roles) ──
 -- No resource types of its own: recipes, builds and jobs aren't Library resources.
 SELECT foundations.create_service_roles('forge', ARRAY[]::text[]);

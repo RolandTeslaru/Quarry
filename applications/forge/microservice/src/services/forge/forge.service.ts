@@ -5,10 +5,10 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
-import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeRepository } from './repository/forge.repository';
-import { RecipeService } from '../recipe/recipe.service';
+import { RecipeService, type PublishedRecipe } from '../recipe/recipe.service';
 import { StalenessService } from '../staleness/staleness.service';
 import { AGENT, JobService } from '../job/job.service';
 import type { PlannedJob } from '../job/job.repository';
@@ -22,7 +22,8 @@ import Resource = Library.Resource;
 const log = System.log.withContext('Forge');
 
 
-// Forge's one entry point for other services: builds here, recipes under `recipes`, staleness under `staleness`.
+// Forge's one way in, for other applications and the main server: builds here; recipes and staleness are RecipeService's and
+// StalenessService's, Forge's own.
 //
 // initializeBuild() in order:
 //   1. The recipes the target asks for: its own (manual), with everything upstream (upstream), or only what lies
@@ -39,11 +40,11 @@ export class ForgeService {
 
     constructor(
         public  readonly gatekeeper: GatekeeperService,
-        public  readonly recipes:    RecipeService,
-        public  readonly staleness:  StalenessService,
 
+        private readonly recipes:    RecipeService,
+        private readonly staleness:  StalenessService,
         private readonly jobs:       JobService,
-        private readonly catalog:    CatalogClient,
+        private readonly catalog:    CatalogService,
         private readonly identity:   IdentityService,
         private readonly repository: ForgeRepository,
         private readonly realtime:   RealtimeService,
@@ -126,6 +127,11 @@ export class ForgeService {
             jobs[job.rid] = job;
 
         return { build, jobs };
+    }
+
+    /** A producer publishing its recipes on a branch: a workspace's passing check run as its pusher, a source's syncs. */
+    public async publishRecipes(principal: Principal, producerRid: Resource.Rid, branch: Foundations.Branch, recipes: PublishedRecipe[]): Promise<Recipe[]> {
+        return this.recipes.publish(principal, producerRid, branch, recipes);
     }
 
 
@@ -276,7 +282,7 @@ export class ForgeService {
             if (!outputs.has(input))
                 external.push(input);
 
-        await this.catalog.assertNotEmpty(principal, { datasetRids: external });
+        await this.catalog.assertNotEmpty(principal, external);
     }
 
 
@@ -331,7 +337,7 @@ export class ForgeService {
         const inputs: NonNullable<Job['inputs']> = {};
 
         for (const rid of recipe.inputDatasetRids) {
-            const dataset = await this.catalog.get(AGENT, { rid });
+            const dataset = await this.catalog.get(AGENT, rid);
 
             inputs[rid] = dataset.lastSequence;
         }

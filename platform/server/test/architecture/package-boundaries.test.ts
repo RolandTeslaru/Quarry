@@ -6,6 +6,8 @@ const ROOT = path.resolve(__dirname, '../../../..');
 
 const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
 
+const APPLICATIONS = ['catalog', 'data-connection', 'forge', 'code-workspace', 'lineage-explorer', 'ontology'];
+
 /** Every import of the package's TypeScript files that matches, as `file → import`. */
 function getImports(pkg: string, forbidden: RegExp): string[] {
     const found: string[] = [];
@@ -19,23 +21,43 @@ function getImports(pkg: string, forbidden: RegExp): string[] {
     return found;
 }
 
+/** Another application's insides: anything past its entry (`@quarry/forge-microservice/…`), or its folder by path. */
+const insidesOf = (application: string): string =>
+    `^@quarry\\/${application}-microservice\\/|applications\\/${application}\\/microservice\\/`;
+
 /**
- * The packages' direction (docs/design/architecture-split.md): the kernel is imported by every
- * server and imports none of them; a service imports the kernel, never the main server.
+ * The packages' direction: the kernel is imported by the server and every application and imports none of
+ * them. An application reaches another only through its entry (src/index.ts: its module and its one way
+ * in), never the server; the server reaches each application the same way.
  */
 describe('package boundaries', () => {
 
-    it("the kernel imports no server, service or product — and no `@/`, which would resolve into its importer's package", () => {
-        expect(getImports('platform/kernel', /^@\/|^@quarry\/(platform-server|catalog-microservice|data-connection-microservice|forge-microservice|code-workspace-microservice|lineage-explorer-microservice|ontology-microservice)\b|\/(platform\/server|applications)\//)).toEqual([]);
+    it("the kernel imports no server or application — and no `@/`, which would resolve into its importer's package", () => {
+        expect(getImports('platform/kernel', /^@\/|^@quarry\/(platform-server|[a-z-]+-microservice)\b|\/(platform\/server|applications)\//)).toEqual([]);
     });
 
-    it("the services import nothing of the main server's, nor each other's", () => {
-        expect(getImports('applications/catalog/microservice', /^@\/|^@quarry\/(platform-server|data-connection-microservice|forge-microservice|code-workspace-microservice|lineage-explorer-microservice|ontology-microservice)\b|platform\/server\/src\//)).toEqual([]);
-        expect(getImports('applications/data-connection/microservice', /^@\/|^@quarry\/(platform-server|catalog-microservice|forge-microservice|code-workspace-microservice|lineage-explorer-microservice|ontology-microservice)\b|platform\/server\/src\//)).toEqual([]);
-        // Its code only: its tests write real Parquet with Catalog's DuckDB, where a job's runtime would.
-        expect(getImports('applications/forge/microservice/src', /^@\/|^@quarry\/(platform-server|catalog-microservice|data-connection-microservice|code-workspace-microservice|lineage-explorer-microservice|ontology-microservice)\b|platform\/server\/src\//)).toEqual([]);
-        expect(getImports('applications/code-workspace/microservice/src', /^@\/|^@quarry\/(platform-server|catalog-microservice|data-connection-microservice|forge-microservice|lineage-explorer-microservice|ontology-microservice)\b|platform\/server\/src\//)).toEqual([]);
-        expect(getImports('applications/lineage-explorer/microservice', /^@\/|^@quarry\/(platform-server|catalog-microservice|data-connection-microservice|forge-microservice|code-workspace-microservice|ontology-microservice)\b|platform\/server\/src\//)).toEqual([]);
-        expect(getImports('applications/ontology/microservice', /^@\/|^@quarry\/(platform-server|catalog-microservice|data-connection-microservice|forge-microservice|code-workspace-microservice|lineage-explorer-microservice)\b|platform\/server\/src\//)).toEqual([]);
+    it("an application imports nothing of the server's, and another application only through its entry", () => {
+        for (const application of APPLICATIONS) {
+            const others = APPLICATIONS.filter((other) => other !== application).map(insidesOf).join('|');
+
+            expect(getImports(`applications/${application}/microservice/src`, new RegExp(`^@\\/|^@quarry\\/platform-server\\b|platform\\/server\\/src\\/|${others}`))).toEqual([]);
+        }
+    });
+
+    it("an application's tests reach another application only through its entry — but Forge's, which write real Parquet with Catalog's DuckDB", () => {
+        for (const application of APPLICATIONS) {
+            const others = APPLICATIONS.filter((other) => other !== application && !(application === 'forge' && other === 'catalog')).map(insidesOf).join('|');
+
+            expect(getImports(`applications/${application}/microservice/test`, new RegExp(`^@\\/|^@quarry\\/platform-server\\b|platform\\/server\\/src\\/|${others}`))).toEqual([]);
+        }
+    });
+
+    it("an application's code imports itself by relative path: it compiles under every importer's paths, which map only its entry", () => {
+        for (const application of APPLICATIONS)
+            expect(getImports(`applications/${application}/microservice/src`, new RegExp(`^@quarry\\/${application}-microservice\\b`))).toEqual([]);
+    });
+
+    it('the server reaches each application only through its entry', () => {
+        expect(getImports('platform/server/src', new RegExp(APPLICATIONS.map(insidesOf).join('|')))).toEqual([]);
     });
 });
