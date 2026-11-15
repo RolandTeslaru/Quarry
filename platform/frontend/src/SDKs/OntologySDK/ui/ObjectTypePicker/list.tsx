@@ -54,7 +54,7 @@ export function MetaList({ ref, request, metas, activeIndex, selectedRid, onActi
                     onClick={() => onChoose(meta)}
                     className={cn(
                         'flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm',
-                        index === activeIndex && 'bg-secondary text-secondary-foreground',
+                        index === activeIndex && 'bg-highlight text-highlight-foreground',
                     )}
                 >
                     <TypeIcon ui={meta.ui} size={20} />

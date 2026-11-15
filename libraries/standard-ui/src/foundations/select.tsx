@@ -181,10 +181,8 @@ const Item: SelectComponents.Item = ({ className, children, size, description, .
     return (
         <SelectPrimitive.Item
             className={cn(
-                `not-data-[state=checked]:focus:bg-secondary not-data-[state=checked]:focus:text-secondary-foreground
-        data-[state=checked]:bg-primary/15 data-[state=checked]:text-foreground
-        data-[state=checked]:**:text-foreground
-        data-[state=checked]:[&_svg]:text-foreground!
+                `focus:bg-highlight focus:text-highlight-foreground focus:**:text-highlight-foreground
+        focus:[&_svg]:text-highlight-foreground!
        border border-transparent
        relative flex w-full cursor-pointer items-center gap-2
        rounded-sm outline-hidden select-none
