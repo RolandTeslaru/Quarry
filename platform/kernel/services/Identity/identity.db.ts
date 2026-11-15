@@ -12,6 +12,7 @@ export namespace IdentityDB {
             email:          z.string(),
             display_name:   z.string(),
             workspace_role: Identity.User.WorkspaceRole,
+            internal:       z.boolean(),
             created_at:     z.date(),
             deactivated_at: z.date().nullable(),
         });
@@ -22,6 +23,7 @@ export namespace IdentityDB {
             email:         row.email,
             displayName:   row.display_name,
             workspaceRole: row.workspace_role,
+            internal:      row.internal,
             createdAt:     row.created_at,
             deactivatedAt: row.deactivated_at,
         });
@@ -55,7 +57,7 @@ export namespace IdentityDB {
     }
 
     export interface Tables {
-        'identity.user':         Table<typeof User.Row, 'created_at' | 'workspace_role' | 'deactivated_at'>;
+        'identity.user':         Table<typeof User.Row, 'created_at' | 'workspace_role' | 'internal' | 'deactivated_at'>;
         'identity.group':        Table<typeof Group.Row, 'created_at'>;
         'identity.group_member': Table<typeof GroupMember.Row, 'added_at'>;
     }
