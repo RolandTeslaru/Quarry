@@ -148,7 +148,7 @@ describe('Forge\'s durable events', () => {
             const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a']);
             const { A } = await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }]);
 
-            await harness.forge.recipes.publish(user, projectRid, A.branch, [{
+            await harness.recipes.publish(user, projectRid, A.branch, [{
                 runtimeConfig:      A.runtimeConfig,
                 inputDatasetRids:   A.inputDatasetRids,
                 outputs: A.outputs,

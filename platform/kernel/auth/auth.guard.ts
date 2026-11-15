@@ -10,7 +10,6 @@ import type { Request } from 'express';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { FORGE_AGENT, INTERNAL, PUBLIC } from './current-principal';
-import { RequestIdentity } from './request-identity';
 
 /**
  * Authentication: the service token on /internal endpoints, the ForgeAgent token
@@ -51,7 +50,6 @@ export class AuthGuard implements CanActivate {
         }
 
         request.principal = await this.identity.verifyUserToken(token);
-        RequestIdentity.set(request.principal.userRid, token);
 
         return true;
     }

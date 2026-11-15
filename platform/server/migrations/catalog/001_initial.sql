@@ -106,10 +106,5 @@ CREATE POLICY read     ON catalog.transaction_change FOR SELECT TO quarry_user
 CREATE POLICY register ON catalog.transaction_change FOR INSERT TO quarry_user
     WITH CHECK (gatekeeper.can(catalog.dataset_of(transaction_rid), 'write'));
 
-GRANT USAGE ON SCHEMA catalog TO main_user;
-GRANT SELECT, INSERT ON catalog.dataset, catalog.transaction_change TO main_user;
-GRANT SELECT, INSERT, UPDATE ON catalog.branch, catalog.transaction TO main_user;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA catalog TO main_user;
-
 -- ── the service's roles: catalog_service, catalog_user (foundations.create_service_roles) ──
 SELECT foundations.create_service_roles('catalog', ARRAY['dataset']);

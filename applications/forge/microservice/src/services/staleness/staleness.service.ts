@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import { type Catalog, type Dataset, Forge, type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { type BuiltWith, JobService } from '../job/job.service';
 import { RecipeService } from '../recipe/recipe.service';
@@ -29,7 +29,7 @@ export class StalenessService {
     constructor(
         private readonly recipes: RecipeService,
         private readonly jobs:    JobService,
-        private readonly catalog: CatalogClient,
+        private readonly catalog: CatalogService,
         private readonly library: LibraryService,
     ) {}
 
@@ -48,7 +48,7 @@ export class StalenessService {
         const upstream = Object.keys(graph.resources) as Dataset.Rid[];
 
         const recipes   = await this.recipes.forResource.getMany(principal, upstream, branches);
-        const versions  = await this.catalog.getLatestTransactions(principal, { datasetRids: upstream });
+        const versions  = await this.catalog.getLatestTransactions(principal, upstream);
         const builtWith = await this.jobs.getBuiltWith(principal, versions);
 
         const reasons:       Record<Resource.Rid, Lineage.Staleness.Reason[]> = {};

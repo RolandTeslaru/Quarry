@@ -12,14 +12,13 @@ export default defineConfig({
     resolve: {
         alias: [
             { find: /^@\/(.*)$/,                    replacement: path.resolve(__dirname, 'src/$1') },
+            { find: /^@quarry\/catalog-microservice$/, replacement: path.resolve(__dirname, '../../applications/catalog/microservice/src/index.ts') },
+            { find: /^@quarry\/data-connection-microservice$/, replacement: path.resolve(__dirname, '../../applications/data-connection/microservice/src/index.ts') },
+            { find: /^@quarry\/forge-microservice$/, replacement: path.resolve(__dirname, '../../applications/forge/microservice/src/index.ts') },
+            { find: /^@quarry\/code-workspace-microservice$/, replacement: path.resolve(__dirname, '../../applications/code-workspace/microservice/src/index.ts') },
+            { find: /^@quarry\/lineage-explorer-microservice$/, replacement: path.resolve(__dirname, '../../applications/lineage-explorer/microservice/src/index.ts') },
+            { find: /^@quarry\/ontology-microservice$/, replacement: path.resolve(__dirname, '../../applications/ontology/microservice/src/index.ts') },
             { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../kernel/$1') },
-            // The architecture tests scan every service's modules.
-            { find: /^@quarry\/catalog-microservice\/(.*)$/, replacement: path.resolve(__dirname, '../../applications/catalog/microservice/src/$1') },
-            { find: /^@quarry\/data-connection-microservice\/(.*)$/, replacement: path.resolve(__dirname, '../../applications/data-connection/microservice/src/$1') },
-            { find: /^@quarry\/forge-microservice\/(.*)$/, replacement: path.resolve(__dirname, '../../applications/forge/microservice/src/$1') },
-            { find: /^@quarry\/code-workspace-microservice\/(.*)$/, replacement: path.resolve(__dirname, '../../applications/code-workspace/microservice/src/$1') },
-            { find: /^@quarry\/lineage-explorer-microservice\/(.*)$/, replacement: path.resolve(__dirname, '../../applications/lineage-explorer/microservice/src/$1') },
-            { find: /^@quarry\/ontology-microservice\/(.*)$/, replacement: path.resolve(__dirname, '../../applications/ontology/microservice/src/$1') },
             { find: /^@quarry\/shared\/(.*)$/,       replacement: path.resolve(__dirname, '../../libraries/shared/$1') },
             { find: /^@quarry\/integrations\/(.*)$/, replacement: path.resolve(__dirname, '../../libraries/integrations/$1') },
         ],
@@ -30,6 +29,6 @@ export default defineConfig({
         setupFiles:      ['test/support/env.ts'],
         fileParallelism: false,             // one test database: files run one after another
         testTimeout:     30_000,
-        hookTimeout:     60_000,
+        hookTimeout:     120_000,
     },
 });

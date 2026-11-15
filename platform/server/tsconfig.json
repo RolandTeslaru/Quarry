@@ -7,32 +7,32 @@
             "@/*": [
                 "./src/*"
             ],
+            "@quarry/catalog-microservice": [
+                "../../applications/catalog/microservice/src/index.ts"
+            ],
+            "@quarry/forge-microservice": [
+                "../../applications/forge/microservice/src/index.ts"
+            ],
+            "@quarry/data-connection-microservice": [
+                "../../applications/data-connection/microservice/src/index.ts"
+            ],
+            "@quarry/code-workspace-microservice": [
+                "../../applications/code-workspace/microservice/src/index.ts"
+            ],
+            "@quarry/lineage-explorer-microservice": [
+                "../../applications/lineage-explorer/microservice/src/index.ts"
+            ],
+            "@quarry/ontology-microservice": [
+                "../../applications/ontology/microservice/src/index.ts"
+            ],
             "@quarry/platform-kernel/*": [
                 "../kernel/*"
-            ],
-            "@quarry/catalog-microservice/*": [
-                "../../applications/catalog/microservice/src/*"
             ],
             "@quarry/shared/*": [
                 "../../libraries/shared/*"
             ],
             "@quarry/integrations/*": [
                 "../../libraries/integrations/*"
-            ],
-            "@quarry/data-connection-microservice/*": [
-                "../../applications/data-connection/microservice/src/*"
-            ],
-            "@quarry/forge-microservice/*": [
-                "../../applications/forge/microservice/src/*"
-            ],
-            "@quarry/code-workspace-microservice/*": [
-                "../../applications/code-workspace/microservice/src/*"
-            ],
-            "@quarry/lineage-explorer-microservice/*": [
-                "../../applications/lineage-explorer/microservice/src/*"
-            ],
-            "@quarry/ontology-microservice/*": [
-                "../../applications/ontology/microservice/src/*"
             ]
         },
         "rootDir": "../..",

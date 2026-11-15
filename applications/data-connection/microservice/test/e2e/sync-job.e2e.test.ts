@@ -2,15 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import { ConflictException } from '@nestjs/common';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { NestFactory } from '@nestjs/core';
 import type { AxiosInstance } from 'axios';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, type DataConnection, type Dataset, Forge, Foundations } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { withDatabase } from '@quarry/platform-kernel/testing/test-env';
-import { DataConnectionMicroserviceModule } from '@quarry/data-connection-microservice/microservice.module';
 import { DataConnectionHarness, type PostgresLogin } from '../support/data-connection-fixtures';
 import { createExternalDatabase, dropExternalDatabase } from '../support/external-database';
 
@@ -19,14 +16,13 @@ const AGENT_BOOT_MS = 60_000;
 const BUILD_DONE_MS = 60_000;
 
 /**
- * End to end, across processes: a sync as a Forge build. A real ForgeAgent takes the job and starts the
+ * End to end: a sync as a Forge build. A real ForgeAgent takes the job and starts the
  * `quarry/data-connection-runtime:dev` image (`npm run build:data-connection-runtime`), which gets its credential
- * from this service, copies a real Postgres through DuckDB, and uploads through signed URLs. The source is a
+ * from Data Connection on the harness's server, copies a real Postgres through DuckDB, and uploads through signed URLs. The source is a
  * throwaway database on the dev Postgres, reached from the container as the host.
  */
 describe('a sync as a Forge build', () => {
 
-    let server: NestExpressApplication;
     let agent: ChildProcess;
     let agentLog = '';
     let harness: DataConnectionHarness;
@@ -41,15 +37,10 @@ describe('a sync as a Forge build', () => {
 
         login = { ...local, host: 'host.docker.internal' };
 
-        // The harness first: it sets this process's database login (Data Connection's) before any query.
+        // The harness first: it serves Data Connection, Forge and Catalog, and sets QUARRY_SERVER_URL the agent reaches.
         harness = await DataConnectionHarness.start();
         user = await harness.createUser();
-        forge = await harness.getApi(user, process.env.FORGE_URL);
-
-        // Where the main server forwards /api/data-connection: the job's runtime gets its credential through it.
-        server = await NestFactory.create<NestExpressApplication>(DataConnectionMicroserviceModule, { logger: false });
-        server.setGlobalPrefix('api');
-        await server.listen(Number(new URL(process.env.DATA_CONNECTION_URL!).port), '127.0.0.1');
+        forge = await harness.getApi(user);
 
         agent = startAgent((chunk) => agentLog += chunk);
         await waitFor(() => agentLog.includes('ForgeAgent listening'), AGENT_BOOT_MS, () => `the agent didn't start:\n${agentLog}`);
@@ -58,7 +49,6 @@ describe('a sync as a Forge build', () => {
     afterAll(async () => {
         agent?.kill('SIGTERM');
         await harness?.stop();
-        await server?.close();
         await dropExternalDatabase(external);
     });
 
@@ -82,7 +72,7 @@ describe('a sync as a Forge build', () => {
     }
 
     async function view(datasetRid: Dataset.Rid): Promise<Dataset.View> {
-        const { view: current } = await Catalog.API.Dataset.getView(await harness.getApi(user, process.env.CATALOG_URL), datasetRid);
+        const { view: current } = await Catalog.API.Dataset.getView(await harness.getApi(user), datasetRid);
 
         return current;
     }
@@ -157,7 +147,7 @@ describe('a sync as a Forge build', () => {
     });
 });
 
-/** applications/forge/agent, pointed at the test Forge and test Redis; its job containers at the test main server. */
+/** applications/forge/agent, pointed at the test server and test Redis; its job containers too, at the host. */
 function startAgent(onOutput: (chunk: string) => void): ChildProcess {
     const child = spawn('npx', ['ts-node', '-r', 'tsconfig-paths/register', 'src/main.ts'], {
         cwd: path.resolve(__dirname, '../../../../forge/agent'),

@@ -27,7 +27,7 @@ describe('staleness', () => {
     });
 
     async function getStaleness(datasetRids: Dataset.Rid[]): Promise<Record<Dataset.Rid, Library.Lineage.Staleness>> {
-        return harness.forge.staleness.get(user, datasetRids, [MAIN]);
+        return harness.staleness.get(user, datasetRids, [MAIN]);
     }
 
     /** Builds the datasets and everything above them, playing the agent for each job until the build ends. */
@@ -98,7 +98,7 @@ describe('staleness', () => {
         ]);
 
         await buildAll([datasets.a, datasets.b]);
-        await harness.forge.recipes.publish(user, projectRid, MAIN, [
+        await harness.recipes.publish(user, projectRid, MAIN, [
             { ...recipes.A, compute: { cpuCores: 8, memoryGb: 64 } },
             { ...recipes.B, runtimeConfig: { ...recipes.B.runtimeConfig, commit: NEW_CODE.commit } as Forge.Recipe.RuntimeConfig },
         ]);
@@ -140,7 +140,7 @@ describe('staleness', () => {
         ]);
 
         await buildAll([datasets.d]);
-        await harness.forge.recipes.publish(user, projectRid, MAIN, [
+        await harness.recipes.publish(user, projectRid, MAIN, [
             { ...recipes.A, runtimeConfig: { ...recipes.A.runtimeConfig, commit: NEW_CODE.commit } as Forge.Recipe.RuntimeConfig },
             recipes.B,
             { ...recipes.C, runtimeConfig: { ...recipes.C.runtimeConfig, commit: NEW_CODE.commit } as Forge.Recipe.RuntimeConfig },

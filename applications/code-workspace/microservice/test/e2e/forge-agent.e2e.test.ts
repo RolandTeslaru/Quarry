@@ -1,13 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { NestFactory } from '@nestjs/core';
 import { isAxiosError, type AxiosInstance } from 'axios';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, CodeWorkspace, type Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { ForgeClient } from '@quarry/platform-kernel/microservice/clients';
-import { CodeWorkspaceMicroserviceModule } from '@quarry/code-workspace-microservice/microservice.module';
+import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
 import { CodeWorkspaceHarness, MAIN, createWorkspace } from '../support/code-workspace-fixtures';
 
 /** How long a ForgeAgent gets to boot (ts-node compiles it first) and to finish a build (a container per job). */
@@ -101,14 +98,12 @@ interface RecipeShape {
 }
 
 /**
- * End to end, across processes: the main server, Catalog and Forge (the global setup's), this service over
- * HTTP where the main server forwards Git to it, and a real ForgeAgent process (applications/forge/agent)
- * taking jobs from Redis and calling Forge's ForgeAgent API — its job containers clone through the main
- * server, and read and write through it. Nothing played by the test.
+ * End to end: Code Workspaces, Catalog and Forge on the harness's server, and a real ForgeAgent process
+ * (applications/forge/agent) taking jobs from Redis and calling Forge's ForgeAgent API — its job containers
+ * clone through that server, and read and write through it. Nothing played by the test.
  */
 describe('a real ForgeAgent', () => {
 
-    let server: NestExpressApplication;
     let agent: ChildProcess;
     let agentLog = '';
     let harness: CodeWorkspaceHarness;
@@ -117,16 +112,13 @@ describe('a real ForgeAgent', () => {
     let code: { workspaceRid: CodeWorkspace.Rid; commit: CodeWorkspace.Git.Commit };
 
     beforeAll(async () => {
-        server = await NestFactory.create<NestExpressApplication>(CodeWorkspaceMicroserviceModule, { logger: false });
-        server.setGlobalPrefix('api');
-        await server.listen(Number(new URL(process.env.CODE_WORKSPACE_URL!).port), '127.0.0.1');
+        // The harness first: its server is where the agent and its job containers reach Forge (QUARRY_SERVER_URL).
+        harness = await CodeWorkspaceHarness.start();
+        user = await harness.createUser();
+        forge = await harness.getApi(user);
 
         agent = startAgent((chunk) => agentLog += chunk);
         await waitFor(() => agentLog.includes('ForgeAgent listening'), AGENT_BOOT_MS, () => `the agent didn't start:\n${agentLog}`);
-
-        harness = await CodeWorkspaceHarness.start();
-        user = await harness.createUser();
-        forge = await harness.getApi(user, process.env.FORGE_URL);
 
         const workspace = await createWorkspace(harness, user, WORKSPACE_FILES);
 
@@ -139,12 +131,11 @@ describe('a real ForgeAgent', () => {
     afterAll(async () => {
         agent?.kill('SIGTERM');
         await harness?.stop();
-        await server?.close();
     });
 
-    /** Publishes the recipes, producer = the project, as Forge's call. Recipe `A` runs transform `pkg.A.A` at the workspace's commit. */
+    /** Publishes the recipes, producer = the project, through ForgeService. Recipe `A` runs transform `pkg.A.A` at the workspace's commit. */
     async function publish(projectRid: Dataset['parentRid'], datasets: Record<string, Dataset.Rid>, shapes: RecipeShape[]): Promise<Record<string, Forge.Recipe>> {
-        const recipes: Forge.Microservice.PublishRecipes.Request["recipes"] = [];
+        const recipes: PublishedRecipe[] = [];
 
         for (const shape of shapes) {
             const inputs: Record<string, Dataset.Rid> = {};
@@ -165,7 +156,7 @@ describe('a real ForgeAgent', () => {
             });
         }
 
-        const published = await harness.get(ForgeClient).publishRecipes(user, { producerRid: projectRid, branch: MAIN, recipes });
+        const published = await harness.get(ForgeService).publishRecipes(user, projectRid, MAIN, recipes);
         const byName: Record<string, Forge.Recipe> = {};
 
         for (const [index, shape] of shapes.entries())
@@ -218,7 +209,7 @@ describe('a real ForgeAgent', () => {
     it('reads its input from storage, through read passes', async () => {
         const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'r'], []);
 
-        await Catalog.API.Dataset.upload(await harness.getApi(user, process.env.CATALOG_URL), datasets.raw, { mode: 'snapshot' },
+        await Catalog.API.Dataset.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
             new Blob(['id,amount\n1,10\n2,20\n3,30\n']), 'orders.csv');
         await publish(projectRid, datasets, [{ name: 'R', inputs: ['raw'], outputs: ['r'] }]);
 
@@ -232,7 +223,7 @@ describe('a real ForgeAgent', () => {
     it("writes its outputs as new versions, which the next job in the build reads", async () => {
         const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'w', 'x'], []);
 
-        await Catalog.API.Dataset.upload(await harness.getApi(user, process.env.CATALOG_URL), datasets.raw, { mode: 'snapshot' },
+        await Catalog.API.Dataset.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
             new Blob(['id,amount\n1,10\n2,20\n3,30\n']), 'orders.csv');
         await publish(projectRid, datasets, [
             { name: 'W', inputs: ['raw'], outputs: ['w'] },
@@ -345,7 +336,7 @@ describe('a real ForgeAgent', () => {
     });
 });
 
-/** applications/forge/agent, as `npm run dev:forge-agent` runs it, pointed at the test Forge and test Redis; its job containers at the test main server. */
+/** applications/forge/agent, as `npm run dev:forge-agent` runs it, pointed at the test server and test Redis; its job containers too, at the host. */
 function startAgent(onOutput: (chunk: string) => void): ChildProcess {
     const cwd = path.resolve(__dirname, '../../../../forge/agent');
 

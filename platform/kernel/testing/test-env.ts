@@ -1,7 +1,6 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import dotenv from 'dotenv';
-import { SERVICE_LOGINS } from '../db/service-logins';
 
 // Each overridable, so two runs at once (two agents, two terminals) each get their own:
 //   QUARRY_TEST_DATABASE=quarry_test_2 QUARRY_TEST_REDIS_DATABASE=14 QUARRY_TEST_GIT_ROOT=/tmp/quarry-test-git-2 npm test
@@ -25,11 +24,6 @@ export function useTestEnv(): string {
     const databaseUrl = withDatabase(requireEnv('DATABASE_URL'), TEST_DATABASE);
 
     process.env.DATABASE_URL = databaseUrl;
-    process.env.QUARRY_MICROSERVICE_CALLS_NAMESPACE = TEST_DATABASE;     // never a dev server's on the same NATS (service-calls/subjects.ts)
-
-    // A role is the cluster's, not the database's: the dev URL's password, so a test run leaves dev services logged in.
-    for (const login of SERVICE_LOGINS)
-        process.env[login.url] = withDatabase(requireEnv(login.url), TEST_DATABASE);
     process.env.REDIS_URL = withDatabase(requireEnv('REDIS_URL'), String(TEST_REDIS_DATABASE));
     process.env.QUARRY_GIT_ROOT = TEST_GIT_ROOT;
     process.env.CODE_WORKSPACE_WORKER_URL = 'http://127.0.0.1:9';        // never the dev worker: tests stub it, or it's unreachable

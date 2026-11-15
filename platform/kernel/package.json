@@ -2,7 +2,7 @@
     "name": "@quarry/platform-kernel",
     "version": "0.0.1",
     "private": true,
-    "description": "The shared kernel every Quarry server imports (docs/design/architecture-split.md §4): auth, the database layer, queues and storage, and the Identity, Library, Gatekeeper and Audit modules. Imported as @quarry/platform-kernel/<path>; never imports a product.",
+    "description": "The shared kernel the Quarry server and every application import: auth, the database layer, queues and storage, and the Identity, Library, Gatekeeper, Keychain and Audit modules. Imported as @quarry/platform-kernel/<path>; never imports an application.",
     "scripts": {
         "typecheck": "tsc --noEmit"
     },
@@ -12,8 +12,8 @@
         "@aws-sdk/s3-request-presigner": "^3.1150.0",
         "@nestjs/common": "^11.1.16",
         "@nestjs/core": "^11.1.16",
-        "@nestjs/microservices": "11.2.7",
         "@nestjs/platform-express": "^11.1.16",
+        "@quarry/integrations": "*",
         "@quarry/shared": "*",
         "bullmq": "^5.67.2",
         "dotenv": "^17.3.1",
@@ -21,7 +21,6 @@
         "ioredis": "^5.9.2",
         "jose": "^6.2.9",
         "kysely": "^0.28.9",
-        "nats": "2.29.3",
         "pg": "^8.16.3",
         "reflect-metadata": "^0.2.2",
         "rxjs": "^7.8.2",

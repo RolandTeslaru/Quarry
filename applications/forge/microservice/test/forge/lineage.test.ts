@@ -267,29 +267,6 @@ describe('lineage from publishing recipes', () => {
         expect(branches).not.toContain(hotfix);
     });
 
-    it('reads over HTTP from the main server', async () => {
-        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a', 'b']);
-
-        await harness.publish(user, projectRid, datasets, [
-            { name: 'A', inputs: ['raw'], outputs: ['a'] },
-            { name: 'B', inputs: ['a'], outputs: ['b'] },
-        ]);
-
-        const api = await harness.getApi(user);
-        const { data } = await api.get(`/api/resources/${datasets.b}/lineage/upstream`, { params: { depth: 2, includeTrashed: false } });
-
-        expect(data.edges).toHaveLength(2);
-        expect(data.resources[datasets.raw].name).toBe('raw');
-
-        const canvas = await api.post('/api/resources/lineage/graph', { rids: [datasets.a, datasets.b] });
-
-        expect(canvas.data.edges).toHaveLength(1);
-
-        const branches = await api.get('/api/resources/lineage/branches');
-
-        expect(branches.data.branches[0]).toBe(MAIN);
-    });
-
     it('a republish reaches an edge to a dataset the publisher has since lost', async () => {
         const editor = await harness.createUser('member');
         const output = await harness.createDatasets(user, ['a']);

@@ -1,23 +1,28 @@
 import { randomUUID } from 'node:crypto';
-import type { INestApplicationContext } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { Module } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { Catalog, type Dataset, Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { RequestIdentity } from '@quarry/platform-kernel/auth/request-identity';
-import { destroyPool, useDatabaseLogin } from '@quarry/platform-kernel/db/pool';
+import { destroyPool } from '@quarry/platform-kernel/db/pool';
+import { KernelModule } from '@quarry/platform-kernel/kernel.module';
+import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ObjectTypeService } from '@quarry/ontology-microservice/services/object-type/object-type.service';
 import { LinkTypeService } from '@quarry/ontology-microservice/services/link-type/link-type.service';
-import { OntologyMicroserviceModule } from '@quarry/ontology-microservice/microservice.module';
+import { OntologyModule } from '@quarry/ontology-microservice/ontology.module';
+
+/** Ontology on the platform — Catalog with it, as Ontology imports it — as the server runs them. */
+@Module({ imports: [KernelModule, OntologyModule] })
+class OntologyTestModule {}
 
 /**
- * The Ontology service's modules in one Nest context, **on its own database login**, against the test
- * database and Redis; Catalog is the process the global setup started. Users, projects and grants are the
- * platform's to write: the fixtures write them through the owner's connection.
+ * Ontology's module, with Catalog's, in this process on the platform and serving HTTP (startTestServer) — its
+ * transactions on Ontology's roles — against the test database, Holocron's test index database and Redis.
+ * Users, projects and grants are the platform's to write: the fixtures write them through the owner's connection.
  */
 export class OntologyHarness {
 
@@ -26,7 +31,7 @@ export class OntologyHarness {
     public readonly library:     LibraryService;
 
     private constructor(
-        private readonly app:   INestApplicationContext,
+        private readonly app:   NestExpressApplication,
         private readonly owner: Kysely<unknown>,
     ) {
         this.objectTypes = app.get(ObjectTypeService);
@@ -35,11 +40,9 @@ export class OntologyHarness {
     }
 
     public static async start(): Promise<OntologyHarness> {
-        useDatabaseLogin({ url: requireEnv('ONTOLOGY_DATABASE_URL'), userRole: 'ontology_user' });
-
         const owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: requireEnv('DATABASE_URL'), max: 2 }) }) });
 
-        return new OntologyHarness(await NestFactory.createApplicationContext(OntologyMicroserviceModule, { logger: false }), owner);
+        return new OntologyHarness(await startTestServer(OntologyTestModule), owner);
     }
 
     /** Get the Nest context's other providers. */
@@ -53,19 +56,9 @@ export class OntologyHarness {
         await this.owner.destroy();
     }
 
-    /** The main server's or a service's HTTP API, as the user. */
+    /** The test server's HTTP API, as the user. */
     public async getApi(principal: Principal.User, baseURL = requireEnv('QUARRY_SERVER_URL')): Promise<AxiosInstance> {
         return axios.create({ baseURL, headers: { authorization: `Bearer ${await signToken(principal)}` } });
-    }
-
-    /**
-     * Runs a service call as if in the user's request: what it asks Catalog then carries their token, as
-     * on a real request — this service never mints users' tokens.
-     */
-    public async as<R>(principal: Principal.User, call: () => Promise<R>): Promise<R> {
-        const token = await signToken(principal);
-
-        return RequestIdentity.run({ userRid: principal.userRid, token }, call);
     }
 
     /** A workspace member (an admin by default: owner of everything), inserted directly. */
@@ -79,7 +72,7 @@ export class OntologyHarness {
         return { type: 'user', userRid, workspaceRole };
     }
 
-    /** The Library's, in the main server: the owner writes it here. */
+    /** The Library's: the owner writes it here. */
     public async createProject(principal: Principal.User): Promise<Library.Project.Rid> {
         const projectRid = Library.Project.createRid();
 
@@ -102,7 +95,7 @@ export class OntologyHarness {
 
     /** A new version of the dataset: this CSV, as a snapshot — its columns and types sniffed. */
     public async upload(principal: Principal.User, datasetRid: Dataset.Rid, csv: string): Promise<void> {
-        await Catalog.API.Dataset.upload(await this.getApi(principal, requireEnv('CATALOG_URL')), datasetRid, { mode: 'snapshot' }, new Blob([csv]), `${randomUUID()}.csv`);
+        await Catalog.API.Dataset.upload(await this.getApi(principal), datasetRid, { mode: 'snapshot' }, new Blob([csv]), `${randomUUID()}.csv`);
     }
 
     /** Gives a member a role on a resource (and everything under it); the owner writes it here. */

@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { CodeWorkspace, Dataset, Forge } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { CatalogClient, ForgeClient } from '@quarry/platform-kernel/microservice/clients';
+import { CatalogService } from '@quarry/catalog-microservice';
+import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
 
 import CI = CodeWorkspace.CI;
 
@@ -10,14 +11,14 @@ import CI = CodeWorkspace.CI;
 export class PublisherService {
 
     constructor(
-        private readonly catalog: CatalogClient,
-        private readonly forge:   ForgeClient,
+        private readonly catalog: CatalogService,
+        private readonly forge:   ForgeService,
     ) {}
 
     public async publish(run: CI.CheckRun, rawManifest: unknown): Promise<Forge.Recipe[]> {
         const manifest = CI.Check.Manifest.Schema.parse(rawManifest);
         const principal = Principal.delegate(run.pushedBy!, `check-run:${run.rid}`);
-        const recipes: Forge.Microservice.PublishRecipes.Request["recipes"] = [];
+        const recipes: PublishedRecipe[] = [];
 
         for (const transform of manifest.transforms) {
             const inputs: Record<string, Dataset.Rid> = {};
@@ -26,7 +27,7 @@ export class PublisherService {
             const recipeOutputs: Forge.Recipe['outputs'] = {};
 
             for (const [parameter, reference] of Object.entries(transform.inputs)) {
-                const dataset = await this.catalog.getByReference(principal, { reference });
+                const dataset = await this.catalog.getByReference(principal, reference);
 
                 inputs[parameter] = dataset.rid;
 
@@ -35,7 +36,7 @@ export class PublisherService {
             }
 
             for (const [parameter, reference] of Object.entries(transform.outputs)) {
-                const dataset = await this.catalog.getOrCreateByReference(principal, { reference });
+                const dataset = await this.catalog.getOrCreateByReference(principal, reference);
 
                 outputs[parameter] = dataset.rid;
                 recipeOutputs[dataset.rid] = { kind: 'dataset', transaction: { type: 'snapshot' } };
@@ -57,6 +58,6 @@ export class PublisherService {
             });
         }
 
-        return this.forge.publishRecipes(principal, { producerRid: run.workspaceRid, branch: run.branch, recipes });
+        return this.forge.publishRecipes(principal, run.workspaceRid, run.branch, recipes);
     }
 }

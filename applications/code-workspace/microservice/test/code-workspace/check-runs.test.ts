@@ -1,16 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { NestFactory } from '@nestjs/core';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CodeWorkspace, Foundations } from '@quarry/shared/domain';
-import { CodeWorkspaceMicroserviceModule } from '@quarry/code-workspace-microservice/microservice.module';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db } from '@quarry/platform-kernel/db/pool';
 import { CodeWorkspaceService } from '@quarry/code-workspace-microservice/services/code-workspace/code-workspace.service';
@@ -169,23 +165,16 @@ describe('check runs', () => {
 
     describe('queued by a real push over HTTP', () => {
 
-        let server: NestExpressApplication;
         let gitUrl: (rid: CodeWorkspace.Rid) => string;
         let clones: string;
 
         beforeAll(async () => {
-            server = await NestFactory.create<NestExpressApplication>(CodeWorkspaceMicroserviceModule, { logger: false });
-            server.setGlobalPrefix('api');
-            await server.listen(0, '127.0.0.1');
-
-            const { port } = server.getHttpServer().address() as AddressInfo;
-
-            gitUrl = (rid) => `http://127.0.0.1:${port}/api/git/${rid}.git`;
+            // The harness's server: Git over HTTP is Code Workspaces' route on it.
+            gitUrl = (rid) => `${process.env.QUARRY_SERVER_URL}/api/git/${rid}.git`;
             clones = await fs.mkdtemp(path.join(os.tmpdir(), 'quarry-test-clones-'));
         });
 
         afterAll(async () => {
-            await server?.close();
             if (clones)
                 await fs.rm(clones, { recursive: true, force: true });
         });

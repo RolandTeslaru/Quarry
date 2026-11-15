@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataConnection } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
-import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { DataConnectionDB } from '../data-connection/data-connection.db';
 import { SourceService } from '../source/source.service';
@@ -17,7 +17,7 @@ export class SyncService {
     constructor(
         readonly gatekeeper:           GatekeeperService,
         private readonly sources:      SourceService,
-        private readonly catalog:      CatalogClient,
+        private readonly catalog:      CatalogService,
         private readonly publisher:    PublisherService,
         private readonly repository:   SyncRepository,
     ) {}

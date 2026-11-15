@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException, type OnModuleDestroy } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import { migrateAll } from '@quarry/platform-kernel/db/migrator';
@@ -30,19 +30,26 @@ const getDb = () =>
  * holocron_service. Nothing here has users or library rows, so its repository runs as the service only.
  */
 @Injectable()
-export class TabularIndexDatabase implements OnModuleDestroy {
+export class TabularIndexDatabase implements OnModuleInit, OnModuleDestroy {
 
     /** What TabularIndexRepository's @Transactional opens its transactions on. */
     public static readonly database: Database<TabularIndexDB.Tables> = {
+        // Its pool's own login, on another server: never one of the main database's transactions.
+        roles:  { user: 'holocron_service', service: null },
         asUser: () => {
             throw new InternalServerErrorException('The tabular index has no users: its repository runs as the service');
         },
         asService: (_reason, fn) => getDb().transaction().execute(fn),
     };
 
+    /** At boot, before the server listens. */
+    public async onModuleInit(): Promise<void> {
+        await TabularIndexDatabase.migrate();
+    }
+
     /**
-     * Before the service starts: the server's migrations, as its owner, then holocron_service's password
-     * from its URL (dev and tests: in production the infrastructure sets it). Nothing to do once they've run.
+     * The server's migrations, as its owner, then holocron_service's password from its URL (dev and tests: in
+     * production the infrastructure sets it). Nothing to do once they've run.
      */
     public static async migrate(): Promise<void> {
         const owner = new Kysely<unknown>({

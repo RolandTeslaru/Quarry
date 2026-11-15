@@ -5,7 +5,7 @@ import { Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import type { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 import { liveResources } from './liveness';
-import type { Database } from './pool';
+import { PLATFORM_ROLES, type Database } from './pool';
 import { catchDatabaseErrors } from './errors';
 
 /**
@@ -25,7 +25,7 @@ type Kind = Principal['type'];
 
 type PrincipalOf<K extends Kind> = Extract<Principal, { type: K }>;
 
-const transactionStorage = new AsyncLocalStorage<{ trx: unknown; principal: Principal }>();
+const transactionStorage = new AsyncLocalStorage<{ trx: unknown; principal: Principal; database: Database<unknown> }>();
 
 /** The library row @EnsureResource inserted for the current call. */
 const resourceStorage = new AsyncLocalStorage<LibraryDB.Resource.Row>();
@@ -203,10 +203,14 @@ export function Transactional(...requested: Kind[]): MethodDecoratorFor<Principa
 
             const call = () => original.apply(this, [principal, ...rest] as Parameters<M>);
 
-            // Called inside another decorated method: join its transaction — as the same principal only.
+            const database = getDatabase(this);
+
+            // Called inside another decorated method: join its transaction — as the same principal only. Only the
+            // same application's repositories and the platform's (Library, the outbox) join: another application's,
+            // reached through its facade, runs in a transaction of its own, on its own roles.
             const open = transactionStorage.getStore();
 
-            if (open) {
+            if (open && (database.roles === open.database.roles || database.roles === PLATFORM_ROLES)) {
                 if (!samePrincipal(open.principal, principal))
                     throw new InternalServerErrorException(`${operation} can't join a transaction opened as another principal`);
 
@@ -215,12 +219,10 @@ export function Transactional(...requested: Kind[]): MethodDecoratorFor<Principa
                 return call();
             }
 
-            const database = getDatabase(this);
-
             const run = async (trx: Transaction<unknown>): Promise<unknown> => {
                 await checkLive(trx);
 
-                return transactionStorage.run({ trx, principal }, call);
+                return transactionStorage.run({ trx, principal, database }, call);
             };
 
             return principal.type === 'service'

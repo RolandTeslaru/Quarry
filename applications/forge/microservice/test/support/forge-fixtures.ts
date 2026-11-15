@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { INestApplicationContext } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { Module } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
 import { Queue } from 'bullmq';
 import { SignJWT } from 'jose';
@@ -10,13 +10,17 @@ import { Catalog, CodeWorkspace, Dataset, type Durable, Forge, Foundations, type
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { destroyPool, useDatabaseLogin } from '@quarry/platform-kernel/db/pool';
-import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
+import { destroyPool } from '@quarry/platform-kernel/db/pool';
+import { KernelModule } from '@quarry/platform-kernel/kernel.module';
+import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ForgeService } from '@quarry/forge-microservice/services/forge/forge.service';
 import { JobService } from '@quarry/forge-microservice/services/job/job.service';
-import { ForgeMicroserviceModule } from '@quarry/forge-microservice/microservice.module';
+import { RecipeService } from '@quarry/forge-microservice/services/recipe/recipe.service';
+import { StalenessService } from '@quarry/forge-microservice/services/staleness/staleness.service';
+import { ForgeModule } from '@quarry/forge-microservice/services/forge/forge.module';
 
 export const MAIN = Foundations.MAIN_BRANCH;
 
@@ -41,33 +45,40 @@ const MADE_UP_CODE: RecipeCode = {
     commit:       CodeWorkspace.Git.Commit.parse('a'.repeat(40)),
 };
 
+/** Forge on the platform — Catalog with it, as Forge imports it — as the server runs them. */
+@Module({ imports: [KernelModule, ForgeModule] })
+class ForgeTestModule {}
+
 /**
- * The Forge service's modules in one Nest context, **on its own database login**, against the test
- * database and Redis — with the main server and Catalog running as processes (test/support/global-setup.ts)
- * for its microservice calls, as in production — plus what Forge tests need around them. Users, projects
- * and grants are the platform's to write: the fixtures write them through the owner's connection;
- * datasets and their versions through Catalog's calls, as the user.
+ * Forge's module, with Catalog's, in this process on the platform and serving HTTP (startTestServer) — its
+ * transactions on Forge's roles, as the server runs them — plus what Forge tests need around it. Users,
+ * projects and grants are the platform's to write: the fixtures write them through the owner's connection;
+ * datasets and their versions through Catalog, as the user.
  */
 export class ForgeHarness {
 
     public readonly forge:   ForgeService;
     public readonly jobs:    JobService;
+    public readonly recipes: RecipeService;
+    public readonly staleness: StalenessService;
     public readonly durableQueues: DurableQueues;
-    /** Catalog, as Forge calls it — microservice calls, as the user or the service. */
-    public readonly catalog: CatalogClient;
+    /** Catalog, as Forge calls it. */
+    public readonly catalog: CatalogService;
     public readonly library: LibraryService;
 
     /** The ForgeAgents' queue, to see what was pushed. */
     public readonly runJobQueue = new Queue(Forge.Queue.RunJob.Definition.name, { connection: redisConnection(), prefix: QUEUE_PREFIX });
 
     private constructor(
-        private readonly app:   INestApplicationContext,
+        private readonly app:   NestExpressApplication,
         private readonly owner: Kysely<unknown>,
     ) {
         this.forge = app.get(ForgeService);
         this.jobs = app.get(JobService);
+        this.recipes = app.get(RecipeService);
+        this.staleness = app.get(StalenessService);
         this.durableQueues = app.get(DurableQueues);
-        this.catalog = app.get(CatalogClient);
+        this.catalog = app.get(CatalogService);
         this.library = app.get(LibraryService);
     }
 
@@ -77,11 +88,9 @@ export class ForgeHarness {
     }
 
     public static async start(): Promise<ForgeHarness> {
-        useDatabaseLogin({ url: requireEnv('FORGE_DATABASE_URL'), userRole: 'forge_user' });
-
         const owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: requireEnv('DATABASE_URL'), max: 2 }) }) });
 
-        return new ForgeHarness(await NestFactory.createApplicationContext(ForgeMicroserviceModule, { logger: false }), owner);
+        return new ForgeHarness(await startTestServer(ForgeTestModule), owner);
     }
 
     public async stop(): Promise<void> {
@@ -91,7 +100,7 @@ export class ForgeHarness {
         await this.owner.destroy();
     }
 
-    /** The main server's or a service's HTTP API, as the user — with a token signed as GoTrue's are. */
+    /** The test server's HTTP API, as the user — with a token signed as GoTrue's are. */
     public async getApi(principal: Principal.User, baseURL = requireEnv('QUARRY_SERVER_URL')): Promise<AxiosInstance> {
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: 'HS256' })
@@ -156,7 +165,7 @@ export class ForgeHarness {
         branch:      Foundations.Branch = MAIN,
         code:        RecipeCode = MADE_UP_CODE,
     ): Promise<Record<string, Forge.Recipe>> {
-        const recipes = await this.forge.recipes.publish(principal, producerRid, branch, shapes.map((shape) => ({
+        const recipes = await this.recipes.publish(principal, producerRid, branch, shapes.map((shape) => ({
             runtimeConfig: Forge.Recipe.RuntimeConfig.parse({
                 type:         'code-workspace',
                 workspaceRid: code.workspaceRid,
@@ -249,8 +258,8 @@ export class ForgeHarness {
         return Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job.status]));
     }
 
-    /** As a job's runtime: its own token (from the claim, scoped to its resources), straight to a service — Catalog's by default. */
-    public getRuntimeApi(token: string, baseURL = requireEnv('CATALOG_URL')): AxiosInstance {
+    /** As a job's runtime: its own token (from the claim, scoped to its resources), to the server. */
+    public getRuntimeApi(token: string, baseURL = requireEnv('QUARRY_SERVER_URL')): AxiosInstance {
         return axios.create({ baseURL, headers: { authorization: `Bearer ${token}` } });
     }
 
@@ -282,7 +291,7 @@ export class ForgeHarness {
 
     /** A dataset's current version on main — Catalog's HTTP API, as the user. */
     public async view(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.View> {
-        const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal, requireEnv('CATALOG_URL')), datasetRid);
+        const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal), datasetRid);
 
         return view;
     }
@@ -366,7 +375,7 @@ export class ForgeHarness {
     }
 
     public async commitVersion(principal: Principal.User, datasetRid: Dataset.Rid): Promise<void> {
-        await Catalog.API.Dataset.upload(await this.getApi(principal, requireEnv('CATALOG_URL')), datasetRid, { mode: 'snapshot' }, new Blob(['n\n1\n']), 'part-0.csv');
+        await Catalog.API.Dataset.upload(await this.getApi(principal), datasetRid, { mode: 'snapshot' }, new Blob(['n\n1\n']), 'part-0.csv');
     }
 }
 

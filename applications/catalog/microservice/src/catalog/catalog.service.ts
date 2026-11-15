@@ -13,8 +13,8 @@ import { CatalogStorage, type IncomingFile, requireFormat } from './storage/cata
 import { TransactionService } from '../transaction/transaction.service';
 
 /**
- * Catalog's entry point for other services: datasets here; uploads, previews and schema edits
- * under `storage` (CatalogStorage). Writes are TransactionService's (src/transaction).
+ * Catalog's one way in, for its controllers and for other applications: datasets here; uploads, previews and
+ * schema edits are CatalogStorage's, writes TransactionService's (src/transaction) — both Catalog's own.
  */
 @Injectable()
 export class CatalogService {
@@ -22,7 +22,7 @@ export class CatalogService {
     constructor(
         readonly gatekeeper:                    GatekeeperService,
         readonly audit:                         AuditService,
-        readonly storage:                       CatalogStorage,
+        private readonly storage:               CatalogStorage,
         private readonly datasetRepository:     DatasetRepository,
         private readonly transaction:           TransactionService,
         private readonly files:                 FileStorage,
@@ -121,6 +121,16 @@ export class CatalogService {
         const destination = await this.library.getDestination(principal, reference);
 
         return this.createDataset(principal, { ...destination, description: null });
+    }
+
+    /** Each dataset's newest committed transaction on main — its current version, and what wrote it. Null if it has none. */
+    async getLatestTransactions(principal: Principal, datasetRids: Dataset.Rid[]): Promise<Record<Dataset.Rid, Catalog.Transaction | null>> {
+        return this.transaction.getLatestMany(principal, datasetRids);
+    }
+
+    /** Each dataset's current schema on main — null before the first commit, for raw files, or for a dataset the caller can't read. */
+    async getSchemas(principal: Principal, datasetRids: Dataset.Rid[]): Promise<Record<Dataset.Rid, Catalog.ColumnSchema | null>> {
+        return this.transaction.getSchemas(principal, datasetRids);
     }
 
     /**

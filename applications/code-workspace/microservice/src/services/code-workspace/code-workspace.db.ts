@@ -66,5 +66,5 @@ export namespace CodeWorkspaceDB {
         'code_workspace.check_run': Table<typeof CheckRun.Row, 'status' | 'steps' | 'published' | 'failure' | 'created_at' | 'scheduled_at' | 'started_at' | 'reported_at' | 'finished_at'>;
     }
 
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>();
+    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'code_workspace_user', service: 'code_workspace_service' });
 }

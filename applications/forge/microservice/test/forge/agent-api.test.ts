@@ -2,7 +2,6 @@ import { ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, type Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { ForgeHarness } from '../support/forge-fixtures';
 
@@ -103,7 +102,7 @@ describe('the ForgeAgent API', () => {
         await Catalog.API.Transaction.commit(api, { transactions: { [datasetRid]: opened.rid } });
         await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
 
-        expect((await harness.catalog.get(user, { rid: datasetRid })).lastSequence).toBe(1);
+        expect((await harness.catalog.get(user, datasetRid)).lastSequence).toBe(1);
     });
 
     it("refuses the runtime its outputs while one is still being written by an upload: 409, and none of them opened", async () => {
@@ -114,7 +113,7 @@ describe('the ForgeAgent API', () => {
         const { jobs } = await harness.build(user, [datasets.free]);
         const [job] = Object.values(jobs);
 
-        const userApi = await harness.getApi(user, requireEnv('CATALOG_URL'));
+        const userApi = await harness.getApi(user);
 
         await Catalog.API.Transaction.open(userApi, { openings: { [datasets.busy]: { type: 'append', incrementalColumn: null } } });
 

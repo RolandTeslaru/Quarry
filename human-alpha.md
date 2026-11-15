@@ -103,28 +103,38 @@ The early entries (before 2026-11-12) are reconstructed from the session summary
 | 52 | "I don't know if claim jobs should be the one to open a transaction, I thought it was going to be agnostic. I do like the idea of heartbeat for the transaction in Catalog" (+ "another writer's open fails, it doesn't kill the previous transaction") | architecture | runtimes open, renew, commit and abort their own datasets with the job's token; Catalog leases open transactions (`expires_at`, 60s, heartbeat) so a dead runtime's lapse; provenance comes from the token, not the request; Forge's claim/finish lose transactions and incremental states | Forge as the dataset transaction manager, the last place it knew datasets were written; index versions still Forge's until Holocron leases too | + | ++ |
 | 53 | "move the opening of the index to the runtime now, so we can get rid of job output service, even if it might leave dangling opened versions — it's not going to prod, so we can wrap up the Forge refactor" | scope / sequencing | Forge fully agnostic: no JobOutputService, no job.outputs, no Ontology client; the Holocron runtime opens, loads, commits or aborts its own index version with the job token; unleased versions accepted as a known gap | waiting on the OSv2 bookkeeping decision before finishing Forge | + | + |
 
+### Back to one process (2026-11-14 → 15)
+
+| # | Input | Kind | What it changed | Counterfactual | Short | Long |
+|---|---|---|---|---|---|---|
+| 54 | "ditch the separate microservice architecture into a one process monolith… 10 processes take up 6gb in idle"; CRUD processes only, the agents and workers stay separate | operability / reversal (the human reversing their own 2026-10-31 split) | 7 Nest processes and NATS → one server; the ablation's "~6 GB idle" loss addressed directly | Claude wouldn't have raised it: it had been building the split for two weeks | ++ | ++ |
+| 55 | "the reason for the split… control the features and organization… a flat services folder just looked too ugly" | structure | `applications/<app>/microservice` kept as each app's module tree; only the process went | Claude's first instinct, from the pre-split history, was to fold the apps back into one flat `services/` | + | + |
+| 56 | "previously forge was a normal injectable service… what are you referring to, keeping the clients in process?" and "was splitting a wise idea?" | pushback / learning (Claude's first recommendation, keeping the client → handler → service layer in-process, contradicted the human's own no-forwarding-wrappers rule) | direct injection: the 15 handlers, the `*.Microservice` contracts, the clients, service tokens, `RequestIdentity` and NATS gone; call sites back to service signatures | a forwarding layer kept "in case we split again", parsing every cross-app call with zod | + | + |
+| 57 | "I really care about these internal services being only used by the facade… it's why I chose to split" | architecture | the boundary enforced without processes: one `index.ts` per app, tsconfig paths and package `exports` to it only, Nest `exports` = the facade, a boundary test; sub-services private behind ForgeService / CatalogService; forwarding allowed at app boundaries only | direct injection by convention: any app free to inject `JobService` | + | ++ |
+| 58 | Keep per-app database roles (one pool, `SET LOCAL ROLE` per transaction); remove `main_user`'s leftover grants on product tables | security | Postgres still refuses Forge writing `catalog.*`; an app's transaction only joins its own app's or the platform's repositories | one role for everything, as before the split | 0 | + |
+
 ---
 
 ## 2. Tally
 
 | | Count | Share |
 |---|---|---|
-| Inputs logged | 44 | |
-| ++ short term | 7 | 16% |
-| ++ long term | 11 | 25% |
-| A + or ++ somewhere | 38 | 86% |
-| No effect either way (0 / 0) | 3 | 7% |
-| A − somewhere | 2 | 5% |
+| Inputs logged | 58 | |
+| ++ short term | 7 | 12% |
+| ++ long term | 16 | 28% |
+| A + or ++ somewhere | 56 | 97% |
+| No effect either way (0 / 0) | 1 | 2% |
+| A − somewhere | 2 | 3% |
 
 **By kind,** where the value came from:
 
 | Kind | Inputs | Typical effect |
 |---|---|---|
-| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30 | the biggest: what gets built, and what doesn't |
-| Architecture | 2, 25, 26, 28, 33, 42 | large and long-lived; several simplified Claude's proposals |
+| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30, 53, 54 | the biggest: what gets built, and what doesn't |
+| Architecture | 2, 25, 26, 28, 33, 42, 45–47, 52, 57 | large and long-lived; several simplified Claude's proposals |
 | Real usage and bug reports | 10–13 | the only source of real-world failures; Claude doesn't find these on its own |
 | Domain fidelity (Foundry screenshots) | 14, 17, 18 | correctness of the model against the thing being replaced |
-| Pushback and review | 16, 19, 31, 34–36, 41, 43 | mostly caught over-restriction, misleading output or house-rule drift |
+| Pushback and review | 16, 19, 31, 34–36, 41, 43, 56 | mostly caught over-restriction, misleading output or house-rule drift |
 | Naming | 6, 7, 22, 23, 32 | modest; mattered most where names reach APIs and schemas |
 | Cosmetic | 24, 39 | close to zero |
 

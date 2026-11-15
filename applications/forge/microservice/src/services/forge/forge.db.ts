@@ -146,5 +146,5 @@ export namespace ForgeDB {
         'forge.output_lock':             Table<typeof OutputLock.Row>;
     }
 
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>();
+    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'forge_user', service: 'forge_service' });
 }

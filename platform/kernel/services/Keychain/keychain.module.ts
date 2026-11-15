@@ -5,7 +5,7 @@ import { KeychainRepository } from './keychain.repository';
 
 /**
  * Providers only; the controller is registered by main-server.module. Data Connection
- * uses KeychainService.getEncryptedBlob to hand a source's credential to the worker.
+ * uses KeychainService.getEncryptedBlob for a run's or a probe's credential.
  */
 @Module({
     imports:   [LibraryModule],

@@ -42,20 +42,6 @@ services:
       timeout: 5s
       retries: 20
 
-  # Service-to-service calls (docs/design/architecture-split.md §8): request–reply between the services,
-  # one instance per call through queue groups. Nothing persisted — durable work stays on the outbox.
-  nats:
-    image: nats:2.11-alpine
-    restart: unless-stopped
-    ports:
-      - "${NATS_PORT:-4222}:4222"
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8222/healthz"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-    command: ["--http_port", "8222"]
-
   redis:
     image: redis:7-alpine
     restart: unless-stopped

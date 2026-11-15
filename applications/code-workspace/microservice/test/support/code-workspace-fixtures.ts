@@ -4,37 +4,42 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
-import type { INestApplicationContext } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { Module } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { Catalog, CodeWorkspace, type Dataset, Forge, Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { destroyPool, useDatabaseLogin } from '@quarry/platform-kernel/db/pool';
+import { destroyPool } from '@quarry/platform-kernel/db/pool';
+import { KernelModule } from '@quarry/platform-kernel/kernel.module';
+import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { GitRepos } from '@quarry/code-workspace-microservice/services/git/git-repos';
 import { CodeWorkspaceRepository } from '@quarry/code-workspace-microservice/services/code-workspace/code-workspace.repository';
-import { CodeWorkspaceMicroserviceModule } from '@quarry/code-workspace-microservice/microservice.module';
+import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice/services/code-workspace/code-workspace.module';
 
 const run = promisify(execFile);
 
 export const MAIN = Foundations.MAIN_BRANCH;
 
+/** Code Workspaces on the platform — Catalog and Forge with it, as it imports them — as the server runs them. */
+@Module({ imports: [KernelModule, CodeWorkspaceModule] })
+class CodeWorkspaceTestModule {}
+
 /**
- * The Code Workspaces service's modules in one Nest context, **on its own database login**, against the
- * test database and Redis — with the main server, Catalog and Forge running as processes
- * (test/support/global-setup.ts) for its microservice calls, as in production — plus what its tests need
- * around them. Users, projects, grants and trashing are the platform's to write: the fixtures write them
- * through the owner's connection; datasets through Catalog's HTTP API, recipes and builds through Forge's, as the user.
+ * Code Workspaces' module, with Catalog's and Forge's, in this process on the platform and serving HTTP
+ * (startTestServer) — its transactions on its own roles — against the test database and Redis, plus what its
+ * tests need around it. Users, projects, grants and trashing are the platform's to write: the fixtures write
+ * them through the owner's connection; datasets through Catalog's HTTP API, recipes and builds through Forge's, as the user.
  */
 export class CodeWorkspaceHarness {
 
     public readonly library: LibraryService;
 
     private constructor(
-        private readonly app:   INestApplicationContext,
+        private readonly app:   NestExpressApplication,
         private readonly owner: Kysely<unknown>,
     ) {
         this.library = app.get(LibraryService);
@@ -46,11 +51,9 @@ export class CodeWorkspaceHarness {
     }
 
     public static async start(): Promise<CodeWorkspaceHarness> {
-        useDatabaseLogin({ url: requireEnv('CODE_WORKSPACE_DATABASE_URL'), userRole: 'code_workspace_user' });
-
         const owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: requireEnv('DATABASE_URL'), max: 2 }) }) });
 
-        return new CodeWorkspaceHarness(await NestFactory.createApplicationContext(CodeWorkspaceMicroserviceModule, { logger: false }), owner);
+        return new CodeWorkspaceHarness(await startTestServer(CodeWorkspaceTestModule), owner);
     }
 
     public async stop(): Promise<void> {
@@ -69,14 +72,14 @@ export class CodeWorkspaceHarness {
             .sign(new TextEncoder().encode(requireEnv('GOTRUE_JWT_SECRET')));
     }
 
-    /** The main server's or a service's HTTP API, as the user. */
+    /** The test server's HTTP API, as the user. */
     public async getApi(principal: Principal.User, baseURL = requireEnv('QUARRY_SERVER_URL')): Promise<AxiosInstance> {
         return axios.create({ baseURL, headers: { authorization: `Bearer ${await this.getToken(principal)}` } });
     }
 
     /** Forge's ForgeAgent API, with the agent token — to play an agent. */
     public getAgentApi(): AxiosInstance {
-        return axios.create({ baseURL: requireEnv('FORGE_URL'), headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` } });
+        return axios.create({ baseURL: requireEnv('QUARRY_SERVER_URL'), headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` } });
     }
 
     /** A workspace member (an admin by default: owner of everything), inserted directly. */
@@ -102,7 +105,7 @@ export class CodeWorkspaceHarness {
     ): Promise<{ projectRid: Dataset['parentRid']; datasets: Record<string, Dataset.Rid> }> {
         const projectRid = Library.Project.createRid();
         const datasets: Record<string, Dataset.Rid> = {};
-        const catalog = await this.getApi(principal, requireEnv('CATALOG_URL'));
+        const catalog = await this.getApi(principal);
 
         await sql`
             insert into library.resource (rid, type, name, created_by)
@@ -134,14 +137,14 @@ export class CodeWorkspaceHarness {
 
     /** What computes the dataset on main — Forge's HTTP API, as the user; null if nothing does. */
     public async getCurrentRecipe(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Forge.Recipe | null> {
-        const { recipe } = await Forge.API.getCurrentRecipe(await this.getApi(principal, requireEnv('FORGE_URL')), { datasetRid, branch: MAIN });
+        const { recipe } = await Forge.API.getCurrentRecipe(await this.getApi(principal), { datasetRid, branch: MAIN });
 
         return recipe;
     }
 
     /** A manual build of these datasets on main — Forge's HTTP API, as the user. */
     public async build(principal: Principal.User, datasetRids: Dataset.Rid[]): Promise<Forge.API.CreateBuild.Response> {
-        return Forge.API.createBuild(await this.getApi(principal, requireEnv('FORGE_URL')), {
+        return Forge.API.createBuild(await this.getApi(principal), {
             branch:           MAIN,
             fallbackBranches: [],
             target:           { type: 'manual', resourceRids: datasetRids },
@@ -155,7 +158,7 @@ export class CodeWorkspaceHarness {
 
     /** A dataset's current version on main — Catalog's HTTP API, as the user. */
     public async view(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.View> {
-        const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal, requireEnv('CATALOG_URL')), datasetRid);
+        const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal), datasetRid);
 
         return view;
     }

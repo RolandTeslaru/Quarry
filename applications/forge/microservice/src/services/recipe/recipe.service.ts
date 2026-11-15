@@ -7,9 +7,8 @@ import { RecipeRepository, type PublishedRecipe } from './recipe.repository';
 export type { PublishedRecipe };
 
 /**
- * Publishing recipes and reading the current one. Reached as `forge.recipes`
- * — producers call it in-process (a workspace's checks, later Pipeline Builder's
- * deploy); builds read through it.
+ * Publishing recipes and reading the current one. Forge's own: producers in other applications (a workspace's
+ * checks, a source's syncs) publish through ForgeService.publishRecipes; builds read through it.
  */
 @Injectable()
 export class RecipeService {

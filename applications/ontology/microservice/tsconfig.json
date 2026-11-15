@@ -7,11 +7,17 @@
             "@quarry/ontology-microservice/*": [
                 "./src/*"
             ],
+            "@quarry/catalog-microservice": [
+                "../../catalog/microservice/src/index.ts"
+            ],
             "@quarry/platform-kernel/*": [
                 "../../../platform/kernel/*"
             ],
             "@quarry/shared/*": [
                 "../../../libraries/shared/*"
+            ],
+            "@quarry/integrations/*": [
+                "../../../libraries/integrations/*"
             ]
         },
         "rootDir": "../../..",

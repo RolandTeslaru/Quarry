@@ -11,7 +11,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const WAIT_INTERVAL_MS = 1_000;
 
 /**
- * The agent's connection to the Forge microservice's ForgeAgent API (`/api/forge-agent/…`, FORGE_URL),
+ * The agent's connection to Forge's ForgeAgent API on the server (`/api/forge-agent/…`, QUARRY_SERVER_URL),
  * with the ForgeAgent token — the only key the agent holds. Not the internal service token: agents
  * run next to user code. A refusal comes back as Forge sent it: a 409 when the attempt isn't the one
  * to claim or finish.
@@ -22,7 +22,7 @@ export class ForgeMicroserviceAPIClient {
     private readonly log = System.log.withContext('ForgeConnection');
 
     private readonly http: AxiosInstance = axios.create({
-        baseURL: requireEnv('FORGE_URL'),
+        baseURL: requireEnv('QUARRY_SERVER_URL'),
         headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` },
         timeout: REQUEST_TIMEOUT_MS,
     });
@@ -37,7 +37,7 @@ export class ForgeMicroserviceAPIClient {
             }
             catch {
                 if (attempt % 10 === 0)
-                    this.log.info(`Waiting for Forge at ${requireEnv('FORGE_URL')}…`);
+                    this.log.info(`Waiting for Forge at ${requireEnv('QUARRY_SERVER_URL')}…`);
 
                 await new Promise((resolve) => setTimeout(resolve, WAIT_INTERVAL_MS));
             }

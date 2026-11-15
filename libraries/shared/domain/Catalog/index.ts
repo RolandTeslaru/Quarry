@@ -2,7 +2,6 @@ import * as TransactionMod  from "./Transaction"
 import * as ColumnSchemaMod from "./ColumnSchema"
 import * as QueueMod        from "./queue"
 import * as ApiMod          from "./api"
-import * as MicroserviceMod      from "./microservice"
 import * as SignedUrlMod    from "./SignedUrl"
 import * as DurableEventMod from "./durable-event"
 
@@ -14,6 +13,5 @@ export namespace Catalog {
 
     export import API   = ApiMod.API
     export import Queue = QueueMod.Queue
-    export import Microservice = MicroserviceMod.Microservice
     export import DurableEvent = DurableEventMod.DurableEvent
 }

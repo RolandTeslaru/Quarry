@@ -3,14 +3,16 @@ import { Catalog } from '@quarry/shared/domain';
 import { DurableModule } from '@quarry/platform-kernel/infra/durable';
 import { TransactionService } from './transaction.service';
 import { TransactionRepository } from './transaction.repository';
+import { TransactionController } from './controllers/http.controller';
 
 /**
- * The dataset write protocol and view resolution, beside Catalog. TransactionService is the way in — for Catalog,
- * and for jobs' runtimes through TransactionController.
+ * The dataset write protocol and view resolution, inside Catalog. TransactionService is the way in — for
+ * CatalogService, and for jobs' runtimes through TransactionController.
  */
 @Module({
-    imports:   [DurableModule.registerEvent(Catalog.DurableEvent.DatasetUpdated)],
-    providers: [TransactionService, TransactionRepository],
-    exports:   [TransactionService],
+    imports:     [DurableModule.registerEvent(Catalog.DurableEvent.DatasetUpdated)],
+    controllers: [TransactionController],
+    providers:   [TransactionService, TransactionRepository],
+    exports:     [TransactionService],
 })
 export class TransactionModule {}

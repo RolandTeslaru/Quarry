@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { type DataConnection, type Forge, Foundations } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { ForgeClient } from '@quarry/platform-kernel/microservice/clients';
+import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
 import { syncDefinition } from '../sync/sync-definition';
 import { SyncRepository } from '../sync/sync.repository';
 
@@ -14,13 +14,13 @@ export class PublisherService {
 
     constructor(
         private readonly syncs: SyncRepository,
-        private readonly forge: ForgeClient,
+        private readonly forge: ForgeService,
     ) {}
 
     /** Forge replaces everything a producer publishes on a branch, so this is always all of the source's syncs. */
     public async publish(principal: Principal, source: DataConnection.Source): Promise<void> {
         const definition = syncDefinition(source);
-        const recipes: Forge.Microservice.PublishRecipes.Request['recipes'] = [];
+        const recipes: PublishedRecipe[] = [];
 
         for (const sync of await this.syncs.listForSource(principal, source.rid)) {
             if (!sync.enabled)
@@ -39,6 +39,6 @@ export class PublisherService {
             });
         }
 
-        await this.forge.publishRecipes(principal, { producerRid: source.rid, branch: Foundations.MAIN_BRANCH, recipes });
+        await this.forge.publishRecipes(principal, source.rid, Foundations.MAIN_BRANCH, recipes);
     }
 }
