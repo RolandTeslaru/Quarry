@@ -45,6 +45,8 @@ interface Props {
 function ActionTypeWizard({ parentRid, dialog }: Props) {
     const form = useForm<FormInput, unknown, FormOutput>({
         resolver:      zodResolver(Schema),
+        // Steps check themselves with trigger(), never a submit: re-check each field as it changes, so a fixed error clears.
+        mode:          'onChange',
         defaultValues: {
             parentRid,
             kind:            'create',
@@ -135,10 +137,10 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
     function rename(name: string) {
         const previous = form.getValues('name') ?? ''
 
-        form.setValue('name', name, { shouldDirty: true })
+        form.setValue('name', name, { shouldDirty: true, shouldValidate: true })
 
         if (form.getValues('apiName') === Ontology.Naming.getCamelCase(previous))
-            form.setValue('apiName', Ontology.Naming.getCamelCase(name))
+            form.setValue('apiName', Ontology.Naming.getCamelCase(name), { shouldValidate: true })
     }
 
     async function submit(request: FormOutput) {
@@ -158,6 +160,7 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
             <DialogSDK.WizardTemplate
                 {...dialog}
                 title='Create an action type'
+                icon='take-action'
                 steps={steps}
                 className='h-[min(680px,calc(100vh-64px))]'
                 contentClassName='w-[720px]'
@@ -191,8 +194,7 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
                             return (
                                 <Form.Field control={form.control} name='parentRid' render={({ field }) => (
                                     <Form.Item>
-                                        <Form.Label>Location</Form.Label>
-                                        <Form.Description>The project or folder it's saved to.</Form.Description>
+                                        <Form.Label help='The project or folder in the Library where it’s kept, beside the data and types it belongs with.'>Location</Form.Label>
                                         <Form.Control>
                                             <ResourceInput
                                                 value={(field.value as Library.Resource.Rid | undefined) ?? null}

@@ -18,11 +18,11 @@ const SplitIcon: DialogSDK.SplitTemplate.Icon = ({ icon, size = 'default' }) => 
 )
 
 const SplitTitle: DialogSDK.SplitTemplate.Title = ({ children }) => (
-    <h2 className='text-base font-semibold text-foreground'>{children}</h2>
+    <h2 className='type-section-title'>{children}</h2>
 )
 
 const SplitDescription: DialogSDK.SplitTemplate.Description = ({ children }) => (
-    <p className='col-span-2 text-xs text-muted-foreground'>{children}</p>
+    <p className='col-span-2 type-secondary'>{children}</p>
 )
 
 export const Template: DialogSDK.Template = ({

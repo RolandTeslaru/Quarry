@@ -23,13 +23,12 @@ export function MetadataStep({ form, onRename }: Props) {
 
                 <Form.Field control={form.control} name='name' render={({ field }) => (
                     <Form.Item>
-                        <Form.Label>Action type name</Form.Label>
+                        <Form.Label help='What people see on the button and the form that runs it: “Change company status”.'>Action type name</Form.Label>
                         <Form.Control>
                             <Input
                                 {...field}
                                 onChange={event => onRename(event.target.value)}
                                 autoFocus
-                                placeholder='Modify Supplier'
                             />
                         </Form.Control>
                         <Form.Message />
@@ -39,10 +38,9 @@ export function MetadataStep({ form, onRename }: Props) {
 
             <Form.Field control={form.control} name='apiName' render={({ field }) => (
                 <Form.Item>
-                    <Form.Label>API name</Form.Label>
-                    <Form.Description>What code calls it: camelCase, a verb first, unique in the ontology.</Form.Description>
+                    <Form.Label help='How code runs it: changeCompanyStatus. A verb first, starting lowercase, unique in the ontology. Changing it later breaks the code that uses it.'>API name</Form.Label>
                     <Form.Control>
-                        <Input {...field} placeholder='modifySupplier' />
+                        <Input {...field} />
                     </Form.Control>
                     <Form.Message />
                 </Form.Item>

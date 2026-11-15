@@ -2,12 +2,12 @@ import classNames from 'classnames'
 import { cva } from 'class-variance-authority'
 import React from 'react'
 
-const textVairants = cva('text-xs font-roboto-mono font-medium text-xs', {
+// The text roles (docs/design/typography.md §3): body for content, secondary for what describes it.
+const textVairants = cva('', {
     variants: {
         variant: {
-            default: 'text-label-primary',
-            secondary: 'text-label-secondary',
-            tertiary: 'text-label-tertiary',
+            default: 'type-body',
+            secondary: 'type-secondary',
         },
     },
     defaultVariants: {
@@ -35,5 +35,5 @@ export const BooleanText = ({ value, affirmative }: { value: boolean; affirmativ
         text = value ? 'YES' : 'NO'
     }
 
-    return <p className={`${value ? 'text-green-400' : 'text-red-500'} font-roboto-mono text-xs font-bold`}>{text}</p>
+    return <p className={`${value ? 'text-green-400' : 'text-red-500'} font-mono text-xs font-bold`}>{text}</p>
 }

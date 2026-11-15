@@ -3,7 +3,7 @@ import { Table } from '@quarry/standard-ui/foundations/table'
 import { Badge } from '@quarry/standard-ui/foundations/Badge'
 import type { Keychain } from '@quarry/shared/domain'
 import type { KeychainSDK } from '@/SDKs/KeychainSDK/sdk'
-import { dateTime } from '@/utils/format'
+import { DateTime } from '@/components/DateTime'
 
 interface CredentialTableProps {
     credentials: Keychain.Credential[]
@@ -29,7 +29,7 @@ export function CredentialTable({ credentials, templates, onEdit }: CredentialTa
                         <Table.Cell>
                             <Badge variant='secondary'>{templates[credential.templateId]?.displayName ?? credential.templateId}</Badge>
                         </Table.Cell>
-                        <Table.Cell>{dateTime(credential.updatedAt)}</Table.Cell>
+                        <Table.Cell><DateTime value={credential.updatedAt} /></Table.Cell>
                         <Table.Cell className='text-right'>
                             <Button
                                 size='sm'

@@ -9,7 +9,7 @@ import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { DataConnectionSDK } from '@/SDKs/DataConnectionSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceLink } from '@/components/ResourceLink'
-import { dateTime } from '@/utils/format'
+import { DateTime } from '@/components/DateTime'
 
 /** The home's tabs: Recent is the default; All sources lives in `?view=all`. */
 type HomeView = 'recent' | 'all'
@@ -139,7 +139,7 @@ function SourcesTable({ sources, definitions }: SourcesTableProps) {
                             <ResourceLink resource={source} />
                         </Table.Cell>
                         <Table.Cell>{definitions[source.definitionId]?.displayName ?? source.definitionId}</Table.Cell>
-                        <Table.Cell>{dateTime(source.updatedAt)}</Table.Cell>
+                        <Table.Cell><DateTime value={source.updatedAt} /></Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>

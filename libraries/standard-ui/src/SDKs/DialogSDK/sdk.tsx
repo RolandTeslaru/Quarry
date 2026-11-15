@@ -215,6 +215,8 @@ export namespace DialogSDK {
         TemplateProps & {
             /** The dialog's title, over the steps. */
             title:      string
+            /** What it creates, beside the title: the same icon as in the New menu that opens it. */
+            icon?:      DialogSDK.Icon
             steps:      readonly WizardTemplate.Step[]
             /** The current step's fields. */
             renderStep: (step: WizardTemplate.Step, index: number) => React.ReactNode

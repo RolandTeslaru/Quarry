@@ -39,7 +39,7 @@ export function Preview({ rid }: Props) {
             <div className='flex items-center gap-2.5'>
                 <TypeIcon ui={objectType.ui} size={32} />
                 <div className='flex min-w-0 flex-col'>
-                    <span className='truncate text-sm font-medium'>{objectType.name}</span>
+                    <h2 className='truncate text-sm font-medium'>{objectType.name}</h2>
                     <span className='truncate text-xs text-muted-foreground'>{objectType.apiName}</span>
                 </div>
             </div>
@@ -49,7 +49,7 @@ export function Preview({ rid }: Props) {
                 : <p className='text-xs text-muted-foreground italic'>No description</p>}
 
             <section className='flex flex-col rounded-md border bg-background'>
-                <h3 className='border-b px-2.5 py-1.5 text-xs font-medium text-muted-foreground'>
+                <h3 className='border-b px-2.5 py-1.5 type-column-header'>
                     Properties ({Object.keys(objectType.properties).length})
                 </h3>
 

@@ -9,7 +9,7 @@ import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { CodeWorkspaceSDK } from '@/SDKs/CodeWorkspaceSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceLink } from '@/components/ResourceLink'
-import { dateTime } from '@/utils/format'
+import { DateTime } from '@/components/DateTime'
 import { codeWorkspacesApp } from '../definition'
 
 /** The home's tabs: Recent is the default; All workspaces lives in `?view=all`. */
@@ -143,7 +143,7 @@ function WorkspacesTable({ workspaces, templates }: WorkspacesTableProps) {
                             <ResourceLink resource={workspace} iconSize='sm' />
                         </Table.Cell>
                         <Table.Cell>{templates[workspace.templateId]?.displayName ?? workspace.templateId}</Table.Cell>
-                        <Table.Cell>{dateTime(workspace.updatedAt)}</Table.Cell>
+                        <Table.Cell><DateTime value={workspace.updatedAt} /></Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>

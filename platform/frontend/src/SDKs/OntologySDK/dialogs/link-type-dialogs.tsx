@@ -6,7 +6,8 @@ import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
-import { Label } from '@quarry/standard-ui/foundations/label'
+import { HelpTip } from '@quarry/standard-ui/foundations/helpTip'
+import { LazyTooltip } from '@quarry/standard-ui/foundations/LazyTooltip'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@quarry/standard-ui/foundations/input-group'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
@@ -93,25 +94,25 @@ const KINDS: Record<Kind, { icon: IconName; title: string; description: string }
     'foreign-key': {
         icon:        'key',
         title:       'Foreign key',
-        description: 'A property of one object type holds the other’s primary key. For one-to-one and one-to-many links.',
+        description: 'Each object of one type holds the key of one object of the other: every officer has its company’s ID. Each links to one; the other side, to one or many.',
     },
     'dataset': {
         icon:        'th',
         title:       'Join dataset',
-        description: 'A dataset with a column per side, each holding a primary key. For many-to-many links.',
+        description: 'A dataset lists the linked pairs, a row each: which officers sit on which boards. Both sides link to many.',
     },
     'object': {
         icon:        'cube',
         title:       'Intermediary object type',
-        description: 'An object type between the two, with a property per side. For many-to-many links with properties of their own.',
+        description: 'Objects in between, each joining one of each side and holding facts of its own: a role, with its title and dates. Both sides link to many.',
     },
 }
 
 const STEPS = [
-    { id: 'kind',      title: 'Relationship type', description: 'Where the pairs of linked objects come from.' },
-    { id: 'resources', title: 'Link resources',    description: 'The object types to link, and what joins them.' },
-    { id: 'names',     title: 'Link type names',   description: 'What each side calls the other, in apps and in code.' },
-    { id: 'location',  title: 'Save location',     description: 'Where it lives in the Library.' },
+    { id: 'kind',      title: 'Relationship type', description: 'How Quarry finds which objects belong together.' },
+    { id: 'resources', title: 'Link resources',    description: 'The two object types to link, and what joins their objects.' },
+    { id: 'names',     title: 'Link type names',   description: 'What each side calls the other: on each object’s page, and in code.' },
+    { id: 'location',  title: 'Save location',     description: 'Where it’s kept in the Library.' },
 ] as const
 
 type StepId = (typeof STEPS)[number]['id']
@@ -137,6 +138,10 @@ export function openCreateLinkTypeDialog(args: { parentRid?: Library.Resource.Ri
     ))
 }
 
+// What each side of the resources step is, for a newcomer.
+const SIDE_A_HELP = 'The object type on one side of the link. With a foreign key, it’s the side whose objects hold the other’s key.'
+const SIDE_B_HELP = 'The object type on the other side of the link.'
+
 /** The object types chosen so far: both sides', and the intermediary's when one backs the link. */
 function getChosenRids(sides: FormInput['sides'], backing: FormInput['backing']): Ontology.ObjectType.Rid[] {
     const rids: Ontology.ObjectType.Rid[] = []
@@ -155,6 +160,8 @@ function getChosenRids(sides: FormInput['sides'], backing: FormInput['backing'])
 function LinkTypeWizard({ parentRid, dialog }: Props) {
     const form = useForm<FormInput, unknown, FormOutput>({
         resolver:      zodResolver(Schema),
+        // Steps check themselves with trigger(), never a submit: re-check each field as it changes, so a fixed error clears.
+        mode:          'onChange',
         defaultValues: {
             parentRid,
             sides: {
@@ -260,6 +267,7 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
             <DialogSDK.WizardTemplate
                 {...dialog}
                 title='Create a link type'
+                icon='link'
                 steps={STEPS}
                 className='h-[min(680px,calc(100vh-64px))]'
                 contentClassName='w-[720px]'
@@ -283,8 +291,7 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
                             return (
                                 <Form.Field control={form.control} name='parentRid' render={({ field }) => (
                                     <Form.Item>
-                                        <Form.Label>Location</Form.Label>
-                                        <Form.Description>The project or folder it's saved to.</Form.Description>
+                                        <Form.Label help='The project or folder in the Library where it’s kept, beside the data and types it belongs with.'>Location</Form.Label>
                                         <Form.Control>
                                             <ResourceInput
                                                 value={(field.value as Library.Resource.Rid | undefined) ?? null}
@@ -378,7 +385,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
             <div className='flex min-w-0 flex-col gap-2'>
                 <Form.Field control={form.control} name={`sides.${side}.objectTypeRid`} render={({ field }) => (
                     <Form.Item>
-                        <Form.Label>{side === 'a' ? 'Object type' : 'Linked to'}</Form.Label>
+                        <Form.Label help={side === 'a' ? SIDE_A_HELP : SIDE_B_HELP}>{side === 'a' ? 'Object type' : 'Linked to'}</Form.Label>
                         <ObjectTypePicker
                             value={field.value ?? ''}
                             onChange={rid => void selectObjectType(side, rid)}
@@ -390,7 +397,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 {backing.kind === 'foreign-key' && backing.foreignKey.side === side && (
                     <Form.Field control={form.control} name='backing.foreignKey.property' render={({ field }) => (
                         <Form.Item>
-                            <Form.Label>Foreign key</Form.Label>
+                            <Form.Label help='A property of this object type holding the other type’s primary key: an officer’s company ID points to that company.'>Foreign key</Form.Label>
                             <PropertySelect
                                 value={field.value}
                                 properties={getKeyProperties(objectType, keyType)}
@@ -404,7 +411,10 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
 
                 {backing.kind === 'foreign-key' && backing.foreignKey.side !== side && (
                     <div className='grid gap-2'>
-                        <Label>Primary key</Label>
+                        <span className='flex items-center gap-1'>
+                            <span className='type-label'>Primary key</span>
+                            <HelpTip label='About the primary key'>The linked type’s primary key: the foreign key’s values are matched against it.</HelpTip>
+                        </span>
                         {/* Read-only: an input's box with a muted fill and no chevron. */}
                         <span className='flex h-8 items-center gap-2 rounded-md border border-input-border bg-muted/40 px-2.5 text-sm'>
                             {objectType && <PropertyTypeIcon type={objectType.properties[objectType.primaryKey].type} />}
@@ -417,7 +427,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 {backing.kind === 'dataset' && (
                     <Form.Field control={form.control} name={`backing.columns.${side}`} render={({ field }) => (
                         <Form.Item>
-                            <Form.Label>Join column</Form.Label>
+                            <Form.Label help='The join dataset’s column holding this side’s primary key. Each row of the dataset links one pair of objects.'>Join column</Form.Label>
                             <Select.Root value={field.value} onValueChange={field.onChange} disabled={!viewRequest?.data}>
                                 <Form.Control>
                                     <Select.Trigger size='default'>
@@ -447,7 +457,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 {backing.kind === 'object' && (
                     <Form.Field control={form.control} name={`backing.foreignKeys.${side}`} render={({ field }) => (
                         <Form.Item>
-                            <Form.Label>Its property</Form.Label>
+                            <Form.Label help='The intermediary object type’s property holding this side’s primary key.'>Its property</Form.Label>
                             <PropertySelect
                                 value={field.value}
                                 properties={getKeyProperties(getObjectType(backing.objectTypeRid), getKeyType(side))}
@@ -467,7 +477,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
             {backing.kind === 'dataset' && (
                 <Form.Field control={form.control} name='backing.datasetRid' render={({ field }) => (
                     <Form.Item>
-                        <Form.Label>Join dataset</Form.Label>
+                        <Form.Label help='A dataset with a row per linked pair: one column for each side’s key.'>Join dataset</Form.Label>
                         <Form.Control>
                             <ResourceInput
                                 value={(field.value as Library.Resource.Rid) || null}
@@ -485,7 +495,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
             {backing.kind === 'object' && (
                 <Form.Field control={form.control} name='backing.objectTypeRid' render={({ field }) => (
                     <Form.Item>
-                        <Form.Label>Intermediary object type</Form.Label>
+                        <Form.Label help='An object type between the two, with a property for each side’s key. Use one when a link has facts of its own, like a role and its dates.'>Intermediary object type</Form.Label>
                         <ObjectTypePicker
                             value={field.value}
                             onChange={rid => onSelectBacking({ kind: 'object', objectTypeRid: rid, foreignKeys: { a: '', b: '' } })}
@@ -501,16 +511,18 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 <div className='flex h-full items-start pt-6'>
                     {backing.kind === 'foreign-key'
                         ? (
-                            <Button
-                                type='button'
-                                variant='outlined'
-                                icon='swap-horizontal'
-                                aria-label='Hold the foreign key on the other side'
-                                onClick={() => onSelectBacking({
-                                    kind:       'foreign-key',
-                                    foreignKey: { side: Ontology.LinkType.getOtherSide(backing.foreignKey.side), property: '' },
-                                })}
-                            />
+                            <LazyTooltip content='Swap sides: the other object type holds the key'>
+                                <Button
+                                    type='button'
+                                    variant='outlined'
+                                    icon='swap-horizontal'
+                                    aria-label='Hold the foreign key on the other side'
+                                    onClick={() => onSelectBacking({
+                                        kind:       'foreign-key',
+                                        foreignKey: { side: Ontology.LinkType.getOtherSide(backing.foreignKey.side), property: '' },
+                                    })}
+                                />
+                            </LazyTooltip>
                         )
                         : <Icon name='arrows-horizontal' size={16} className='mt-2 text-muted-foreground' />}
                 </div>
@@ -575,7 +587,7 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
                         <div className='grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3'>
                             <Form.Field control={form.control} name={`sides.${side}.displayName`} render={({ field }) => (
                                 <Form.Item>
-                                    <Form.Label>Name</Form.Label>
+                                    <Form.Label help='What this side calls the linked objects, as shown on each object’s page: an officer’s “Company”.'>Name</Form.Label>
                                     <Form.Control>
                                         <Input {...field} />
                                     </Form.Control>
@@ -585,7 +597,7 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
 
                             <Form.Field control={form.control} name={`sides.${side}.apiName`} render={({ field }) => (
                                 <Form.Item>
-                                    <Form.Label>API name</Form.Label>
+                                    <Form.Label help='How code follows the link from this side: officer.company.'>API name</Form.Label>
                                     <InputGroup>
                                         <InputGroupAddon className='font-normal'>
                                             {Ontology.Naming.getCamelCase(from.apiName)}.

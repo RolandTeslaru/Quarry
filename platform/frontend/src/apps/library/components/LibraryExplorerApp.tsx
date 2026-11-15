@@ -1,8 +1,10 @@
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import type { Library } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { LibraryExplorer, type Cwd } from '@/SDKs/LibrarySDK/ui/LibraryExplorer'
 import { Empty } from '@/components/Empty'
+import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { libraryApp } from '../definition'
 import { ProjectCards } from './ProjectCards'
@@ -55,7 +57,10 @@ export function LibraryExplorerApp({ cwd, tab }: Props) {
                     <App.Nav.Start>
                         <App.Nav.Icon glyph={libraryApp.glyph} />
                         <App.Nav.Rows>
-                            {tab === 'files' && <LibraryExplorer.View.Breadcrumbs size='sm' />}
+                            {/* The open folder's path, its name the page's title, as every app's resource page has it. */}
+                            {tab === 'files' && (cwd
+                                ? <ResourceBreadcrumbs rid={cwd} root={<LibraryRootLink />} />
+                                : <App.Nav.Title>Library</App.Nav.Title>)}
                             {tab === 'cloud' && <App.Nav.Title>Cloud</App.Nav.Title>}
                             {tab === 'trash' && <App.Nav.Title>Trash</App.Nav.Title>}
                         </App.Nav.Rows>
@@ -109,6 +114,15 @@ export function LibraryExplorerApp({ cwd, tab }: Props) {
                 </App.Content>
             </App.Overlay>
         </LibraryExplorer.Root>
+    )
+}
+
+/** The breadcrumbs' first crumb: back to the projects. */
+function LibraryRootLink() {
+    return (
+        <Breadcrumb.Link asChild>
+            <Link to='/library'>Library</Link>
+        </Breadcrumb.Link>
     )
 }
 

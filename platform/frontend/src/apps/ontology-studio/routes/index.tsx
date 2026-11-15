@@ -12,7 +12,7 @@ import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { NextPage } from '@/components/NextPage'
-import { dateTime } from '@/utils/format'
+import { DateTime } from '@/components/DateTime'
 
 // Every ontology query's key starts with it: what Refresh reloads, and what its spinner watches.
 const ONTOLOGY_KEY = ['ontology']
@@ -245,7 +245,7 @@ function ObjectTypesTable({ objectTypes }: ObjectTypesTableProps) {
                         </Table.Cell>
                         <Table.Cell className='text-muted-foreground'>{objectType.apiName}</Table.Cell>
                         <Table.Cell>{objectType.propertyCount}</Table.Cell>
-                        <Table.Cell>{dateTime(objectType.updatedAt)}</Table.Cell>
+                        <Table.Cell><DateTime value={objectType.updatedAt} /></Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>
@@ -283,7 +283,7 @@ function LinkTypesTable({ linkTypes, objectTypes }: LinkTypesTableProps) {
                             </span>
                         </Table.Cell>
                         <Table.Cell>{BACKING_LABELS[linkType.backing.kind]}</Table.Cell>
-                        <Table.Cell>{dateTime(linkType.updatedAt)}</Table.Cell>
+                        <Table.Cell><DateTime value={linkType.updatedAt} /></Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>
@@ -328,7 +328,7 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                         </Table.Cell>
                         <Table.Cell>{KIND_LABELS[actionType.rule.kind]}</Table.Cell>
                         <Table.Cell>{Object.keys(actionType.parameters).length}</Table.Cell>
-                        <Table.Cell>{dateTime(actionType.updatedAt)}</Table.Cell>
+                        <Table.Cell><DateTime value={actionType.updatedAt} /></Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>
