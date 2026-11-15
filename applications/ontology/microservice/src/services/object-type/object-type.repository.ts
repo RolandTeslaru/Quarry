@@ -121,33 +121,24 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
             .limit(limit + 1)
             .execute();
 
-        const objectTypes: Ontology.ObjectType.Meta[] = [];
-
-        for (const row of rows.slice(0, limit))
-            objectTypes.push(OntologyDB.ObjectType.fromMetaJoined(row));
+        const objectTypes = rows
+            .slice(0, limit)
+            .map(OntologyDB.ObjectType.fromMetaJoined);
 
         return { objectTypes, hasMore: rows.length > limit };
     }
 
-    /** These object types as meta, by RID: one the principal can't read is left out. */
+    /** These object types as meta: one the principal can't read is left out. */
     @Transactional()
-    async getMetas(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>> {
-        const objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta> = {};
-
+    async getMetas(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Ontology.ObjectType.Meta[]> {
         if (rids.length === 0)
-            return objectTypes;
+            return [];
 
         const rows = await this.selectMetas()
             .where('o.rid', 'in', rids)
             .execute();
 
-        for (const row of rows) {
-            const objectType = OntologyDB.ObjectType.fromMetaJoined(row);
-
-            objectTypes[objectType.rid] = objectType;
-        }
-
-        return objectTypes;
+        return rows.map(OntologyDB.ObjectType.fromMetaJoined);
     }
 
     // Live object types joined with their library rows, their properties counted rather than read.
