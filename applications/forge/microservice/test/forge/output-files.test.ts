@@ -7,9 +7,9 @@ import { DuckDb } from '@quarry/catalog-microservice/catalog/storage/duckdb';
 import { ForgeHarness } from '../support/forge-fixtures';
 
 /**
- * How a job's outputs are written, with the job's scoped token, through Catalog: a signed write URL per file into
- * the output's open transaction, each file registered (its footer read, one schema per output), and the outputs
- * committed with the job when it succeeds.
+ * How a job's runtime writes its outputs, with the job's scoped token, through Catalog: the output's transaction
+ * opened, a signed write URL per file into it, each file registered (its footer read, one schema per output), then
+ * committed before the job finishes.
  */
 describe('output files', () => {
 
@@ -28,21 +28,25 @@ describe('output files', () => {
         await harness.stop();
     });
 
-    /** A claimed job reading `raw` and writing `out`, its runtime's API with the job's token, and its output's transaction. */
+    /** A claimed job reading `raw` and writing `out`, its runtime's API with the job's token, and its output's transaction, opened. */
     async function runningJob() {
         const { projectRid, datasets } = await harness.createDatasets(admin, ['raw', 'out'], ['raw']);
 
         await harness.publish(admin, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }]);
 
         const { jobs } = await harness.build(admin, [datasets.out]);
-        const { job, token } = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
+        const { job, recipe, token } = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
 
-        return { datasets, job, api: harness.getRuntimeApi(token), transactionRid: Forge.Job.getOutputTransactions([job])[datasets.out] };
+        const api = harness.getRuntimeApi(token);
+        const { transactions: [opened] } = await Catalog.API.Transaction.open(api, { openings: Forge.Recipe.getDatasetOutputs(recipe) });
+        const transactionRid = opened.rid;
+
+        return { datasets, job, api, transactionRid };
     }
 
     /** Puts a real Parquet file where the job's runtime would: under the output's transaction. */
-    async function writeParquet(job: Forge.Job, datasetRid: Dataset.Rid, filename: string, select: string): Promise<void> {
-        const key = Dataset.getStorageKey(datasetRid, Forge.Job.getOutputTransactions([job])[datasetRid], filename);
+    async function writeParquet(datasetRid: Dataset.Rid, transactionRid: Catalog.Transaction.Rid, filename: string, select: string): Promise<void> {
+        const key = Dataset.getStorageKey(datasetRid, transactionRid, filename);
         const url = harness.get(FileStorage).url(key);
 
         await duckdb.with((connection) => connection.run(`COPY (${select}) TO ${literal(url)} (FORMAT parquet)`));
@@ -65,23 +69,24 @@ describe('output files', () => {
     });
 
     it("refuses a transaction that isn't open any more: 409", async () => {
-        const { datasets, job, api, transactionRid } = await runningJob();
+        const { datasets, api, transactionRid } = await runningJob();
 
-        await harness.forge.finishJob(job.rid, { attempt: 1, status: 'failed', failure: { message: 'test failure' }, incrementalStates: {} });
+        await Catalog.API.Transaction.abort(api, { transactions: { [datasets.out]: transactionRid } });
 
         await expect(Catalog.API.Dataset.getSignedWriteUrl(api, datasets.out, transactionRid, { filename: 'part-0.parquet' }))
             .rejects.toMatchObject({ response: { status: 409 } });
     });
 
-    it('commits the registered files with the job, under the schema their footers give', async () => {
+    it('commits the registered files under the schema their footers give', async () => {
         const { datasets, job, api, transactionRid } = await runningJob();
 
-        await writeParquet(job, datasets.out, 'part-0.parquet', `SELECT 1::BIGINT AS id, 'a' AS name`);
-        await writeParquet(job, datasets.out, 'part-1.parquet', `SELECT 2::BIGINT AS id, 'b' AS name`);
+        await writeParquet(datasets.out, transactionRid, 'part-0.parquet', `SELECT 1::BIGINT AS id, 'a' AS name`);
+        await writeParquet(datasets.out, transactionRid, 'part-1.parquet', `SELECT 2::BIGINT AS id, 'b' AS name`);
         await Catalog.API.Dataset.registerFile(api, datasets.out, transactionRid, { filename: 'part-0.parquet', bytes: 100 });
         await Catalog.API.Dataset.registerFile(api, datasets.out, transactionRid, { filename: 'part-1.parquet', bytes: 100 });
 
-        await harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null, incrementalStates: {} });
+        await Catalog.API.Transaction.commit(api, { transactions: { [datasets.out]: transactionRid } });
+        await harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null });
 
         const view = await harness.view(admin, datasets.out);
 
@@ -98,10 +103,10 @@ describe('output files', () => {
     });
 
     it("refuses a file whose columns differ from the output's other files: 400", async () => {
-        const { datasets, job, api, transactionRid } = await runningJob();
+        const { datasets, api, transactionRid } = await runningJob();
 
-        await writeParquet(job, datasets.out, 'part-0.parquet', `SELECT 1::BIGINT AS id`);
-        await writeParquet(job, datasets.out, 'part-1.parquet', `SELECT 'x' AS other`);
+        await writeParquet(datasets.out, transactionRid, 'part-0.parquet', `SELECT 1::BIGINT AS id`);
+        await writeParquet(datasets.out, transactionRid, 'part-1.parquet', `SELECT 'x' AS other`);
         await Catalog.API.Dataset.registerFile(api, datasets.out, transactionRid, { filename: 'part-0.parquet', bytes: 100 });
 
         await expect(Catalog.API.Dataset.registerFile(api, datasets.out, transactionRid, { filename: 'part-1.parquet', bytes: 100 }))

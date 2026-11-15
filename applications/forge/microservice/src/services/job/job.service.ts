@@ -1,7 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { Forge } from '@quarry/shared/domain';
+import { type Catalog, type Dataset, Forge } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { RecipeService } from '../recipe/recipe.service';
 import { JobRepository } from './job.repository';
+
+/** What built a version: the job, and the recipe it ran. */
+export interface BuiltWith {
+    readonly job:    Forge.Job;
+    readonly recipe: Forge.Recipe;
+}
 
 /** ForgeAgents act through the server as the system: they carry no user. */
 export const AGENT = Principal.SELF('forge.agent');
@@ -14,7 +21,41 @@ export const AGENT = Principal.SELF('forge.agent');
 @Injectable()
 export class JobService {
 
-    constructor(private readonly repository: JobRepository) {}
+    constructor(
+        private readonly repository: JobRepository,
+        private readonly recipes:    RecipeService,
+    ) {}
+
+    /** For each dataset whose newest version a job committed: that job, and the recipe it ran. */
+    public async getBuiltWith(
+        principal: Principal,
+        versions:  Record<Dataset.Rid, Catalog.Transaction | null>,
+    ): Promise<Record<Dataset.Rid, BuiltWith>> {
+        const committers: Record<Dataset.Rid, Forge.Job.Rid> = {};
+
+        // Only a job's version names one: an upload or a schema edit has none.
+        for (const version of Object.values(versions))
+            if (version?.provenance.type === 'forge-job')
+                committers[version.datasetRid] = version.provenance.jobRid;
+
+        const jobs = await this.repository.getMany(principal, Object.values(committers));
+        const recipeRids: Forge.Recipe.Rid[] = [];
+
+        for (const job of Object.values(jobs))
+            recipeRids.push(job.recipeRid);
+
+        const recipes = await this.recipes.getMany(principal, recipeRids);
+        const builtWith: Record<Dataset.Rid, BuiltWith> = {};
+
+        for (const datasetRid of Object.keys(committers) as Dataset.Rid[]) {
+            const job = jobs[committers[datasetRid]];
+
+            if (job)
+                builtWith[datasetRid] = { job, recipe: recipes[job.recipeRid] };
+        }
+
+        return builtWith;
+    }
 
     public async getJob(principal: Principal, rid: Forge.Job.Rid): Promise<Forge.Job> {
         const job = await this.repository.get(principal, rid);

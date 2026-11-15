@@ -10,3 +10,6 @@ dist/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Personal notes, not shared
+human-alpha.md

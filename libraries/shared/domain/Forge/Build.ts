@@ -1,11 +1,12 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { Dataset } from "../Dataset/Dataset"
+import { Resource } from "../Library/Resource"
 import { User } from "../Identity/User"
 import { Recipe } from "./Recipe"
 import * as HelpersMod from "./helpers"
 
-/** One request to bring datasets up to date on a branch: the jobs it resolved to, run in dependency order. */
+/** One request to bring resources — datasets, so far — up to date on a branch: the jobs it resolved to, run in dependency order. */
 export namespace Build {
 
     /** A RID, but not a library resource. */
@@ -13,14 +14,14 @@ export namespace Build {
     export const Rid = Foundations.Rid.generateSchema("forge", "build")
     export const createRid = () => Foundations.Rid.create("forge", "build")
 
-    /** Which datasets to build — Foundry's three scopes. */
+    /** Which resources to build — recipes' outputs, whatever their kind — in Foundry's three scopes. Inputs are datasets. A resource no recipe builds is a conflict. */
     export const Target = z.discriminatedUnion("type", [
         // Exactly these — their own jobs, inputs as they are. What a Build button does.
-        z.object({ type: z.literal("manual"),     datasetRids: Dataset.Rid.array().min(1) }),
+        z.object({ type: z.literal("manual"),     resourceRids: Resource.Rid.array().min(1) }),
         // These and every out-of-date ancestor.
-        z.object({ type: z.literal("upstream"),   datasetRids: Dataset.Rid.array().min(1) }),
+        z.object({ type: z.literal("upstream"),   resourceRids: Resource.Rid.array().min(1) }),
         // Only what lies between the inputs and the targets.
-        z.object({ type: z.literal("connecting"), inputRids:   Dataset.Rid.array().min(1), datasetRids: Dataset.Rid.array().min(1) }),
+        z.object({ type: z.literal("connecting"), inputRids:    Dataset.Rid.array().min(1), resourceRids: Resource.Rid.array().min(1) }),
     ])
     export type Target = z.infer<typeof Target>
 

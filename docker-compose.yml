@@ -22,6 +22,26 @@ services:
       timeout: 5s
       retries: 20
 
+  # Holocron, the ontology's object storage (docs/design/ontology-indexer.md): its tabular indexes, on a server of their own —
+  # Forge job containers connect here with roles scoped to one table, never to `postgres`. Only the Ontology
+  # service has a login, and it migrates this server at boot. Everything in it can be rebuilt from datasets.
+  postgres-ontology-index:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${HOLOCRON_TABULAR_INDEX_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${HOLOCRON_TABULAR_INDEX_POSTGRES_PASSWORD:-quarry-ontology-index}
+      POSTGRES_DB: ${HOLOCRON_TABULAR_INDEX_POSTGRES_DB:-quarry_ontology_index}
+    volumes:
+      - postgres-ontology-index-data:/var/lib/postgresql/data
+    ports:
+      - "${HOLOCRON_TABULAR_INDEX_POSTGRES_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${HOLOCRON_TABULAR_INDEX_POSTGRES_USER:-postgres} -d ${HOLOCRON_TABULAR_INDEX_POSTGRES_DB:-quarry_ontology_index}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   # Service-to-service calls (docs/design/architecture-split.md §8): request–reply between the services,
   # one instance per call through queue groups. Nothing persisted — durable work stays on the outbox.
   nats:
@@ -170,4 +190,5 @@ services:
 
 volumes:
   postgres-data:
+  postgres-ontology-index-data:
   seaweedfs-data:

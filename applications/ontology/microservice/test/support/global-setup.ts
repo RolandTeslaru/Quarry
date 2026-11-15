@@ -3,6 +3,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import type { TestProject } from 'vitest/node';
 import { setUpTestDatabase } from '@quarry/platform-kernel/testing/test-database';
+import { setUpOntologyIndexTestDatabase } from './ontology-index-test-env';
 
 const BOOT_MS = 90_000;
 
@@ -22,6 +23,7 @@ declare module 'vitest' {
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
     await setUpTestDatabase(path.join(ROOT, 'platform/server/migrations'));
+    await setUpOntologyIndexTestDatabase();
 
     const [serverPort, catalogPort, servicePort] = [await getFreePort(), await getFreePort(), await getFreePort()];
     const serverUrl = `http://127.0.0.1:${serverPort}`;

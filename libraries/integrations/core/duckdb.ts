@@ -37,3 +37,28 @@ export function fromColumnType(type: Catalog.ColumnSchema.Type): string {
 
     return types[type] ?? 'VARCHAR';
 }
+
+/** A DuckDB table expression reading these files with this schema — CSV columns cast to the schema's types. */
+export function scan(schema: Catalog.ColumnSchema, urls: string[]): string {
+    const files = `[${urls.map(literal).join(', ')}]`;
+
+    if (schema.reader.format === 'parquet')
+        return `read_parquet(${files}, union_by_name = true)`;
+
+    const { delimiter, quote, escape, header } = schema.reader;
+    const columns: string[] = [];
+
+    for (const column of schema.columns)
+        columns.push(`${literal(column.name)}: ${literal(fromColumnType(column.type))}`);
+
+    const options = [
+        `delim = ${literal(delimiter)}`,
+        `quote = ${literal(quote)}`,
+        `escape = ${literal(escape)}`,
+        `header = ${header}`,
+        'auto_detect = false',
+        `columns = {${columns.join(', ')}}`,
+    ];
+
+    return `read_csv(${files}, ${options.join(', ')})`;
+}

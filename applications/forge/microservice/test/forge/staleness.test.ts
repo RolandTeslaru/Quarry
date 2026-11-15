@@ -32,7 +32,7 @@ describe('staleness', () => {
 
     /** Builds the datasets and everything above them, playing the agent for each job until the build ends. */
     async function buildAll(datasetRids: Dataset.Rid[]): Promise<void> {
-        const { build } = await harness.buildTarget(user, { type: 'upstream', datasetRids });
+        const { build } = await harness.buildTarget(user, { type: 'upstream', resourceRids: datasetRids });
         let current = await harness.forge.getBuild(user, build.rid);
 
         while (current.build.status === 'running') {
@@ -175,7 +175,7 @@ describe('staleness', () => {
 
             await buildAll([datasets.a]);
 
-            const { jobs } = await harness.buildTarget(user, { type: 'manual', datasetRids: [datasets.a] }, 'cancel-descendants', true);
+            const { jobs } = await harness.buildTarget(user, { type: 'manual', resourceRids: [datasets.a] }, 'cancel-descendants', true);
 
             expect(Object.values(jobs).map((job) => job.recipeRid)).toEqual([recipes.A.rid]);
         });
@@ -191,7 +191,7 @@ describe('staleness', () => {
             await buildAll([datasets.c]);
             await harness.commitVersion(user, datasets.raw1);
 
-            const { build, jobs } = await harness.buildTarget(user, { type: 'upstream', datasetRids: [datasets.c] });
+            const { build, jobs } = await harness.buildTarget(user, { type: 'upstream', resourceRids: [datasets.c] });
 
             expect(Object.values(jobs).map((job) => job.recipeRid).sort()).toEqual([recipes.A.rid, recipes.C.rid].sort());
             expect(build.plan).toEqual({ roots: [recipes.A.rid], children: { [recipes.A.rid]: [recipes.C.rid], [recipes.C.rid]: [] } });

@@ -67,7 +67,7 @@ describe('a sync as a Forge build', () => {
         const { build: started } = await Forge.API.createBuild(forge, {
             branch:           Foundations.MAIN_BRANCH,
             fallbackBranches: [],
-            target:           { type: 'manual', datasetRids: [sync.outputDatasetRid] },
+            target:           { type: 'manual', resourceRids: [sync.outputDatasetRid] },
             forceBuild:       true,
         });
         let found = await Forge.API.getBuild(forge, started.rid);

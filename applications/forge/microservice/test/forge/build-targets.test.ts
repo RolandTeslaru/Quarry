@@ -31,7 +31,7 @@ describe('a build\'s target', () => {
                 { name: 'C', inputs: ['b'],   outputs: ['c'] },
             ]);
 
-            const { build } = await harness.buildTarget(user, { type: 'upstream', datasetRids: [datasets.c] });
+            const { build } = await harness.buildTarget(user, { type: 'upstream', resourceRids: [datasets.c] });
 
             expect(build.plan.roots).toEqual([recipes.A.rid]);
             expect(build.plan.children).toEqual({ [recipes.A.rid]: [recipes.B.rid], [recipes.B.rid]: [recipes.C.rid], [recipes.C.rid]: [] });
@@ -47,7 +47,7 @@ describe('a build\'s target', () => {
                 { name: 'D', inputs: ['b', 'c'], outputs: ['d'] },
             ]);
 
-            const { build, jobs } = await harness.buildTarget(user, { type: 'upstream', datasetRids: [datasets.d] });
+            const { build, jobs } = await harness.buildTarget(user, { type: 'upstream', resourceRids: [datasets.d] });
 
             expect(Object.keys(jobs)).toHaveLength(4);
             expect(build.plan.roots).toEqual([recipes.A.rid]);
@@ -62,7 +62,7 @@ describe('a build\'s target', () => {
                 { name: 'Other', inputs: ['raw'], outputs: ['other'] },        // beside, not above
             ]);
 
-            const { jobs } = await harness.buildTarget(user, { type: 'upstream', datasetRids: [datasets.b] });
+            const { jobs } = await harness.buildTarget(user, { type: 'upstream', resourceRids: [datasets.b] });
             const built = Object.values(jobs).map((job) => job.recipeRid).sort();
 
             expect(built).toEqual([recipes.A.rid, recipes.B.rid].sort());
@@ -75,17 +75,18 @@ describe('a build\'s target', () => {
                 { name: 'B', inputs: ['a1'],  outputs: ['b'] },
             ]);
 
-            const { build, jobs } = await harness.buildTarget(user, { type: 'upstream', datasetRids: [datasets.b] });
+            const { build, jobs } = await harness.buildTarget(user, { type: 'upstream', resourceRids: [datasets.b] });
             const { jobs: byName } = await harness.jobsByRecipe(user, build.rid, recipes);
+            const { recipe: A } = await harness.forge.claimJob(byName.A.rid, 1);
 
             expect(Object.keys(jobs)).toHaveLength(2);
-            expect(Object.keys(byName.A.outputs).sort()).toEqual([datasets.a1, datasets.a2].sort());
+            expect(Object.keys(A.outputs).sort()).toEqual([datasets.a1, datasets.a2].sort());
         });
 
         it('refuses a target nothing builds', async () => {
             const { datasets } = await harness.createDatasets(user, ['raw'], ['raw']);
 
-            await expect(harness.buildTarget(user, { type: 'upstream', datasetRids: [datasets.raw] })).rejects.toBeInstanceOf(ConflictException);
+            await expect(harness.buildTarget(user, { type: 'upstream', resourceRids: [datasets.raw] })).rejects.toBeInstanceOf(ConflictException);
         });
     });
 
@@ -99,7 +100,7 @@ describe('a build\'s target', () => {
                 { name: 'C', inputs: ['b'],   outputs: ['c'] },
             ]);
 
-            const { build } = await harness.buildTarget(user, { type: 'connecting', inputRids: [datasets.a], datasetRids: [datasets.c] });
+            const { build } = await harness.buildTarget(user, { type: 'connecting', inputRids: [datasets.a], resourceRids: [datasets.c] });
 
             expect(build.plan.roots).toEqual([recipes.B.rid]);
             expect(build.plan.children).toEqual({ [recipes.B.rid]: [recipes.C.rid], [recipes.C.rid]: [] });
@@ -113,7 +114,7 @@ describe('a build\'s target', () => {
                 { name: 'C', inputs: ['a', 'x'], outputs: ['c'] },
             ]);
 
-            const { jobs } = await harness.buildTarget(user, { type: 'connecting', inputRids: [datasets.a], datasetRids: [datasets.c] });
+            const { jobs } = await harness.buildTarget(user, { type: 'connecting', inputRids: [datasets.a], resourceRids: [datasets.c] });
 
             expect(Object.values(jobs).map((job) => job.recipeRid)).toEqual([recipes.C.rid]);
         });
@@ -126,7 +127,7 @@ describe('a build\'s target', () => {
                 { name: 'C', inputs: ['b'],   outputs: ['c'] },
             ]);
 
-            const { jobs } = await harness.buildTarget(user, { type: 'connecting', inputRids: [datasets.a, datasets.b], datasetRids: [datasets.c] });
+            const { jobs } = await harness.buildTarget(user, { type: 'connecting', inputRids: [datasets.a, datasets.b], resourceRids: [datasets.c] });
 
             expect(Object.values(jobs).map((job) => job.recipeRid)).toEqual([recipes.C.rid]);
         });
@@ -136,7 +137,7 @@ describe('a build\'s target', () => {
 
             await harness.publish(user, projectRid, datasets, [{ name: 'C', inputs: ['raw'], outputs: ['c'] }]);
 
-            await expect(harness.buildTarget(user, { type: 'connecting', inputRids: [datasets.unrelated], datasetRids: [datasets.c] }))
+            await expect(harness.buildTarget(user, { type: 'connecting', inputRids: [datasets.unrelated], resourceRids: [datasets.c] }))
                 .rejects.toBeInstanceOf(ConflictException);
         });
     });

@@ -1,5 +1,5 @@
 import { Controller } from '@nestjs/common';
-import { Catalog, Dataset } from '@quarry/shared/domain';
+import { Catalog } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { MicroserviceCall } from '@quarry/platform-kernel/microservice/microservice-call.decorator';
 import { MicroserviceCallReceiver } from '@quarry/platform-kernel/microservice/microservice-call-receiver';
@@ -68,41 +68,9 @@ export class CatalogMicroserviceController {
 
     @MicroserviceCall(Calls.AssertNotEmpty, { from: ['forge'] })
     public async assertNotEmpty(principal: Principal, request: Calls.AssertNotEmpty.Request) {
-        await this.catalog.assertNotEmpty(principal, new Set(request.datasetRids));
+        await this.catalog.assertNotEmpty(principal, request.datasetRids);
 
         return {};
-    }
-
-    @MicroserviceCall(Calls.OpenTransactions, { from: ['forge'] })
-    public async openTransactions(principal: Principal, request: Calls.OpenTransactions.Request) {
-        const openings: Parameters<TransactionService['openBatch']>[1] = [];
-
-        for (const datasetRid of Object.keys(request.openings) as Dataset.Rid[])
-            openings.push({ datasetRid, ...request.openings[datasetRid] });
-
-        const opened: Calls.OpenTransactions.Response = {};
-
-        for (const transaction of await this.transaction.openBatch(principal, openings, request.branch))
-            opened[transaction.datasetRid] = transaction;
-
-        return opened;
-    }
-
-    @MicroserviceCall(Calls.CommitTransactions, { from: ['forge'] })
-    public async commitTransactions(principal: Principal, request: Calls.CommitTransactions.Request) {
-        const transactions: Parameters<TransactionService['commitBatch']>[1] = [];
-
-        for (const datasetRid of Object.keys(request.transactions) as Dataset.Rid[])
-            transactions.push({ datasetRid, rid: request.transactions[datasetRid], incrementalState: request.incrementalStates[datasetRid] });
-
-        await this.transaction.commitBatch(principal, transactions);
-
-        return {};
-    }
-
-    @MicroserviceCall(Calls.GetIncrementalStates, { from: ['forge'] })
-    public getIncrementalStates(principal: Principal, request: Calls.GetIncrementalStates.Request) {
-        return this.transaction.getIncrementalStates(principal, request.datasetRids);
     }
 
     @MicroserviceCall(Calls.GetLatestTransactions, { from: ['forge'] })
@@ -113,17 +81,5 @@ export class CatalogMicroserviceController {
     @MicroserviceCall(Calls.GetSchemas, { from: ['ontology'] })
     public getSchemas(principal: Principal, request: Calls.GetSchemas.Request) {
         return this.transaction.getSchemas(principal, request.datasetRids);
-    }
-
-    @MicroserviceCall(Calls.AbortTransactions, { from: ['forge'] })
-    public async abortTransactions(principal: Principal, request: Calls.AbortTransactions.Request) {
-        const transactions: Parameters<TransactionService['abortBatch']>[1] = [];
-
-        for (const datasetRid of Object.keys(request.transactions) as Dataset.Rid[])
-            transactions.push({ datasetRid, rid: request.transactions[datasetRid] });
-
-        await this.transaction.abortBatch(principal, transactions);
-
-        return {};
     }
 }

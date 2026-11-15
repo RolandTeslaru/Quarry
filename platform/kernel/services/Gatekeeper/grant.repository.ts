@@ -12,7 +12,7 @@ export class GrantRepository extends Repository(GatekeeperDB.database) {
 
     /** Effective rank of `userRid` on each resource — gatekeeper.effective_ranks, see database.md §5. */
     @Transactional('service')
-    async effectiveRanks(
+    async getEffectiveRanks(
         principal: Principal.Service,
         userRid:    Identity.User.Rid,
         rids:      Library.Resource.Rid[],

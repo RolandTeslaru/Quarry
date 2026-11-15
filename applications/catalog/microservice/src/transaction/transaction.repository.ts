@@ -8,6 +8,9 @@ import { json } from '@quarry/platform-kernel/db/table';
 import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { CatalogDB } from '../catalog/catalog.db';
 
+// A leased transaction's new expiry: a lease from now.
+const LEASE_FROM_NOW = sql<Date>`now() + make_interval(secs => ${Catalog.Transaction.LEASE_MS / 1000})`;
+
 /** The dataset write protocol (open → register → commit / abort) and view resolution. */
 @Injectable()
 export class TransactionRepository extends Repository(CatalogDB.database) {
@@ -24,8 +27,10 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
         rid:        Catalog.Transaction.Rid;
         branch:     Foundations.Branch;
         type:       Catalog.Transaction.Type;
-        provenance: Record<string, unknown>;
+        provenance: Catalog.Transaction.Provenance;
     }): Promise<CatalogDB.Transaction.Row> {
+        await this.abortLapsed([datasetRid], values.branch);
+
         // transaction_one_open: a second writer on the same branch fails here with 23505 → Conflict.
         return this.trx
             .insertInto('catalog.transaction')
@@ -42,7 +47,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
     }
 
     /**
-     * Opens one transaction on each dataset, all or none. Datasets are inside
+     * Opens one leased transaction on each dataset, all or none. Datasets are inside
      * the payload, so their liveness is checked here; one already being
      * written is a conflict, named (transaction_one_open is the backstop).
      */
@@ -51,7 +56,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
         rid:        Catalog.Transaction.Rid;
         datasetRid:        Dataset.Rid;
         type:              Catalog.Transaction.Type;
-        provenance:        Record<string, unknown>;
+        provenance:        Catalog.Transaction.Provenance;
         incrementalColumn: string | null;
     }[]): Promise<CatalogDB.Transaction.Row[]> {
         if (values.length === 0)
@@ -59,13 +64,12 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
 
         const datasetRids = values.map((value) => value.datasetRid);
 
-        if (new Set(datasetRids).size !== datasetRids.length)
-            throw new BadRequestException('A dataset is opened twice');
-
         const live = await liveResources(this.trx, datasetRids);
 
         if (datasetRids.some((rid) => !live.has(rid)))
             throw new NotFoundException('Not found');
+
+        await this.abortLapsed(datasetRids, branch);
 
         const busy = await this.trx
             .selectFrom('catalog.transaction')
@@ -88,6 +92,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
                 provenance:  json(value.provenance),
                 incremental: value.incrementalColumn ? json({ column: value.incrementalColumn, state: null }) : null,
                 started_by:  Principal.actorOf(principal),
+                expires_at:  LEASE_FROM_NOW,
             })))
             .returningAll()
             .execute();
@@ -147,6 +152,26 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
     @Transactional()
     async assertOpen(principal: Principal, datasetRid: Dataset.Rid, rid: Catalog.Transaction.Rid): Promise<void> {
         await this.requireOpen(datasetRid, rid);
+    }
+
+    /** Renews these leases, all or none: 409 if one has lapsed or finished, since nothing revives it. */
+    @Transactional()
+    async heartbeatBatch(principal: Principal, transactions: { rid: Catalog.Transaction.Rid; datasetRid: Dataset.Rid }[]): Promise<void> {
+
+        const renewed = await this.trx
+            .updateTable('catalog.transaction')
+            .set({ expires_at: LEASE_FROM_NOW })
+            .where((eb) => eb.or(transactions.map((transaction) => eb.and([
+                eb('rid', '=', transaction.rid),
+                eb('dataset_rid', '=', transaction.datasetRid),
+            ]))))
+            .where('status', '=', 'open')
+            .where('expires_at', '>=', sql<Date>`now()`)
+            .returning('rid')
+            .execute();
+
+        if (renewed.length < transactions.length)
+            throw new ConflictException('A transaction lapsed or finished');
     }
 
     /** Commits these open transactions in this database transaction, each with the schema staged on it (`registerFile`). */
@@ -457,14 +482,17 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
 
     // ── housekeeping ────────────────────────────────────────────────────
 
-    /** Aborts transactions left open longer than `hours`; returns their RIDs. */
+    /** Aborts transactions left open longer than `hours`, and lapsed ones; returns their RIDs. */
     @Transactional('service')
     async abortStale(principal: Principal.Service, hours: number): Promise<Catalog.Transaction.Rid[]> {
         const rows = await this.trx
             .updateTable('catalog.transaction')
             .set({ status: 'aborted', finished_at: new Date() })
             .where('status', '=', 'open')
-            .where('started_at', '<', sql<Date>`now() - make_interval(hours => ${hours})`)
+            .where((eb) => eb.or([
+                eb('started_at', '<', sql<Date>`now() - make_interval(hours => ${hours})`),
+                eb('expires_at', '<', sql<Date>`now()`),
+            ]))
             .returning('rid')
             .execute();
 
@@ -483,7 +511,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
     }
 
     /**
-     * The transaction, locked, if it belongs to this dataset and is still open.
+     * The transaction, locked, if it belongs to this dataset and is still open — and, if leased, renewed in time.
      * (The dataset's liveness was checked by @Transactional — it's a top-level
      * argument — so a dataset trashed mid-write takes no more files or commits.)
      */
@@ -491,6 +519,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
         const row = await this.trx
             .selectFrom('catalog.transaction')
             .selectAll()
+            .select(sql<boolean>`coalesce(expires_at < now(), false)`.as('lapsed'))
             .where('rid', '=', rid)
             .where('dataset_rid', '=', datasetRid)
             .forUpdate()
@@ -502,6 +531,24 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
         if (row.status !== 'open')
             throw new ConflictException(`Transaction is ${row.status}`);
 
+        if (row.lapsed)
+            throw new ConflictException('Transaction lapsed: its writer stopped renewing it');
+
         return row;
+    }
+
+
+
+    // Leased transactions their writers stopped renewing, aborted: the datasets are free again.
+    private async abortLapsed(datasetRids: Dataset.Rid[], branch: Foundations.Branch): Promise<void> {
+
+        await this.trx
+            .updateTable('catalog.transaction')
+            .set({ status: 'aborted', finished_at: new Date() })
+            .where('dataset_rid', 'in', datasetRids)
+            .where('branch', '=', branch)
+            .where('status', '=', 'open')
+            .where('expires_at', '<', sql<Date>`now()`)
+            .execute();
     }
 }

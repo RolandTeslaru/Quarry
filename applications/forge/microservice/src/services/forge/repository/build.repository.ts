@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
-import { Dataset, Forge } from '@quarry/shared/domain';
+import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
@@ -42,17 +42,17 @@ export class BuildRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Build.toDomain(row) : null;
     }
 
-    /** Newest first; with a dataset, only builds targeting it. */
+    /** Newest first; with a resource, only builds targeting it. */
     @Transactional()
-    public async list(principal: Principal, filter: { datasetRid?: Dataset.Rid; limit: number }): Promise<Forge.Build[]> {
+    public async list(principal: Principal, filter: { resourceRid?: Library.Resource.Rid; limit: number }): Promise<Forge.Build[]> {
         let query = this.trx
             .selectFrom('forge.build')
             .selectAll()
             .orderBy('created_at', 'desc')
             .limit(filter.limit);
 
-        if (filter.datasetRid)
-            query = query.where(sql<boolean>`target -> 'datasetRids' ? ${filter.datasetRid}`);
+        if (filter.resourceRid)
+            query = query.where(sql<boolean>`target -> 'resourceRids' ? ${filter.resourceRid}`);
 
         const rows = await query.execute();
 

@@ -1,18 +1,37 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Gatekeeper, Library } from '@quarry/shared/domain';
+import { Gatekeeper, type Identity, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { assertLive } from '@quarry/platform-kernel/db/liveness';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
 import { GatekeeperDB } from './gatekeeper.db';
 import { GrantRepository } from './grant.repository';
 import { RequestMemo } from './request-memo';
 
-const OWNER: Gatekeeper.Role.Rank = 4;
+import Action = Gatekeeper.Action;
+import Role = Gatekeeper.Role;
+import Resource = Library.Resource;
 
-/**
- * Answers "may this principal do this action on this resource?" for every
- * service. Service principals bypass checks; a scoped token's user is capped
- * by its scope. See docs/design/gatekeeper.md.
- */
+// A service principal acts as the owner of everything.
+const OWNER: Role.Rank = 4;
+
+// No grant: not even discover.
+const NONE: Role.Rank = 0;
+
+// What an assert may let through.
+export interface AssertOptions {
+    readonly allowTrashed?: boolean;      // acting on what's in the trash on purpose: cancel, cleanup, restore
+}
+
+
+// Answers "may this principal do this action on this resource?" for every service (docs/design/gatekeeper.md).
+// A check, in order:
+//
+//   1. A service principal is the owner of everything: no query.
+//   2. A user's or delegate's rank on each resource: remembered for the request, else read in one query for all.
+//   3. A scoped token's user gets no more than its scope allows.
+//   4. An assert then wants each resource live, unless told otherwise: a trashed one is a 404, as a missing one is.
+//
+// Grants are rows, so RLS decides who may change them: read to list, manage to grant or revoke.
 @Injectable()
 export class GatekeeperService {
 
@@ -21,110 +40,185 @@ export class GatekeeperService {
         private readonly audit:      AuditService,
     ) {}
 
-    async rank(principal: Principal, rid: Library.Resource.Rid): Promise<Gatekeeper.Role.Rank> {
-        return (await this.ranks(principal, [rid])).get(rid) ?? 0;
+
+
+    public async rank(principal: Principal, rid: Resource.Rid): Promise<Role.Rank> {
+
+        const ranks = await this.getRanks(principal, [rid]);
+
+        return ranks[rid];
     }
 
-    async can(principal: Principal, action: Gatekeeper.Action.Name, rid: Library.Resource.Rid): Promise<boolean> {
-        return Gatekeeper.Action.isAllowed(await this.rank(principal, rid), action);
+
+
+    public async can(principal: Principal, action: Action.Name, rid: Resource.Rid): Promise<boolean> {
+
+        const rank = await this.rank(principal, rid);
+
+        return Action.isAllowed(rank, action);
     }
 
-    /**
-     * NotFound if the principal can't even discover it (don't reveal it exists),
-     * Forbidden otherwise. Either way the refusal is recorded (audit `denied`).
-     */
-    async assert(principal: Principal, action: Gatekeeper.Action.Name, rid: Library.Resource.Rid): Promise<void> {
-        await this.assertAll(principal, action, new Set([rid]));
+
+
+    public async assert(principal: Principal, action: Action.Name, rid: Resource.Rid, options: AssertOptions = {}): Promise<void> {
+        await this.assertAll(principal, action, [rid], options);
     }
 
-    /** `assert` on each of these, in one query for any number: the first refused is recorded and throws, as `assert` does. */
-    async assertAll(principal: Principal, action: Gatekeeper.Action.Name, rids: Set<Library.Resource.Rid>): Promise<void> {
-        const ranks = await this.ranks(principal, [...rids]);
+
+
+    // The first refused is recorded and throws. One query for any number, and one more for liveness.
+    public async assertAll(
+        principal: Principal,
+        action:    Action.Name,
+        rids:      Iterable<Resource.Rid>,
+        options:   AssertOptions = {},
+    ): Promise<void> {
+
+        const { allowTrashed = false } = options;
+
+        const ranks = await this.getRanks(principal, rids);
 
         for (const rid of rids) {
-            const rank = ranks.get(rid) ?? 0;
+            const rank = ranks[rid];
 
-            if (Gatekeeper.Action.isAllowed(rank, action))
+            if (Action.isAllowed(rank, action))
                 continue;
 
-            await this.audit.recordDenied(principal, rid, action);
-
-            if (!Gatekeeper.Action.isAllowed(rank, 'discover'))
-                throw new NotFoundException('Not found');
-
-            throw new ForbiddenException(`Requires ${action} access`);
+            await this.refuse(principal, action, rid, rank);
         }
+
+        if (!allowTrashed)
+            await assertLive(rids);
     }
 
-    /** Which of these the principal may act on — one query for any number. */
-    async filter<R extends Library.Resource.Rid>(principal: Principal, action: Gatekeeper.Action.Name, rids: R[]): Promise<Set<R>> {
-        const ranks = await this.ranks(principal, rids);
 
-        return new Set(rids.filter((rid) => Gatekeeper.Action.isAllowed(ranks.get(rid) ?? 0, action)));
+
+    // Which of these the principal may act on. One query for any number.
+    public async filter<R extends Resource.Rid>(principal: Principal, action: Action.Name, rids: R[]): Promise<Set<R>> {
+
+        const ranks = await this.getRanks(principal, rids);
+
+        const allowed = new Set<R>();
+
+        for (const rid of rids)
+            if (Action.isAllowed(ranks[rid], action))
+                allowed.add(rid);
+
+        return allowed;
     }
 
-    // ── grants — rows, so RLS decides: read to list, manage to change ──────
 
-    async listGrants(principal: Principal, rid: Library.Resource.Rid): Promise<Gatekeeper.Grant[]> {
+
+    public async listGrants(principal: Principal, rid: Resource.Rid): Promise<Gatekeeper.Grant[]> {
+
         const rows = await this.repository.list(principal, rid);
 
         return rows.map(GatekeeperDB.RoleGrant.toDomain);
     }
 
-    async grant(
+
+
+    public async grant(
         principal: Principal,
-        rid:       Library.Resource.Rid,
+        rid:       Resource.Rid,
         subject:   Gatekeeper.Grant.Subject,
-        role:      Gatekeeper.Role.Name,
+        role:      Role.Name,
     ): Promise<Gatekeeper.Grant> {
+
         const row = await this.repository.put(principal, rid, subject, role);
 
         return GatekeeperDB.RoleGrant.toDomain(row);
     }
 
-    async revoke(principal: Principal, rid: Library.Resource.Rid, subject: Gatekeeper.Grant.Subject): Promise<void> {
+
+
+    public async revoke(principal: Principal, rid: Resource.Rid, subject: Gatekeeper.Grant.Subject): Promise<void> {
         await this.repository.revoke(principal, rid, subject);
     }
 
-    // ── internals ───────────────────────────────────────────────────────
 
-    private async ranks(principal: Principal, rids: Library.Resource.Rid[]): Promise<Map<Library.Resource.Rid, Gatekeeper.Role.Rank>> {
+
+    // Recorded either way (audit `denied`). NotFound if the principal can't even discover it: don't reveal it exists.
+    private async refuse(principal: Principal, action: Action.Name, rid: Resource.Rid, rank: Role.Rank): Promise<never> {
+
+        await this.audit.recordDenied(principal, rid, action);
+
+        if (!Action.isAllowed(rank, 'discover'))
+            throw new NotFoundException('Not found');
+
+        throw new ForbiddenException(`Requires ${action} access`);
+    }
+
+
+
+    private async getRanks(principal: Principal, rids: Iterable<Resource.Rid>): Promise<Record<Resource.Rid, Role.Rank>> {
+
         if (principal.type === 'service')
-            return new Map(rids.map((rid) => [rid, OWNER]));
+            return getOwnerRanks(rids);
 
-        const key = (rid: Library.Resource.Rid) => `${principal.userRid}|${rid}`;
-        const result = new Map<Library.Resource.Rid, Gatekeeper.Role.Rank>();
-        const missing: Library.Resource.Rid[] = [];
-
-        for (const rid of rids) {
-            const memo = RequestMemo.get(key(rid));
-
-            if (memo === undefined)
-                missing.push(rid);
-            else
-                result.set(rid, memo);
-        }
-
-        if (missing.length > 0) {
-            const fetched = await this.repository.effectiveRanks(Principal.SELF('gatekeeper.check'), principal.userRid, missing);
-
-            for (const rid of missing) {
-                const rank = fetched.get(rid) ?? 0;
-
-                result.set(rid, rank);
-                RequestMemo.set(key(rid), rank);
-            }
-        }
+        const ranks = await this.getGrantedRanks(principal.userRid, rids);
 
         // The user's own ranks are what's remembered; a scoped token gets no more than its scope allows.
-        if (principal.type === 'user' && principal.scope)
+        if (principal.type === 'user' && principal.scope) {
             for (const rid of rids) {
                 const cap = Gatekeeper.Scope.getRankCap(principal.scope, rid);
 
-                if (cap < result.get(rid)!)
-                    result.set(rid, cap);
+                if (cap < ranks[rid])
+                    ranks[rid] = cap;
             }
+        }
 
-        return result;
+        return ranks;
     }
+
+
+
+    // What the user's grants give, before any scope. Remembered ones first; the rest in one query, then remembered.
+    private async getGrantedRanks(userRid: Identity.User.Rid, rids: Iterable<Resource.Rid>): Promise<Record<Resource.Rid, Role.Rank>> {
+
+        const ranks: Record<Resource.Rid, Role.Rank> = {};
+        const missing: Resource.Rid[] = [];
+
+        for (const rid of rids) {
+            const remembered = RequestMemo.get(getMemoKey(userRid, rid));
+
+            if (remembered === undefined)
+                missing.push(rid);
+            else
+                ranks[rid] = remembered;
+        }
+
+        if (missing.length === 0)
+            return ranks;
+
+        const self    = Principal.SELF('gatekeeper.check');
+        const fetched = await this.repository.getEffectiveRanks(self, userRid, missing);
+
+        for (const rid of missing) {
+            const rank = fetched.get(rid) ?? NONE;
+
+            ranks[rid] = rank;
+
+            RequestMemo.set(getMemoKey(userRid, rid), rank);
+        }
+
+        return ranks;
+    }
+}
+
+
+
+function getOwnerRanks(rids: Iterable<Resource.Rid>): Record<Resource.Rid, Role.Rank> {
+
+    const ranks: Record<Resource.Rid, Role.Rank> = {};
+
+    for (const rid of rids)
+        ranks[rid] = OWNER;
+
+    return ranks;
+}
+
+
+function getMemoKey(userRid: Identity.User.Rid, rid: Resource.Rid): string {
+    return `${userRid}|${rid}`;
 }

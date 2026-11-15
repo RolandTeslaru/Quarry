@@ -14,9 +14,6 @@ export const CHECKOUT = '/work/repo';
 /** The workspace's environment: `transform`'s own, so nothing is written into the checkout. */
 export const VENV = `${TRANSFORM_USER.home}/venv`;
 
-/** What Python is told to run: the transform, its inputs by parameter as signed read URLs. Readable by `transform`. */
-export const JOB_FILE = '/work/job.json';
-
 /** Where Python writes each output's files, one folder per output parameter. */
 export const OUTPUTS = `${TRANSFORM_USER.home}/out`;
 

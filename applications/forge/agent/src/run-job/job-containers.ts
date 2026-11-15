@@ -7,6 +7,7 @@ import { StdioClient } from '@quarry/shared/server/stdio/stdio-client';
 const RUNTIME_IMAGES: Record<Forge.Recipe.RuntimeConfig['type'], string> = {
     'code-workspace': 'quarry/code-workspace-runtime',
     'data-connection': 'quarry/data-connection-runtime',
+    'holocron':        'quarry/holocron-runtime',
 };
 
 /** The runtime images' tag: the agent's release, so the two always match. */

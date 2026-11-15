@@ -5,7 +5,7 @@ import { StdioErrors, StdioServer } from '@quarry/shared/server/stdio/stdio-serv
 import { System } from '@quarry/shared/server/system';
 import { RuntimeModule } from './runtime.module';
 
-System.log.setAppName('OntologyIndexerRuntime');
+System.log.setAppName('HolocronRuntime');
 System.log.useStderr();
 
 const log = System.log.withContext('Runtime');
@@ -13,7 +13,7 @@ const log = System.log.withContext('Runtime');
 async function bootstrap(): Promise<void> {
     // Nest's own logger writes to stdout below error level, so only errors (stderr) are kept.
     const app = await NestFactory.createMicroservice(RuntimeModule, {
-        strategy: new StdioServer('ontology-indexer', [Forge.Runtime.Run.Request]),
+        strategy: new StdioServer('holocron', [Forge.Runtime.Run.Request]),
         logger:   ['error'],
     });
 

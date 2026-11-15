@@ -104,7 +104,7 @@ describe('build and recipe permissions', () => {
             expect(Object.keys(found.jobs)).toEqual([jobRid]);
             await expect(harness.jobs.getJob(who(), jobRid)).resolves.toMatchObject({ rid: jobRid });
 
-            const listed = await harness.forge.listBuilds(who(), { datasetRid: datasets.out, limit: 50 });
+            const listed = await harness.forge.listBuilds(who(), { resourceRid: datasets.out, limit: 50 });
 
             expect(listed.map((build) => build.rid)).toContain(buildRid);
         });
@@ -149,8 +149,8 @@ describe('build and recipe permissions', () => {
     describe('recipes', () => {
 
         it('the current recipe is visible to whoever can discover the dataset and its producer', async () => {
-            await expect(harness.forge.recipes.forDataset.get(discoverer, datasets.out, [MAIN])).resolves.toMatchObject({ rid: recipe.rid });
-            await expect(harness.forge.recipes.forDataset.get(outsider, datasets.out, [MAIN])).resolves.toBeNull();
+            await expect(harness.forge.recipes.forResource.get(discoverer, datasets.out, [MAIN])).resolves.toMatchObject({ rid: recipe.rid });
+            await expect(harness.forge.recipes.forResource.get(outsider, datasets.out, [MAIN])).resolves.toBeNull();
         });
 
         it('publishing needs write on the producer and the outputs: an editor may', async () => {

@@ -10,6 +10,7 @@ import { useDatabaseLogin } from '@quarry/platform-kernel/db/pool';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { requestLog } from '@quarry/platform-kernel/http/request-log';
 import { connectMicroserviceCalls } from '@quarry/platform-kernel/microservice/microservice-calls.module';
+import { TabularIndexDatabase } from './services/holocron/tabular/tabular-index.database';
 
 System.log.setAppName('Ontology');
 
@@ -24,6 +25,9 @@ delete process.env.QUARRY_BOOTSTRAP_ADMIN_EMAIL;
 async function bootstrap(): Promise<void> {
     // The main server migrates and sets this service's login: it answers its health check after both.
     await waitForServer();
+
+    // Holocron's tabular index store, on a server of its own: this service migrates it, the main server never connects there.
+    await TabularIndexDatabase.migrate();
 
     const app = await NestFactory.create<NestExpressApplication>(OntologyMicroserviceModule);
 

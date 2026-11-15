@@ -73,7 +73,6 @@ describe('Forge\'s durable events', () => {
 
         it('succeeded: forge:job:succeeded once, with the job as it finished — and catalog:dataset:updated for its output', async () => {
             const { job, out } = await scheduledJob();
-
             await harness.run(job);
 
             const succeeded = await getJobEvents(LISTENERS.jobSucceeded, job);
@@ -82,7 +81,9 @@ describe('Forge\'s durable events', () => {
             expect(succeeded[0].eventId).toBe(job.rid);
             expect(succeeded[0].payload.job).toMatchObject({ rid: job.rid, status: 'succeeded' });
             expect(await getJobEvents(LISTENERS.jobFailed, job)).toEqual([]);
-            expect(await getDatasetUpdates(out)).toMatchObject([{ payload: { transaction: { rid: Forge.Job.getOutputTransactions([job])[out], status: 'committed' } } }]);
+            const transaction = await harness.getJobTransaction(job, out);
+
+            expect(await getDatasetUpdates(out)).toMatchObject([{ payload: { transaction: { rid: transaction!.rid, status: 'committed' } } }]);
         });
 
         it('failed: forge:job:failed once, with its failure — and no new version', async () => {
@@ -102,7 +103,7 @@ describe('Forge\'s durable events', () => {
             const { job } = await scheduledJob();
 
             await harness.run(job);
-            await expect(harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null, incrementalStates: {} }))
+            await expect(harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null }))
                 .rejects.toBeInstanceOf(ConflictException);
 
             expect(await getJobEvents(LISTENERS.jobSucceeded, job)).toHaveLength(1);

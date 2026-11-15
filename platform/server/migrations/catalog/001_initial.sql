@@ -34,11 +34,12 @@ CREATE TABLE catalog.transaction (
     status        text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'committed', 'aborted')),
     sequence      bigint,                                     -- set on commit: 1, 2, 3… per branch
     schema        jsonb,                                      -- the resulting view's { columns, reader } (Catalog.ColumnSchema.Schema); NULL = unchanged
-    provenance    jsonb NOT NULL DEFAULT '{}',                -- e.g. { "syncRunRid": "…" }
+    provenance    jsonb NOT NULL,                             -- Catalog.Transaction.Provenance: { "type": "forge-job", "buildRid", "jobRid" } | { "type": "user-upload", "filename" } | …
     incremental   jsonb,                                      -- Catalog.Transaction.Incremental, on an incremental append: { column, state }
 
     started_by    identity.user_rid REFERENCES identity.user(rid),          -- NULL = service principal
     started_at    timestamptz NOT NULL DEFAULT now(),
+    expires_at    timestamptz,                                -- leased (a job's runtime): dead after this unless renewed. NULL = open until finished
     finished_at   timestamptz,
 
     FOREIGN KEY (dataset_rid, branch) REFERENCES catalog.branch (dataset_rid, name) ON DELETE CASCADE,

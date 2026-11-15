@@ -1,6 +1,5 @@
 import { z } from "zod"
 import { Dataset } from "../Dataset/Dataset"
-import { Foundations } from "../Foundations"
 import { MicroserviceCall } from "../Foundations/MicroserviceCall"
 import { ColumnSchema } from "./ColumnSchema"
 import { Transaction } from "./Transaction"
@@ -62,7 +61,7 @@ export namespace Microservice {
         export const Request = z.object({
             datasetRid: Dataset.Rid,
             type:       Transaction.Type,
-            provenance: z.record(z.string(), z.unknown()),
+            provenance: Transaction.Provenance.Schema,
         })
         export type  Request = z.infer<typeof Request>
 
@@ -120,45 +119,6 @@ export namespace Microservice {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** A transaction on each dataset, all opened in one database transaction or none — a build's outputs. */
-    export namespace OpenTransactions {
-        export const PATTERN = "catalog.open-transactions"
-
-        export const Request = z.object({
-            openings: z.record(Dataset.Rid, Transaction.Opening.Schema),
-            branch:   Foundations.Branch,
-        })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = z.record(Dataset.Rid, Transaction.Schema)
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** Commits these open transactions — one per dataset — in one database transaction, each with the schema staged on it. */
-    export namespace CommitTransactions {
-        export const PATTERN = "catalog.commit-transactions"
-
-        export const Request = z.object({
-            transactions:      z.record(Dataset.Rid, Transaction.Rid),
-            incrementalStates: Transaction.Incremental.States,        // how far each incremental one got, committed with it
-        })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = z.object({})
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** How far each dataset's incremental writer got: its newest committed mark, since the dataset's newest snapshot. Null if there's none. */
-    export namespace GetIncrementalStates {
-        export const PATTERN = "catalog.get-incremental-states"
-
-        export const Request = z.object({ datasetRids: Dataset.Rid.array() })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = Transaction.Incremental.States
-        export type  Response = z.infer<typeof Response>
-    }
-
     /** Each dataset's newest committed transaction on main — its current version, and what wrote it (`provenance`). Null if it has none. */
     export namespace GetLatestTransactions {
         export const PATTERN = "catalog.get-latest-transactions"
@@ -181,17 +141,6 @@ export namespace Microservice {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Aborts the open ones among these — one per dataset; finished ones are skipped, so it's safe to repeat. */
-    export namespace AbortTransactions {
-        export const PATTERN = "catalog.abort-transactions"
-
-        export const Request = z.object({ transactions: z.record(Dataset.Rid, Transaction.Rid) })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = z.object({})
-        export type  Response = z.infer<typeof Response>
-    }
-
     export const Calls = {
         createDataset:     CreateDataset,
         get:               Get,
@@ -202,10 +151,6 @@ export namespace Microservice {
         commitTransaction: CommitTransaction,
         abortTransaction:  AbortTransaction,
         assertNotEmpty:     AssertNotEmpty,
-        openTransactions:   OpenTransactions,
-        commitTransactions: CommitTransactions,
-        abortTransactions:  AbortTransactions,
-        getIncrementalStates: GetIncrementalStates,
         getLatestTransactions: GetLatestTransactions,
         getSchemas:         GetSchemas,
     } satisfies MicroserviceCall.Calls

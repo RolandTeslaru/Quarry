@@ -31,7 +31,7 @@ export class TransactionService {
         principal:  Principal,
         datasetRid: Dataset.Rid,
         type:       Catalog.Transaction.Type,
-        provenance: Record<string, unknown> = {},
+        provenance: Catalog.Transaction.Provenance,
         branch = Foundations.MAIN_BRANCH,
     ): Promise<Catalog.Transaction> {
         const row = await this.repository.open(principal, datasetRid, {
@@ -45,29 +45,38 @@ export class TransactionService {
     }
 
     /**
-     * One transaction on each dataset, in one database transaction: all open,
-     * or none (a dataset already being written is a 409). In the order given.
+     * One leased transaction on each dataset, in one database transaction: all open, or none (a dataset already
+     * being written is a 409). Its writer renews them (`heartbeatBatch`) until it commits or aborts them. Their
+     * provenance is the opener's token's — a Forge job's — or else a person's, through this API.
      */
     public async openBatch(
-        principal: Principal,
-        openings:  (Catalog.Transaction.Opening & { datasetRid: Dataset.Rid })[],
+        principal: Principal.User,
+        openings:  Record<Dataset.Rid, Catalog.Transaction.Opening>,
         branch = Foundations.MAIN_BRANCH,
     ): Promise<Catalog.Transaction[]> {
-        const values = openings.map((opening) => ({
-            rid:        Catalog.Transaction.createRid(),
-            datasetRid: opening.datasetRid,
-            type:       opening.type,
-            provenance: opening.provenance,
-            incrementalColumn: opening.type === 'append' ? opening.incrementalColumn : null,
-        }));
 
-        const rows = await this.repository.openBatch(principal, branch, values);
-        const byRid: Record<Catalog.Transaction.Rid, Catalog.Transaction> = {};
+        const provenance = principal.provenance ?? { type: 'user-api' };
 
-        for (const row of rows)
-            byRid[row.rid] = CatalogDB.Transaction.toDomain(row);
+        const rows = await this.repository.openBatch(
+            principal, 
+            branch, 
+            Object.entries(openings).map(([datasetRid, opening]) => ({
+                rid:               Catalog.Transaction.createRid(),
+                datasetRid:        datasetRid as Dataset.Rid,
+                type:              opening.type,
+                provenance,
+                incrementalColumn: opening.type === 'append' ? opening.incrementalColumn : null,
+            }))
+        )
 
-        return values.map((value) => byRid[value.rid]);
+        return rows.map(CatalogDB.Transaction.toDomain);
+    }
+
+
+
+    /** Renews their leases, all or none: 409 once one has lapsed or finished. */
+    public async heartbeatBatch(principal: Principal, transactions: Record<Dataset.Rid, Catalog.Transaction.Rid>): Promise<void> {
+        await this.repository.heartbeatBatch(principal, this.getAddresses(transactions));
     }
 
     /** Adds stored files to the transaction (or removes logical paths from the view). */
@@ -115,9 +124,19 @@ export class TransactionService {
         return sequence;
     }
 
-    /** Commits these open transactions in one database transaction (or the caller's), each with the schema staged on it and, if incremental, how far it got. */
-    async commitBatch(principal: Principal, transactions: (Pick<Catalog.Transaction, 'rid' | 'datasetRid'> & { incrementalState?: string | null })[]): Promise<void> {
-        await this.repository.commitBatch(principal, transactions);
+    /** Commits these open transactions in one database transaction, each with the schema staged on it and, if incremental, how far it got. */
+    public async commitBatch(
+        principal:         Principal,
+        transactions:      Record<Dataset.Rid, Catalog.Transaction.Rid>,
+        incrementalStates: Catalog.Transaction.Incremental.States = {},
+    ): Promise<void> {
+
+        const committing = [];
+
+        for (const address of this.getAddresses(transactions))
+            committing.push({ ...address, incrementalState: incrementalStates[address.datasetRid] });
+
+        await this.repository.commitBatch(principal, committing);
         await this.durableDatasetUpdatedEvent.relay();
     }
 
@@ -137,8 +156,8 @@ export class TransactionService {
     }
 
     /** Aborts the open ones among these, in one database transaction; finished ones are skipped, so it's safe to repeat. */
-    public async abortBatch(principal: Principal, transactions: Pick<Catalog.Transaction, 'rid' | 'datasetRid'>[]): Promise<void> {
-        await this.repository.abortBatch(principal, transactions);
+    public async abortBatch(principal: Principal, transactions: Record<Dataset.Rid, Catalog.Transaction.Rid>): Promise<void> {
+        await this.repository.abortBatch(principal, this.getAddresses(transactions));
     }
 
     /** Works on a trashed dataset — aborting is how a writer cleans up after one. */
@@ -162,5 +181,18 @@ export class TransactionService {
     /** Transactions aborted within the last `days` — their storage prefixes are swept (idempotently). */
     async getRecentlyAborted(principal: Principal.Service, days: number): Promise<Pick<CatalogDB.Transaction.Row, 'rid' | 'dataset_rid'>[]> {
         return this.repository.recentlyAborted(principal, days);
+    }
+
+
+
+    // Addressed by dataset, as callers hold them; the repository matches each transaction with its dataset.
+    private getAddresses(transactions: Record<Dataset.Rid, Catalog.Transaction.Rid>): { datasetRid: Dataset.Rid; rid: Catalog.Transaction.Rid }[] {
+
+        const addresses = [];
+
+        for (const [datasetRid, rid] of Object.entries(transactions))
+            addresses.push({ datasetRid: datasetRid as Dataset.Rid, rid });
+
+        return addresses;
     }
 }

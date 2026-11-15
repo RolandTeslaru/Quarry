@@ -170,7 +170,7 @@ export class DataConnectionHarness {
         const { jobs } = await Forge.API.createBuild(await this.getApi(principal, requireEnv('FORGE_URL')), {
             branch:           Foundations.MAIN_BRANCH,
             fallbackBranches: [],
-            target:           { type: 'manual', datasetRids: [sync.outputDatasetRid] },
+            target:           { type: 'manual', resourceRids: [sync.outputDatasetRid] },
             forceBuild:       true,
         });
         const [job] = Object.values(jobs);

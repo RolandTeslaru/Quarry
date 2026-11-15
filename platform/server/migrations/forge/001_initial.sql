@@ -63,7 +63,7 @@ CREATE TABLE forge.build (
     rid               forge.build_rid PRIMARY KEY,
     branch            text NOT NULL,
     fallback_branches text[] NOT NULL DEFAULT '{}',
-    target            jsonb NOT NULL,             -- Forge.Build.Target: { type, datasetRids, inputRids? }
+    target            jsonb NOT NULL,             -- Forge.Build.Target: { type, resourceRids, inputRids? }
     plan              jsonb NOT NULL,             -- Forge.Build.Plan: { roots, children } — fixed at creation
     force_build       boolean NOT NULL DEFAULT false,
     on_job_failure    text NOT NULL DEFAULT 'cancel-descendants' CHECK (on_job_failure IN ('cancel-descendants', 'cancel-build')),
@@ -75,7 +75,7 @@ CREATE TABLE forge.build (
     CHECK ((status = 'running') = (finished_at IS NULL))
 );
 
-CREATE INDEX build_target  ON forge.build USING gin ((target -> 'datasetRids'));   -- builds of this dataset
+CREATE INDEX build_target  ON forge.build USING gin ((target -> 'resourceRids'));  -- builds of this resource
 CREATE INDEX build_latest  ON forge.build (created_at DESC);
 
 CREATE TABLE forge.job (
@@ -87,7 +87,6 @@ CREATE TABLE forge.job (
     attempt       integer NOT NULL DEFAULT 1 CHECK (attempt >= 1),
     failure       jsonb,                          -- { message }
     inputs        jsonb,                          -- { <dataset rid>: <sequence> }: the versions it reads, pinned when it's claimed
-    outputs       jsonb NOT NULL,                 -- { <resource rid>: Forge.Job.Output }: each output's version, opened when the build is created
     scheduled_at  timestamptz,                    -- may run from here: a root at initialization, a child when its last parent finished — its message added to durable.outbox
     started_at    timestamptz,                    -- a ForgeAgent took it
     heartbeat_at  timestamptz,                    -- not indexed, so heartbeats stay HOT updates
@@ -96,6 +95,19 @@ CREATE TABLE forge.job (
     CHECK (status NOT IN ('running', 'succeeded', 'failed') OR started_at IS NOT NULL),
     UNIQUE (build_rid, recipe_rid)                -- one job per node of the plan
 );
+
+-- Which job will write each resource on a branch: taken for every output of a build when it's created, all or none,
+-- and released when the job finishes. Another build of one of them is refused meanwhile. Forge's alone: what the job
+-- writes into (a Catalog transaction, an index version) is opened by its owner only when the job is claimed.
+CREATE TABLE forge.output_lock (
+    resource_rid  foundations.rid NOT NULL REFERENCES library.resource (rid) ON DELETE CASCADE,
+    branch        text NOT NULL,
+    build_rid     forge.build_rid NOT NULL REFERENCES forge.build(rid) ON DELETE CASCADE,
+    job_rid       forge.job_rid NOT NULL REFERENCES forge.job(rid) ON DELETE CASCADE,
+    PRIMARY KEY (resource_rid, branch)
+);
+
+CREATE INDEX output_lock_job ON forge.output_lock (job_rid);
 
 -- ── row-level security (gatekeeper/001_initial.sql explains the setup) ─────
 --
@@ -111,7 +123,7 @@ $$;
 
 CREATE FUNCTION forge.targets_of(p_build text) RETURNS text[]
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-    SELECT ARRAY(SELECT jsonb_array_elements_text(target -> 'datasetRids')) FROM forge.build WHERE rid = p_build
+    SELECT ARRAY(SELECT jsonb_array_elements_text(target -> 'resourceRids')) FROM forge.build WHERE rid = p_build
 $$;
 
 -- Discover on any target.
@@ -149,12 +161,12 @@ CREATE POLICY unpoint  ON forge.current_recipe FOR DELETE TO quarry_user USING (
 
 ALTER TABLE forge.build ENABLE ROW LEVEL SECURITY;
 CREATE POLICY discover ON forge.build FOR SELECT TO quarry_user
-    USING (forge.sees(ARRAY(SELECT jsonb_array_elements_text(target -> 'datasetRids'))));
+    USING (forge.sees(ARRAY(SELECT jsonb_array_elements_text(target -> 'resourceRids'))));
 CREATE POLICY create_  ON forge.build FOR INSERT TO quarry_user
-    WITH CHECK (forge.writes(ARRAY(SELECT jsonb_array_elements_text(target -> 'datasetRids'))));
+    WITH CHECK (forge.writes(ARRAY(SELECT jsonb_array_elements_text(target -> 'resourceRids'))));
 CREATE POLICY change   ON forge.build FOR UPDATE TO quarry_user
-    USING (forge.writes(ARRAY(SELECT jsonb_array_elements_text(target -> 'datasetRids'))))
-    WITH CHECK (forge.writes(ARRAY(SELECT jsonb_array_elements_text(target -> 'datasetRids'))));
+    USING (forge.writes(ARRAY(SELECT jsonb_array_elements_text(target -> 'resourceRids'))))
+    WITH CHECK (forge.writes(ARRAY(SELECT jsonb_array_elements_text(target -> 'resourceRids'))));
 
 ALTER TABLE forge.job ENABLE ROW LEVEL SECURITY;
 CREATE POLICY discover ON forge.job FOR SELECT TO quarry_user USING (forge.sees(forge.targets_of(build_rid)));
@@ -162,10 +174,17 @@ CREATE POLICY create_  ON forge.job FOR INSERT TO quarry_user WITH CHECK (forge.
 CREATE POLICY change   ON forge.job FOR UPDATE TO quarry_user
     USING (forge.writes(forge.targets_of(build_rid))) WITH CHECK (forge.writes(forge.targets_of(build_rid)));
 
+-- Taken with write on the resource, as a build is; released by whoever may change the build.
+ALTER TABLE forge.output_lock ENABLE ROW LEVEL SECURITY;
+CREATE POLICY discover ON forge.output_lock FOR SELECT TO quarry_user USING (gatekeeper.can(resource_rid, 'discover'));
+CREATE POLICY take     ON forge.output_lock FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(resource_rid, 'write'));
+CREATE POLICY release  ON forge.output_lock FOR DELETE TO quarry_user USING (forge.writes(forge.targets_of(build_rid)));
+
 GRANT USAGE ON SCHEMA forge TO main_user;
 GRANT SELECT, INSERT ON forge.recipe, forge.recipe_input_dataset, forge.recipe_output TO main_user;
 GRANT SELECT, INSERT, DELETE ON forge.current_recipe TO main_user;
 GRANT SELECT, INSERT, UPDATE ON forge.build, forge.job TO main_user;
+GRANT SELECT, INSERT, DELETE ON forge.output_lock TO main_user;
 
 -- ── the service's roles: forge_service, forge_user (foundations.create_service_roles) ──
 -- No resource types of its own: recipes, builds and jobs aren't Library resources.

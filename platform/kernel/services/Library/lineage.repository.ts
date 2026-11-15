@@ -48,15 +48,16 @@ export class LineageRepository extends Repository(LibraryDB.database) {
         return this.walk([rid], branch, walk, 'downstream_rid', 'upstream_rid');
     }
 
-    /** What feeds any of these resources, in one walk from all of them. */
+    /** What feeds any of these resources, in one walk from all of them: only through resources of these types, if given. */
     @Transactional()
     public async getUpstreamOfMany(
         principal: Principal,
         rids:      Library.Resource.Rid[],
         branch:    Foundations.Branch,
         walk:      Library.Lineage.Walk,
+        types?:    Library.Resource.Type[],
     ): Promise<LibraryDB.LineageGraph.Rows> {
-        return this.walk(rids, branch, walk, 'downstream_rid', 'upstream_rid');
+        return this.walk(rids, branch, walk, 'downstream_rid', 'upstream_rid', types);
     }
 
     @Transactional()
@@ -148,21 +149,29 @@ export class LineageRepository extends Repository(LibraryDB.database) {
         walk:   Library.Lineage.Walk,
         from:   'upstream_rid' | 'downstream_rid',
         to:     'upstream_rid' | 'downstream_rid',
+        types?: Library.Resource.Type[],
     ): Promise<LibraryDB.LineageGraph.Rows> {
         const edges: LibraryDB.LineageEdge.Row[] = [];
         const visited = new Set<Library.Resource.Rid>(rids);
         let frontier = new Set<Library.Resource.Rid>(rids);
 
+        // The resource each edge leads to: the one a type filter applies to.
+        const next = to === 'upstream_rid' ? 'upstream' : 'downstream';
+
         for (let hop = 0; (walk.depth === null || hop < walk.depth) && frontier.size > 0; hop += 1) {
-            const rows = await this.trx
+            let query = this.trx
                 .selectFrom('library.lineage_edge as edge')
                 .innerJoin('library.resource as upstream', 'upstream.rid', 'edge.upstream_rid')
                 .innerJoin('library.resource as downstream', 'downstream.rid', 'edge.downstream_rid')
                 .selectAll('edge')
                 .where('edge.branch', '=', branch)
                 .where(`edge.${from}`, 'in', [...frontier])
-                .$if(!walk.includeTrashed, (query) => query.where(isLive(`edge.${to}`)))
-                .execute();
+                .$if(!walk.includeTrashed, (query) => query.where(isLive(`edge.${to}`)));
+
+            if (types)
+                query = query.where(`${next}.type`, 'in', types);
+
+            const rows = await query.execute();
 
             frontier = new Set();
 

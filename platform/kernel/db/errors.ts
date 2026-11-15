@@ -19,12 +19,13 @@ const BY_SQLSTATE: Record<string, () => HttpException> = {
     '22P02': () => new BadRequestException('Malformed value'),
     'P0001': () => new BadRequestException('Not allowed here'),      // RAISE EXCEPTION in our triggers
     '42501': () => new ForbiddenException('Not allowed'),            // a row-level security policy refused the write
+    '42P07': () => new ConflictException('Already exists'),          // a table that exists: Holocron's open index version
 };
 
 // What a request can cause on its own (a duplicate name, a RID that doesn't exist, a
 // trigger's or RLS's refusal) — logged as warnings. Anything else means our SQL or
 // schema is wrong (requests are validated before they get here) — logged as errors.
-const CLIENT_CAUSED = new Set(['23505', '23503', 'P0001', '42501']);
+const CLIENT_CAUSED = new Set(['23505', '23503', 'P0001', '42501', '42P07']);
 
 const log = System.log.withContext('Database');
 

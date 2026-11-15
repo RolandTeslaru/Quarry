@@ -25,16 +25,26 @@ export namespace Process {
         readonly user?:    { readonly uid: number; readonly gid: number };
         /** Each line the child writes on file descriptor 3 (`QUARRY_EVENTS_FD`), if it has one. */
         readonly onEvent?: (line: string) => void;
+        /** Written to its stdin, which is then closed. Unset: it gets no stdin. */
+        readonly stdin?:   string;
     }
 
     /** Runs the step, each line it prints relayed as a `log` event. Throws a Failure unless it exits with 0. */
     export async function run(step: Step): Promise<void> {
+        const stdin = step.stdin === undefined ? 'ignore' : 'pipe';
+
         const child = spawn(step.command, step.args, {
             ...step.user,
             cwd:   step.cwd,
             env:   step.env,
-            stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+            stdio: [stdin, 'pipe', 'pipe', 'pipe'],
         });
+
+        // A child that exits before reading all of it breaks the pipe: its exit code is the failure to report.
+        if (step.stdin !== undefined) {
+            child.stdin!.on('error', () => {});
+            child.stdin!.end(step.stdin);
+        }
 
         // All piped, so none is null: stdout, stderr, and the events pipe on file descriptor 3.
         const stdout = child.stdio[1] as Readable;

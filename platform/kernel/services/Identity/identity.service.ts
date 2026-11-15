@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { jwtVerify, SignJWT } from 'jose';
-import { Foundations, Gatekeeper, Identity } from '@quarry/shared/domain';
+import { type Catalog, Foundations, Gatekeeper, Identity } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
@@ -10,6 +10,12 @@ import { GroupRepository } from './group.repository';
 
 /** How long a minted token works: a working day. */
 const USER_TOKEN_TTL_MS = 12 * 60 * 60_000;
+
+/** What a minted token carries besides who and why. */
+export interface MintedClaims {
+    readonly scope?:      Gatekeeper.Scope;
+    readonly provenance?: Catalog.Transaction.Provenance;
+}
 
 /**
  * Who is in the workspace, and the tokens that prove who's acting: a person's own, from GoTrue, and those minted
@@ -32,10 +38,10 @@ export class IdentityService {
     /**
      * The member a token proves, as requests act: 401 if it's invalid or expired, 403 if they aren't an active
      * member. A minted token's `quarry_via` names its work; its `quarry_scope` caps it (Gatekeeper.Scope), and a
-     * scoped token is never an admin.
+     * scoped token is never an admin. Its `quarry_provenance` is what its work records on what it writes.
      */
     async verifyUserToken(token: string): Promise<Principal.User> {
-        let claims: { sub?: string; email?: unknown; quarry_via?: unknown; quarry_scope?: unknown };
+        let claims: { sub?: string; email?: unknown; quarry_via?: unknown; quarry_scope?: unknown; quarry_provenance?: unknown };
 
         try {
             ({ payload: claims } = await jwtVerify(token, this.secret ??= new TextEncoder().encode(requireEnv('GOTRUE_JWT_SECRET')), { audience: 'authenticated' }));
@@ -60,10 +66,11 @@ export class IdentityService {
         if (!member || member.deactivated_at)
             throw new ForbiddenException('Not a member of this workspace');
 
-        const via = typeof claims.quarry_via === 'string' ? claims.quarry_via : undefined;
+        const via        = typeof claims.quarry_via === 'string' ? claims.quarry_via : undefined;
+        const provenance = claims.quarry_provenance as Catalog.Transaction.Provenance | undefined;     // only ever minted here
 
         if (claims.quarry_scope === undefined)
-            return { type: 'user', userRid: member.rid, workspaceRole: member.workspace_role, via };
+            return { type: 'user', userRid: member.rid, workspaceRole: member.workspace_role, via, provenance };
 
         const scope = Gatekeeper.Scope.Schema.safeParse(claims.quarry_scope);
 
@@ -71,16 +78,27 @@ export class IdentityService {
             throw new UnauthorizedException('Invalid token scope');
 
         // A scoped token does work for its user within the scope: never what only an admin may.
-        return { type: 'user', userRid: member.rid, workspaceRole: 'member', via, scope: scope.data };
+        return { type: 'user', userRid: member.rid, workspaceRole: 'member', via, scope: scope.data, provenance };
     }
 
     /**
      * A token for a user, for work done as them outside their request — a job, a check run, an IDE session. `via`
-     * names the work; a scope caps it to those resources. It works for a working day, and only while they're an
-     * active member.
+     * names the work; a scope caps it to those resources, and provenance is what it records on what it writes (a
+     * Forge job's). It works for a working day, and only while they're an active member.
      */
-    async mintUserToken(userRid: Identity.User.Rid, via: string, scope?: Gatekeeper.Scope): Promise<string> {
-        return new SignJWT(scope ? { quarry_via: via, quarry_scope: scope } : { quarry_via: via })
+    async mintUserToken(userRid: Identity.User.Rid, via: string, minted: MintedClaims = {}): Promise<string> {
+
+        const { scope, provenance } = minted;
+
+        const claims: Record<string, unknown> = { quarry_via: via };
+
+        if (scope)
+            claims.quarry_scope = scope;
+
+        if (provenance)
+            claims.quarry_provenance = provenance;
+
+        return new SignJWT(claims)
             .setProtectedHeader({ alg: 'HS256' })
             .setSubject(Foundations.Rid.parse(userRid).locator)
             .setAudience('authenticated')

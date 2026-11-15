@@ -1,5 +1,5 @@
 import { Table } from '@quarry/standard-ui/foundations/table'
-import type { Dataset, Forge } from '@quarry/shared/domain'
+import type { Forge, Library } from '@quarry/shared/domain'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { ResourceLink } from '@/components/ResourceLink'
@@ -29,7 +29,7 @@ export function BuildTable({ builds }: BuildTableProps) {
                         </Table.Cell>
                         <Table.Cell>
                             <div className='flex flex-wrap gap-x-3 gap-y-1'>
-                                {build.target.datasetRids.map(rid => <TargetDataset key={rid} rid={rid} />)}
+                                {build.target.resourceRids.map(rid => <TargetResource key={rid} rid={rid} />)}
                             </div>
                         </Table.Cell>
                         <Table.Cell>{build.branch}</Table.Cell>
@@ -42,12 +42,12 @@ export function BuildTable({ builds }: BuildTableProps) {
     )
 }
 
-interface TargetDatasetProps {
-    rid: Dataset.Rid
+interface TargetResourceProps {
+    rid: Library.Resource.Rid
 }
 
 /** A target by name, linking to it — its library path is fetched once and cached. */
-function TargetDataset({ rid }: TargetDatasetProps) {
+function TargetResource({ rid }: TargetResourceProps) {
     const [resource] = LibrarySDK.useWith(
         state => state.resources[rid],
         query => [query.path(rid)],

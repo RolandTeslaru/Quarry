@@ -6,7 +6,6 @@ import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
-import { RequireLive } from '@quarry/platform-kernel/db/liveness';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -118,18 +117,18 @@ export class CodeWorkspaceService {
 
     @RequireUserPrincipal('Only users have sessions')
     @SecurityGate('read')
-    async openSession(principal: Principal.User, @RequireLive() rid: CodeWorkspace.Rid): Promise<string> {
+    async openSession(principal: Principal.User, rid: CodeWorkspace.Rid): Promise<string> {
         return this.worker.openSession(rid, principal.userRid);
     }
 
     @RequireUserPrincipal('Only users have sessions')
     @SecurityGate('read')
-    async restartSession(principal: Principal.User, @RequireLive() rid: CodeWorkspace.Rid): Promise<string> {
+    async restartSession(principal: Principal.User, rid: CodeWorkspace.Rid): Promise<string> {
         return this.worker.restartSession(rid, principal.userRid);
     }
 
     @SecurityGate('read')
-    async getSessionCredentials(principal: Principal.Delegate, @RequireLive() workspaceRid: CodeWorkspace.Rid): Promise<CodeWorkspace.API.Internal.SessionCredentials.Response> {
+    async getSessionCredentials(principal: Principal.Delegate, workspaceRid: CodeWorkspace.Rid): Promise<CodeWorkspace.API.Internal.SessionCredentials.Response> {
         const user = await this.identity.getUser(principal, principal.userRid);
 
         return {

@@ -1,17 +1,28 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
-import { Dataset, Forge, Foundations, Library } from '@quarry/shared/domain';
+import { type Catalog, type Dataset, Forge, type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogClient } from '@quarry/platform-kernel/microservice/clients';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { JobService } from '../job/job.service';
+import { type BuiltWith, JobService } from '../job/job.service';
 import { RecipeService } from '../recipe/recipe.service';
 
-/**
- * Whether datasets are what their recipes would compute now (`Library.Lineage.Staleness`). Worked out on
- * each read, never stored: over the datasets' lineage, from each one's current recipe, its newest version
- * (Catalog), and the job that wrote it — its recipe and the input versions it read. Reached as `forge.staleness`.
- */
+import Build = Forge.Build;
+import Recipe = Forge.Recipe;
+import Lineage = Library.Lineage;
+import Resource = Library.Resource;
+
+
+// Whether datasets are what their recipes would compute now. Worked out on every read, never stored. get() in order:
+//
+//   1. Walk each dataset's lineage up, through datasets only.
+//   2. Read, for every dataset on the way: its current recipe, its newest version, and the job and recipe that
+//      built that version.
+//   3. Give each its reasons: never built, its recipe's logic changed since, or an input moved on since the job
+//      pinned it. What no recipe builds is never stale.
+//   4. Count how far up each one's nearest stale dataset is.
+//
+// A build asks getDatasetsToRebuild: the stale datasets it writes, and every dataset it writes below them.
 @Injectable()
 export class StalenessService {
 
@@ -22,93 +33,149 @@ export class StalenessService {
         private readonly library: LibraryService,
     ) {}
 
-    /**
-     * The datasets' staleness, measured against everything upstream of them: their lineage on the first of
-     * `branches`, each one's recipe on the first of `branches` with one — as a build finds them.
-     */
-    public async get(principal: Principal, datasetRids: Dataset.Rid[], branches: Foundations.Branch[]): Promise<Record<Dataset.Rid, Library.Lineage.Staleness>> {
-        // 1. The datasets and everything feeding them: their lineage, all the way up.
-        const graph = await this.library.lineage.getUpstreamOfMany(principal, datasetRids, branches[0], Library.Lineage.Walk.ALL_THE_WAY);
-        const datasets: Dataset.Rid[] = [];
 
-        for (const resource of Object.values(graph.resources))
-            if (resource.type === 'dataset')
-                datasets.push(resource.rid as Dataset.Rid);
 
-        // 2. Each one's current recipe and newest version, and — for one a recipe builds — the job that wrote it, with that job's recipe.
-        const recipes = await this.recipes.forDataset.getMany(principal, datasets, branches);
-        const latest = await this.catalog.getLatestTransactions(principal, { datasetRids: datasets });
-        const writtenBy: Record<Dataset.Rid, Forge.Job.Rid> = {};
-        const writers: Record<Dataset.Rid, { job: Forge.Job; recipe: Forge.Recipe }> = {};
+    public async get(principal: Principal, datasetRids: Dataset.Rid[], branches: Foundations.Branch[]): Promise<Record<Dataset.Rid, Lineage.Staleness>> {
 
-        for (const datasetRid of datasets) {
-            const jobRid = Forge.Job.Rid.safeParse(latest[datasetRid]?.provenance.jobRid);
+        const graph = await this.library.lineage.getUpstreamOfMany(
+            principal,
+            datasetRids,
+            branches[0],
+            Lineage.Walk.ALL_THE_WAY,
+            ['dataset'],
+        );
 
-            if (recipes[datasetRid] && jobRid.success)
-                writtenBy[datasetRid] = jobRid.data;
+        const upstream = Object.keys(graph.resources) as Dataset.Rid[];
+
+        const recipes   = await this.recipes.forResource.getMany(principal, upstream, branches);
+        const versions  = await this.catalog.getLatestTransactions(principal, { datasetRids: upstream });
+        const builtWith = await this.jobs.getBuiltWith(principal, versions);
+
+        const reasons:       Record<Resource.Rid, Lineage.Staleness.Reason[]> = {};
+        const changedInputs: Record<Resource.Rid, Dataset.Rid[]> = {};
+
+        for (const rid of upstream) {
+            changedInputs[rid] = this.getChangedInputs(recipes[rid], builtWith[rid], versions);
+            reasons[rid]       = this.getReasons(rid, recipes[rid], builtWith[rid], changedInputs[rid]);
         }
 
-        const jobs = await this.jobs.getJobs(principal, Object.values(writtenBy));
-        const writerRecipeRids: Forge.Recipe.Rid[] = [];
+        const distances = Lineage.Staleness.getDistances(graph, reasons);
+        const staleness: Record<Dataset.Rid, Lineage.Staleness> = {};
 
-        for (const job of Object.values(jobs))
-            writerRecipeRids.push(job.recipeRid);
-
-        const writerRecipes = await this.recipes.getMany(principal, writerRecipeRids);
-
-        for (const datasetRid of Object.keys(writtenBy) as Dataset.Rid[]) {
-            const job = jobs[writtenBy[datasetRid]];
-
-            if (job)
-                writers[datasetRid] = { job, recipe: writerRecipes[job.recipeRid] };
-        }
-
-        // 3. Each one's own reasons, against its recipe and its inputs' newest versions. What no recipe builds has none.
-        const reasons: Record<Library.Resource.Rid, Library.Lineage.Staleness.Reason[]> = {};
-        const changedInputs: Record<Library.Resource.Rid, Dataset.Rid[]> = {};
-
-        for (const rid of Object.keys(graph.resources) as Library.Resource.Rid[]) {
-            reasons[rid] = [];
-            changedInputs[rid] = [];
-        }
-
-        for (const datasetRid of datasets) {
-            const recipe = recipes[datasetRid];
-            const writer = writers[datasetRid];
-
-            if (!recipe)
-                continue;
-
-            if (!writer) {
-                reasons[datasetRid].push('never-built');
-                continue;
-            }
-
-            if (!isDeepStrictEqual(Forge.Recipe.getComputation(writer.recipe, datasetRid), Forge.Recipe.getComputation(recipe, datasetRid)))
-                reasons[datasetRid].push('logic-changed');
-
-            // Its own output read back isn't an input that moved; an input it didn't read then is new logic, caught above.
-            for (const inputRid of recipe.inputDatasetRids) {
-                if (recipe.outputs[inputRid])
-                    continue;
-
-                const read = writer.job.inputs?.[inputRid];
-
-                if (read !== undefined && read !== latest[inputRid]?.sequence)
-                    changedInputs[datasetRid].push(inputRid);
-            }
-
-            if (changedInputs[datasetRid].length > 0)
-                reasons[datasetRid].push('inputs-changed');
-        }
-
-        // 4. How far up each one's nearest stale dataset is.
-        const distances = Library.Lineage.Staleness.getDistances(graph, reasons);
-        const staleness: Record<Dataset.Rid, Library.Lineage.Staleness> = {};
-
-        for (const datasetRid of datasetRids)
-            staleness[datasetRid] = { reasons: reasons[datasetRid], changedInputs: changedInputs[datasetRid], distance: distances[datasetRid] };
+        datasetRids.forEach((rid) => {
+            staleness[rid] = {
+                reasons:       reasons[rid],
+                changedInputs: changedInputs[rid],
+                distance:      distances[rid],
+            };
+        });
 
         return staleness;
+    }
+
+
+
+    public async getDatasetsToRebuild(
+        principal: Principal,
+        plan:      Build.Plan,
+        recipes:   Record<Recipe.Rid, Recipe>,
+        branches:  Foundations.Branch[],
+    ): Promise<Set<Dataset.Rid>> {
+
+        const producers = this.getProducers(recipes);
+        const datasets  = Object.keys(producers) as Dataset.Rid[];
+        const staleness = await this.get(principal, datasets, branches);
+        const rebuild   = new Set<Dataset.Rid>();
+
+        for (const rid of datasets) {
+            if (staleness[rid].reasons.length === 0)
+                continue;
+
+            rebuild.add(rid);
+
+            // Below a stale dataset, an input is about to change.
+            for (const child of Build.Plan.getDescendants(plan, producers[rid].rid))
+                for (const output of this.getDatasetOutputs(recipes[child]))
+                    rebuild.add(output);
+        }
+
+        return rebuild;
+    }
+
+
+
+    // What no recipe builds is never stale; a version no job built was never built by its recipe.
+    private getReasons(rid: Dataset.Rid, recipe: Recipe | undefined, built: BuiltWith | undefined, changedInputs: Dataset.Rid[]): Lineage.Staleness.Reason[] {
+
+        if (!recipe)
+            return [];
+
+        if (!built)
+            return ['never-built'];
+
+        const reasons: Lineage.Staleness.Reason[] = [];
+
+        const then = Recipe.getComputation(built.recipe, rid);
+        const now  = Recipe.getComputation(recipe, rid);
+
+        if (!isDeepStrictEqual(then, now))
+            reasons.push('logic-changed');
+
+        if (changedInputs.length > 0)
+            reasons.push('inputs-changed');
+
+        return reasons;
+    }
+
+
+
+    // The inputs whose newest version isn't the one the job that built it pinned.
+    private getChangedInputs(recipe: Recipe | undefined, built: BuiltWith | undefined, versions: Record<Dataset.Rid, Catalog.Transaction | null>): Dataset.Rid[] {
+
+        if (!recipe || !built)
+            return [];
+
+        const changed: Dataset.Rid[] = [];
+
+        for (const input of recipe.inputDatasetRids) {
+            const pinned = built.job.inputs?.[input];
+
+            // Its own output read back isn't an input that moved; one it didn't read then is new logic.
+            if (recipe.outputs[input] || pinned === undefined)
+                continue;
+
+            if (pinned !== versions[input]?.sequence)
+                changed.push(input);
+        }
+
+        return changed;
+    }
+
+
+
+    // Each dataset the recipes write, and the recipe writing it.
+    private getProducers(recipes: Record<Recipe.Rid, Recipe>): Record<Dataset.Rid, Recipe> {
+
+        const producers: Record<Dataset.Rid, Recipe> = {};
+
+        for (const recipe of Object.values(recipes))
+            for (const rid of this.getDatasetOutputs(recipe))
+                producers[rid] = recipe;
+
+        return producers;
+    }
+
+
+
+    // The datasets a recipe writes: not its other outputs, such as an object type's index.
+    private getDatasetOutputs(recipe: Recipe): Dataset.Rid[] {
+
+        const datasets: Dataset.Rid[] = [];
+
+        for (const [rid, output] of Object.entries(recipe.outputs))
+            if (output.kind === 'dataset')
+                datasets.push(rid as Dataset.Rid);
+
+        return datasets;
     }
 }

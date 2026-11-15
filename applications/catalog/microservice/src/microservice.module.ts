@@ -15,6 +15,7 @@ import { CatalogModule }                 from '@quarry/catalog-microservice/cata
 import { TransactionModule }             from '@quarry/catalog-microservice/transaction/transaction.module';
 import { CatalogController }             from '@quarry/catalog-microservice/catalog/controllers/http.controller';
 import { CatalogInternalController }     from '@quarry/catalog-microservice/catalog/controllers/internal-http.controller';
+import { TransactionController }         from '@quarry/catalog-microservice/transaction/controllers/http.controller';
 import { CatalogMicroserviceController } from '@quarry/catalog-microservice/microservice.controller';
 import { RequestIdentityMiddleware }     from '@quarry/platform-kernel/auth/request-identity';
 import { MicroserviceCallsModule }       from '@quarry/platform-kernel/microservice/microservice-calls.module';
@@ -40,6 +41,7 @@ import { MicroserviceCallsModule }       from '@quarry/platform-kernel/microserv
     controllers: [
         HealthController,
         CatalogController,
+        TransactionController,
         // /api/internal/… — service token only, for the system worker
         CatalogInternalController,
         // microservice calls (NATS) — no HTTP route

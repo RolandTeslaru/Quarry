@@ -8,8 +8,8 @@ import { CodeWorkspaceHarness, createWorkspace } from '../support/code-workspace
 
 /**
  * Work on a Code Workspace that isn't a repository call — an IDE session, its
- * token, Git — needs the workspace live (@RequireLive, enforced by @SecurityGate):
- * Gatekeeper ranks a trashed workspace like any other, so the gate checks it.
+ * token, Git — needs the workspace live: @SecurityGate's assert refuses a trashed
+ * one, as Gatekeeper's asserts refuse anything trashed unless told otherwise.
  */
 /** Never read: the gate refuses first. */
 const request = {} as Request;
