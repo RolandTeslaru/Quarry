@@ -36,9 +36,10 @@ hide it with a guard.
 
 ## Hard rule: plain, readable code
 
-- No wrapper methods that only forward to another service or class. Expose the
-  sub-service (`service.ci`, `service.gitRepos`) and call it directly. A method
-  earns its place by doing something, such as a gate.
+- A service's repositories and its `gatekeeper` are always `private`. Callers,
+  controllers included, go through the service's own methods, even thin ones that
+  only call the repository and shape the response, as PretzelGraph's services do.
+  Never reach into another service's repository.
 - No dense one-liners: no ternary inside a template string or an exception, no
   `.map(x => cond ? { ...x, a } : x)`, no object literal with several fields on
   one line. Write `if`/`else`, one field per line.

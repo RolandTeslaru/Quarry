@@ -28,8 +28,8 @@ const BRANCH = Foundations.MAIN_BRANCH;
 export class HolocronService {
 
     constructor(
-        public  readonly gatekeeper:  GatekeeperService,
-        public  readonly tabular:     TabularIndexRepository,
+        private readonly gatekeeper:  GatekeeperService,
+        private readonly tabular:     TabularIndexRepository,
         private readonly objectTypes: ObjectTypeService,
     ) {}
 
@@ -40,7 +40,7 @@ export class HolocronService {
 
         this.requireJob(principal);
 
-        const objectType = (await this.objectTypes.repository.get(principal, objectTypeRid))!;
+        const { objectType } = await this.objectTypes.get(principal, objectTypeRid);
         const index      = this.getIndex(objectTypeRid);
         const columns    = this.getColumns(objectType);
 

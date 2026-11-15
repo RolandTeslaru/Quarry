@@ -3,6 +3,7 @@ import type { AxiosInstance } from "axios"
 import { Resource } from "../../Library/Resource"
 import { ObjectType as ObjectTypeD } from "../ObjectType"
 import { LinkType as LinkTypeD } from "../LinkType"
+import { ActionType as ActionTypeD } from "../ActionType"
 import { Validation } from "../Validation"
 
 export namespace ObjectType {
@@ -63,6 +64,12 @@ export namespace ObjectType {
         export type  Response = z.infer<typeof Response>
     }
 
+    // Its action types: the ways to change its objects.
+    export namespace ListActionTypes {
+        export const Response = z.object({ actionTypes: ActionTypeD.Schema.array() })
+        export type  Response = z.infer<typeof Response>
+    }
+
     export async function create(api: AxiosInstance, req: Create.Request): Promise<Create.Response> {
         const { data } = await api.post("/api/ontology/object-types", req)
         return Create.Response.parse(data)
@@ -86,5 +93,10 @@ export namespace ObjectType {
     export async function listLinkTypes(api: AxiosInstance, rid: ObjectTypeD.Rid): Promise<ListLinkTypes.Response> {
         const { data } = await api.get(`/api/ontology/object-types/${rid}/link-types`)
         return ListLinkTypes.Response.parse(data)
+    }
+
+    export async function listActionTypes(api: AxiosInstance, rid: ObjectTypeD.Rid): Promise<ListActionTypes.Response> {
+        const { data } = await api.get(`/api/ontology/object-types/${rid}/action-types`)
+        return ListActionTypes.Response.parse(data)
     }
 }

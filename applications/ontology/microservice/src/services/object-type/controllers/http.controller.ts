@@ -24,7 +24,7 @@ export class ObjectTypeController {
 
     @Get()
     async list(@CurrentPrincipal() principal: Principal.User): Promise<API.List.Response> {
-        return { objectTypes: await this.objectTypes.repository.list(principal) };
+        return this.objectTypes.list(principal);
     }
 
     @Get(':rid')

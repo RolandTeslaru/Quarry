@@ -13,6 +13,7 @@ import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ObjectTypeService } from '@quarry/ontology-microservice/services/object-type/object-type.service';
 import { LinkTypeService } from '@quarry/ontology-microservice/services/link-type/link-type.service';
+import { ActionTypeService } from '@quarry/ontology-microservice/services/action-type/action-type.service';
 import { OntologyModule } from '@quarry/ontology-microservice/ontology.module';
 
 /** Ontology on the platform — Catalog with it, as Ontology imports it — as the server runs them. */
@@ -28,6 +29,7 @@ export class OntologyHarness {
 
     public readonly objectTypes: ObjectTypeService;
     public readonly linkTypes:   LinkTypeService;
+    public readonly actionTypes: ActionTypeService;
     public readonly library:     LibraryService;
 
     private constructor(
@@ -36,6 +38,7 @@ export class OntologyHarness {
     ) {
         this.objectTypes = app.get(ObjectTypeService);
         this.linkTypes = app.get(LinkTypeService);
+        this.actionTypes = app.get(ActionTypeService);
         this.library = app.get(LibraryService);
     }
 

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Dataset, Forge, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { HOLOCRON, HolocronService } from '@quarry/ontology-microservice/services/holocron/holocron.service';
+import { TabularIndexRepository } from '@quarry/ontology-microservice/services/holocron/tabular/tabular-index.repository';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 const MAIN = Foundations.MAIN_BRANCH;
@@ -14,6 +15,7 @@ describe('Holocron, for index jobs', () => {
 
     let harness: OntologyHarness;
     let holocron: HolocronService;
+    let tabular: TabularIndexRepository;
     let owner: Kysely<unknown>;
     let user: Principal.User;
     let projectRid: Library.Project.Rid;
@@ -22,6 +24,7 @@ describe('Holocron, for index jobs', () => {
     beforeAll(async () => {
         harness = await OntologyHarness.start();
         holocron = harness.get(HolocronService);
+        tabular = harness.get(TabularIndexRepository);
         owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: process.env.HOLOCRON_TABULAR_INDEX_MIGRATION_URL, max: 1 }) }) });
         user = await harness.createUser();
         projectRid = await harness.createProject(user);
@@ -75,7 +78,7 @@ describe('Holocron, for index jobs', () => {
         const job = asJob();
 
         const connection = await holocron.openIndexVersion(job, objectType.rid);
-        const open = await holocron.tabular.getNextVersion(HOLOCRON, getIndex(objectType));
+        const open = await tabular.getNextVersion(HOLOCRON, getIndex(objectType));
 
         const { rows: columns } = await sql<{ column_name: string; data_type: string }>`
             select column_name, data_type from information_schema.columns
@@ -106,7 +109,7 @@ describe('Holocron, for index jobs', () => {
 
         const next = await holocron.openIndexVersion(job, objectType.rid);
 
-        expect(next.table).toBe((await holocron.tabular.getNextVersion(HOLOCRON, getIndex(objectType))).tableName);
+        expect(next.table).toBe((await tabular.getNextVersion(HOLOCRON, getIndex(objectType))).tableName);
         expect(next.table).toMatch(/_v2$/);
     });
 
