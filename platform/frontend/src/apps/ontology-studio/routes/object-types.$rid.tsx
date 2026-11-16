@@ -1,17 +1,15 @@
-import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
-import { Icon } from '@quarry/standard-ui/icons'
-import { cn } from '@quarry/standard-ui/utils/cn'
+import { createFileRoute, notFound } from '@tanstack/react-router'
 import { Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
-import { ago, dateTime } from '@/utils/format'
 import { orNotFound } from '@/utils/loader'
 import { ObjectTypeDatasources } from '../components/ObjectTypeDatasources'
 import { ObjectTypeOverview } from '../components/ObjectTypeOverview'
 import { ObjectTypeProperties } from '../components/ObjectTypeProperties'
+import { StudioCrumb } from '../components/StudioCrumb'
+import { TypeSidebar, TypeSidebarPage } from '../components/TypeSidebar'
 import { OBJECT_TYPE_PAGES, type ObjectTypePage } from '../constants'
 import { ontologyStudioApp } from '../definition'
 
@@ -83,15 +81,6 @@ function ObjectTypeRoute() {
     )
 }
 
-/** The breadcrumbs' first crumb: back to the studio's home. */
-function StudioCrumb() {
-    return (
-        <Breadcrumb.Link asChild>
-            <Link to='/ontology-studio'>Ontology Studio</Link>
-        </Breadcrumb.Link>
-    )
-}
-
 interface SidebarProps {
     objectType: Ontology.ObjectType
     page:       ObjectTypePage
@@ -99,45 +88,28 @@ interface SidebarProps {
 
 /** Back to the object types, the object type itself, its pages, and when it last changed. */
 function Sidebar({ objectType, page }: SidebarProps) {
-    const propertyCount = Object.keys(objectType.properties).length
+    const header = (
+        <div className='flex items-center gap-2.5'>
+            <TypeIcon ui={objectType.ui} size={32} />
+            <div className='flex min-w-0 flex-col'>
+                <h2 className='truncate type-label font-semibold'>{objectType.name}</h2>
+                <span className='type-secondary'>Object type</span>
+            </div>
+        </div>
+    )
 
     return (
-        <div className='flex min-h-full flex-col'>
-            <Link to='/ontology-studio' className='flex items-center gap-1.5 px-3 pt-3 pb-2 type-secondary hover:text-foreground'>
-                <Icon name='arrow-left' size={12} />
-                Object types
-            </Link>
-
-            <div className='flex items-center gap-2.5 px-3 pb-3'>
-                <TypeIcon ui={objectType.ui} size={32} />
-                <div className='flex min-w-0 flex-col'>
-                    <h2 className='truncate type-label font-semibold'>{objectType.name}</h2>
-                    <span className='type-secondary'>Object type</span>
-                </div>
-            </div>
-
-            <nav aria-label='Object type pages' className='flex flex-col gap-0.5 border-t p-2'>
-                {PAGE_IDS.map(id => (
-                    <Link
-                        key={id}
-                        to='.'
-                        search={id === 'overview' ? {} : { page: id }}
-                        aria-current={id === page ? 'page' : undefined}
-                        className={cn(
-                            'flex h-8 items-center gap-2 rounded-sm px-2 type-label hover:bg-muted',
-                            id === page && 'bg-primary/10 font-medium text-primary hover:bg-primary/10',
-                        )}
-                    >
-                        <Icon name={OBJECT_TYPE_PAGES[id].icon} size={14} className={id === page ? 'text-primary' : 'text-muted-foreground'} />
-                        <span className='flex-1'>{OBJECT_TYPE_PAGES[id].label}</span>
-                        {id === 'properties' && <span className='type-secondary'>{propertyCount}</span>}
-                    </Link>
-                ))}
-            </nav>
-
-            <p className='mt-auto border-t px-3 py-2.5 type-secondary' title={dateTime(objectType.updatedAt)}>
-                Last edited {ago(objectType.updatedAt)}
-            </p>
-        </div>
+        <TypeSidebar back={{ label: 'Object types' }} header={header} updatedAt={objectType.updatedAt}>
+            {PAGE_IDS.map(id => (
+                <TypeSidebarPage
+                    key={id}
+                    icon={OBJECT_TYPE_PAGES[id].icon}
+                    label={OBJECT_TYPE_PAGES[id].label}
+                    active={id === page}
+                    page={id === 'overview' ? undefined : id}
+                    count={id === 'properties' ? Object.keys(objectType.properties).length : undefined}
+                />
+            ))}
+        </TypeSidebar>
     )
 }

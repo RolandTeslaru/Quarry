@@ -1,7 +1,7 @@
 import { Table } from '@quarry/standard-ui/foundations/table'
 import type { Ontology } from '@quarry/shared/domain'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
-import { ObjectTypeCard, PropertyRoles } from './ObjectTypeCard'
+import { PropertyRoles, TypeCard } from './TypeCard'
 
 interface Props {
     objectType: Ontology.ObjectType
@@ -18,7 +18,7 @@ export function ObjectTypeProperties({ objectType }: Props) {
                 <span className='type-secondary'>Each is read from a column of the backing dataset.</span>
             </header>
 
-            <ObjectTypeCard title='Properties' count={properties.length}>
+            <TypeCard title='Properties' count={properties.length}>
                 <Table.Root className='whitespace-nowrap'>
                     <Table.Header>
                         <Table.Row>
@@ -48,7 +48,7 @@ export function ObjectTypeProperties({ objectType }: Props) {
                         ))}
                     </Table.Body>
                 </Table.Root>
-            </ObjectTypeCard>
+            </TypeCard>
         </>
     )
 }

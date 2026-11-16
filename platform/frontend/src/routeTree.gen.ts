@@ -47,6 +47,7 @@ import { Route as CodeWorkspacesRidChecksRouteImport } from './apps/code-workspa
 import { Route as CodeWorkspacesRidPullRequestsRouteImport } from './apps/code-workspaces/routes/$rid/pull-requests'
 import { Route as CodeWorkspacesRidSettingsRouteImport } from './apps/code-workspaces/routes/$rid/settings'
 import { Route as DataConnectionSourcesDotridRouteImport } from './apps/data-connection/routes/sources.$rid'
+import { Route as OntologyStudioLinkTypesDotridRouteImport } from './apps/ontology-studio/routes/link-types.$rid'
 import { Route as OntologyStudioObjectTypesDotridRouteImport } from './apps/ontology-studio/routes/object-types.$rid'
 
 const indexRoute = indexRouteImport.update({
@@ -243,6 +244,12 @@ const DataConnectionSourcesDotridRoute =
     path: '/sources/$rid',
     getParentRoute: () => DataConnectionRouteRoute,
   } as any)
+const OntologyStudioLinkTypesDotridRoute =
+  OntologyStudioLinkTypesDotridRouteImport.update({
+    id: '/link-types/$rid',
+    path: '/link-types/$rid',
+    getParentRoute: () => OntologyStudioRouteRoute,
+  } as any)
 const OntologyStudioObjectTypesDotridRoute =
   OntologyStudioObjectTypesDotridRouteImport.update({
     id: '/object-types/$rid',
@@ -287,6 +294,7 @@ export interface FileRoutesByFullPath {
   '/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
   '/code-workspaces/$rid/settings': typeof CodeWorkspacesRidSettingsRoute
   '/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
+  '/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/code-workspaces/$rid/': typeof CodeWorkspacesRidIndexRoute
 }
@@ -315,6 +323,7 @@ export interface FileRoutesByTo {
   '/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
   '/code-workspaces/$rid/settings': typeof CodeWorkspacesRidSettingsRoute
   '/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
+  '/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/code-workspaces/$rid': typeof CodeWorkspacesRidIndexRoute
 }
@@ -357,6 +366,7 @@ export interface FileRoutesById {
   '/_shell/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
   '/_shell/code-workspaces/$rid/settings': typeof CodeWorkspacesRidSettingsRoute
   '/_shell/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
+  '/_shell/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/_shell/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/_shell/code-workspaces/$rid/': typeof CodeWorkspacesRidIndexRoute
 }
@@ -399,6 +409,7 @@ export interface FileRouteTypes {
     | '/code-workspaces/$rid/pull-requests'
     | '/code-workspaces/$rid/settings'
     | '/data-connection/sources/$rid'
+    | '/ontology-studio/link-types/$rid'
     | '/ontology-studio/object-types/$rid'
     | '/code-workspaces/$rid/'
   fileRoutesByTo: FileRoutesByTo
@@ -427,6 +438,7 @@ export interface FileRouteTypes {
     | '/code-workspaces/$rid/pull-requests'
     | '/code-workspaces/$rid/settings'
     | '/data-connection/sources/$rid'
+    | '/ontology-studio/link-types/$rid'
     | '/ontology-studio/object-types/$rid'
     | '/code-workspaces/$rid'
   id:
@@ -468,6 +480,7 @@ export interface FileRouteTypes {
     | '/_shell/code-workspaces/$rid/pull-requests'
     | '/_shell/code-workspaces/$rid/settings'
     | '/_shell/data-connection/sources/$rid'
+    | '/_shell/ontology-studio/link-types/$rid'
     | '/_shell/ontology-studio/object-types/$rid'
     | '/_shell/code-workspaces/$rid/'
   fileRoutesById: FileRoutesById
@@ -749,6 +762,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DataConnectionSourcesDotridRouteImport
       parentRoute: typeof DataConnectionRouteRoute
     }
+    '/_shell/ontology-studio/link-types/$rid': {
+      id: '/_shell/ontology-studio/link-types/$rid'
+      path: '/link-types/$rid'
+      fullPath: '/ontology-studio/link-types/$rid'
+      preLoaderRoute: typeof OntologyStudioLinkTypesDotridRouteImport
+      parentRoute: typeof OntologyStudioRouteRoute
+    }
     '/_shell/ontology-studio/object-types/$rid': {
       id: '/_shell/ontology-studio/object-types/$rid'
       path: '/object-types/$rid'
@@ -897,11 +917,13 @@ const MinimalDemoRouteRouteWithChildren =
 
 interface OntologyStudioRouteRouteChildren {
   OntologyStudioIndexRoute: typeof OntologyStudioIndexRoute
+  OntologyStudioLinkTypesDotridRoute: typeof OntologyStudioLinkTypesDotridRoute
   OntologyStudioObjectTypesDotridRoute: typeof OntologyStudioObjectTypesDotridRoute
 }
 
 const OntologyStudioRouteRouteChildren: OntologyStudioRouteRouteChildren = {
   OntologyStudioIndexRoute: OntologyStudioIndexRoute,
+  OntologyStudioLinkTypesDotridRoute: OntologyStudioLinkTypesDotridRoute,
   OntologyStudioObjectTypesDotridRoute: OntologyStudioObjectTypesDotridRoute,
 }
 

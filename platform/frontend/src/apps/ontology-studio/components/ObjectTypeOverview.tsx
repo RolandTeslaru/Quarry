@@ -1,26 +1,18 @@
 import { Link } from '@tanstack/react-router'
-import { Fragment } from 'react'
-import { Card } from '@quarry/standard-ui/foundations/card'
-import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import { Ontology } from '@quarry/shared/domain'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
-import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
-import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
-import { Copyable } from '@/components/Copyable'
-import { Detail, Details } from '@/components/Details'
+import { Detail } from '@/components/Details'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ago, dateTime, number } from '@/utils/format'
 import { BACKING_LABELS, KIND_LABELS } from '../constants'
-import { ObjectTypeCard, ObjectTypeCardSkeleton, PropertyRoles } from './ObjectTypeCard'
-
-// Rows the metadata skeleton draws per column.
-const METADATA_SKELETON_ROWS = [0, 1, 2, 3]
+import { MetadataCard } from './MetadataCard'
+import { PropertyRoles, TypeCard, TypeCardSkeleton } from './TypeCard'
 
 interface Props {
     objectType: Ontology.ObjectType
@@ -31,7 +23,10 @@ export function ObjectTypeOverview({ objectType }: Props) {
     return (
         <>
             <Header objectType={objectType} />
-            <MetadataCard objectType={objectType} />
+            <MetadataCard resource={objectType}>
+                <Detail label='Plural name'>{objectType.pluralDisplayName}</Detail>
+                <Detail label='API name'>{objectType.apiName}</Detail>
+            </MetadataCard>
 
             <div className='grid grid-cols-2 items-start gap-5'>
                 <PropertiesCard objectType={objectType} />
@@ -61,78 +56,6 @@ function Header({ objectType }: Props) {
     )
 }
 
-/** Its names, description and place on the left; when it was made and changed, and its RID, on the right. */
-function MetadataCard({ objectType }: Props) {
-    const [path, [pathRequest]] = LibrarySDK.useWith(
-        state => LibrarySDK.selectors.path(state, objectType.rid),
-        query => [query.path(objectType.rid)],
-    )
-
-    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users])
-
-    if (pathRequest.isPending || usersRequest.isPending)
-        return <MetadataSkeleton />
-
-    const creator = objectType.createdBy ? usersRequest.data?.[objectType.createdBy] : undefined
-
-    return (
-        <Card.Root className='grid grid-cols-[1fr_20rem] gap-0 py-0'>
-            <Details className='grid-cols-[9rem_1fr] p-4'>
-                <Detail label='Plural name'>{objectType.pluralDisplayName}</Detail>
-                <Detail label='Description'>
-                    {objectType.description ?? <span className='text-muted-foreground'>No description</span>}
-                </Detail>
-                <Detail label='API name'>{objectType.apiName}</Detail>
-                <Detail label='Location'>
-                    <span className='flex min-w-0 flex-wrap items-center gap-x-1'>
-                        {path.slice(0, -1).map(ancestor => (
-                            <Fragment key={ancestor.rid}>
-                                <span className='text-muted-foreground'>/</span>
-                                <Link {...resourceRoute(ancestor.type, ancestor.rid)} className='truncate hover:underline'>
-                                    {ancestor.name}
-                                </Link>
-                            </Fragment>
-                        ))}
-                    </span>
-                </Detail>
-            </Details>
-
-            <Details className='content-start border-l p-4'>
-                <Detail label='Created'>
-                    <span title={dateTime(objectType.createdAt)}>
-                        {ago(objectType.createdAt)} by {creator?.displayName ?? 'the system'}
-                    </span>
-                </Detail>
-                <Detail label='Last edited'>
-                    <span title={dateTime(objectType.updatedAt)}>{ago(objectType.updatedAt)}</span>
-                </Detail>
-                <Detail label='RID'>
-                    <Copyable value={objectType.rid} what='RID' />
-                </Detail>
-            </Details>
-        </Card.Root>
-    )
-}
-
-/** The metadata card's shape while it loads. */
-function MetadataSkeleton() {
-    return (
-        <Card.Root className='grid grid-cols-[1fr_20rem] gap-0 py-0' role='status' aria-label='Loading details'>
-            <Details className='grid-cols-[9rem_1fr] p-4'>
-                {METADATA_SKELETON_ROWS.map(row => (
-                    <Fragment key={row}>
-                        <Skeleton className='h-4 w-20' />
-                        <Skeleton className='h-4 w-48' />
-                    </Fragment>
-                ))}
-            </Details>
-            <div className='border-l p-4'>
-                <Skeleton className='h-4 w-40' />
-            </div>
-        </Card.Root>
-    )
-}
-
 /** Its properties: the title and primary key first, then the rest, in display order. */
 function PropertiesCard({ objectType }: Props) {
     const apiNames = Object.keys(objectType.properties)
@@ -141,7 +64,7 @@ function PropertiesCard({ objectType }: Props) {
     const others = apiNames.filter(apiName => !isRole(objectType, apiName))
 
     return (
-        <ObjectTypeCard title='Properties' count={apiNames.length}>
+        <TypeCard title='Properties' count={apiNames.length}>
             <ul className='flex flex-col py-2'>
                 {roles.map(apiName => <PropertyRow key={apiName} objectType={objectType} apiName={apiName} />)}
             </ul>
@@ -154,7 +77,7 @@ function PropertiesCard({ objectType }: Props) {
                     </ul>
                 </>
             )}
-        </ObjectTypeCard>
+        </TypeCard>
     )
 }
 
@@ -187,22 +110,22 @@ function ActionTypesCard({ objectType }: Props) {
 
     if (actionTypesRequest.isPending)
         return (
-            <ObjectTypeCard title='Action types'>
-                <ObjectTypeCardSkeleton />
-            </ObjectTypeCard>
+            <TypeCard title='Action types'>
+                <TypeCardSkeleton />
+            </TypeCard>
         )
 
     if (actionTypesRequest.error)
         return (
-            <ObjectTypeCard title='Action types'>
+            <TypeCard title='Action types'>
                 <div className='p-4'><ErrorNotice error={actionTypesRequest.error} /></div>
-            </ObjectTypeCard>
+            </TypeCard>
         )
 
     const actionTypes = actionTypesRequest.data
 
     return (
-        <ObjectTypeCard title='Action types' count={actionTypes.length}>
+        <TypeCard title='Action types' count={actionTypes.length}>
             {actionTypes.length === 0 && <p className='p-4 type-secondary'>No action types yet.</p>}
 
             <ul className='flex flex-col py-2'>
@@ -214,7 +137,7 @@ function ActionTypesCard({ objectType }: Props) {
                     </li>
                 ))}
             </ul>
-        </ObjectTypeCard>
+        </TypeCard>
     )
 }
 
@@ -239,16 +162,16 @@ function LinkTypesCard({ objectType }: Props) {
 
     if (linkTypesRequest.isPending || (rids.size > 0 && objectTypesRequest.isPending))
         return (
-            <ObjectTypeCard title='Link types'>
-                <ObjectTypeCardSkeleton />
-            </ObjectTypeCard>
+            <TypeCard title='Link types'>
+                <TypeCardSkeleton />
+            </TypeCard>
         )
 
     if (linkTypesRequest.error || objectTypesRequest.error)
         return (
-            <ObjectTypeCard title='Link types'>
+            <TypeCard title='Link types'>
                 <div className='p-4'><ErrorNotice error={linkTypesRequest.error ?? objectTypesRequest.error} /></div>
-            </ObjectTypeCard>
+            </TypeCard>
         )
 
     const ends = getEnds(objectType.rid, linkTypesRequest.data)
@@ -256,13 +179,13 @@ function LinkTypesCard({ objectType }: Props) {
 
     if (ends.length === 0)
         return (
-            <ObjectTypeCard title='Link types' count={0}>
+            <TypeCard title='Link types' count={0}>
                 <p className='p-4 type-secondary'>No link types yet.</p>
-            </ObjectTypeCard>
+            </TypeCard>
         )
 
     return (
-        <ObjectTypeCard title='Link types' count={linkTypesRequest.data.length}>
+        <TypeCard title='Link types' count={linkTypesRequest.data.length}>
             <Table.Root className='whitespace-nowrap'>
                 <Table.Header>
                     <Table.Row>
@@ -282,7 +205,7 @@ function LinkTypesCard({ objectType }: Props) {
                     ))}
                 </Table.Body>
             </Table.Root>
-        </ObjectTypeCard>
+        </TypeCard>
     )
 }
 
@@ -299,7 +222,11 @@ function LinkTypeRow({ linkType, side, to }: LinkTypeRowProps) {
 
     return (
         <Table.Row>
-            <Table.Cell className='pl-4'>{from.displayName}</Table.Cell>
+            <Table.Cell className='pl-4'>
+                <Link to='/ontology-studio/link-types/$rid' params={{ rid: linkType.rid }} className='hover:underline'>
+                    {from.displayName}
+                </Link>
+            </Table.Cell>
             <Table.Cell>
                 <span className='flex items-center gap-1.5'>
                     <span className='type-secondary'>{from.cardinality === 'one' ? 'One' : 'Many'}</span>
@@ -339,22 +266,22 @@ function DataCard({ objectType }: Props) {
 
     if (datasetRequest.isPending || latestRequest.isPending)
         return (
-            <ObjectTypeCard title='Data'>
-                <ObjectTypeCardSkeleton />
-            </ObjectTypeCard>
+            <TypeCard title='Data'>
+                <TypeCardSkeleton />
+            </TypeCard>
         )
 
     if (datasetRequest.error || latestRequest.error)
         return (
-            <ObjectTypeCard title='Data'>
+            <TypeCard title='Data'>
                 <div className='p-4'><ErrorNotice error={datasetRequest.error ?? latestRequest.error} /></div>
-            </ObjectTypeCard>
+            </TypeCard>
         )
 
     const finishedAt = latestRequest.data.transaction?.finishedAt ?? null
 
     return (
-        <ObjectTypeCard title='Data'>
+        <TypeCard title='Data'>
             <div className='flex h-12 items-center gap-2 px-4 type-body'>
                 <ResourceIcon type='dataset' size='xs' />
                 <Link {...resourceRoute('dataset', dataset.rid)} className='truncate text-primary hover:underline'>
@@ -365,7 +292,7 @@ function DataCard({ objectType }: Props) {
                     {finishedAt ? `Updated ${ago(finishedAt)}` : 'No data yet'}
                 </span>
             </div>
-        </ObjectTypeCard>
+        </TypeCard>
     )
 }
 
