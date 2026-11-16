@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useIsFetching } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
@@ -13,6 +13,7 @@ import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { NextPage } from '@/components/NextPage'
 import { DateTime } from '@/components/DateTime'
+import { BACKING_LABELS, KIND_LABELS } from '../constants'
 
 // Every ontology query's key starts with it: what Refresh reloads, and what its spinner watches.
 const ONTOLOGY_KEY = ['ontology']
@@ -22,21 +23,6 @@ type HomeView = 'object-types' | 'link-types' | 'action-types'
 
 interface OntologyStudioSearch {
     view?: Exclude<HomeView, 'object-types'>
-}
-
-/** What backs each kind of link, as the table names it. */
-const BACKING_LABELS: Record<Ontology.LinkType.Backing['kind'], string> = {
-    'foreign-key': 'Foreign key',
-    'dataset':     'Join dataset',
-    'object':      'Intermediary object type',
-}
-
-/** What each kind of action does, as the table names it. */
-const KIND_LABELS: Record<Ontology.ActionType.Kind, string> = {
-    'create':           'Create object',
-    'modify':           'Modify object',
-    'create-or-modify': 'Modify or create object',
-    'delete':           'Delete object',
 }
 
 /** What New creates, in the order you'd build an ontology: object types, then their links, then actions on them. */
@@ -238,10 +224,14 @@ function ObjectTypesTable({ objectTypes }: ObjectTypesTableProps) {
                 {objectTypes.map(objectType => (
                     <Table.Row key={objectType.rid}>
                         <Table.Cell>
-                            <span className='flex items-center gap-2'>
+                            <Link
+                                to='/ontology-studio/object-types/$rid'
+                                params={{ rid: objectType.rid }}
+                                className='flex items-center gap-2 hover:underline'
+                            >
                                 <TypeIcon ui={objectType.ui} />
                                 {objectType.name}
-                            </span>
+                            </Link>
                         </Table.Cell>
                         <Table.Cell className='text-muted-foreground'>{objectType.apiName}</Table.Cell>
                         <Table.Cell>{objectType.propertyCount}</Table.Cell>

@@ -49,6 +49,18 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
             staleTime: TYPES_STALE_TIME,
             enabled:   rid !== null,
         }),
+        /** One object type's link types, from either side; under linkTypes' key, so a create refreshes it. */
+        objectTypeLinkTypes: (rid: Ontology.ObjectType.Rid) => ({
+            queryKey:  ['ontology', 'linkTypes', 'of', rid] as const,
+            queryFn:   () => this.actions.objectType.getLinkTypes(rid),
+            staleTime: TYPES_STALE_TIME,
+        }),
+        /** One object type's action types; under actionTypes' key, so a create refreshes it. */
+        objectTypeActionTypes: (rid: Ontology.ObjectType.Rid) => ({
+            queryKey:  ['ontology', 'actionTypes', 'of', rid] as const,
+            queryFn:   () => this.actions.objectType.getActionTypes(rid),
+            staleTime: TYPES_STALE_TIME,
+        }),
         /** Every link type the user can read, by name. */
         linkTypes: {
             queryKey:  ['ontology', 'linkTypes'] as const,
