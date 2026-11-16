@@ -49,6 +49,7 @@ export const RESOURCE_TYPE_LABELS: Record<Library.Resource.Type, string> = {
     'lineage-exploration': 'Lineage exploration',
     'object-type':         'Object type',
     'link-type':           'Link type',
+    'action-type':         'Action type',
 }
 
 type Tint = `--color-${string}`

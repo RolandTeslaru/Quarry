@@ -25,7 +25,7 @@ const COLLAPSIBLE = cn(
     'max-sm:invisible max-sm:opacity-0',
 )
 
-const SECTION_LABEL = cn(COLLAPSIBLE, 'px-3 py-3 text-[10px] font-semibold tracking-[1.2px] text-muted-foreground')
+const SECTION_LABEL = cn(COLLAPSIBLE, 'px-3 py-3 text-[11px] font-semibold tracking-wider uppercase text-muted-foreground')
 
 // Every link's icon sits in a 32px slot (`NavIcon`): app glyphs fill it, 16px icons are
 // centred in it. With the sidebar's 8px and the link's 4px padding, every icon is
@@ -91,12 +91,11 @@ export function ShellSidebar({ expanded, onToggle }: ShellSidebarProps) {
                     <SidebarLink
                         key={app.id}
                         to={app.to}
-                        icon={<App.Glyph glyph={app.glyph} size={24} bare />}
+                        icon={<App.Glyph glyph={app.glyph} size={28} />}
                         label={app.label}
                         expanded={expanded}
                     />
                 ))}
-                <SidebarLink to='/playground' icon={<Icon name='comparison' />} label='UI playground' expanded={expanded} />
             </nav>
 
             <ProjectList />
@@ -169,7 +168,7 @@ function LaunchpadItem({ expanded }: LaunchpadItemProps) {
             <Launchpad>
                 <Tooltip.Trigger asChild>
                     <button type='button' aria-label='Launchpad' className={cn(NAV_LINK, 'w-full cursor-pointer text-left')}>
-                        <NavIcon><Icon name='grid-view' /></NavIcon>
+                        <NavIcon><Icon name='layout-grid' /></NavIcon>
                         <span className={COLLAPSIBLE}>Launchpad</span>
                     </button>
                 </Tooltip.Trigger>

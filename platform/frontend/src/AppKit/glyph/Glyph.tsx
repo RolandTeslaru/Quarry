@@ -1,6 +1,6 @@
 import { useMemo, type ComponentType, type CSSProperties } from 'react'
 import svgpath from 'svgpath'
-import { AnvilIllustration, CodeWorkspaceIllustration, DataConnectionIllustration, FolderIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
+import { AnvilIllustration, CodeWorkspaceIllustration, DataConnectionIllustration, FolderIllustration, KeychainIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
 /**
@@ -10,8 +10,8 @@ import { cn } from '@quarry/standard-ui/utils/cn'
  *                 Blueprint draws it), then any of its parts — the sub-paths of
  *                 its path, numbered in order — painted over in their own colour
  *   illustration  a standard-ui illustration — shaded in its own colours (the
- *                 folder, the code workspace brick, the data connection stack),
- *                 or flat and painted in `base` (the anvil)
+ *                 folder, the code workspace brick, the data connection stack, the
+ *                 keychain's keys, the anvil)
  *
  * Classes are Tailwind palette utilities (`fill-sky-600`, `bg-sky-500/15`).
  */
@@ -25,17 +25,16 @@ export type GlyphDefinition =
     | {
         illustration: keyof typeof ILLUSTRATIONS
         tile:         string
-        /** The colour of a flat, one-colour illustration (the anvil); shaded ones keep their own. */
-        base?:        string
         /** How much of the tile it fills (default 0.6, as icons) — more for a mark drawn edge to edge. */
         share?:       number
     }
 
-const ILLUSTRATIONS: Record<'folder' | 'codeWorkspace' | 'dataConnection' | 'anvil', ComponentType<{ className?: string, style?: CSSProperties }>> = {
+const ILLUSTRATIONS: Record<'folder' | 'codeWorkspace' | 'dataConnection' | 'anvil' | 'keychain', ComponentType<{ className?: string, style?: CSSProperties }>> = {
     folder:         FolderIllustration,
     codeWorkspace:  CodeWorkspaceIllustration,
     dataConnection: DataConnectionIllustration,
     anvil:          AnvilIllustration,
+    keychain:       KeychainIllustration,
 }
 
 interface Props {
@@ -82,7 +81,7 @@ interface GlyphIllustrationProps {
 function GlyphIllustration({ glyph, size }: GlyphIllustrationProps) {
     const Illustration = ILLUSTRATIONS[glyph.illustration]
 
-    return <Illustration className={glyph.base} style={{ width: size, height: size }} />
+    return <Illustration style={{ width: size, height: size }} />
 }
 
 interface GlyphIconProps {

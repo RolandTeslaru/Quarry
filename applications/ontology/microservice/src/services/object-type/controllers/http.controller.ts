@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -24,7 +24,25 @@ export class ObjectTypeController {
 
     @Get()
     async list(@CurrentPrincipal() principal: Principal.User): Promise<API.List.Response> {
-        return { objectTypes: await this.objectTypes.repository.list(principal) };
+        return this.objectTypes.list(principal);
+    }
+
+    // Before ':rid': "meta" isn't a RID.
+    @Get('meta')
+    async listMeta(
+        @CurrentPrincipal() principal: Principal.User,
+        @Query(new ZodPipe(API.Meta.List.Query)) query: API.Meta.List.Query,
+    ): Promise<API.Meta.List.Response> {
+        return this.objectTypes.listMeta(principal, query);
+    }
+
+    // A POST: the RIDs are a body, not a query string.
+    @Post('meta/get-many')
+    async getMetas(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.Meta.GetMany.Request)) body: API.Meta.GetMany.Request,
+    ): Promise<API.Meta.GetMany.Response> {
+        return this.objectTypes.getMetas(principal, body);
     }
 
     @Get(':rid')

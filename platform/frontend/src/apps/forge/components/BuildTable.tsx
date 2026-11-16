@@ -3,7 +3,7 @@ import type { Forge, Library } from '@quarry/shared/domain'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { ResourceLink } from '@/components/ResourceLink'
-import { dateTime } from '@/utils/format'
+import { DateTime } from '@/components/DateTime'
 
 interface BuildTableProps {
     builds: Forge.Build[]
@@ -33,8 +33,8 @@ export function BuildTable({ builds }: BuildTableProps) {
                             </div>
                         </Table.Cell>
                         <Table.Cell>{build.branch}</Table.Cell>
-                        <Table.Cell>{dateTime(build.createdAt)}</Table.Cell>
-                        <Table.Cell>{dateTime(build.finishedAt)}</Table.Cell>
+                        <Table.Cell className='whitespace-nowrap'><DateTime value={build.createdAt} /></Table.Cell>
+                        <Table.Cell className='whitespace-nowrap'><DateTime value={build.finishedAt} /></Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>

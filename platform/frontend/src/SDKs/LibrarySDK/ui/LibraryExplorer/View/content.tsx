@@ -116,9 +116,9 @@ function Items({ resources, pending, error, onRetry, emptyText, className }: Ite
             <div className={cn('flex flex-col gap-5', className)}>
                 {groupByType(matching).map(([type, group]) => (
                     <section key={type} className='flex flex-col gap-2'>
-                        <h3 className='text-xs font-medium text-muted-foreground'>
+                        <h2 className='type-column-header'>
                             {group.length} {RESOURCE_TYPE_LABELS[type]}{group.length === 1 ? '' : 's'}
-                        </h3>
+                        </h2>
 
                         <div className={GRID}>
                             {group.map(resource => (

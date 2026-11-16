@@ -33,7 +33,7 @@ export class CodeWorkspaceService {
     private readonly log = System.log.withContext('CodeWorkspace');
 
     constructor(
-        readonly gatekeeper:              GatekeeperService,
+        private readonly gatekeeper:      GatekeeperService,
         private readonly identity:        IdentityService,
         private readonly library:         LibraryService,
         private readonly gitRepos:        GitRepos,

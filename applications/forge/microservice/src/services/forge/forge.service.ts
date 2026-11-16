@@ -39,7 +39,7 @@ const log = System.log.withContext('Forge');
 export class ForgeService {
 
     constructor(
-        public  readonly gatekeeper: GatekeeperService,
+        private readonly gatekeeper: GatekeeperService,
 
         private readonly recipes:    RecipeService,
         private readonly staleness:  StalenessService,

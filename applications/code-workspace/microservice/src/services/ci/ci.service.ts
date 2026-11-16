@@ -29,7 +29,7 @@ export class CIService {
     private readonly log = System.log.withContext('CodeWorkspace.CI');
 
     constructor(
-        public readonly gatekeeper:     GatekeeperService,
+        private readonly gatekeeper:    GatekeeperService,
 
         private readonly repository:    CheckRunRepository,
         private readonly gitRepos:      GitRepos,

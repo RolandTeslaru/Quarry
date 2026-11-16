@@ -22,7 +22,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<'div'>) {
         dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40
         has-disabled:bg-input/60
         inset-shadow-(--input-shadow) has-disabled:inset-shadow-none
-        h-8 rounded-lg border transition-colors has-disabled:opacity-50
+        h-8 rounded-md border transition-colors has-disabled:opacity-50
         has-[[data-slot=input-group-control]:focus-visible]:ring-[3px]
         has-[[data-slot][aria-invalid=true]]:ring-[3px]
         has-[>[data-align=block-end]]:h-auto

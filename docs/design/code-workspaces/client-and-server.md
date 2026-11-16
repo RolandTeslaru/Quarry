@@ -60,7 +60,7 @@ flowchart TB
 | **Browser, the IDE's origin** | The **workbench**: rendering the editor, file tree, panels, quick picks, notifications, menus; the browser half of every `vscode.*` call (`showQuickPick` is drawn here) | VS Code's JS, served by openvscode-server through the proxy |
 | **Browser, nested iframes** | **Webviews**: the Preview panel (`webviews/preview/main.tsx`) | Their own iframes, created by the workbench |
 | **Container** | **openvscode-server**: serves the workbench, reads and writes `/workspace`, search (ripgrep), terminals (pty host), installs extensions | Node, as `quarry` |
-| **Container** | **Extension host**: every extension, including Quarry's — lenses, hover, diagnostics, commands, the Preview panel's logic | Node, a child of openvscode-server |
+| **Container** | **Extension host**: every extension, including Quarry's — hover, diagnostics, commands, the Preview panel's logic | Node, a child of openvscode-server |
 | **Container** | **Language servers and tools**: basedpyright, git, the shells behind terminals | Their own processes |
 | **Container** | **The runtime** and the Python it spawns | Node (`runtime.js`), then Python from the working copy's `.venv` |
 
@@ -94,7 +94,7 @@ flowchart TB
 
 - **HTTP on the session's path** (`/s/<secret>/`, behind the proxy): the workbench's assets, `vscode-remote-resource` (files the editor shows), the WebSockets above. Guarded by the path's secret and VS Code's connection token.
 - **To extensions:** the container half of the extension API — `workspace.fs`, documents, `languages.*` providers, commands, tasks, terminals — plus all of Node (`fs`, `child_process`, `net`).
-- **The Quarry extension contributes:** commands `quarry.preview`, `quarry.build` (picks a transform; building isn't wired up), `quarry.openInQuarry`, `quarry.useRid`; code lenses, hovers and diagnostics on dataset references; the Preview panel. See [extension.md](extension.md).
+- **The Quarry extension contributes:** commands `quarry.preview`, `quarry.build` (picks a transform; building isn't wired up), `quarry.openInQuarry`, `quarry.useRid`; hovers and diagnostics on dataset references; the Preview panel. See [extension.md](extension.md).
 - **The runtime exposes:** `CodeWorkspace.Runtime` — `describe`, `preview`, `cancel` — to whoever starts it (here the extension; in a job container, Forge's `run` to the ForgeAgent).
 
 ## What isn't there

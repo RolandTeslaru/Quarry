@@ -181,10 +181,8 @@ const Item: SelectComponents.Item = ({ className, children, size, description, .
     return (
         <SelectPrimitive.Item
             className={cn(
-                `not-data-[state=checked]:focus:bg-secondary not-data-[state=checked]:focus:text-secondary-foreground
-        data-[state=checked]:bg-primary/15 data-[state=checked]:text-foreground
-        data-[state=checked]:**:text-foreground
-        data-[state=checked]:[&_svg]:text-foreground!
+                `focus:bg-highlight focus:text-highlight-foreground focus:**:text-highlight-foreground
+        focus:[&_svg]:text-highlight-foreground!
        border border-transparent
        relative flex w-full cursor-pointer items-center gap-2
        rounded-sm outline-hidden select-none
@@ -220,13 +218,14 @@ const Item: SelectComponents.Item = ({ className, children, size, description, .
                 // not mirrored into the closed trigger via Select.Value.
                 <div className='flex min-w-0 flex-col gap-0.5'>
                     <SelectPrimitive.ItemText>
-                        <span>{children}</span>
+                        <span className='flex min-w-0 items-center gap-2'>{children}</span>
                     </SelectPrimitive.ItemText>
-                    <span className='text-muted-foreground text-xs font-normal whitespace-normal'>{description}</span>
+                    <span data-slot='select-item-description' className='text-muted-foreground text-xs font-normal whitespace-normal'>{description}</span>
                 </div>
             ) : (
+                // A row: an icon beside the text, here and in the trigger's copy of it (svgs are blocks otherwise).
                 <SelectPrimitive.ItemText>
-                    <span>{children}</span>
+                    <span className='flex min-w-0 items-center gap-2'>{children}</span>
                 </SelectPrimitive.ItemText>
             )}
         </SelectPrimitive.Item>

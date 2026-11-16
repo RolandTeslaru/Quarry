@@ -163,7 +163,7 @@ function Title({ className, ...props }: React.ComponentProps<typeof DialogPrimit
     return (
         <DialogPrimitive.Title
             className={cn(
-                'text-base font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2',
+                'type-section-title sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2',
                 className,
             )}
             {...props}
@@ -175,7 +175,7 @@ function Description({ className, ...props }: React.ComponentProps<typeof Dialog
     return (
         <DialogPrimitive.Description
             className={cn(
-                'text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3',
+                'type-secondary *:[a]:hover:text-foreground text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3',
                 className,
             )}
             {...props}
@@ -189,7 +189,7 @@ const SCROLL_MASK =
 const FloatingHeader: DialogComponents.FloatingHeader = ({ title, icon, children }) => (
     <div className='pointer-events-none absolute top-0 left-0 z-90 w-full flex flex-row items-center gap-2 px-4 pt-5 pb-4'>
         {icon && <span className='flex shrink-0 [&>*]:size-5'>{icon}</span>}
-        <Title className='text-sm font-semibold text-foreground'>{title}</Title>
+        <Title>{title}</Title>
         {children}
     </div>
 )

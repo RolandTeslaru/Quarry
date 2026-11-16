@@ -6,9 +6,8 @@
 
 | Feature | File | Behaviour |
 |---|---|---|
-| Lens above each `Input(…)` / `Output(…)` | `features/lenses.ts` | what it points to — `name · type · /location` (click: open in Quarry) — and **Use RID** for a path; "New dataset — the first build creates it" for an output that doesn't exist; "Not found" for an input |
-| Use RID | `features/commands.ts` | replaces the path with the RID, keeps the path as a `# comment` at the end of the line |
-| Hover card | `features/hover.ts` | name, type, location, description, updated, RID, "Open in Quarry" |
+| Use RID | `features/commands.ts` | from the hover: replaces the path with the RID, keeps the path as a `# comment` at the end of the line |
+| Hover card over a reference's string | `features/hover.ts` | name, type, location, description, updated, RID, "Open in Quarry", and **Use RID** for a path; "New dataset — the first build creates it" for an output that doesn't exist; "Not found" for an input |
 | Warnings | `features/diagnostics.ts` | an input that doesn't resolve; a reference to something that isn't a dataset |
 | Open in Quarry | `features/commands.ts` | a new tab on `<appUrl>/library/<rid>` — Library redirects to the app that opens it |
 | Pick from the Library | `features/links.ts`, `features/commands.ts` | ⌘/Ctrl+click a reference's string: Quarry's Library selector opens on the page, the pick becomes the RID with its path as the comment ([workbench-bridge.md](workbench-bridge.md)) |
@@ -27,7 +26,7 @@ sequenceDiagram
 
     W->>C: quarry-session-setup (every open): token, workspaceRid, serverUrl, appUrl
     C->>F: write (tmp + rename)
-    F-->>E: fs.watch → reload: new axios client, cache cleared, lenses refresh
+    F-->>E: fs.watch → reload: new axios client, cache cleared
     E->>S: Library.API.Resource.getByPath / path (Bearer: the session token)
     S-->>E: the resource (RLS: as the user)
 ```
@@ -36,13 +35,12 @@ sequenceDiagram
 
 ## Finding references
 
-`domain/Reference.ts` — `Reference.findAll(text)` matches `Input(…)` / `Output(…)` whose first argument is a string literal (`"…"`, `'…'`, or `ref="…"`) and records the **offsets of the string's contents**, so lenses, hovers, warnings and Use RID all address exactly the text inside the quotes. `Reference.isRid` tells a RID from a path.
+`domain/Reference.ts` — `Reference.findAll(text)` matches `Input(…)` / `Output(…)` whose first argument is a string literal (`"…"`, `'…'`, or `ref="…"`) and records the **offsets of the string's contents**, so hovers, warnings and Use RID all address exactly the text inside the quotes. `Reference.isRid` tells a RID from a path.
 
 ```mermaid
 flowchart LR
     T["document text"] --> F["Reference.findAll"] --> R["{ kind, value, start, end }[]"]
     R --> Q["Quarry.getResource(value)<br/>RID → path(rid)<br/>path → getByPath(path)"]
-    Q --> L["lenses"]
     Q --> H["hover"]
     Q --> D["warnings (debounced 500 ms)"]
 ```

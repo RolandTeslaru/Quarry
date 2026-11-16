@@ -3,6 +3,7 @@ import { DialogSDK } from '../sdk'
 import { Button } from '../../../foundations/button'
 import { Dialog } from '../../../foundations/dialog'
 import { Icon } from '../../../icons'
+import { DialogIcon } from './DialogIcon'
 import { cn } from '../../../utils/cn'
 import { useAnimationDelay, SPLIT_SHELL } from './motion'
 
@@ -27,8 +28,13 @@ import { useAnimationDelay, SPLIT_SHELL } from './motion'
  *       submitting={form.formState.isSubmitting}
  *   />
  */
+// Content scrolling under the footer or the dialog's top fades out over 16px instead of being cut. Inside the padding, so
+// nothing fades while the step isn't scrolled.
+const EDGE_FADE = '[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-16px),transparent)]'
+
 export const WizardTemplate: DialogSDK.WizardTemplate = ({
     title,
+    icon,
     steps,
     renderStep,
     onNext,
@@ -107,12 +113,16 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
             >
                 <div
                     className={cn(
-                        'surface-elevated-sidebar flex w-56 shrink-0 flex-col gap-1 rounded-l-2xl border border-r-separator px-3 pt-3 pb-4',
+                        'surface-elevated-sidebar flex w-60 shrink-0 flex-col gap-1 rounded-l-2xl border border-r-separator px-3 pt-3 pb-4',
                         sidebarClassName,
                     )}
                     style={{ ...surfaceStyle, ...delayStyle }}
                 >
-                    <Dialog.Title className='px-2 pb-3 text-sm font-semibold'>{title}</Dialog.Title>
+                    {/* A long title wraps rather than cut off: the icon stays beside its first line. */}
+                    <div className='flex items-start gap-2 px-2 pb-3'>
+                        {icon && <DialogIcon icon={icon} className='mt-1 size-4 shrink-0' />}
+                        <Dialog.Title className='min-w-0 type-section-title'>{title}</Dialog.Title>
+                    </div>
 
                     <ol className='flex flex-col gap-1'>
                         {steps.map((item, position) => {
@@ -161,14 +171,19 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
                     )}
                     style={{ ...surfaceStyle, ...delayStyle }}
                 >
-                    <div className='flex shrink-0 flex-col gap-1 border-b border-separator px-5 pt-3 pb-2'>
-                        <h4 className='text-sm font-semibold text-foreground'>{step.title}</h4>
-                        {step.description
-                            ? <Dialog.Description className='text-sm text-muted-foreground'>{step.description}</Dialog.Description>
-                            : <Dialog.Description className='sr-only'>{`${title}: ${step.title}`}</Dialog.Description>}
-                    </div>
+                    {/*
+                      * The dialog's one scroll area: everything but the footer, the step's title included. Full width with its
+                      * padding inside, so its scrollbar runs along the border; a step never scrolls a box of its own.
+                      */}
+                    <fieldset disabled={busy} className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-5 pb-4', EDGE_FADE)}>
+                        {/* The step's title and what it decides: no rule under it, so it reads as the form's start, not a bar over it. */}
+                        <div className='flex flex-col gap-0.5'>
+                            <h3 className='type-section-title'>{step.title}</h3>
+                            {step.description
+                                ? <Dialog.Description className='type-secondary'>{step.description}</Dialog.Description>
+                                : <Dialog.Description className='sr-only'>{`${title}: ${step.title}`}</Dialog.Description>}
+                        </div>
 
-                    <fieldset disabled={busy} className='flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-4'>
                         {renderStep(step, current)}
                     </fieldset>
 

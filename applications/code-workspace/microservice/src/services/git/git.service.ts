@@ -13,7 +13,7 @@ import { serveGit } from './http-backend';
 export class GitService {
 
     constructor(
-        public readonly gatekeeper: GatekeeperService,
+        private readonly gatekeeper: GatekeeperService,
         private readonly gitRepos:  GitRepos,
         private readonly ci:        CIService,
     ) {}

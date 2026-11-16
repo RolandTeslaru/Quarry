@@ -1,0 +1,58 @@
+import { Ontology } from '@quarry/shared/domain'
+import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
+import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
+import { api, describeError, errorMessage } from '@/SDKs/api'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import type { OntologySDKImpl } from '../sdk'
+
+import Meta = Ontology.API.ObjectType.Meta
+
+// A picker's page: enough to fill its list and start scrolling.
+const META_PAGE_SIZE = 50
+
+/** `OntologySDK.actions.objectType` */
+export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
+
+    protected readonly log = log.withContext('Ontology.Actions.ObjectType')
+
+    /** A page of object types as meta, by name, matching `query`: a picker's list. */
+    public listMeta(query: string, offset: number): Promise<Meta.List.Response> {
+        return Meta.list(api, {
+            query,
+            offset,
+            limit: META_PAGE_SIZE,
+        })
+    }
+
+    /** These object types as meta, by RID: what a list of links or actions names. */
+    public async getMetas(rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>> {
+        const { objectTypes } = await Meta.getMany(api, { rids })
+
+        return objectTypes
+    }
+
+    public async get(rid: Ontology.ObjectType.Rid): Promise<Ontology.ObjectType> {
+        const { objectType } = await Ontology.API.ObjectType.get(api, rid)
+
+        return objectType
+    }
+
+    public async create(request: Ontology.API.ObjectType.Create.Request): Promise<Ontology.ObjectType> {
+        try {
+            const { objectType } = await Ontology.API.ObjectType.create(api, request)
+
+            await Promise.all([
+                this.sdk.invalidate(this.sdk.query.objectTypes),
+                LibrarySDK.invalidate(LibrarySDK.query.children(request.parentRid)),
+            ])
+
+            return objectType
+        }
+        catch (error) {
+            this.log.error('create failed', describeError(error))
+            NotificationSDK.toast.error("Couldn't create object type", { description: errorMessage(error) })
+
+            throw error
+        }
+    }
+}

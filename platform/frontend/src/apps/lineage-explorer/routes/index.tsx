@@ -9,7 +9,7 @@ import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { LineageExplorerSDK } from '@/SDKs/LineageExplorerSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceLink } from '@/components/ResourceLink'
-import { dateTime } from '@/utils/format'
+import { DateTime } from '@/components/DateTime'
 import { lineageExplorerApp } from '../definition'
 
 /** The home's tabs: Recent is the default; All explorations lives in `?view=all`. */
@@ -119,7 +119,7 @@ function ExplorationsTable({ explorations }: ExplorationsTableProps) {
                         <Table.Cell>
                             <ResourceLink resource={exploration} />
                         </Table.Cell>
-                        <Table.Cell>{dateTime(exploration.updatedAt)}</Table.Cell>
+                        <Table.Cell><DateTime value={exploration.updatedAt} /></Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>

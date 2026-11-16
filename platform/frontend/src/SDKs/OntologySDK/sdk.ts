@@ -2,11 +2,15 @@ import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
+import type { Ontology } from '@quarry/shared/domain'
 import { BaseSDK } from '../core/BaseSDK'
 import { OntologyActions } from './actions'
 import { _createOntologyDialogs_, type _OntologySDKDialogs } from './dialogs'
 
-/** The ontology's types — object types and link types — as Ontology Studio shows them (query cache only, for now). */
+// Types change from other tabs and users: always refetched on mount.
+const TYPES_STALE_TIME = 0
+
+/** The ontology's types — object, link and action types — as Ontology Studio shows them (query cache only, for now). */
 @SDK('Ontology')
 export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
 
@@ -20,17 +24,42 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
     public readonly dialogs: OntologySDK.Dialogs = _createOntologyDialogs_()
 
     public override readonly query = {
-        /** Every object type the user can read, by name. */
+        /** Every object type query — pages of metas, metas by RID, single ones — the key prefix to invalidate after a write. */
         objectTypes: {
             queryKey: ['ontology', 'objectTypes'] as const,
-            queryFn: () => this.actions.getObjectTypes(),
-            staleTime: 0,
         },
+        // A picker's list, a page at a time as it scrolls; under objectTypes' key, so a create refreshes it.
+        objectTypeMetas: (search: string) => ({
+            queryKey:         ['ontology', 'objectTypes', 'meta', search] as const,
+            queryFn:          ({ pageParam }: { pageParam: number }) => this.actions.objectType.listMeta(search, pageParam),
+            initialPageParam: 0,
+            getNextPageParam: (page: Ontology.API.ObjectType.Meta.List.Response) => page.nextOffset,
+            staleTime:        TYPES_STALE_TIME,
+        }),
+        /** These object types as meta, by RID: the ones a list of link or action types names. */
+        objectTypeMetasByRid: (rids: Ontology.ObjectType.Rid[]) => ({
+            queryKey:  ['ontology', 'objectTypes', 'meta', 'by-rid', rids] as const,
+            queryFn:   () => this.actions.objectType.getMetas(rids),
+            staleTime: TYPES_STALE_TIME,
+        }),
+        /** One object type, whole: its properties included. */
+        objectType: (rid: Ontology.ObjectType.Rid | null) => ({
+            queryKey:  ['ontology', 'objectTypes', 'one', rid] as const,
+            queryFn:   () => this.actions.objectType.get(rid!),
+            staleTime: TYPES_STALE_TIME,
+            enabled:   rid !== null,
+        }),
         /** Every link type the user can read, by name. */
         linkTypes: {
-            queryKey: ['ontology', 'linkTypes'] as const,
-            queryFn: () => this.actions.getLinkTypes(),
-            staleTime: 0,
+            queryKey:  ['ontology', 'linkTypes'] as const,
+            queryFn:   () => this.actions.linkType.list(),
+            staleTime: TYPES_STALE_TIME,
+        },
+        /** Every action type the user can read, by name. */
+        actionTypes: {
+            queryKey:  ['ontology', 'actionTypes'] as const,
+            queryFn:   () => this.actions.actionType.list(),
+            staleTime: TYPES_STALE_TIME,
         },
     }
 

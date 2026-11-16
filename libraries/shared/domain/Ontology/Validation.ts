@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { ColumnSchema } from "../Catalog/ColumnSchema"
+import type { ActionType as ActionTypeD } from "./ActionType"
 import { LinkType as LinkTypeD } from "./LinkType"
 import type { ObjectType as ObjectTypeD } from "./ObjectType"
 import { Property } from "./Property"
@@ -201,6 +202,183 @@ export namespace Validation {
             }
 
             return problems
+        }
+    }
+
+
+
+    // ─── Action type ────────────────────────────────────────────────────────
+    // Checked against its object type when saved. In order: the object type's own mapping health, the object
+    // parameter, each mapping, the primary key.
+    export namespace ActionType {
+
+        // Why a definition can't be saved against its object type, one sentence each; none if it can.
+        export function validate(
+            definition:    ActionTypeD.Definition,
+            objectType:    ObjectTypeD,
+            mappingHealth: ObjectType.MappingHealth,
+        ): string[] {
+
+            const { parameters, rule } = definition
+
+            return [
+                ...validateObjectTypeHealth(objectType, mappingHealth),
+                ...validateObjectParameter(parameters, rule),
+                ...validateMappings(parameters, rule, objectType),
+                ...validatePrimaryKey(rule, objectType),
+            ]
+        }
+
+
+
+        // An action writes through its object type's properties: each must still read from its backing dataset.
+        function validateObjectTypeHealth(objectType: ObjectTypeD, mappingHealth: ObjectType.MappingHealth): string[] {
+
+            const problems: string[] = []
+
+            for (const [apiName, health] of Object.entries(mappingHealth))
+                if (health !== "ok")
+                    problems.push(`${objectType.apiName}.${apiName} isn't healthy: ${health}`)
+
+            return problems
+        }
+
+
+
+        // Modify, delete and create-or-modify pick their object with an object parameter: required, except where
+        // leaving it empty means create.
+        function validateObjectParameter(parameters: ActionTypeD["parameters"], rule: ActionTypeD.Rule): string[] {
+
+            if (rule.kind === "create")
+                return []
+
+            const { objectParameter } = rule
+            const parameter = parameters[objectParameter]
+
+            if (!parameter)
+                return [`The object parameter ${objectParameter} isn't one of its parameters`]
+
+            if (parameter.type !== "object")
+                return [`The object parameter ${objectParameter} is a ${parameter.type}: it must be an object`]
+
+            if (rule.kind === "create-or-modify" && parameter.required)
+                return [`The object parameter ${objectParameter} must be optional: leaving it empty creates an object`]
+
+            if (rule.kind !== "create-or-modify" && !parameter.required)
+                return [`The object parameter ${objectParameter} must be required`]
+
+            return []
+        }
+
+
+
+        // Each mapped property is the object type's, and what it's mapped to fits it.
+        function validateMappings(parameters: ActionTypeD["parameters"], rule: ActionTypeD.Rule, objectType: ObjectTypeD): string[] {
+
+            if (rule.kind === "delete")
+                return []
+
+            const problems: string[] = []
+
+            for (const [apiName, mapping] of Object.entries(rule.mappings)) {
+                const property = objectType.properties[apiName]
+
+                if (!property) {
+                    problems.push(`${apiName} isn't a property of ${objectType.apiName}`)
+                    continue
+                }
+
+                const isPrimaryKey = apiName === objectType.primaryKey
+                const problem = getMappingProblem(mapping, property.type, parameters, isPrimaryKey)
+
+                if (problem)
+                    problems.push(`${apiName}: ${problem}`)
+            }
+
+            return problems
+        }
+
+
+
+        // A create must give the new object its primary key; a modify can't change it.
+        function validatePrimaryKey(rule: ActionTypeD.Rule, objectType: ObjectTypeD): string[] {
+
+            const { primaryKey } = objectType
+
+            if (rule.kind === "delete")
+                return []
+
+            const mapped = primaryKey in rule.mappings
+
+            if (rule.kind === "modify" && mapped)
+                return [`It can't change the primary key ${primaryKey}`]
+
+            if (rule.kind !== "modify" && !mapped)
+                return [`It must map the primary key ${primaryKey}: a new object needs one`]
+
+            return []
+        }
+
+
+
+        // Why a mapping doesn't fit a property of this type, or null if it does.
+        function getMappingProblem(
+            mapping:      ActionTypeD.Mapping,
+            type:         Property.Type,
+            parameters:   ActionTypeD["parameters"],
+            isPrimaryKey: boolean,
+        ): string | null {
+
+            switch (mapping.from) {
+
+                case "parameter": {
+                    const parameter = parameters[mapping.parameter]
+
+                    if (!parameter)
+                        return `the parameter ${mapping.parameter} isn't one of its parameters`
+
+                    if (parameter.type !== type)
+                        return `the parameter ${mapping.parameter} is a ${parameter.type}, not a ${type}`
+
+                    return null
+                }
+
+                case "static":
+                    return fitsStatic(mapping.value, type) ? null : `the static value isn't a ${type}`
+
+                case "current-user":
+                    return type === "string" ? null : "the current user goes only in a string property"
+
+                case "current-time":
+                    return type === "timestamp" ? null : "the current time goes only in a timestamp property"
+
+                case "generated":
+                    return isPrimaryKey && type === "string" ? null : "a generated ID goes only in a string primary key"
+            }
+        }
+
+
+
+        // A static value as its property stores it: dates, timestamps and decimals as strings. Null fits any.
+        function fitsStatic(value: string | number | boolean | null, type: Property.Type): boolean {
+
+            if (value === null)
+                return true
+
+            switch (type) {
+                case "string":
+                case "date":
+                case "timestamp":
+                case "decimal":
+                    return typeof value === "string"
+                case "integer":
+                case "long":
+                    return Number.isInteger(value)
+                case "double":
+                    return typeof value === "number"
+                case "boolean":
+                    return typeof value === "boolean"
+            }
         }
     }
 }

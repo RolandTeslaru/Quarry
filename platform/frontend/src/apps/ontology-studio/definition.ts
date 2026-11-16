@@ -1,10 +1,10 @@
 import type { App } from '@/AppKit'
 
-/** Ontology Studio: the ontology's object types and link types — what the data in datasets is about. */
+/** Ontology Studio: the ontology's object, link and action types — what the data in datasets is about. */
 export const ontologyStudioApp: App.Definition = {
     id:           'ontology-studio',
     label:        'Ontology Studio',
-    description:  'Model what your datasets describe: object types backed by datasets, and the links between them.',
+    description:  'Model what your datasets describe: object types backed by datasets, the links between them, and the actions that change them.',
     glyph: {
         icon: 'cube',
         tile: 'bg-cyan-500/15',

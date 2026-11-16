@@ -15,7 +15,7 @@ import { SyncRepository } from './sync.repository';
 export class SyncService {
 
     constructor(
-        readonly gatekeeper:           GatekeeperService,
+        private readonly gatekeeper:   GatekeeperService,
         private readonly sources:      SourceService,
         private readonly catalog:      CatalogService,
         private readonly publisher:    PublisherService,

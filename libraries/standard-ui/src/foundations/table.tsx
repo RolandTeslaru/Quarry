@@ -5,7 +5,8 @@ import { cn } from '../utils/cn'
 function Root({ className, ...props }: React.ComponentProps<'table'>) {
     return (
         <div data-slot='table-container' className='relative w-full overflow-auto'>
-            <table data-slot='table' className={cn('w-full caption-bottom text-sm', className)} {...props} />
+            {/* Body text, digits all one width so numbers and dates line up down a column. */}
+            <table data-slot='table' className={cn('w-full caption-bottom type-body tabular-nums', className)} {...props} />
         </div>
     )
 }
@@ -43,7 +44,7 @@ function Head({ className, ...props }: React.ComponentProps<'th'>) {
         <th
             data-slot='table-head'
             className={cn(
-                `text-muted-foreground h-10 px-2 text-left align-middle font-medium
+                `type-column-header h-10 px-2 text-left align-middle
          [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]`,
                 className,
             )}

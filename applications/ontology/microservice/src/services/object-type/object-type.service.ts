@@ -16,8 +16,8 @@ import API = Ontology.API.ObjectType;
 export class ObjectTypeService {
 
     constructor(
-        public  readonly gatekeeper: GatekeeperService,
-        public  readonly repository: ObjectTypeRepository,
+        private readonly gatekeeper: GatekeeperService,
+        private readonly repository: ObjectTypeRepository,
         private readonly catalog:    CatalogService,
     ) {}
 
@@ -40,6 +40,51 @@ export class ObjectTypeService {
 
         return { objectType, mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schema) };
     }
+
+    // Every live object type the principal can read, by name.
+    async list(principal: Principal): Promise<API.List.Response> {
+
+        const objectTypes = await this.repository.list(principal);
+
+        return { objectTypes };
+    }
+
+
+
+    // A page of the object types the principal can read, as meta: a picker's list.
+    async listMeta(principal: Principal, query: API.Meta.List.Query): Promise<API.Meta.List.Response> {
+
+        const rows        = await this.repository.listMeta(principal, query);
+        const objectTypes = rows.slice(0, query.limit);
+        const hasMore     = rows.length > query.limit;
+
+        return {
+            objectTypes,
+            nextOffset: hasMore ? query.offset + objectTypes.length : null,
+        };
+    }
+
+
+
+    // These object types as meta, by RID: one the principal can't read is left out.
+    async getMetas(principal: Principal, { rids }: API.Meta.GetMany.Request): Promise<API.Meta.GetMany.Response> {
+
+        const metas = await this.repository.getMetas(principal, rids);
+
+        return {
+            objectTypes: Object.fromEntries(metas.map(meta => [meta.rid, meta])),
+        };
+    }
+
+
+
+    // These object types, by RID: one the principal can't read is left out.
+    async getMany(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
+
+        return this.repository.getMany(principal, rids);
+    }
+
+
 
     /** The object type, and each property's mapping health against its backing dataset now. */
     async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response> {
