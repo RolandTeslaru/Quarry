@@ -86,13 +86,13 @@ function SubTrigger({ className, inset, children, icon, ...rest }: ContextMenuCo
             data-slot='context-menu-sub-trigger'
             data-inset={inset}
             className={cn(
-                `focus:bg-secondary focus:text-secondary-foreground
+                `focus:bg-highlight focus:text-highlight-foreground
         border border-transparent
 
-        data-[state=open]:bg-secondary
+        data-[state=open]:bg-highlight
 
-        data-[state=open]:text-secondary-foreground
-        not-data-[variant=destructive]:focus:**:text-secondary-foreground
+        data-[state=open]:text-highlight-foreground
+        not-data-[variant=destructive]:focus:**:text-highlight-foreground
         gap-1.5 rounded-sm px-1.5 py-1 text-sm
         [&_svg:not([class*='size-'])]:size-4
         flex cursor-default items-center outline-hidden select-none
@@ -146,11 +146,11 @@ function Item({
             data-inset={inset}
             data-variant={variant}
             className={cn(
-                `focus:bg-secondary
+                `focus:bg-highlight
         cursor-pointer
         border border-transparent
 
-        focus:text-secondary-foreground
+        focus:text-highlight-foreground
         data-[variant=destructive]:text-destructive
 
         data-[variant=destructive]:focus:text-destructive
@@ -159,7 +159,7 @@ function Item({
 
         data-[variant=warning]:focus:text-yellow-500
         data-[variant=warning]:*:[svg]:text-yellow-500
-        not-data-[variant=destructive]:not-data-[variant=warning]:focus:**:text-secondary-foreground
+        not-data-[variant=destructive]:not-data-[variant=warning]:focus:**:text-highlight-foreground
         gap-1.5 rounded-sm px-1.5 py-1 text-sm
         [&_svg:not([class*='size-'])]:size-4 group/context-menu-item
         relative flex items-center outline-hidden select-none
@@ -185,10 +185,8 @@ function CheckboxItem({ className, children, checked, ...rest }: ContextMenuComp
         <ContextMenuPrimitive.CheckboxItem
             data-slot='context-menu-checkbox-item'
             className={cn(
-                `not-data-[state=checked]:focus:bg-secondary border border-transparent
-        not-data-[state=checked]:focus:text-secondary-foreground
-        data-[state=checked]:bg-primary/15 data-[state=checked]:text-foreground
-        data-[state=checked]:**:text-foreground
+                `focus:bg-highlight border border-transparent
+        focus:text-highlight-foreground focus:**:text-highlight-foreground
         relative flex cursor-default items-center gap-2 rounded-sm
         py-1 pr-2 pl-8 text-sm outline-hidden select-none
         data-[disabled]:pointer-events-none data-[disabled]:opacity-50
@@ -215,10 +213,8 @@ function RadioItem({ className, children, ...rest }: ContextMenuComponents.Radio
         <ContextMenuPrimitive.RadioItem
             data-slot='context-menu-radio-item'
             className={cn(
-                `not-data-[state=checked]:focus:bg-secondary border border-transparent
-        not-data-[state=checked]:focus:text-secondary-foreground
-        data-[state=checked]:bg-primary/15 data-[state=checked]:text-foreground
-        data-[state=checked]:**:text-foreground
+                `focus:bg-highlight border border-transparent
+        focus:text-highlight-foreground focus:**:text-highlight-foreground
         relative flex cursor-default items-center gap-2 rounded-sm
         py-1 pr-2 pl-8 text-sm outline-hidden select-none
         data-[disabled]:pointer-events-none data-[disabled]:opacity-50

@@ -16,7 +16,8 @@ import { SafeArea, useApp } from './layout'
 // An app's home screen — its route without a rid (`/<app>`, routes/index.tsx),
 // inside the app's App.Root. Like an iPad app's document browser: the app's
 // tinted dither fills a full-width header; its name sits over it beside its
-// logo. The sections sit inside a shared Card below.
+// logo. The sections sit inside a shared Card below. The whole screen scrolls: the banner
+// scrolls away, the Card's toolbar sticks to the top.
 //
 //   <Home.Root>
 //       <Home.Header>
@@ -33,12 +34,12 @@ import { SafeArea, useApp } from './layout'
 //
 // Logo, Title and TitleDescription show the app's own (App.useApp) unless given children.
 
-/** The whole home screen, filling the app. */
+/** The whole home screen, filling the app: its one scroller, banner included. */
 function Root({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
             data-slot='app-home'
-            className={cn('surface-content flex h-full min-h-0 flex-col overflow-hidden', className)}
+            className={cn('surface-content flex h-full min-h-0 flex-col overflow-y-auto', className)}
             {...props}
         />
     )
@@ -128,7 +129,7 @@ function Title({ className, children, ...props }: ComponentProps<'h1'>) {
     return (
         <h1
             data-slot='app-home-title'
-            className={cn('self-end text-5xl font-semibold tracking-tight text-foreground [grid-area:title]', className)}
+            className={cn('self-end type-hero [grid-area:title]', className)}
             {...props}
         >
             {children ?? app.label}
@@ -162,19 +163,30 @@ function Actions({ className, ...props }: ComponentProps<'div'>) {
     )
 }
 
-/** The main content below the banner, inside a Card that scrolls on its own. */
+// A table's header row sticks as the screen scrolls: under the toolbar when there is one, at the top otherwise. Its
+// container stops scrolling sideways (a scroller of its own would hold the header), and the header draws its rule
+// as a shadow: a collapsed table's borders stay behind when its header sticks.
+const STICKY_TABLE_HEADER = `
+    [&_[data-slot=table-container]]:overflow-visible
+    [&_[data-slot=table-header]]:sticky [&_[data-slot=table-header]]:top-0 [&_[data-slot=table-header]]:z-[5]
+    has-[[data-slot=app-home-toolbar]]:[&_[data-slot=table-header]]:top-12
+    [&_[data-slot=table-header]]:surface [&_[data-slot=table-header]]:shadow-[inset_0_-1px_0_var(--border)]
+    [&_[data-slot=table-header]_tr]:border-b-0`
+
+/** The main content below the banner, inside a Card as tall as what it holds: the screen scrolls, not the Card. */
 function Content({ className, children, ...props }: ComponentProps<'main'>) {
     return (
-        <SafeArea className='flex min-h-0 flex-1 flex-col'>
+        <SafeArea className='flex flex-1 flex-col'>
             <main
                 data-slot='app-home-content'
                 className={cn(
-                    'mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-6 py-6',
+                    'mx-auto flex w-full max-w-4xl flex-1 flex-col px-6 py-6',
                     className,
                 )}
                 {...props}
             >
-                <Card.Root className='min-h-0 gap-0 overflow-auto py-0'>
+                {/* Clipped, not hidden: a hidden overflow would be a scroller of its own, and the toolbar would stick to it. */}
+                <Card.Root className={cn('gap-0 overflow-clip py-0', STICKY_TABLE_HEADER)}>
                     {children}
                 </Card.Root>
             </main>
@@ -182,12 +194,16 @@ function Content({ className, children, ...props }: ComponentProps<'main'>) {
     )
 }
 
-/** A bar across the top of the panel — tabs, a search — that stays put as the panel scrolls. */
+// Tabs in the toolbar run its full height and 1px past it, so their underline lies on the toolbar's bottom border
+// instead of floating above it.
+const TOOLBAR_TABS = '[&>[data-slot=tabs-list]]:-mb-px [&>[data-slot=tabs-list]]:self-stretch'
+
+/** A bar across the top of the panel — tabs, a search — that sticks to the top of the screen as it scrolls. Its height is fixed: tables' header rows stick right under it. */
 function Toolbar({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
             data-slot='app-home-toolbar'
-            className={cn('surface sticky top-0 z-10 flex shrink-0 items-center gap-3 border-b px-6 py-3', className)}
+            className={cn('surface sticky top-0 z-10 flex h-12 shrink-0 items-center gap-3 border-b px-6', TOOLBAR_TABS, className)}
             {...props}
         />
     )
@@ -206,8 +222,8 @@ function Section({ title, meta, actions, className, children, ...props }: Sectio
     return (
         <section data-slot='app-home-section' className={cn('px-6 py-5', className)} {...props}>
             <div className='mb-3 flex min-h-8 items-center gap-2'>
-                <h2 className='text-sm font-semibold text-foreground'>{title}</h2>
-                {meta && <span className='text-xs text-muted-foreground'>{meta}</span>}
+                <h2 className='type-section-title'>{title}</h2>
+                {meta && <span className='type-secondary'>{meta}</span>}
                 {actions && <Actions>{actions}</Actions>}
             </div>
             {children}

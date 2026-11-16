@@ -8,7 +8,6 @@ export const forgeApp: App.Definition = {
     glyph: {
         illustration: 'anvil',
         tile:         'bg-red-500/15',
-        base:         'fill-red-600',
     },
     to:           '/forge',
     inNavigation: true,

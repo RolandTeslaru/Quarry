@@ -88,12 +88,12 @@ const Content: PopoverComponents.Content = ({
 Content.displayName = PopoverPrimitive.Content.displayName
 
 const popoverItemVariants = cva(
-    'cursor-pointer font-roboto-mono relative gap-2 px-2 py-[6px] rounded-lg flex text-xs border border-transparent ',
+    'cursor-pointer relative gap-2 px-2 py-[6px] rounded-lg flex text-xs border border-transparent ',
     {
         variants: {
             variant: {
-                default: `text-label-primary hover:bg-secondary hover:text-secondary-foreground
-                    focus:bg-secondary focus:text-secondary-foreground `,
+                default: `text-label-primary hover:bg-highlight hover:text-highlight-foreground
+                    focus:bg-highlight focus:text-highlight-foreground `,
                 destructive: `text-destructive hover:bg-secondary
                     focus:bg-secondary `,
             },

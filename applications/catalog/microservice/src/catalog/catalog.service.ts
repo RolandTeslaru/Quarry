@@ -20,7 +20,7 @@ import { TransactionService } from '../transaction/transaction.service';
 export class CatalogService {
 
     constructor(
-        readonly gatekeeper:                    GatekeeperService,
+        private readonly gatekeeper:            GatekeeperService,
         readonly audit:                         AuditService,
         private readonly storage:               CatalogStorage,
         private readonly datasetRepository:     DatasetRepository,

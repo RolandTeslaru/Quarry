@@ -4,28 +4,27 @@ export const menuContentClasses = `
 `
 
 export const menuItemClasses = `
-    focus:bg-secondary cursor-pointer border border-transparent focus:text-secondary-foreground
+    focus:bg-highlight cursor-pointer border border-transparent focus:text-highlight-foreground
     data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:text-destructive
     data-[variant=destructive]:*:[svg]:text-destructive
-    not-data-[variant=destructive]:focus:**:text-secondary-foreground gap-1.5 rounded-sm px-1.5 py-1 text-sm
+    not-data-[variant=destructive]:focus:**:text-highlight-foreground gap-1.5 rounded-sm px-1.5 py-1 text-sm
     [&_svg:not([class*='size-'])]:size-4 relative flex items-center outline-hidden select-none
     data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-8 [&_svg]:pointer-events-none
     [&_svg]:shrink-0 [&_svg]:text-accent-foreground/80
 `
 
 export const menuCheckableItemClasses = `
-    not-data-[state=checked]:focus:bg-secondary border border-transparent
-    not-data-[state=checked]:focus:text-secondary-foreground data-[state=checked]:bg-primary/15
-    data-[state=checked]:text-foreground data-[state=checked]:**:text-foreground relative flex cursor-default
+    focus:bg-highlight border border-transparent focus:text-highlight-foreground focus:**:text-highlight-foreground
+    relative flex cursor-default
     items-center gap-2 rounded-sm py-1 pr-2 pl-8 text-sm outline-hidden select-none
     data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0
     [&_svg:not([class*='size-'])]:size-4 [&_svg]:text-accent-foreground/50
 `
 
 export const menuSubTriggerClasses = `
-    focus:bg-secondary focus:text-secondary-foreground border border-transparent data-[state=open]:bg-secondary
-    data-[state=open]:text-secondary-foreground
-    not-data-[variant=destructive]:focus:**:text-secondary-foreground gap-1.5 rounded-sm px-1.5 py-1 text-sm
+    focus:bg-highlight focus:text-highlight-foreground border border-transparent data-[state=open]:bg-highlight
+    data-[state=open]:text-highlight-foreground
+    not-data-[variant=destructive]:focus:**:text-highlight-foreground gap-1.5 rounded-sm px-1.5 py-1 text-sm
     [&_svg:not([class*='size-'])]:size-4 flex cursor-default items-center outline-hidden select-none
     data-[inset]:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-accent-foreground/50
 `

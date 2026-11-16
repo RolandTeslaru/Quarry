@@ -16,8 +16,8 @@ import API = Ontology.API.LinkType;
 export class LinkTypeService {
 
     constructor(
-        public  readonly gatekeeper:  GatekeeperService,
-        public  readonly repository:  LinkTypeRepository,
+        private readonly gatekeeper:  GatekeeperService,
+        private readonly repository:  LinkTypeRepository,
         private readonly objectTypes: ObjectTypeService,
         private readonly catalog:     CatalogService,
     ) {}
@@ -91,17 +91,27 @@ export class LinkTypeService {
         return this.get(principal, rid);
     }
 
-    /** The object type's link types, from either side, that the principal can read. */
-    async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
-        if (!await this.objectTypes.repository.get(principal, objectTypeRid))
-            throw new NotFoundException('Not found');
+    // Every live link type the principal can read, by name.
+    async list(principal: Principal): Promise<API.List.Response> {
 
-        return this.repository.listForObjectType(principal, objectTypeRid);
+        const linkTypes = await this.repository.list(principal);
+
+        return { linkTypes };
+    }
+
+    // The object type's link types, from either side, that the principal can read. The object type must be one: 404 otherwise.
+    async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.API.ObjectType.ListLinkTypes.Response> {
+
+        await this.objectTypes.get(principal, objectTypeRid);
+
+        const linkTypes = await this.repository.listForObjectType(principal, objectTypeRid);
+
+        return { linkTypes };
     }
 
     /** What a definition is checked against: the object types it names that the principal can read, and its join dataset's schema. */
     async getContext(principal: Principal, definition: LinkTypeDefinition): Promise<Ontology.Validation.LinkType.Context> {
-        const objectTypes = await this.objectTypes.repository.getMany(principal, Ontology.LinkType.getObjectTypeRids(definition));
+        const objectTypes = await this.objectTypes.getMany(principal, Ontology.LinkType.getObjectTypeRids(definition));
         let joinDatasetSchema: Ontology.Validation.LinkType.Context['joinDatasetSchema'] = null;
 
         if (definition.backing.kind === 'dataset') {

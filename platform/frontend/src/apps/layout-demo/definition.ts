@@ -16,6 +16,6 @@ export const layoutDemoApp: App.Definition = {
         },
     },
     to:           '/layout-demo',
-    inNavigation: true,
+    inNavigation: false,
     opens:        {},
 }

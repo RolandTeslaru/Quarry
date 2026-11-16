@@ -1,0 +1,132 @@
+import { Injectable } from '@nestjs/common';
+import { type Library, Ontology } from '@quarry/shared/domain';
+import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { requireAffected } from '@quarry/platform-kernel/db/errors';
+import { isLive } from '@quarry/platform-kernel/db/liveness';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { json } from '@quarry/platform-kernel/db/table';
+import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
+import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
+import { OntologyDB } from '../ontology/ontology.db';
+
+import ActionType = Ontology.ActionType;
+import Rows = OntologyDB.ActionType;
+
+
+// ontology.action_type, and its library row. Every read is of live action types, joined with their library rows
+// (selectJoined); row-level security decides which the principal sees.
+@Injectable()
+export class ActionTypeRepository extends Repository(OntologyDB.database) {
+
+    constructor(readonly resources: ResourceRepository) {       // @EnsureResource's
+        super();
+    }
+
+
+
+    // The library row (@EnsureResource) and the action type's, in one transaction.
+    @Transactional()
+    @EnsureResource('action-type')
+    public async create(principal: Principal, values: ActionType.Definition & {
+        rid:         ActionType.Rid;
+        name:        string;
+        description: string | null;
+        parentRid:   Library.Resource.Rid;
+        ontologyRid: Ontology.Rid;
+    }): Promise<ActionType> {
+
+        const row = await this.trx
+            .insertInto('ontology.action_type')
+            .values({
+                rid:             values.rid,
+                ontology_rid:    values.ontologyRid,
+                api_name:        values.apiName,
+                ui:              json(values.ui),
+                object_type_rid: values.objectTypeRid,
+                parameters:      json(Rows.toParameterRows(values.parameters)),
+                rule:            json(values.rule),
+            })
+            .returningAll()
+            .executeTakeFirstOrThrow();
+
+        return Rows.toDomain(row, this.resource);
+    }
+
+
+
+    @Transactional()
+    public async replace(principal: Principal, rid: ActionType.Rid, definition: ActionType.Definition): Promise<void> {
+
+        const result = await this.trx
+            .updateTable('ontology.action_type')
+            .set({
+                api_name:        definition.apiName,
+                ui:              json(definition.ui),
+                object_type_rid: definition.objectTypeRid,
+                parameters:      json(Rows.toParameterRows(definition.parameters)),
+                rule:            json(definition.rule),
+            })
+            .where('rid', '=', rid)
+            .executeTakeFirst();
+
+        requireAffected(result);
+    }
+
+
+
+    // By name.
+    @Transactional()
+    public async list(principal: Principal): Promise<ActionType[]> {
+
+        const rows = await this.selectJoined()
+            .orderBy(eb => eb.fn('lower', ['r.name']))
+            .execute();
+
+        return rows.map(Rows.fromJoined);
+    }
+
+
+
+    // An object type's own, by name.
+    @Transactional()
+    public async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<ActionType[]> {
+
+        const rows = await this.selectJoined()
+            .where('a.object_type_rid', '=', objectTypeRid)
+            .orderBy(eb => eb.fn('lower', ['r.name']))
+            .execute();
+
+        return rows.map(Rows.fromJoined);
+    }
+
+
+
+    // Null if the principal can't read it. A trashed one, or one in something trashed, is @Transactional's 404.
+    @Transactional()
+    public async get(principal: Principal, rid: ActionType.Rid): Promise<ActionType | null> {
+
+        const row = await this.selectJoined()
+            .where('a.rid', '=', rid)
+            .executeTakeFirst();
+
+        return row ? Rows.fromJoined(row) : null;
+    }
+
+
+
+    private selectJoined() {
+        return this.trx
+            .selectFrom('ontology.action_type as a')
+            .innerJoin('library.resource as r', 'r.rid', 'a.rid')
+            .selectAll('r')
+            .select([
+                'a.ontology_rid',
+                'a.api_name',
+                'a.ui',
+                'a.object_type_rid',
+                'a.parameters',
+                'a.rule',
+            ])
+            .where(isLive('r.rid'));
+    }
+}

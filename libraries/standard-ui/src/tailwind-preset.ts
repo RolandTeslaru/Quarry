@@ -158,6 +158,7 @@ const preset: Config = {
                 background: 'var(--background)',
                 foreground: 'var(--foreground)',
                 'placeholder-foreground': 'var(--placeholder-foreground)',
+                'disabled-foreground': 'var(--disabled-foreground)',
                 primary: {
                     DEFAULT: 'var(--primary)',
                     foreground: 'var(--primary-foreground)',
@@ -167,6 +168,10 @@ const preset: Config = {
                 secondary: {
                     DEFAULT: 'var(--secondary)',
                     foreground: 'var(--secondary-foreground)',
+                },
+                highlight: {
+                    DEFAULT: 'var(--highlight)',
+                    foreground: 'var(--highlight-foreground)',
                 },
                 destructive: {
                     DEFAULT: 'var(--destructive)',

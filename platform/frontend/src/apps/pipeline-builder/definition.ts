@@ -16,7 +16,7 @@ export const pipelineBuilderApp: App.Definition = {
         },
     },
     to:           '/pipeline-builder',
-    inNavigation: true,
+    inNavigation: false,
     home: {
         tint: '--color-teal-600',
         wave: { speed: 0.03, frequency: 1.2, amplitude: 0.2 },

@@ -13,7 +13,7 @@ import {
     type FieldValues,
 } from 'react-hook-form'
 import { cn } from '../utils/cn'
-import { Label as LabelFoundation } from './label'
+import { HelpTip } from './helpTip'
 
 export const Root = FormProvider
 
@@ -81,17 +81,34 @@ export function Item({ className, ...props }: React.ComponentProps<'div'>) {
     )
 }
 
-export function Label({ className, ...props }: React.ComponentProps<typeof LabelPrimitive.Root>) {
+type LabelProps = React.ComponentProps<typeof LabelPrimitive.Root> & {
+    /** What the field is, for a newcomer: a "?" beside the label shows it. */
+    help?: React.ReactNode
+}
+
+export function Label({ className, help, ...props }: LabelProps) {
     const { error, formItemId } = useFormField()
 
-    return (
-        <LabelFoundation
+    // The label role (docs/design/typography.md §3): as large and as dark as the value it names.
+    const label = (
+        <LabelPrimitive.Root
             data-slot='form-label'
             data-error={!!error}
-            className={cn(className, ' data-[error=true]:text-destructive subpixel-antialiased')}
+            className={cn('type-label peer-disabled:cursor-not-allowed peer-disabled:opacity-70 data-[error=true]:text-destructive', className)}
             htmlFor={formItemId}
             {...props}
         />
+    )
+
+    if (!help)
+        return label
+
+    // Beside the label, not in it: clicking the "?" mustn't focus the field.
+    return (
+        <span className='flex items-center gap-1'>
+            {label}
+            <HelpTip label={`About ${typeof props.children === 'string' ? props.children.toLowerCase() : 'this field'}`}>{help}</HelpTip>
+        </span>
     )
 }
 
@@ -116,7 +133,7 @@ export function Description({ className, ...props }: React.ComponentProps<'p'>) 
         <p
             data-slot='form-description'
             id={formDescriptionId}
-            className={cn('text-muted-foreground text-sm', className)}
+            className={cn('type-secondary', className)}
             {...props}
         />
     )
@@ -134,7 +151,7 @@ export function Message({ className, ...props }: React.ComponentProps<'p'>) {
         <p
             data-slot='form-message'
             id={formMessageId}
-            className={cn('text-red-500 text-[11px] font-roboto-mono font-semibold', className)}
+            className={cn('type-secondary text-destructive', className)}
             {...props}
         >
             {body}

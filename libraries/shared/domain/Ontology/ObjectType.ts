@@ -38,5 +38,13 @@ export namespace ObjectType {
         titleProperty:     Property.ApiName,         // the property shown as an object's title
         properties:        z.record(Property.ApiName, Property.Schema),    // in display order
     })
+
+    // A list's or a picker's row: who it is and how it looks, without its properties or description; only their count.
+    export namespace Meta {
+        export const Schema = ObjectType.Schema
+            .omit({ properties: true, description: true })
+            .extend({ propertyCount: z.number().int() })
+    }
+    export type Meta = z.infer<typeof Meta.Schema>
 }
 export type ObjectType = z.infer<typeof ObjectType.Schema>

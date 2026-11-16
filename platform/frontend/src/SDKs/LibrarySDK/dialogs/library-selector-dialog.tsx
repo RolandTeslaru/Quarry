@@ -33,6 +33,7 @@ const NOUNS: Record<Library.Resource.Type, string> = {
     'lineage-exploration': 'a lineage exploration',
     'object-type':    'an object type',
     'link-type':      'a link type',
+    'action-type':    'an action type',
 }
 
 const titleOf = (accept: readonly LibrarySelector.Accept[]) =>

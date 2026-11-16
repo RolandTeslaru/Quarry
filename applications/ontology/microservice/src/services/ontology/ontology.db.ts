@@ -5,7 +5,7 @@ import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 
-/** The `ontology` schema: object types and link types, each with its library row. */
+/** The `ontology` schema: object types, link types and action types, each with its library row. */
 export namespace OntologyDB {
 
     export namespace ObjectType {
@@ -57,6 +57,25 @@ export namespace OntologyDB {
                 type: 'object-type',
                 ontology_rid, api_name, plural_display_name, ui, backing_dataset_rid, primary_key, title_property, properties,
             }, resource);
+        };
+
+        /** A meta row as listing selects it: joined with its library row, with its properties' count instead of them. */
+        export type MetaJoined = Omit<Joined, 'properties'> & { property_count: number };
+
+        export const fromMetaJoined = (joined: MetaJoined) => {
+            const { ontology_rid, api_name, plural_display_name, ui, backing_dataset_rid, primary_key, title_property, property_count, ...resource } = joined;
+
+            return Ontology.ObjectType.Meta.Schema.parse({
+                ...LibraryDB.Resource.toBase(resource),
+                ontologyRid:       ontology_rid,
+                apiName:           api_name,
+                pluralDisplayName: plural_display_name,
+                ui,
+                backingDatasetRid: backing_dataset_rid,
+                primaryKey:        primary_key,
+                titleProperty:     title_property,
+                propertyCount:     property_count,
+            });
         };
 
         /** Its properties as stored, in display order. */
@@ -118,9 +137,83 @@ export namespace OntologyDB {
         }
     }
 
+    // An action type as stored: its parameters a list with their API names, since jsonb keeps no key order.
+    export namespace ActionType {
+
+        export const ParameterRow = Ontology.ActionType.Parameter.Schema.extend({
+            apiName: Ontology.ActionType.Parameter.ApiName,
+        });
+        export type  ParameterRow = z.infer<typeof ParameterRow>;
+
+        export const Row = z.object({
+            rid:             Ontology.ActionType.Rid,
+            type:            z.literal('action-type'),
+            ontology_rid:    Ontology.Rid,
+            api_name:        Ontology.ActionType.ApiName,
+            ui:              Ontology.ObjectType.Ui,
+            object_type_rid: Ontology.ObjectType.Rid,
+            parameters:      ParameterRow.array(),
+            rule:            Ontology.ActionType.Rule.Schema,
+        });
+        export type Row = z.infer<typeof Row>;
+
+        // A row as reads select it: joined with its library row.
+        export type Joined = LibraryDB.Resource.Row & Omit<Row, 'rid' | 'type'>;
+
+
+
+        export function toDomain(row: Row, resource: LibraryDB.Resource.Row): Ontology.ActionType {
+
+            const parameters = Object.fromEntries(
+                row.parameters.map(({ apiName, ...parameter }) => [apiName, parameter]),
+            );
+
+            return Ontology.ActionType.Schema.parse({
+                ...LibraryDB.Resource.toBase(resource),
+                ontologyRid:   row.ontology_rid,
+                apiName:       row.api_name,
+                ui:            row.ui,
+                objectTypeRid: row.object_type_rid,
+                parameters,
+                rule:          row.rule,
+            });
+        }
+
+
+
+        export function fromJoined(joined: Joined): Ontology.ActionType {
+
+            const { ontology_rid, api_name, ui, object_type_rid, parameters, rule, ...resource } = joined;
+
+            const row: Row = {
+                rid:  resource.rid as Ontology.ActionType.Rid,
+                type: 'action-type',
+                ontology_rid,
+                api_name,
+                ui,
+                object_type_rid,
+                parameters,
+                rule,
+            };
+
+            return toDomain(row, resource);
+        }
+
+
+
+        // Its parameters as stored, in form order.
+        export function toParameterRows(parameters: Ontology.ActionType['parameters']): ParameterRow[] {
+            return Object.entries(parameters).map(([apiName, parameter]) => ({
+                apiName,
+                ...parameter,
+            }));
+        }
+    }
+
     export interface Tables {
         'ontology.object_type': Table<typeof ObjectType.Row, 'type'>;
         'ontology.link_type':   Table<typeof LinkType.Row, 'type'>;
+        'ontology.action_type': Table<typeof ActionType.Row, 'type'>;
     }
 
     export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'ontology_user', service: 'ontology_service' });
