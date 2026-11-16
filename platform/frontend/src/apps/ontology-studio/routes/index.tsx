@@ -266,11 +266,15 @@ function LinkTypesTable({ linkTypes, objectTypes }: LinkTypesTableProps) {
                 {linkTypes.map(linkType => (
                     <Table.Row key={linkType.rid}>
                         <Table.Cell>
-                            <span className='flex items-center gap-2'>
+                            <Link
+                                to='/ontology-studio/link-types/$rid'
+                                params={{ rid: linkType.rid }}
+                                className='flex items-center gap-2 hover:underline'
+                            >
                                 <ObjectTypeName objectType={objectTypes[linkType.sides.a.objectTypeRid]} />
                                 <span className='text-muted-foreground'>↔</span>
                                 <ObjectTypeName objectType={objectTypes[linkType.sides.b.objectTypeRid]} />
-                            </span>
+                            </Link>
                         </Table.Cell>
                         <Table.Cell>{BACKING_LABELS[linkType.backing.kind]}</Table.Cell>
                         <Table.Cell><DateTime value={linkType.updatedAt} /></Table.Cell>

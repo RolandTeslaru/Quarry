@@ -7,15 +7,15 @@ import { cn } from '@quarry/standard-ui/utils/cn'
 const SKELETON_ROWS = [0, 1, 2]
 
 interface Props {
-    title:      string
+    title:      ReactNode
     /** What it lists, counted beside the title; none while it loads. */
     count?:     number
     className?: string
     children:   ReactNode
 }
 
-/** One of an object type's sections: a titled card, its count beside the title. */
-export function ObjectTypeCard({ title, count, className, children }: Props) {
+/** One of a type's sections: a titled card, its count beside the title. */
+export function TypeCard({ title, count, className, children }: Props) {
     return (
         <Card.Root className={cn('gap-0 py-0', className)}>
             <h3 className='flex h-12 items-center gap-2 border-b px-4 type-label font-semibold'>
@@ -30,7 +30,7 @@ export function ObjectTypeCard({ title, count, className, children }: Props) {
 }
 
 /** A card's body while it loads: a few rows. */
-export function ObjectTypeCardSkeleton() {
+export function TypeCardSkeleton() {
     return (
         <div className='flex flex-col gap-3 p-4' role='status' aria-label='Loading'>
             {SKELETON_ROWS.map(row => <Skeleton key={row} className='h-4 w-2/3' />)}

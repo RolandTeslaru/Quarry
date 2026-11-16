@@ -67,6 +67,12 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
             queryFn:   () => this.actions.linkType.list(),
             staleTime: TYPES_STALE_TIME,
         },
+        /** One link type. */
+        linkType: (rid: Ontology.LinkType.Rid) => ({
+            queryKey:  ['ontology', 'linkTypes', 'one', rid] as const,
+            queryFn:   () => this.actions.linkType.get(rid),
+            staleTime: TYPES_STALE_TIME,
+        }),
         /** Every action type the user can read, by name. */
         actionTypes: {
             queryKey:  ['ontology', 'actionTypes'] as const,

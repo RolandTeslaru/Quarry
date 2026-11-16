@@ -18,5 +18,6 @@ export const ontologyStudioApp: App.Definition = {
     },
     opens: {
         'object-type': rid => ({ to: '/ontology-studio/object-types/$rid', params: { rid } }),
+        'link-type':   rid => ({ to: '/ontology-studio/link-types/$rid', params: { rid } }),
     },
 }

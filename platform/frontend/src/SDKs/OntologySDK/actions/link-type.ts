@@ -16,6 +16,12 @@ export class LinkTypeActions extends ActionGroup<OntologySDKImpl> {
         return linkTypes
     }
 
+    public async get(rid: Ontology.LinkType.Rid): Promise<Ontology.LinkType> {
+        const { linkType } = await Ontology.API.LinkType.get(api, rid)
+
+        return linkType
+    }
+
     public async create(request: Ontology.API.LinkType.Create.Request): Promise<Ontology.LinkType> {
         try {
             const { linkType } = await Ontology.API.LinkType.create(api, request)
