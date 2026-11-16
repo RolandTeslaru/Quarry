@@ -320,7 +320,7 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                         <Table.Cell>
                             <ObjectTypeName objectType={objectTypes[actionType.objectTypeRid]} />
                         </Table.Cell>
-                        <Table.Cell>{KIND_LABELS[actionType.rule.kind]}</Table.Cell>
+                        <Table.Cell>{actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}</Table.Cell>
                         <Table.Cell>{Object.keys(actionType.parameters).length}</Table.Cell>
                         <Table.Cell><DateTime value={actionType.updatedAt} /></Table.Cell>
                     </Table.Row>

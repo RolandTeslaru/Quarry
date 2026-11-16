@@ -153,7 +153,7 @@ export namespace OntologyDB {
             ui:              Ontology.ObjectType.Ui,
             object_type_rid: Ontology.ObjectType.Rid,
             parameters:      ParameterRow.array(),
-            rule:            Ontology.ActionType.Rule.Schema,
+            effects:         Ontology.ActionType.Effect.Schema.array(),
         });
         export type Row = z.infer<typeof Row>;
 
@@ -175,7 +175,7 @@ export namespace OntologyDB {
                 ui:            row.ui,
                 objectTypeRid: row.object_type_rid,
                 parameters,
-                rule:          row.rule,
+                effects:       row.effects,
             });
         }
 
@@ -183,7 +183,7 @@ export namespace OntologyDB {
 
         export function fromJoined(joined: Joined): Ontology.ActionType {
 
-            const { ontology_rid, api_name, ui, object_type_rid, parameters, rule, ...resource } = joined;
+            const { ontology_rid, api_name, ui, object_type_rid, parameters, effects, ...resource } = joined;
 
             const row: Row = {
                 rid:  resource.rid as Ontology.ActionType.Rid,
@@ -193,7 +193,7 @@ export namespace OntologyDB {
                 ui,
                 object_type_rid,
                 parameters,
-                rule,
+                effects,
             };
 
             return toDomain(row, resource);
