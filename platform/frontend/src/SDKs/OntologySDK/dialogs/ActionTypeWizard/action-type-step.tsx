@@ -6,7 +6,7 @@ import { KINDS, type ActionTypeForm, type Kind } from './constants'
 
 interface Props {
     form:               ActionTypeForm
-    onSelectObjectType: (rid: Ontology.ObjectType.Rid) => void
+    onSelectObjectType: (rid: Ontology.ObjectType.Rid) => Promise<void>
     onSelectKind:       (kind: Kind) => void
 }
 
@@ -19,7 +19,7 @@ export function ActionTypeStep({ form, onSelectObjectType, onSelectKind }: Props
                     <Form.Label help='The kind of object this action creates, changes or deletes.'>Object type</Form.Label>
                     <ObjectTypePicker
                         value={field.value ?? ''}
-                        onChange={rid => void onSelectObjectType(rid)}
+                        onChange={onSelectObjectType}
                     />
                     <Form.Message />
                 </Form.Item>

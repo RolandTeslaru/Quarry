@@ -19,12 +19,7 @@ interface Props {
     placeholder?: string
 }
 
-/**
- * An object type to choose, as Foundry's picker: a search, the object types as meta (a page at a time, more as
- * the list scrolls), and the one under the cursor in full beside them. A form field's control.
- *
- * The keyboard stays in the search: up and down move through the list, Enter chooses.
- */
+// Foundry's object type picker: search, the metas a page at a time, the active one in full beside them; arrows and Enter.
 export function ObjectTypePicker({ value, onChange, placeholder = 'Select object type…' }: Props) {
     const [open, setOpen] = useState(false)
     const [text, setText] = useState('')
