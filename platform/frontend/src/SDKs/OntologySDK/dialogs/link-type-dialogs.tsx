@@ -493,7 +493,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 {backing.kind === 'object' && (
                     <Form.Field control={form.control} name={`backing.foreignKeys.${side}`} render={({ field }) => (
                         <Form.Item>
-                            <Form.Label help='The intermediary object type’s property holding this side’s primary key.'>Its property</Form.Label>
+                            <Form.Label help='The intermediary object type’s property holding this side’s primary key.'>Intermediary property</Form.Label>
                             <PropertySelect
                                 value={field.value}
                                 properties={getKeyProperties(intermediary, getKeyType(side))}
