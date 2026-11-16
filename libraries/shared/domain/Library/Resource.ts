@@ -33,6 +33,13 @@ export namespace Resource {
     })
     export type Base = z.infer<typeof Base>
 
+    /** How long a trashed resource stays restorable before it's purged. */
+    export const TRASH_RETENTION_DAYS = 30
+
+    /** When a resource trashed at `trashedAt` is purged. */
+    export const getPurgeAt = (trashedAt: Date): Date =>
+        new Date(trashedAt.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000)
+
     /** No slashes: names are path segments. */
     export const Name = z.string().trim().min(1).max(255).regex(/^[^/]+$/, "Names cannot contain '/'")
 
