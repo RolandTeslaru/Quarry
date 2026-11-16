@@ -34,10 +34,7 @@ interface Props {
     objectType: Ontology.ObjectType
 }
 
-/**
- * The object type it acts on, and the object parameter picking one of its objects (unless it creates); then a row
- * per property, in its order: where the property's new value comes from.
- */
+// The object type, the parameter picking one of its objects (unless it creates), then where each property's value comes from.
 export function MappingStep({ form, objectType }: Props) {
     const kind = form.watch('kind')
     const rows = form.watch('mappings')
@@ -78,12 +75,12 @@ export function MappingStep({ form, objectType }: Props) {
                     <span />
                 </div>
 
-                {Object.keys(objectType.properties).map(apiName => (
+                {Object.entries(rows).map(([apiName, row]) => (
                     <MappingRowFields
                         key={apiName}
                         form={form}
                         apiName={apiName}
-                        row={rows[apiName]}
+                        row={row}
                         isPrimaryKey={apiName === objectType.primaryKey}
                         locked={kind === 'modify' && apiName === objectType.primaryKey}
                     />

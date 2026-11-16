@@ -51,9 +51,15 @@ export class ReferenceHover implements vscode.HoverProvider {
                 actions.push(`[Open in Quarry](${url.toString()})`)
 
             if (!Reference.isRid(reference.value)) {
-                const args = encodeURIComponent(JSON.stringify([document.uri.toString(), reference, resource.rid]))
+                const commandArgs = [
+                    document.uri.toString(),
+                    reference,
+                    resource.rid,
+                ]
+                const args  = encodeURIComponent(JSON.stringify(commandArgs))
+                const title = 'Replace the path with the RID — it keeps working when the dataset is renamed or moved'
 
-                actions.push(`[Use RID](command:quarry.useRid?${args} "Replace the path with the RID — it keeps working when the dataset is renamed or moved")`)
+                actions.push(`[Use RID](command:quarry.useRid?${args} "${title}")`)
             }
 
             card.appendMarkdown(actions.join(' · '))
