@@ -70,7 +70,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         void AuditSDK.invalidate({ queryKey: ['audit', 'recents'] })
     }
 
-    /** With everything under it: out of every list, path and lineage read. Nothing restores it yet. */
+    /** With everything under it: out of every list, path and lineage read, into the trash until it's purged. */
     public async trash(resource: Library.Resource.Base): Promise<void> {
         try {
             await Library.API.Resource.trash(api, resource.rid)
@@ -80,6 +80,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
             else
                 void this.sdk.invalidate(this.sdk.query.projects)
 
+            void this.sdk.invalidate(this.sdk.query.trash)
             void this.sdk.invalidate({ queryKey: ['library', 'path'] })
             void this.sdk.invalidate({ queryKey: ['library', 'lineage'] })
             void AuditSDK.invalidate({ queryKey: ['audit', 'recents'] })
@@ -88,6 +89,47 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         } catch (error) {
             this.log.error('trash failed', describeError(error))
             NotificationSDK.toast.error(`Couldn't move ${resource.name} to the trash`, { description: errorMessage(error) })
+
+            throw error
+        }
+    }
+
+    public async getTrash(): Promise<Library.API.Resource.Trash.Response> {
+        return Library.API.Resource.getTrash(api)
+    }
+
+    /** Back where they were, with everything under them: in every list, path and lineage read again. */
+    public async restore(resources: Library.Resource.Base[]): Promise<void> {
+        const label = getLabel(resources)
+
+        try {
+            await Library.API.Resource.restore(api, { rids: resources.map(resource => resource.rid) })
+
+            void this.sdk.invalidate({ queryKey: ['library'] })
+            void AuditSDK.invalidate({ queryKey: ['audit', 'recents'] })
+
+            NotificationSDK.toast.success(`Restored ${label}`)
+        } catch (error) {
+            this.log.error('restore failed', describeError(error))
+            NotificationSDK.toast.error(`Couldn't restore ${label}`, { description: errorMessage(error) })
+
+            throw error
+        }
+    }
+
+    /** Deleted for good, with everything under them. The server doesn't purge yet: it answers 501. */
+    public async purge(resources: Library.Resource.Base[]): Promise<void> {
+        const label = getLabel(resources)
+
+        try {
+            await Library.API.Resource.purge(api, { rids: resources.map(resource => resource.rid) })
+
+            void this.sdk.invalidate(this.sdk.query.trash)
+
+            NotificationSDK.toast.success(`Purged ${label}`)
+        } catch (error) {
+            this.log.error('purge failed', describeError(error))
+            NotificationSDK.toast.error(`Couldn't purge ${label}`, { description: errorMessage(error) })
 
             throw error
         }
@@ -118,4 +160,12 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
 
         return data
     }
+}
+
+// A toast's subject: the resource's name, or how many.
+function getLabel(resources: Library.Resource.Base[]): string {
+    if (resources.length === 1)
+        return resources[0].name
+
+    return `${resources.length} items`
 }
