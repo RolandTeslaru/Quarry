@@ -4,6 +4,7 @@ import { HelpTip } from '@quarry/standard-ui/foundations/helpTip'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
+import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Ontology } from '@quarry/shared/domain'
 import { TypeIcon } from '../../ui/TypeIcon'
 import { PropertyTypeIcon } from '../../ui/PropertyTypeIcon'
@@ -120,7 +121,7 @@ function MappingRowFields({ form, apiName, row, isPrimaryKey, locked }: MappingR
                 )
                 : <SourceField form={form} apiName={apiName} row={row} isPrimaryKey={isPrimaryKey} />}
 
-            {row.source === 'parameter' && <RequiredField form={form} apiName={apiName} />}
+            {row.source === 'parameter' && <RequiredField form={form} apiName={apiName} locked={isPrimaryKey} />}
 
             {row.source === 'static' && <StaticValueField form={form} apiName={apiName} type={row.type} />}
         </div>
@@ -194,16 +195,18 @@ function SourceLabel({ icon, title }: SourceLabelProps) {
 interface RequiredFieldProps {
     form:    ActionTypeForm
     apiName: Ontology.Property.ApiName
+    // The primary key's: a new object can't be made without its key.
+    locked:  boolean
 }
 
-function RequiredField({ form, apiName }: RequiredFieldProps) {
+function RequiredField({ form, apiName, locked }: RequiredFieldProps) {
     return (
         <Form.Field control={form.control} name={`mappings.${apiName}.required`} render={({ field }) => (
             <Form.Item className='flex h-8 items-center gap-2'>
                 <Form.Control>
-                    <Checkbox checked={field.value} onCheckedChange={checked => field.onChange(checked === true)} />
+                    <Checkbox checked={field.value} disabled={locked} onCheckedChange={checked => field.onChange(checked === true)} />
                 </Form.Control>
-                <Form.Label className='cursor-pointer font-normal text-muted-foreground'>Required</Form.Label>
+                <Form.Label className={cn('font-normal text-muted-foreground', locked ? 'cursor-default' : 'cursor-pointer')}>Required</Form.Label>
             </Form.Item>
         )} />
     )
