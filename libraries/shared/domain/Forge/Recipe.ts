@@ -9,6 +9,7 @@ import { User } from "../Identity/User"
 import { Workspace } from "../CodeWorkspace/Workspace"
 import { Git } from "../CodeWorkspace/Git"
 import { ModuleFunctionPath } from "../CodeWorkspace/ModuleFunctionPath"
+import { Holocron } from "../Ontology/Holocron"
 import { ObjectType } from "../Ontology/ObjectType"
 import { Property } from "../Ontology/Property"
 
@@ -42,9 +43,10 @@ export namespace Recipe {
         }),
         z.object({
             type:          z.literal("holocron"),
+            transform:     Holocron.Transform,                   // which of the runtime's predefined transforms the job runs
             objectTypeRid: ObjectType.Rid,
             primaryKey:    Property.ApiName,
-            properties:    z.record(Property.ApiName, z.object({ type: Property.Type, column: z.string() })),   // each loaded from its column
+            properties:    z.record(Property.ApiName, z.object({ type: Property.Type, column: z.string() })),   // each read from its column of the input
         }),
     ])
     export type RuntimeConfig = z.infer<typeof RuntimeConfig>

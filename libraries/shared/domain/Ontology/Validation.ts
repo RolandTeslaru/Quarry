@@ -208,8 +208,8 @@ export namespace Validation {
 
 
     // ─── Action type ────────────────────────────────────────────────────────
-    // Checked against its object type when saved. In order: the object type's own mapping health, the object
-    // parameter, each mapping, the primary key.
+    // Checked against its object type when saved. In order: the object type's own mapping health, that it creates one
+    // object at most, then each effect: its object parameter, each mapping, the primary key.
     export namespace ActionType {
 
         // Why a definition can't be saved against its object type, one sentence each; none if it can.
@@ -219,14 +219,42 @@ export namespace Validation {
             mappingHealth: ObjectType.MappingHealth,
         ): string[] {
 
-            const { parameters, rule } = definition
+            const { parameters, effects } = definition
+
+            const effectProblems = effects.flatMap(
+                (effect) => validateEffect(parameters, effect, objectType),
+            )
 
             return [
                 ...validateObjectTypeHealth(objectType, mappingHealth),
-                ...validateObjectParameter(parameters, rule),
-                ...validateMappings(parameters, rule, objectType),
-                ...validatePrimaryKey(rule, objectType),
+                ...validateCreates(effects),
+                ...effectProblems,
             ]
+        }
+
+
+
+        // One effect against the object type.
+        function validateEffect(parameters: ActionTypeD["parameters"], effect: ActionTypeD.Effect, objectType: ObjectTypeD): string[] {
+
+            return [
+                ...validateObjectParameter(parameters, effect),
+                ...validateMappings(parameters, effect, objectType),
+                ...validatePrimaryKey(effect, objectType),
+            ]
+        }
+
+
+
+        // An action type has one create at most.
+        function validateCreates(effects: ActionTypeD.Effect[]): string[] {
+
+            const creates = effects.filter((effect) => effect.kind === "create")
+
+            if (creates.length > 1)
+                return [`It has ${creates.length} create effects: an action type has one at most`]
+
+            return []
         }
 
 
@@ -247,12 +275,12 @@ export namespace Validation {
 
         // Modify, delete and create-or-modify pick their object with an object parameter: required, except where
         // leaving it empty means create.
-        function validateObjectParameter(parameters: ActionTypeD["parameters"], rule: ActionTypeD.Rule): string[] {
+        function validateObjectParameter(parameters: ActionTypeD["parameters"], effect: ActionTypeD.Effect): string[] {
 
-            if (rule.kind === "create")
+            if (effect.kind === "create")
                 return []
 
-            const { objectParameter } = rule
+            const { objectParameter } = effect
             const parameter = parameters[objectParameter]
 
             if (!parameter)
@@ -261,10 +289,10 @@ export namespace Validation {
             if (parameter.type !== "object")
                 return [`The object parameter ${objectParameter} is a ${parameter.type}: it must be an object`]
 
-            if (rule.kind === "create-or-modify" && parameter.required)
+            if (effect.kind === "create-or-modify" && parameter.required)
                 return [`The object parameter ${objectParameter} must be optional: leaving it empty creates an object`]
 
-            if (rule.kind !== "create-or-modify" && !parameter.required)
+            if (effect.kind !== "create-or-modify" && !parameter.required)
                 return [`The object parameter ${objectParameter} must be required`]
 
             return []
@@ -273,14 +301,14 @@ export namespace Validation {
 
 
         // Each mapped property is the object type's, and what it's mapped to fits it.
-        function validateMappings(parameters: ActionTypeD["parameters"], rule: ActionTypeD.Rule, objectType: ObjectTypeD): string[] {
+        function validateMappings(parameters: ActionTypeD["parameters"], effect: ActionTypeD.Effect, objectType: ObjectTypeD): string[] {
 
-            if (rule.kind === "delete")
+            if (effect.kind === "delete")
                 return []
 
             const problems: string[] = []
 
-            for (const [apiName, mapping] of Object.entries(rule.mappings)) {
+            for (const [apiName, mapping] of Object.entries(effect.mappings)) {
                 const property = objectType.properties[apiName]
 
                 if (!property) {
@@ -301,19 +329,19 @@ export namespace Validation {
 
 
         // A create must give the new object its primary key; a modify can't change it.
-        function validatePrimaryKey(rule: ActionTypeD.Rule, objectType: ObjectTypeD): string[] {
+        function validatePrimaryKey(effect: ActionTypeD.Effect, objectType: ObjectTypeD): string[] {
 
             const { primaryKey } = objectType
 
-            if (rule.kind === "delete")
+            if (effect.kind === "delete")
                 return []
 
-            const mapped = primaryKey in rule.mappings
+            const mapped = primaryKey in effect.mappings
 
-            if (rule.kind === "modify" && mapped)
+            if (effect.kind === "modify" && mapped)
                 return [`It can't change the primary key ${primaryKey}`]
 
-            if (rule.kind !== "modify" && !mapped)
+            if (effect.kind !== "modify" && !mapped)
                 return [`It must map the primary key ${primaryKey}: a new object needs one`]
 
             return []
@@ -360,7 +388,7 @@ export namespace Validation {
 
 
         // A static value as its property stores it: dates, timestamps and decimals as strings. Null fits any.
-        function fitsStatic(value: string | number | boolean | null, type: Property.Type): boolean {
+        function fitsStatic(value: Property.Value, type: Property.Type): boolean {
 
             if (value === null)
                 return true

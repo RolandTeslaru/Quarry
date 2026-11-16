@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ObjectTypeModule } from '../object-type/object-type.module';
 import { HolocronService } from './holocron.service';
 import { HolocronRuntimeController } from './controllers/runtime-http.controller';
+import { EditQueueRepository } from './edit-queue/edit-queue.repository';
 import { TabularIndexDatabase } from './tabular/tabular-index.database';
 import { TabularIndexRepository } from './tabular/tabular-index.repository';
 
@@ -12,6 +13,6 @@ import { TabularIndexRepository } from './tabular/tabular-index.repository';
         // a running index job's runtime: its login to the index
         HolocronRuntimeController,
     ],
-    providers:   [TabularIndexDatabase, TabularIndexRepository, HolocronService],
+    providers:   [TabularIndexDatabase, TabularIndexRepository, EditQueueRepository, HolocronService],
 })
 export class HolocronModule {}

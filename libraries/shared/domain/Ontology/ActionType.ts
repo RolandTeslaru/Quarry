@@ -6,8 +6,8 @@ import { ObjectType } from "./ObjectType"
 import { Property } from "./Property"
 
 
-// A way to change one object type's objects: a form people submit. Its parameters are the form; its rule says what a
-// submission writes, all of it in one transaction. A rule, by kind:
+// A way to change one object type's objects: a form people submit. Its parameters are the form; its effects say what
+// a submission writes, in order, all of it in one transaction. An effect, by kind:
 //
 //   create            a new object. Its mappings must give the primary key.
 //   modify            the object its object parameter picks. Only the properties it maps are written.
@@ -68,10 +68,10 @@ export namespace ActionType {
             parameter: Parameter.ApiName,
         })
 
-        // Fixed: never in the form. Dates and timestamps as ISO strings.
+        // Fixed: never in the form.
         export const Static = z.object({
             from:  z.literal("static"),
-            value: z.union([z.string(), z.number(), z.boolean()]).nullable(),
+            value: Property.Value,
         })
 
         // The submitting user's RID: string properties only
@@ -95,9 +95,9 @@ export namespace ActionType {
 
 
 
-    // ─── Rule ───────────────────────────────────────────────────────────────
-    // What a submission writes, by kind. One per action type.
-    export namespace Rule {
+    // ─── Effect ─────────────────────────────────────────────────────────────
+    // One thing a submission writes, by kind. An action type has one or more, in order.
+    export namespace Effect {
 
         const Mappings = z.record(Property.ApiName, Mapping.Schema)
 
@@ -129,7 +129,7 @@ export namespace ActionType {
 
         export const Schema = z.discriminatedUnion("kind", [Create, Modify, CreateOrModify, Delete])
     }
-    export type Rule = z.infer<typeof Rule.Schema>
+    export type Effect = z.infer<typeof Effect.Schema>
 
 
 
@@ -143,7 +143,7 @@ export namespace ActionType {
         ui:            ObjectType.Ui,
         objectTypeRid: ObjectType.Rid,
         parameters:    z.record(Parameter.ApiName, Parameter.Schema),     // in form order
-        rule:          Rule.Schema,
+        effects:       Effect.Schema.array().min(1),                      // in order
     })
 
     // What creating sets and replacing changes. Its name, description and place are the Library's.
@@ -152,7 +152,7 @@ export namespace ActionType {
         ui:            true,
         objectTypeRid: true,
         parameters:    true,
-        rule:          true,
+        effects:       true,
     })
     export type  Definition = z.infer<typeof Definition>
 }
