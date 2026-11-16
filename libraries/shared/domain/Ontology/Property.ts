@@ -21,6 +21,10 @@ export namespace Property {
     /** What a primary key may be. */
     export const PRIMARY_KEY_TYPES: readonly Type[] = ["string", "integer", "long"]
 
+    /** A value a property holds, as JSON: null for none. Dates and timestamps as ISO strings. */
+    export const Value = z.union([z.string(), z.number(), z.boolean()]).nullable()
+    export type  Value = z.infer<typeof Value>
+
     /** The type of property a column of this type backs; none for `binary`. */
     export function getTypeOf(columnType: ColumnSchema.Type): Type | null {
         if (columnType.startsWith("decimal("))

@@ -1,0 +1,17 @@
+import { z } from "zod"
+import { Foundations } from "../Foundations"
+
+
+// One thing of an object type: a row of its backing dataset with its edits applied. Found by its object type and
+// its primary key. Slim for now: only how an object is identified.
+export namespace Object {
+
+    // Nothing assigns one yet: edits, actions and indexes all go by the PK.
+    export type  Rid = Foundations.Rid<"ontology", "object">
+    export const Rid = Foundations.Rid.generateSchema("ontology", "object")
+
+    // Its primary key's value, as text whatever the key property's type: `bmwseries4`, `1042`. Unique within its
+    // object type and never changed: another value is another object.
+    export const PK = z.string().min(1).brand("Object.PK")
+    export type  PK = z.infer<typeof PK>
+}

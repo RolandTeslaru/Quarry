@@ -135,6 +135,17 @@ The early entries (before 2026-11-12) are reconstructed from the session summary
 | 74 | "`Identity.InternalUser.Holocron`… we might even have an `Identity.InternalUser.Forge`" | naming | one namespace for Quarry's own accounts | a constant on Ontology or Holocron, with nowhere for the next account | 0 | + |
 | 75 | "can we skip markings for now?" | scope cut | no markings: workspace admins can still see Holocron's project | Claude had offered building Markings first | + | 0 |
 | 76 | "make sure the info is updated for OSv2, not Phonograph" | pushback / verification | every claim re-checked against the docs; Claude's claim that OSv1 also applied edits immediately was unsupported, and withdrawn | an unverified claim left under the design | + | 0 |
+| 77 | "a job requires a JobSpec, and a JobSpec requires a runtime… just like how I have runtime and runtimeConfig", then "depending on the runtimeConfig, it decides which kind of transformation to run" | architecture | one `holocron` runtime type, so one image, with a `transform` field (`merge`, `index`) the runtime dispatches on | Claude had proposed two recipe types (`holocron-merge`, `holocron-index`) mapped to one image, which blurs "the type is the runtime" | 0 | + |
+| 78 | "create the skeleton for the holocron runtime, its nestjs server, stdio client and registers its runtime with forge" | direction | none of what it names: the runtime, its stdio server and its Forge registration existed since 2026-11-13. The human had lost track of it, and Claude's inventory hadn't made it plain. The work became the dispatch on `transform` | the same step, asked for by its real name | 0 | 0 |
+| 79 | "we'll keep it one rule per action, and then in the future some sort of array… with just one create" | scope cut | action types stay at one rule, so one action is one edit; a rule list is a stated later direction | Claude had listed a rule list and object-list parameters as the extensions toward Foundry | + | 0 |
+| 80 | "absolutely not on the index server… it's meant to be a database for one of the index, not a managerial platform database" | architecture / pushback (Claude proposed the edits pointer in `bookkeeping.index` on the index server, where Claude had also put the live-version bookkeeping on 2026-11-13) | Holocron's pointers go in the main database; the index server holds index data only | the pointer beside the rows it describes, changed in one transaction. The human's rule gives that up: applying edits must now be safe to repeat, and the existing `bookkeeping.index` contradicts the rule | 0 | + |
+| 81 | "we're not keeping these 4 for the moment. We only need to build the edits table… calling it an edit_queue" | scope cut / naming | no action log, edit history, metrics or run history; one table, `ontology.edit_queue` | Claude had asked which of the action RID, the action type version and the parameters to add to the row | + | 0 |
+| 82 | "I don't know if 'rule' is a good name to describe what an action actually does… 'kinetic'… or 'effect'?", then "I am completely fine and even welcome breaking off with the naming from Foundry" | naming | `rule` → `effect` across the domain, the database, the tests and the wizard; a standing rule that a clearer name beats Foundry's term | Claude had copied Foundry's "rule" without questioning it. Claude also misread the reply and had to ask which way it meant | + | + |
+| 83 | "modify the effect on the ActionType schema, make it an array… the effect which was created, make it the first one in that array" | reversal (of the human's own #79, a few hours earlier) / architecture | `effects` is an ordered array, at least one, one create at most; the wizard sends its one effect as the first | the single `effect` of #79. The array costs nothing yet and saves a later change of the API and the column; nothing uses more than one effect | 0 | + |
+| 84 | "can schemas be inside other schemas? like ontology.holocron.edit_queue" → "take the separate schema for holocron" | architecture | a `holocron` schema in the main database with its own roles, for the edit queue and, later, the index bookkeeping and pointers | the table in `ontology`, beside the type definitions | 0 | + |
+| 85 | "Edit.Value? like the value passed by a property? aren't properties the ones on the object types?" | naming (a question that exposed a vague name) | `Property.Value`, one definition used by edits, static mappings, validation and the wizard | `Edit.Value`, and three more copies of the same union | + | + |
+| 86 | "what's the primary_key in the edit table?", then "a slim Ontology.Object namespace, where we define the PK and the RID" | domain modelling | `Ontology.Object` with `PK` and `Rid`; the edit's key typed `Object.PK`. The identity question (key or RID) got answered from Foundry's docs first | a bare string field whose name confused its own designer | + | + |
+| 87 | "we're not doing full rebuilds. Full rebuilds only when the object type schema changes… the pipeline method with incremental changelog, merge datasets, index datasets… like OSv2" | reversal (of the human's own #69, the same day) / architecture | the pipeline is incremental: changelog → merge → index dataset → indexes. Claude had been designing on #69 for hours: the edit queue "never emptied", commit-time replay, a complexity of 4 | the full-rebuild shape of #69: far less to build, and measured fine up to ~10M objects (66 s). The incremental shape is what Foundry does and what scales, but it adds a changelog, an incremental merge that must remember which values are edits, and incremental index applies, before any object can be read | − | + |
 
 ---
 
@@ -142,23 +153,23 @@ The early entries (before 2026-11-12) are reconstructed from the session summary
 
 | | Count | Share |
 |---|---|---|
-| Inputs logged | 76 | |
-| ++ short term | 7 | 9% |
-| ++ long term | 17 | 22% |
-| A + or ++ somewhere | 73 | 96% |
-| No effect either way (0 / 0) | 2 | 3% |
-| A − somewhere | 3 | 4% |
+| Inputs logged | 87 | |
+| ++ short term | 7 | 8% |
+| ++ long term | 17 | 20% |
+| A + or ++ somewhere | 83 | 95% |
+| No effect either way (0 / 0) | 3 | 3% |
+| A − somewhere | 4 | 5% |
 
 **By kind,** where the value came from:
 
 | Kind | Inputs | Typical effect |
 |---|---|---|
-| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30, 53, 54, 63, 69, 75 | the biggest: what gets built, and what doesn't |
-| Architecture | 2, 25, 26, 28, 33, 42, 45–47, 52, 57, 61, 72 | large and long-lived; several simplified Claude's proposals |
+| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30, 53, 54, 63, 69, 75, 79, 81 | the biggest: what gets built, and what doesn't |
+| Architecture | 2, 25, 26, 28, 33, 42, 45–47, 52, 57, 61, 72, 77, 80, 83, 84, 86, 87 | large and long-lived; several simplified Claude's proposals |
 | Real usage and bug reports | 10–13 | the only source of real-world failures; Claude doesn't find these on its own |
 | Domain fidelity (Foundry screenshots) | 14, 17, 18, 70 | correctness of the model against the thing being replaced |
 | Pushback and review | 16, 19, 31, 34–36, 41, 43, 56, 60, 62, 66, 71, 76 | mostly caught over-restriction, misleading output or house-rule drift |
-| Naming | 6, 7, 22, 23, 32, 65, 74 | modest; mattered most where names reach APIs and schemas |
+| Naming | 6, 7, 22, 23, 32, 65, 74, 82, 85 | modest; mattered most where names reach APIs and schemas |
 | Cosmetic | 24, 39 | close to zero |
 
 ---

@@ -44,7 +44,7 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
                 ui:              json(values.ui),
                 object_type_rid: values.objectTypeRid,
                 parameters:      json(Rows.toParameterRows(values.parameters)),
-                rule:            json(values.rule),
+                effects:         json(values.effects),
             })
             .returningAll()
             .executeTakeFirstOrThrow();
@@ -64,7 +64,7 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
                 ui:              json(definition.ui),
                 object_type_rid: definition.objectTypeRid,
                 parameters:      json(Rows.toParameterRows(definition.parameters)),
-                rule:            json(definition.rule),
+                effects:         json(definition.effects),
             })
             .where('rid', '=', rid)
             .executeTakeFirst();
@@ -125,7 +125,7 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
                 'a.ui',
                 'a.object_type_rid',
                 'a.parameters',
-                'a.rule',
+                'a.effects',
             ])
             .where(isLive('r.rid'));
     }

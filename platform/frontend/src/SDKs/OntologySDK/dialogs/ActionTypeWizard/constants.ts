@@ -32,7 +32,7 @@ const ObjectParameter = z.object({
 // The create request as the wizard builds it, with the form's messages: a kind and a row per property, until it's
 // submitted.
 const Values = Ontology.API.ActionType.Create.Request
-    .omit({ parameters: true, rule: true })
+    .omit({ parameters: true, effects: true })
     .extend({
         objectTypeRid:   z.string({ error: 'Choose an object type' }).pipe(Ontology.ObjectType.Rid),
         kind:            ActionType.Kind,
@@ -221,7 +221,7 @@ export function getSuggestedName(kind: Kind, objectType: Ontology.ObjectType): s
 
 
 
-// The rows as the request: a parameter per row the form asks for, after the object parameter, and the rule.
+// The rows as the request: a parameter per row the form asks for, after the object parameter, and the effect: the action type's first.
 function getRequest(values: z.output<typeof Values>): Ontology.API.ActionType.Create.Request {
 
     const { kind, objectParameter, mappings: rows, ...definition } = values
@@ -258,12 +258,12 @@ function getRequest(values: z.output<typeof Values>): Ontology.API.ActionType.Cr
         }
     }
 
-    const rule = getRule(kind, objectParameter.apiName, mappings)
+    const effect = getEffect(kind, objectParameter.apiName, mappings)
 
     return {
         ...definition,
         parameters,
-        rule,
+        effects: [effect],
     }
 }
 
@@ -291,7 +291,7 @@ function getMapping(apiName: Property.ApiName, row: MappingRow): ActionType.Mapp
 
 
 
-function getRule(kind: Kind, objectParameter: ActionType.Parameter.ApiName, mappings: Record<Property.ApiName, ActionType.Mapping>): ActionType.Rule {
+function getEffect(kind: Kind, objectParameter: ActionType.Parameter.ApiName, mappings: Record<Property.ApiName, ActionType.Mapping>): ActionType.Effect {
 
     switch (kind) {
         case 'create':
@@ -336,7 +336,7 @@ function isValidStatic({ type, value }: MappingRow): boolean {
 
 // A typed static value as its property stores it: numbers and booleans parsed; dates, timestamps and decimals as
 // typed. Empty is null.
-function getStaticValue({ type, value }: MappingRow): string | number | boolean | null {
+function getStaticValue({ type, value }: MappingRow): Property.Value {
 
     const text = value.trim()
 
