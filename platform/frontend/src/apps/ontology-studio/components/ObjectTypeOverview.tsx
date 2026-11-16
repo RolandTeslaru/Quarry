@@ -133,7 +133,7 @@ function ActionTypesCard({ objectType }: Props) {
                     <li key={actionType.rid} className='flex h-8 items-center gap-2 px-4 type-body'>
                         <TypeIcon ui={actionType.ui} />
                         <span className='truncate'>{actionType.name}</span>
-                        <span className='ml-auto shrink-0 type-secondary'>{KIND_LABELS[actionType.rule.kind]}</span>
+                        <span className='ml-auto shrink-0 type-secondary'>{actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}</span>
                     </li>
                 ))}
             </ul>
