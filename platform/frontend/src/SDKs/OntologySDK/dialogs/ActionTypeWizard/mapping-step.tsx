@@ -4,7 +4,7 @@ import { HelpTip } from '@quarry/standard-ui/foundations/helpTip'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
-import type { Ontology } from '@quarry/shared/domain'
+import { Foundations, type Ontology } from '@quarry/shared/domain'
 import { TypeIcon } from '../../ui/TypeIcon'
 import { PropertyTypeIcon } from '../../ui/PropertyTypeIcon'
 import {
@@ -78,7 +78,7 @@ export function MappingStep({ form, objectType }: Props) {
                     <span />
                 </div>
 
-                {Object.keys(objectType.properties).map(apiName => (
+                {Foundations.getKeys(objectType.properties).map(apiName => (
                     <MappingRowFields
                         key={apiName}
                         form={form}

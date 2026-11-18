@@ -146,6 +146,10 @@ The early entries (before 2026-11-12) are reconstructed from the session summary
 | 85 | "Edit.Value? like the value passed by a property? aren't properties the ones on the object types?" | naming (a question that exposed a vague name) | `Property.Value`, one definition used by edits, static mappings, validation and the wizard | `Edit.Value`, and three more copies of the same union | + | + |
 | 86 | "what's the primary_key in the edit table?", then "a slim Ontology.Object namespace, where we define the PK and the RID" | domain modelling | `Ontology.Object` with `PK` and `Rid`; the edit's key typed `Object.PK`. The identity question (key or RID) got answered from Foundry's docs first | a bare string field whose name confused its own designer | + | + |
 | 87 | "we're not doing full rebuilds. Full rebuilds only when the object type schema changes… the pipeline method with incremental changelog, merge datasets, index datasets… like OSv2" | reversal (of the human's own #69, the same day) / architecture | the pipeline is incremental: changelog → merge → index dataset → indexes. Claude had been designing on #69 for hours: the edit queue "never emptied", commit-time replay, a complexity of 4 | the full-rebuild shape of #69: far less to build, and measured fine up to ~10M objects (66 s). The incremental shape is what Foundry does and what scales, but it adds a changelog, an incremental merge that must remember which values are edits, and incremental index applies, before any object can be read | − | + |
+| 88 | "enough drawing board, it's too much context… we need to actually implement and we'll figure it out on the way if per object type sequence was the wrong idea. Create a kinetic service" | direction | Kinetics built: compile effects into edits, validate parameters, store through Holocron; the sequence per object type, as a counter row that is also the append's lock | more design rounds. Two days of design had produced a doc and a table; this produced the first running path from a form to stored edits | ++ | + |
+| 89 | "I need tangible examples, I can't hold all this abstract stuff in my head" | pushback (Claude's failure: explained queues, pointers and failures in rules and bullet lists for several replies) | worked examples with named objects, rows and pointer values; saved as a standing rule | the same abstract replies, and a human unable to check them | + | + |
+| 90 | "why did we change effects to an array if we didn't move object types into the effects… you go ahead and build around an action only for one object type. Am I in the wrong?" | pushback (Claude's failure: made effects an array but left one object type on the action type; designed the edit queue around multi-type actions, then built `compile` for one type, the gap only in a comment) | caught before the effects schema shipped beyond the branch; object types to move into each effect, as Foundry's rules | Kinetics built on the wrong model, found later by the frontend or a user | + | + |
+| 91 | "you do everything at once, then you go off from wrong presumptions, and I have to review it and tell you to throw it all away… then a small change and you rush off to change everything" | pushback / process (Claude's failure, repeated: whole plans built on unchecked assumptions; small requests grown into sweeping changes, tests included) | a working rule: exactly the change asked, broken callers listed not fixed, one question instead of an assumption | review time spent finding and undoing work that wasn't asked for | + | ++ |
 
 ---
 
@@ -153,10 +157,10 @@ The early entries (before 2026-11-12) are reconstructed from the session summary
 
 | | Count | Share |
 |---|---|---|
-| Inputs logged | 87 | |
-| ++ short term | 7 | 8% |
-| ++ long term | 17 | 20% |
-| A + or ++ somewhere | 83 | 95% |
+| Inputs logged | 91 | |
+| ++ short term | 8 | 9% |
+| ++ long term | 18 | 20% |
+| A + or ++ somewhere | 87 | 96% |
 | No effect either way (0 / 0) | 3 | 3% |
 | A − somewhere | 4 | 5% |
 
@@ -164,11 +168,11 @@ The early entries (before 2026-11-12) are reconstructed from the session summary
 
 | Kind | Inputs | Typical effect |
 |---|---|---|
-| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30, 53, 54, 63, 69, 75, 79, 81 | the biggest: what gets built, and what doesn't |
+| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30, 53, 54, 63, 69, 75, 79, 81, 88 | the biggest: what gets built, and what doesn't |
 | Architecture | 2, 25, 26, 28, 33, 42, 45–47, 52, 57, 61, 72, 77, 80, 83, 84, 86, 87 | large and long-lived; several simplified Claude's proposals |
 | Real usage and bug reports | 10–13 | the only source of real-world failures; Claude doesn't find these on its own |
 | Domain fidelity (Foundry screenshots) | 14, 17, 18, 70 | correctness of the model against the thing being replaced |
-| Pushback and review | 16, 19, 31, 34–36, 41, 43, 56, 60, 62, 66, 71, 76 | mostly caught over-restriction, misleading output or house-rule drift |
+| Pushback and review | 16, 19, 31, 34–36, 41, 43, 56, 60, 62, 66, 71, 76, 89, 90, 91 | mostly caught over-restriction, misleading output or house-rule drift |
 | Naming | 6, 7, 22, 23, 32, 65, 74, 82, 85 | modest; mattered most where names reach APIs and schemas |
 | Cosmetic | 24, 39 | close to zero |
 

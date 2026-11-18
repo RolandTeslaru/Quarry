@@ -66,6 +66,7 @@ describe('action types', () => {
             },
             effects: [{
                 kind: 'create',
+                objectTypeRid: objectType.rid,
                 mappings: {
                     nodeId:    { from: 'generated' },
                     name:      { from: 'parameter', parameter: 'name' },
@@ -87,6 +88,7 @@ describe('action types', () => {
             },
             effects: [{
                 kind:            'modify',
+                objectTypeRid:   objectType.rid,
                 objectParameter: 'entity',
                 mappings: {
                     name: { from: 'parameter', parameter: 'name' },
@@ -127,6 +129,7 @@ describe('action types', () => {
         const refused = harness.actionTypes.create(user, request({
             effects: [{
                 kind: 'create',
+                objectTypeRid: objectType.rid,
                 mappings: {
                     name:      { from: 'parameter', parameter: 'valuation' },
                     valuation: { from: 'current-time' },
@@ -146,6 +149,7 @@ describe('action types', () => {
             parameters,
             effects: [{
                 kind:            'modify',
+                objectTypeRid:   objectType.rid,
                 objectParameter: 'entity',
                 mappings: {
                     nodeId: { from: 'static', value: 'e2' },
@@ -163,6 +167,7 @@ describe('action types', () => {
 
         const rename: Ontology.ActionType.Effect = {
             kind:            'modify',
+            objectTypeRid:   objectType.rid,
             objectParameter: 'entity',
             mappings: {
                 name: { from: 'parameter', parameter: 'name' },
@@ -170,6 +175,7 @@ describe('action types', () => {
         };
         const revalue: Ontology.ActionType.Effect = {
             kind:            'modify',
+            objectTypeRid:   objectType.rid,
             objectParameter: 'entity',
             mappings: {
                 valuation: { from: 'static', value: 0 },

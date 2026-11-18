@@ -18,9 +18,7 @@ export namespace LinkType {
     export const createRid = () => Foundations.Rid.create("ontology", "link-type")
 
     /** camelCase: `operative.loadout`. Unique among its object type's link sides and properties. */
-    export const ApiName = z.string()
-        .max(100)
-        .regex(/^[a-z][A-Za-z0-9]*$/, "A link's API name is camelCase: a lowercase letter, then letters and digits")
+    export const ApiName = Foundations.ApiName.generateSchema("LinkType", "A link", "camelCase")
     export type  ApiName = z.infer<typeof ApiName>
 
     /** `a` and `b`, not object types: a self-link has the same object type on both. */

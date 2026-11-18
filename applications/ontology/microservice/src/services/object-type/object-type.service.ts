@@ -7,6 +7,11 @@ import { ObjectTypeRepository } from './object-type.repository';
 
 import API = Ontology.API.ObjectType;
 
+// What getMany may leave out.
+export interface GetManyOptions {
+    readonly requireAll?: boolean;      // a 404 unless the principal can read every one
+}
+
 /**
  * Object types (docs/design/ontology.md §4): created in the default ontology, checked against their
  * backing dataset's schema (Catalog's) when saved, and read with each property's mapping health against
@@ -76,10 +81,40 @@ export class ObjectTypeService {
 
 
 
-    // These object types, by RID: one the principal can't read is left out.
-    async getMany(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
+    // These object types, by RID: one the principal can't read is left out, unless requireAll.
+    async getMany(
+        principal: Principal,
+        rids:      Ontology.ObjectType.Rid[],
+        options:   GetManyOptions = {},
+    ): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
 
-        return this.repository.getMany(principal, rids);
+        const objectTypes = await this.repository.getMany(principal, rids);
+
+        if (options.requireAll && rids.some(rid => !objectTypes[rid]))
+            throw new NotFoundException('Not found');
+
+        return objectTypes;
+    }
+
+
+
+    // Each one's properties' mapping health against its backing dataset now, by RID.
+    async getMappingHealth(
+        principal:   Principal,
+        objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>,
+    ): Promise<Record<Ontology.ObjectType.Rid, Ontology.Validation.ObjectType.MappingHealth>> {
+
+        const all         = Object.values(objectTypes);
+        const datasetRids = all.map(objectType => objectType.backingDatasetRid);
+
+        const schemas = await this.catalog.getSchemas(principal, datasetRids);
+
+        return Object.fromEntries(
+            all.map(objectType => [
+                objectType.rid,
+                Ontology.Validation.ObjectType.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]),
+            ]),
+        );
     }
 
 

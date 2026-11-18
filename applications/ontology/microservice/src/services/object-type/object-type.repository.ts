@@ -113,7 +113,8 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
         const rows = await this.selectMetas()
             .where(eb => eb.or([
                 eb('r.name', 'ilike', pattern),
-                eb('o.api_name', 'ilike', pattern),
+                // A pattern isn't an API name: the column read as plain text, the SQL unchanged.
+                eb(eb.ref('o.api_name').$castTo<string>(), 'ilike', pattern),
             ]))
             .orderBy(eb => eb.fn('lower', ['r.name']))
             .orderBy('r.rid')

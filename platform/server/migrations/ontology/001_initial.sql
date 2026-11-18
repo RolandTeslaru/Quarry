@@ -68,14 +68,21 @@ CREATE TABLE ontology.action_type (
     ontology_rid     ontology.ontology_rid NOT NULL REFERENCES ontology.ontology(rid),
     api_name         text NOT NULL,                  -- camelCase: 'closeTicket'
     ui               jsonb NOT NULL,                 -- { icon, color }
-    object_type_rid  ontology.object_type_rid NOT NULL REFERENCES ontology.object_type(rid) ON DELETE RESTRICT,
-    parameters       jsonb NOT NULL,                 -- [{ apiName, displayName, description, type, required }], in form order
-    effects          jsonb NOT NULL,                 -- Ontology.ActionType.Effect[], in order: [{ kind, objectParameter?, mappings? }]
+    parameters       jsonb NOT NULL,                 -- [{ apiName, displayName, description, type, required, objectTypeRid? }], in form order
+    effects          jsonb NOT NULL,                 -- Ontology.ActionType.Effect[], in order: [{ kind, objectTypeRid, objectParameter?, mappings? }]
     FOREIGN KEY (rid, type) REFERENCES library.resource (rid, type) ON DELETE RESTRICT,
     UNIQUE (ontology_rid, api_name)
 );
 
-CREATE INDEX action_type_object_type ON ontology.action_type (object_type_rid);     -- an object type's action types
+-- The object types an action type's effects write (Ontology.ActionType.getObjectTypeRids), rewritten with it: what
+-- lists an object type's action types, and what keeps an object type from going while one writes it.
+CREATE TABLE ontology.action_type_object_type (
+    action_type_rid  ontology.action_type_rid NOT NULL REFERENCES ontology.action_type(rid) ON DELETE CASCADE,
+    object_type_rid  ontology.object_type_rid NOT NULL REFERENCES ontology.object_type(rid) ON DELETE RESTRICT,
+    PRIMARY KEY (action_type_rid, object_type_rid)
+);
+
+CREATE INDEX action_type_object_type_object_type ON ontology.action_type_object_type (object_type_rid);   -- an object type's action types
 
 -- ── row-level security (gatekeeper/001_initial.sql explains the setup) ─────
 --
@@ -102,6 +109,11 @@ CREATE POLICY read    ON ontology.action_type FOR SELECT TO quarry_user USING (g
 CREATE POLICY create_ ON ontology.action_type FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(rid, 'write'));
 CREATE POLICY replace ON ontology.action_type FOR UPDATE TO quarry_user
     USING (gatekeeper.can(rid, 'write')) WITH CHECK (gatekeeper.can(rid, 'write'));
+
+ALTER TABLE ontology.action_type_object_type ENABLE ROW LEVEL SECURITY;
+CREATE POLICY read    ON ontology.action_type_object_type FOR SELECT TO quarry_user USING (gatekeeper.can(action_type_rid, 'read'));
+CREATE POLICY create_ ON ontology.action_type_object_type FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(action_type_rid, 'write'));
+CREATE POLICY delete_ ON ontology.action_type_object_type FOR DELETE TO quarry_user USING (gatekeeper.can(action_type_rid, 'write'));
 
 -- ── Holocron's project (Ontology.Holocron.PROJECT_RID) ─────────────────────
 --

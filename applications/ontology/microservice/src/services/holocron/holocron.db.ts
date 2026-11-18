@@ -44,8 +44,22 @@ export namespace HolocronDB {
 
 
 
+    // ─── Edit counter ───────────────────────────────────────────────────────
+    // Each object type's last place in its queue.
+    export namespace EditCounter {
+
+        export const Row = z.object({
+            object_type_rid: Ontology.ObjectType.Rid,
+            last_sequence:   Ontology.Edit.Sequence,
+        });
+        export type Row = z.infer<typeof Row>;
+    }
+
+
+
     export interface Tables {
-        'holocron.edit_queue': Table<typeof Edit.Row, 'created_at'>;
+        'holocron.edit_queue':   Table<typeof Edit.Row, 'created_at'>;
+        'holocron.edit_counter': Table<typeof EditCounter.Row>;
     }
 
     export const database = defineDatabase<Tables>({ user: 'holocron_user', service: 'holocron_service' });

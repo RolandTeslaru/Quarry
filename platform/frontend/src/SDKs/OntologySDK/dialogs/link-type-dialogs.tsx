@@ -11,7 +11,7 @@ import { LazyTooltip } from '@quarry/standard-ui/foundations/LazyTooltip'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@quarry/standard-ui/foundations/input-group'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
-import { Dataset, Library, Ontology } from '@quarry/shared/domain'
+import { Dataset, Foundations, Library, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
@@ -358,9 +358,9 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
         if (!objectType)
             return properties
 
-        for (const apiName of Object.keys(objectType.properties))
-            if (!keyType || objectType.properties[apiName].type === keyType)
-                properties[apiName] = objectType.properties[apiName]
+        for (const [apiName, property] of Foundations.getEntries(objectType.properties))
+            if (!keyType || property.type === keyType)
+                properties[apiName] = property
 
         return properties
     }
@@ -651,11 +651,11 @@ function PropertySelect({ value, properties, placeholder, onChange }: PropertySe
                 </Select.Trigger>
             </Form.Control>
             <Select.Content>
-                {Object.keys(properties).map(apiName => (
+                {Foundations.getEntries(properties).map(([apiName, property]) => (
                     <Select.Item key={apiName} value={apiName}>
                         <span className='flex items-center gap-2'>
-                            <PropertyTypeIcon type={properties[apiName].type} />
-                            {properties[apiName].displayName}
+                            <PropertyTypeIcon type={property.type} />
+                            {property.displayName}
                         </span>
                     </Select.Item>
                 ))}

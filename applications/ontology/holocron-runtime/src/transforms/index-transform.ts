@@ -1,5 +1,5 @@
 import { DuckDBInstance } from '@duckdb/node-api';
-import { Ontology } from '@quarry/shared/domain';
+import { Foundations, Ontology } from '@quarry/shared/domain';
 import { sendEvent } from '@quarry/shared/server/stdio/stdio-server';
 import { identifier, literal, scan } from '@quarry/integrations/core/duckdb';
 import type { PipelineJob } from '../pipeline-job';
@@ -26,9 +26,9 @@ export namespace IndexTransform {
             urls.push(file.url);
 
         // Read with the dataset's schema, whose column types the properties' match (Ontology.Validation): nothing to cast.
-        for (const apiName of Object.keys(properties)) {
+        for (const [apiName, property] of Foundations.getEntries(properties)) {
             columns.push(identifier(apiName));
-            selected.push(`${identifier(properties[apiName].column)} AS ${identifier(apiName)}`);
+            selected.push(`${identifier(property.column)} AS ${identifier(apiName)}`);
         }
 
         const instance = await DuckDBInstance.create(':memory:');

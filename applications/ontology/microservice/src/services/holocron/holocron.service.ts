@@ -4,6 +4,7 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { ObjectTypeService } from '../object-type/object-type.service';
+import { EditQueueRepository } from './edit-queue/edit-queue.repository';
 import { type IndexedResource, type JobConnection, TabularIndexRepository } from './tabular/tabular-index.repository';
 
 import ObjectType = Ontology.ObjectType;
@@ -24,14 +25,27 @@ const BRANCH = Foundations.MAIN_BRANCH;
 //   abortIndexVersion   the open version dropped, and its login.
 //
 // Nothing is leased yet: a runtime that dies leaves its version open, and the type's next open fails until it's aborted.
+//
+// And the edit queue, for the actions Kinetics runs:
+//
+//   appendEdits         one action's edits, all or none, each object type's in its own order. Not applied yet.
 @Injectable()
 export class HolocronService {
 
     constructor(
         private readonly gatekeeper:  GatekeeperService,
         private readonly tabular:     TabularIndexRepository,
+        private readonly editQueue:   EditQueueRepository,
         private readonly objectTypes: ObjectTypeService,
     ) {}
+
+
+
+    // Whoever ran the action was checked by Kinetics: the queue is the service's to write.
+    public async appendEdits(edits: Ontology.Edit.Draft[]): Promise<Ontology.Edit[]> {
+
+        return this.editQueue.append(HOLOCRON, edits);
+    }
 
 
 
