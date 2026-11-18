@@ -7,44 +7,53 @@ import { json } from '@quarry/platform-kernel/db/table';
 import { HolocronDB } from '../holocron.db';
 
 import Edit = Ontology.Edit;
+import ObjectType = Ontology.ObjectType;
 
 
-// holocron.edit_queue: every edit, in the order their actions ran. Appended to, never changed. Row-level security
-// decides which edits a user reads: those of the object types they may read.
+// holocron.edit_queue: every edit, each object type's in the order their actions ran. Appended to, never changed.
+// Row-level security decides which edits a user reads: those of the object types they may read.
 @Injectable()
 export class EditQueueRepository extends Repository(HolocronDB.database) {
 
-    // One action's edits, all or none. They take the queue's next place together.
+    // One action's edits, all or none. Each object type's take the type's next place in its queue, the types in
+    // RID order, so two actions on the same types can't wait on each other.
     @Transactional()
-    public async append(principal: Principal, edits: Omit<Edit, 'sequence' | 'createdAt'>[]): Promise<Edit[]> {
+    public async append(principal: Principal, edits: Ontology.Edit.Draft[]): Promise<Edit[]> {
 
-        const sequence = await this.getNextSequence();
+        const appended: Edit[] = [];
 
-        const values = edits.map((edit) => ({
-            rid:             edit.rid,
-            sequence,
-            action_type_rid: edit.actionTypeRid,
-            object_type_rid: edit.objectTypeRid,
-            primary_key:     edit.primaryKey,
-            kind:            edit.kind,
-            properties:      json(edit.properties),
-            created_by:      edit.createdBy,
-        }));
+        for (const objectTypeRid of getObjectTypeRids(edits)) {
+            const sequence = await this.takeSequence(objectTypeRid);
+            const own      = edits.filter((edit) => edit.objectTypeRid === objectTypeRid);
 
-        const rows = await this.trx
-            .insertInto('holocron.edit_queue')
-            .values(values)
-            .returningAll()
-            .execute();
+            const values = own.map((edit) => ({
+                rid:             edit.rid,
+                sequence,
+                action_type_rid: edit.actionTypeRid,
+                object_type_rid: edit.objectTypeRid,
+                primary_key:     edit.primaryKey,
+                kind:            edit.kind,
+                properties:      json(edit.properties),
+                created_by:      edit.createdBy,
+            }));
 
-        return rows.map(HolocronDB.Edit.toDomain);
+            const rows = await this.trx
+                .insertInto('holocron.edit_queue')
+                .values(values)
+                .returningAll()
+                .execute();
+
+            appended.push(...rows.map(HolocronDB.Edit.toDomain));
+        }
+
+        return appended;
     }
 
 
 
-    // An object type's edits, oldest first: all of them, or only those after a place in the queue.
+    // An object type's edits, oldest first: all of them, or only those after a place in its queue.
     @Transactional()
-    public async list(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid, after?: Edit.Sequence): Promise<Edit[]> {
+    public async list(principal: Principal, objectTypeRid: ObjectType.Rid, after?: Edit.Sequence): Promise<Edit[]> {
 
         let query = this.trx
             .selectFrom('holocron.edit_queue')
@@ -64,10 +73,30 @@ export class EditQueueRepository extends Repository(HolocronDB.database) {
 
 
 
-    private async getNextSequence(): Promise<Edit.Sequence> {
+    // The object type's next place in its queue. Its counter's row stays locked until this transaction ends: the
+    // type's next append waits for this one to commit, so its edits commit in order, and a rollback gives the
+    // number back.
+    private async takeSequence(objectTypeRid: ObjectType.Rid): Promise<Edit.Sequence> {
 
-        const next = await sql<{ sequence: number }>`select nextval('holocron.edit_sequence') as sequence`.execute(this.trx);
+        const taken = await sql<{ last_sequence: number }>`
+            insert into holocron.edit_counter as counter (object_type_rid, last_sequence)
+            values (${objectTypeRid}, 1)
+            on conflict (object_type_rid) do update set last_sequence = counter.last_sequence + 1
+            returning last_sequence`.execute(this.trx);
 
-        return Edit.Sequence.parse(next.rows[0].sequence);
+        return Edit.Sequence.parse(taken.rows[0].last_sequence);
     }
+}
+
+
+
+// The object types the edits are of, each once, in RID order.
+function getObjectTypeRids(edits: Ontology.Edit.Draft[]): ObjectType.Rid[] {
+
+    const rids = new Set<ObjectType.Rid>();
+
+    for (const edit of edits)
+        rids.add(edit.objectTypeRid);
+
+    return [...rids].sort();
 }

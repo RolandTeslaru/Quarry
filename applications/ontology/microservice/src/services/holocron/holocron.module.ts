@@ -14,5 +14,6 @@ import { TabularIndexRepository } from './tabular/tabular-index.repository';
         HolocronRuntimeController,
     ],
     providers:   [TabularIndexDatabase, TabularIndexRepository, EditQueueRepository, HolocronService],
+    exports:     [HolocronService],
 })
 export class HolocronModule {}

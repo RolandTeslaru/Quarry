@@ -23,7 +23,8 @@ export namespace Edit {
     export const Rid = Foundations.Rid.generateSchema("ontology", "edit")
     export const createRid = () => Foundations.Rid.create("ontology", "edit")
 
-    // Its action's place in the queue. Every edit of one action shares it, so nothing reads half an action.
+    // Its action's place in its object type's queue: each object type counts its own actions, 1, 2, 3, with no gaps.
+    // Every edit of one action on that type shares it, so nothing reads half an action.
     export const Sequence = z.number().int().positive().brand("Edit.Sequence")
     export type  Sequence = z.infer<typeof Sequence>
 
@@ -43,5 +44,8 @@ export namespace Edit {
         createdBy:     User.Rid,                                       // who ran the action
         createdAt:     z.coerce.date(),
     })
+
+    // An edit as an action makes it, before the edit queue gives it its place.
+    export type Draft = Omit<z.infer<typeof Schema>, "sequence" | "createdAt">
 }
 export type Edit = z.infer<typeof Edit.Schema>

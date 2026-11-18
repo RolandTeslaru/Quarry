@@ -1,9 +1,11 @@
 import { z } from "zod"
 import type { ColumnSchema } from "../Catalog/ColumnSchema"
+import { Foundations } from "../Foundations"
 import type { ActionType as ActionTypeD } from "./ActionType"
 import { LinkType as LinkTypeD } from "./LinkType"
 import type { ObjectType as ObjectTypeD } from "./ObjectType"
 import { Property } from "./Property"
+import type { Kinetic } from "./api/kinetic"
 
 /**
  * Types checked against the datasets and object types they name (docs/design/ontology.md §6): when saved,
@@ -45,11 +47,8 @@ export namespace Validation {
         export function getMappingHealth(objectType: Pick<ObjectTypeD, "properties">, schema: ColumnSchema | null): MappingHealth {
             const health: MappingHealth = {}
 
-            for (const apiName of Object.keys(objectType.properties)) {
-                const property = objectType.properties[apiName]
-
+            for (const [apiName, property] of Foundations.getEntries(objectType.properties))
                 health[apiName] = getColumnHealth(property.type, property.column, schema)
-            }
 
             return health
         }
@@ -66,7 +65,7 @@ export namespace Validation {
 
             const health = getMappingHealth(definition, schema)
 
-            for (const apiName of Object.keys(health)) {
+            for (const apiName of Foundations.getKeys(health)) {
                 const column = definition.properties[apiName].column
 
                 if (schema && health[apiName] === "missing-column")
@@ -187,7 +186,9 @@ export namespace Validation {
                 if (takenApiNames[objectTypeRid]?.has(apiName))
                     problems.push(`Side ${side}: another link of its object type is already named ${apiName}`)
 
-                if (context.objectTypes[objectTypeRid]?.properties[apiName])
+                const objectType = context.objectTypes[objectTypeRid]
+
+                if (objectType && apiName in objectType.properties)
                     problems.push(`Side ${side}: its object type has a property named ${apiName}`)
             }
 
@@ -208,25 +209,33 @@ export namespace Validation {
 
 
     // ─── Action type ────────────────────────────────────────────────────────
-    // Checked against its object type when saved. In order: the object type's own mapping health, that it creates one
-    // object at most, then each effect: its object parameter, each mapping, the primary key.
+    // Checked against the object types its effects write when saved. In order: each object type's own mapping health,
+    // that it creates one object at most, then each effect against its object type: its object parameter, each
+    // mapping, the primary key.
     export namespace ActionType {
 
-        // Why a definition can't be saved against its object type, one sentence each; none if it can.
-        export function validate(
-            definition:    ActionTypeD.Definition,
-            objectType:    ObjectTypeD,
-            mappingHealth: ObjectType.MappingHealth,
-        ): string[] {
+        // What an action type is checked against: every object type its effects write, and each one's mapping health.
+        export interface Context {
+            objectTypes:   Record<ObjectTypeD.Rid, ObjectTypeD>
+            mappingHealth: Record<ObjectTypeD.Rid, ObjectType.MappingHealth>
+        }
+
+        // Why a definition can't be saved against its object types, one sentence each; none if it can.
+        export function validate(definition: ActionTypeD.Definition, context: Context): string[] {
 
             const { parameters, effects } = definition
+            const { objectTypes, mappingHealth } = context
+
+            const healthProblems = Object.values(objectTypes).flatMap(
+                (objectType) => validateObjectTypeHealth(objectType, mappingHealth[objectType.rid]),
+            )
 
             const effectProblems = effects.flatMap(
-                (effect) => validateEffect(parameters, effect, objectType),
+                (effect) => validateEffect(parameters, effect, objectTypes[effect.objectTypeRid]),
             )
 
             return [
-                ...validateObjectTypeHealth(objectType, mappingHealth),
+                ...healthProblems,
                 ...validateCreates(effects),
                 ...effectProblems,
             ]
@@ -234,7 +243,7 @@ export namespace Validation {
 
 
 
-        // One effect against the object type.
+        // One effect against the object type it writes.
         function validateEffect(parameters: ActionTypeD["parameters"], effect: ActionTypeD.Effect, objectType: ObjectTypeD): string[] {
 
             return [
@@ -264,7 +273,7 @@ export namespace Validation {
 
             const problems: string[] = []
 
-            for (const [apiName, health] of Object.entries(mappingHealth))
+            for (const [apiName, health] of Foundations.getEntries(mappingHealth))
                 if (health !== "ok")
                     problems.push(`${objectType.apiName}.${apiName} isn't healthy: ${health}`)
 
@@ -286,8 +295,11 @@ export namespace Validation {
             if (!parameter)
                 return [`The object parameter ${objectParameter} isn't one of its parameters`]
 
-            if (parameter.type !== "object")
-                return [`The object parameter ${objectParameter} is a ${parameter.type}: it must be an object`]
+            if (parameter.type !== "objectRef")
+                return [`The object parameter ${objectParameter} is a ${parameter.type}: it must be an objectRef`]
+
+            if (parameter.objectTypeRid !== effect.objectTypeRid)
+                return [`The object parameter ${objectParameter} picks another object type than its ${effect.kind} effect writes`]
 
             if (effect.kind === "create-or-modify" && parameter.required)
                 return [`The object parameter ${objectParameter} must be optional: leaving it empty creates an object`]
@@ -308,7 +320,7 @@ export namespace Validation {
 
             const problems: string[] = []
 
-            for (const [apiName, mapping] of Object.entries(effect.mappings)) {
+            for (const [apiName, mapping] of Foundations.getEntries(effect.mappings)) {
                 const property = objectType.properties[apiName]
 
                 if (!property) {
@@ -372,7 +384,7 @@ export namespace Validation {
                 }
 
                 case "static":
-                    return fitsStatic(mapping.value, type) ? null : `the static value isn't a ${type}`
+                    return fits(mapping.value, type) ? null : `the static value isn't a ${type}`
 
                 case "current-user":
                     return type === "string" ? null : "the current user goes only in a string property"
@@ -385,28 +397,67 @@ export namespace Validation {
             }
         }
 
+    }
 
 
-        // A static value as its property stores it: dates, timestamps and decimals as strings. Null fits any.
-        function fitsStatic(value: Property.Value, type: Property.Type): boolean {
 
-            if (value === null)
-                return true
+    // ─── Action ─────────────────────────────────────────────────────────────
+    // A run's values, checked against its action type's parameters before its edits are made (Kinetics). Links
+    // aren't checked: a key may name an object that doesn't exist, as a backing dataset's may.
+    export namespace Action {
 
-            switch (type) {
-                case "string":
-                case "date":
-                case "timestamp":
-                case "decimal":
-                    return typeof value === "string"
-                case "integer":
-                case "long":
-                    return Number.isInteger(value)
-                case "double":
-                    return typeof value === "number"
-                case "boolean":
-                    return typeof value === "boolean"
-            }
+        type Parameters = Kinetic.ExecuteAction.Request["parameters"]
+
+        // Why the values can't run it, one sentence each; none if they can.
+        export function validate(actionType: ActionTypeD, parameters: Parameters): string[] {
+
+            const unknown = Object.keys(parameters)
+                .filter((apiName) => !(apiName in actionType.parameters))
+                .map((apiName) => `${apiName} isn't one of its parameters`)
+
+            const invalid = Foundations.getEntries(actionType.parameters)
+                .map(([apiName, parameter]) => getParameterProblem(apiName, parameter, parameters[apiName]))
+                .filter((problem) => problem !== null)
+
+            return [...unknown, ...invalid]
+        }
+
+
+
+        // Why one value doesn't fit its parameter, or null if it does.
+        function getParameterProblem(apiName: string, parameter: ActionTypeD.Parameter, value: Property.Value | undefined): string | null {
+
+            if (value === undefined || value === null)
+                return parameter.required ? `${apiName} is required` : null
+
+            if (parameter.type === "objectRef")
+                return typeof value === "string" && value !== "" ? null : `${apiName} must be the primary key of the object picked`
+
+            return fits(value, parameter.type) ? null : `${apiName} must be a ${parameter.type}`
+        }
+    }
+
+
+
+    // A value as its property stores it: dates, timestamps and decimals as strings. Null fits any.
+    function fits(value: Property.Value, type: Property.Type): boolean {
+
+        if (value === null)
+            return true
+
+        switch (type) {
+            case "string":
+            case "date":
+            case "timestamp":
+            case "decimal":
+                return typeof value === "string"
+            case "integer":
+            case "long":
+                return Number.isInteger(value)
+            case "double":
+                return typeof value === "number"
+            case "boolean":
+                return typeof value === "boolean"
         }
     }
 }

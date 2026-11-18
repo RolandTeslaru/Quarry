@@ -17,13 +17,18 @@ CREATE DOMAIN holocron.edit_rid AS foundations.rid CHECK (VALUE LIKE 'ri.ontolog
 -- ran and never changed: an object is its backing row with its edits applied in that order. An object is named
 -- by its object type and its primary key (Ontology.Object.PK).
 
--- An action's place in the queue: taken once per action and written on each of its edits, so nothing reads half
--- an action.
-CREATE SEQUENCE holocron.edit_sequence;
+-- Each object type's count of the actions that edited it: an action's place in that type's queue is the next one,
+-- written on each of its edits of that type, so nothing reads half an action. Taking it locks the row until the
+-- action's transaction ends: the type's next action waits, its edits commit in order, and a rollback gives the
+-- number back. Holocron's own: no user reads it.
+CREATE TABLE holocron.edit_counter (
+    object_type_rid  foundations.rid PRIMARY KEY REFERENCES library.resource (rid) ON DELETE CASCADE,
+    last_sequence    bigint NOT NULL CHECK (last_sequence >= 1)   -- the type's edits are numbered 1 to this
+);
 
 CREATE TABLE holocron.edit_queue (
     rid              holocron.edit_rid PRIMARY KEY,
-    sequence         bigint NOT NULL,
+    sequence         bigint NOT NULL,                            -- its action's place in its object type's queue (holocron.edit_counter)
     action_type_rid  foundations.rid NOT NULL                    -- what wrote it. No reference: it stays when the action type is gone
                      CHECK (action_type_rid LIKE 'ri.ontology.main.action-type.%'),
     object_type_rid  foundations.rid NOT NULL REFERENCES library.resource (rid) ON DELETE CASCADE
@@ -43,6 +48,7 @@ CREATE TABLE holocron.edit_queue (
 -- action is decided with action submission. Until then only the service appends.
 
 ALTER TABLE holocron.edit_queue ENABLE ROW LEVEL SECURITY;
+ALTER TABLE holocron.edit_counter ENABLE ROW LEVEL SECURITY;
 CREATE POLICY read ON holocron.edit_queue FOR SELECT TO quarry_user USING (gatekeeper.can(object_type_rid, 'read'));
 
 -- ── the service's roles: holocron_service, holocron_user (foundations.create_service_roles) ──

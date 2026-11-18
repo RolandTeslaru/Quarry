@@ -2,6 +2,7 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { Resource } from "../../Library/Resource"
 import { ActionType as ActionTypeD } from "../ActionType"
+import { ObjectType as ObjectTypeD } from "../ObjectType"
 
 
 // Action types, at /api/ontology/action-types. Mirrors Ontology's ActionTypeController. An object type's own are
@@ -41,9 +42,12 @@ export namespace ActionType {
 
 
 
+    // With the object types its effects write, each once, in the order they first appear.
     export namespace Get {
 
-        export const Response = One
+        export const Response = One.extend({
+            objectTypeRids: ObjectTypeD.Rid.array(),
+        })
         export type  Response = z.infer<typeof Response>
     }
 
