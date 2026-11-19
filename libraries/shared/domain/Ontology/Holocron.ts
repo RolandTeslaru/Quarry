@@ -1,5 +1,7 @@
 import { z } from "zod"
 import { Project } from "../Library/Project"
+import type { ObjectType } from "./ObjectType"
+import type { Ontology } from "./Ontology"
 
 // Holocron: the ontology's object storage, and what it owns in the Library.
 export namespace Holocron {
@@ -16,4 +18,29 @@ export namespace Holocron {
     //   index  its input dataset, loaded into the object type's next index version.
     export const Transform = z.enum(["merge", "index"])
     export type  Transform = z.infer<typeof Transform>
+
+
+
+    // Where Holocron's resources sit in the Library, under its project: a folder per ontology, then per object type.
+    // Paths are by name, so they create the resources; Holocron finds them again by the RIDs it stores.
+    //
+    //   /Holocron/<ontology rid>/Object types/<object type rid>/
+    //       edits        every edit drained from the queue, read by each of the pipeline's versions
+    //       v3/merged    the live pipeline's
+    //       v4/merged    a replacement's, building after a schema change
+    export namespace FS {
+
+        export const getObjectTypeFolder = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid): string =>
+            `/Holocron/${ontologyRid}/Object types/${objectTypeRid}`
+
+        export namespace EditDataset {
+            export const getPath = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid): string =>
+                `${getObjectTypeFolder(ontologyRid, objectTypeRid)}/edits`
+        }
+
+        export namespace MergedDataset {
+            export const getPath = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid, version: number): string =>
+                `${getObjectTypeFolder(ontologyRid, objectTypeRid)}/v${version}/merged`
+        }
+    }
 }

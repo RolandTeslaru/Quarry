@@ -8,7 +8,6 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { readUpload } from '../../http/multipart';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { CatalogService } from '../catalog.service';
-import { CatalogStorage } from '../storage/catalog-storage.service';
 
 import API = Catalog.API;
 const DatasetRidParam = new ZodPipe(Dataset.Rid);
@@ -20,7 +19,6 @@ export class CatalogController {
 
     constructor(
         private readonly catalog: CatalogService,
-        private readonly storage: CatalogStorage,
     ) {}
 
     @Get()
@@ -52,7 +50,12 @@ export class CatalogController {
     ): Promise<API.Dataset.Upload.Response> {
         const { fields, file } = await readUpload(request, API.Dataset.Upload.Fields);
 
-        return this.storage.upload(principal, rid, fields.mode, file);
+        const schema = await this.catalog.transaction.upload(principal, rid, fields.mode, file);
+
+        return {
+            dataset: await this.catalog.get(principal, rid),
+            schema,
+        };
     }
 
     @Get(':rid/preview')
@@ -61,7 +64,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Query(new ZodPipe(API.Dataset.Preview.Query)) query: API.Dataset.Preview.Query,
     ): Promise<API.Dataset.Preview.Response> {
-        return this.storage.preview(principal, rid, query.limit);
+        return this.catalog.preview(principal, rid, query.limit);
     }
 
     @Post(':rid/preview')
@@ -71,7 +74,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Body(new ZodPipe(API.Dataset.PreviewWithSchema.Request)) body: API.Dataset.PreviewWithSchema.Request,
     ): Promise<API.Dataset.PreviewWithSchema.Response> {
-        return this.storage.previewWithSchema(principal, rid, body.schema, body.limit);
+        return this.catalog.previewWithSchema(principal, rid, body.schema, body.limit);
     }
 
     /** Parquet bytes, not JSON: types survive. The temp file goes once it's sent. */
@@ -82,7 +85,7 @@ export class CatalogController {
         @Query(new ZodPipe(API.Dataset.Sample.Query)) query: API.Dataset.Sample.Query,
         @Res() response: Response,
     ): Promise<void> {
-        const sample = await this.storage.sample(principal, rid, query.rows);
+        const sample = await this.catalog.sample(principal, rid, query.rows);
 
         response.setHeader('Content-Type', 'application/vnd.apache.parquet');
         response.setHeader('X-Quarry-Sequence', String(sample.sequence));
@@ -101,7 +104,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Body(new ZodPipe(API.Dataset.SetSchema.Request)) body: API.Dataset.SetSchema.Request,
     ): Promise<API.Dataset.SetSchema.Response> {
-        return { sequence: await this.storage.setSchema(principal, rid, body.schema) };
+        return { sequence: await this.catalog.transaction.setSchema(principal, rid, body.schema) };
     }
 
     /** Each dataset's files at a version, as signed read URLs: a job's pinned inputs. */
@@ -114,7 +117,7 @@ export class CatalogController {
         const datasets: API.Dataset.GetSignedReadUrls.Response['datasets'] = {};
 
         for (const datasetRid of Object.keys(body.versions) as Dataset.Rid[])
-            datasets[datasetRid] = await this.storage.getSignedReadUrls(principal, datasetRid, body.versions[datasetRid]);
+            datasets[datasetRid] = await this.catalog.getSignedReadUrls(principal, datasetRid, body.versions[datasetRid]);
 
         return { datasets };
     }
@@ -143,7 +146,7 @@ export class CatalogController {
         @Param('transactionRid', TransactionRidParam) transactionRid: Catalog.Transaction.Rid,
         @Body(new ZodPipe(API.Dataset.GetSignedWriteUrl.Request)) body: API.Dataset.GetSignedWriteUrl.Request,
     ): Promise<API.Dataset.GetSignedWriteUrl.Response> {
-        return { url: await this.storage.getSignedWriteUrl(principal, rid, transactionRid, body.filename) };
+        return { url: await this.catalog.transaction.getSignedWriteUrl(principal, rid, transactionRid, body.filename) };
     }
 
     @Post(':rid/transactions/:transactionRid/files')
@@ -154,7 +157,7 @@ export class CatalogController {
         @Param('transactionRid', TransactionRidParam) transactionRid: Catalog.Transaction.Rid,
         @Body(new ZodPipe(API.Dataset.RegisterFile.Request)) body: API.Dataset.RegisterFile.Request,
     ): Promise<void> {
-        await this.storage.registerFile(principal, rid, transactionRid, body.filename, body.bytes);
+        await this.catalog.transaction.registerFile(principal, rid, transactionRid, body.filename, body.bytes);
     }
 
     @Get(':rid/transactions/latest')
@@ -170,7 +173,7 @@ export class CatalogController {
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
     ): Promise<API.Dataset.GetColumnStats.Response> {
-        return this.storage.getColumnStats(principal, rid);
+        return this.catalog.getColumnStats(principal, rid);
     }
 
     @Get(':rid/view')

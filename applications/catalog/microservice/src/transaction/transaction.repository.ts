@@ -321,6 +321,14 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
         return schemas;
     }
 
+    /** Commits with the schema its files staged (`registerFile`): none, for raw files or no files. */
+    @Transactional()
+    async commitStaged(principal: Principal, datasetRid: Dataset.Rid, rid: Catalog.Transaction.Rid): Promise<Catalog.Transaction> {
+        const { schema } = await this.requireOpen(datasetRid, rid);
+
+        return this.commit(principal, datasetRid, rid, schema);
+    }
+
     /**
      * Commits: next sequence on the branch (row lock serialises commits),
      * status committed, `catalog:dataset:updated` published — all in one transaction.
@@ -331,7 +339,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
         datasetRid:     Dataset.Rid,
         rid:            Catalog.Transaction.Rid,
         schema:         Catalog.ColumnSchema | null,
-    ): Promise<Dataset.Sequence> {
+    ): Promise<Catalog.Transaction> {
         const transaction = await this.requireOpen(datasetRid, rid);
 
         const branch = await this.trx
@@ -363,7 +371,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
 
         await this.durableDatasetUpdatedEvent.publish([{ payload: { transaction: transactionD }, eventId: rid }]);
 
-        return sequence;
+        return transactionD;
     }
 
     /**
