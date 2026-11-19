@@ -7,7 +7,7 @@ import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/securi
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { EditQueueRepository } from './edit-queue/edit-queue.repository';
 import { PipelineService } from './pipeline/pipeline.service';
-import { type IndexedResource, type JobConnection, TabularIndexRepository } from './tabular/tabular-index.repository';
+import { type IndexedResource, type JobConnection, type LiveVersion, TabularIndexRepository } from './tabular/tabular-index.repository';
 
 import Holocron = Ontology.Holocron;
 import ObjectType = Ontology.ObjectType;
@@ -18,6 +18,9 @@ export const HOLOCRON = Principal.SELF('holocron');
 
 // Builds run on main until object types have other branches.
 const BRANCH = Foundations.MAIN_BRANCH;
+
+// A live version, as its readers see it: which, and the job that built it.
+type LiveIndexVersion = Pick<LiveVersion, 'version' | 'jobRid'>;
 
 
 // Holocron: the ontology's object storage, one index kind each: tabular now, graph later. An index job's runtime
@@ -82,41 +85,13 @@ export class HolocronService {
 
 
 
-    // Runs an object type's indexation. Every 6 hours (a schedule, not built yet), and when its schema changes:
-    //
-    //   1. Every edit still in its queue. The newest, N, bounds the drain: appends to one object type commit in
-    //      sequence order, so every edit up to N is in, and one landing meanwhile gets N+1 or later.
-    //   2. Those appended to its edits dataset (Holocron.FS, created the first time) as one version, committed before
-    //      anything leaves the queue. Parquet, with each edit's properties as a JSON string, so a property left out
-    //      stays apart from one set to null.
-    //   3. Drained: they're in the dataset now. A crash before this appends them again next run; the merge drops
-    //      duplicate edit RIDs.
-    //   4. Its pipeline's latest version run: merge, then load into the tabular database (PipelineService.run).
-    //      Returns once Forge has the build; its jobs run on the agent.
+    // Its queued edits into its edits dataset, then its pipeline's latest version run: merge, then index. Returns once
+    // Forge has the build; its jobs run on the agent.
     public async runObjectTypeIndexation(objectTypeRid: ObjectType.Rid): Promise<void> {
 
         const { objectType } = await this.objectTypes.get(HOLOCRON, objectTypeRid, { includeMappingHealth: false });
-        const edits          = await this.editQueue.list(HOLOCRON, objectTypeRid);
 
-        if (edits.length > 0) {
-            const upTo = edits[edits.length - 1].sequence;
-
-            const path    = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectTypeRid);
-            const dataset = await this.catalog.getOrCreateByReference(HOLOCRON, path);
-
-            const rows = edits.map(edit => ({
-                ...edit,
-                properties: JSON.stringify(edit.properties),
-            }));
-
-            await this.catalog.transaction
-                .begin(HOLOCRON, dataset.rid, 'append', { type: 'user-api' })
-                .writeFromJsonToParquet(`edits-${upTo}.parquet`, rows)
-                .commit();
-
-            await this.editQueue.drain(HOLOCRON, objectTypeRid, upTo);
-        }
-
+        await this.drainEditQueue(objectType);
         await this.pipeline.run(objectType);
     }
 
@@ -171,12 +146,12 @@ export class HolocronService {
     public async getLiveIndexVersions(
         objectTypeRids: ObjectType.Rid[],
         branch:         Foundations.Branch,
-    ): Promise<Record<ObjectType.Rid, { version: number; jobRid: Forge.Job.Rid } | null>> {
+    ): Promise<Record<ObjectType.Rid, LiveIndexVersion | null>> {
 
-        const live: Record<ObjectType.Rid, { version: number; jobRid: Forge.Job.Rid } | null> = {};
+        const live: Record<ObjectType.Rid, LiveIndexVersion | null> = {};
 
         for (const objectTypeRid of objectTypeRids) {
-            const index   = { resourceRid: objectTypeRid, branch, prefix: 'ot' as const };
+            const index   = this.getIndex(objectTypeRid, branch);
             const version = await this.tabular.getLiveVersion(HOLOCRON, index);
 
             if (!version)
@@ -206,13 +181,43 @@ export class HolocronService {
 
 
 
-    private getIndex(objectTypeRid: ObjectType.Rid): IndexedResource {
-        return { resourceRid: objectTypeRid, branch: BRANCH, prefix: 'ot' };
+    // The queued edits appended to the edits dataset as one version, committed before anything leaves the queue, then
+    // drained. The newest, N, bounds the drain: appends to one object type commit in sequence order, so every edit up to
+    // N is in. Each edit's properties are a JSON string, so one left out stays apart from one set to null. A crash
+    // before the drain appends them again next run; the merge drops duplicate edit RIDs.
+    private async drainEditQueue(objectType: ObjectType): Promise<void> {
+
+        const edits = await this.editQueue.list(HOLOCRON, objectType.rid);
+
+        if (edits.length === 0)
+            return;
+
+        const upTo = edits[edits.length - 1].sequence;
+
+        const path    = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
+        const dataset = await this.catalog.getOrCreateByReference(HOLOCRON, path);
+
+        const rows = edits.map(edit => ({
+            ...edit,
+            properties: JSON.stringify(edit.properties),
+        }));
+
+        await this.catalog.transaction
+            .begin(HOLOCRON, dataset.rid, 'append', { type: 'user-api' })
+            .writeFromJsonToParquet(`edits-${upTo}.parquet`, rows)
+            .commit();
+
+        await this.editQueue.drain(HOLOCRON, objectType.rid, upTo);
     }
 
 
 
-    // A column per property, of its type.
+    private getIndex(objectTypeRid: ObjectType.Rid, branch: Foundations.Branch = BRANCH): IndexedResource {
+        return { resourceRid: objectTypeRid, branch, prefix: 'ot' };
+    }
+
+
+
     private getColumns(objectType: ObjectType): Record<Property.ApiName, Property.Type> {
         return Object.fromEntries(
             Foundations.getEntries(objectType.properties).map(([apiName, property]) => [apiName, property.type]),

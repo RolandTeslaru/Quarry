@@ -4,6 +4,8 @@ import { sendEvent } from '@quarry/shared/server/stdio/stdio-server';
 import { identifier, literal, scan } from '@quarry/integrations/core/duckdb';
 import type { PipelineJob } from '../pipeline-job';
 
+import Runtime = Ontology.API.Runtime;
+
 
 // The index transform (docs/design/ontology-indexer.md §6): the object type's backing dataset read through the job's
 // signed input URLs, and loaded by DuckDB, in one statement, into the next version's table. The version is opened
@@ -19,20 +21,18 @@ export namespace IndexTransform {
         const [backingDataset] = Object.values(inputs);                          // its one input
         const urls             = backingDataset.files.map(file => file.url);
 
-        const columns:  string[] = [];
-        const selected: string[] = [];
-
         // Read with the dataset's schema, whose column types the properties' match (Ontology.Validation): nothing to cast.
-        for (const [apiName, property] of Foundations.getEntries(properties)) {
-            columns.push(identifier(apiName));
-            selected.push(`${identifier(property.column)} AS ${identifier(apiName)}`);
-        }
+        const entries  = Foundations.getEntries(properties);
+        const columns  = entries.map(([apiName]) => identifier(apiName));
+        const selected = entries.map(([apiName, property]) =>
+            `${identifier(property.column)} AS ${identifier(apiName)}`,
+        );
 
         const instance = await DuckDBInstance.create(':memory:');
         const duckdb   = await instance.connect();
 
         // The version's table, and a login that may only INSERT into it.
-        const connection = await Ontology.API.Runtime.openIndexVersion(api, objectTypeRid);
+        const connection = await Runtime.openIndexVersion(api, objectTypeRid);
         const dsn        = getDsn(connection);
         const table      = `holocron.${identifier(connection.schema)}.${identifier(connection.table)}`;
 
@@ -52,10 +52,10 @@ export namespace IndexTransform {
                 line:   `Indexed ${row!.Count} objects`,
             });
 
-            await Ontology.API.Runtime.commitIndexVersion(api, objectTypeRid, { inputs: job.inputs! });
+            await Runtime.commitIndexVersion(api, objectTypeRid, { inputs: job.inputs! });
         }
         catch (error) {
-            await Ontology.API.Runtime.abortIndexVersion(api, objectTypeRid);
+            await Runtime.abortIndexVersion(api, objectTypeRid);
 
             throw error;
         }
@@ -69,7 +69,7 @@ export namespace IndexTransform {
 
 
 // The tabular database's login, as libpq connection words.
-function getDsn(connection: Ontology.API.Runtime.OpenIndexVersion.Response): string {
+function getDsn(connection: Runtime.OpenIndexVersion.Response): string {
     return [
         `host=${connection.host}`,
         `port=${connection.port}`,

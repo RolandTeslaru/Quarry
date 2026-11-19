@@ -7,6 +7,7 @@ import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeRepository } from './object-type.repository';
 
 import API = Ontology.API.ObjectType;
+import Validation = Ontology.Validation.ObjectType;
 
 // What get may leave out.
 export interface GetOptions {
@@ -44,7 +45,7 @@ export class ObjectTypeService {
 
         const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
         const schema = schemas[request.backingDatasetRid];
-        const problems = Ontology.Validation.ObjectType.validate(request, schema);
+        const problems = Validation.validate(request, schema);
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
@@ -57,7 +58,7 @@ export class ObjectTypeService {
 
         await this.holocron.initializeObjectType(objectType);
 
-        return { objectType, mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schema) };
+        return { objectType, mappingHealth: Validation.getMappingHealth(objectType, schema) };
     }
 
     // Every live object type the principal can read, by name.
@@ -118,7 +119,7 @@ export class ObjectTypeService {
     async getMappingHealth(
         principal:   Principal,
         objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>,
-    ): Promise<Record<Ontology.ObjectType.Rid, Ontology.Validation.ObjectType.MappingHealth>> {
+    ): Promise<Record<Ontology.ObjectType.Rid, Validation.MappingHealth>> {
 
         const all         = Object.values(objectTypes);
         const datasetRids = all.map(objectType => objectType.backingDatasetRid);
@@ -128,7 +129,7 @@ export class ObjectTypeService {
         return Object.fromEntries(
             all.map(objectType => [
                 objectType.rid,
-                Ontology.Validation.ObjectType.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]),
+                Validation.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]),
             ]),
         );
     }
@@ -151,7 +152,7 @@ export class ObjectTypeService {
 
         return { 
             objectType, 
-            mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]) 
+            mappingHealth: Validation.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]) 
         };
     }
 
@@ -165,7 +166,7 @@ export class ObjectTypeService {
 
         const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
         const schema = schemas[request.backingDatasetRid];
-        const problems = Ontology.Validation.ObjectType.validate(request, schema);
+        const problems = Validation.validate(request, schema);
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
@@ -178,7 +179,7 @@ export class ObjectTypeService {
 
         return {
             objectType,
-            mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schema),
+            mappingHealth: Validation.getMappingHealth(objectType, schema),
         };
     }
 }
