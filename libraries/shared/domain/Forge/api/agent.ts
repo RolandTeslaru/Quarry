@@ -12,9 +12,10 @@ export namespace Agent {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            job:    JobD.Schema,
-            recipe: RecipeD.Schema,
-            token:  z.string(),           // the build's starter, for the job's runtime only
+            job:     JobD.Schema,
+            recipe:  RecipeD.Schema,
+            token:   z.string(),                               // the build's starter, for the job's runtime only
+            lastJob: JobD.Schema.nullable(),                   // the job that built the outputs' current versions: null if none did
         })
         export type  Response = z.infer<typeof Response>
     }

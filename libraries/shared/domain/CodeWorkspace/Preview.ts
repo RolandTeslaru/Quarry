@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { Dataset } from "../Dataset/Dataset"
 import { ColumnSchema } from "../Catalog/ColumnSchema"
-import { CodeTransform } from "../CodeTransform/CodeTransform"
+import { Transform } from "./Transform"
 import { ModuleFunctionPath } from "./ModuleFunctionPath"
 
 /**
@@ -26,7 +26,7 @@ export namespace Preview {
             outputs:   z.record(z.string(), Output),
             logs:      z.string().array(),
         }),
-        CodeTransform.Failure,
+        Transform.Failure,
     ])
     export type Result = z.infer<typeof Result>
 }

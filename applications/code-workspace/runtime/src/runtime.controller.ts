@@ -5,13 +5,13 @@ import { CodeWorkspace, Forge, Stdio } from '@quarry/shared/domain';
 import { requireEnv } from '@quarry/shared/server/env';
 import { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
 import { System } from '@quarry/shared/server/system';
-import { JobFile } from './job-file';
+import { JobHandoff } from './job-handoff';
 import { OutputUploads } from './output-uploads';
 import { GitProcess } from './processes/git-process';
 import { Process } from './processes/process';
 import { PythonProcess } from './processes/python-process';
 
-type CodeWorkspaceRuntimeConfig = Extract<Forge.Recipe.RuntimeConfig, { type: 'code-workspace' }>;
+type CodeWorkspaceRuntimeConfig = Extract<Forge.Runtime.Config, { type: 'code-workspace' }>;
 
 
 /**
@@ -27,7 +27,7 @@ export class RuntimeController {
 
     @MessagePattern('run')
     public async run(@Payload() request: Forge.Runtime.Run.Request): Promise<Stdio.Payload<Forge.Runtime.Run.Response>> {
-        const { job, recipe, token } = request;
+        const { job, recipe, token, lastJob } = request;
         // The agent starts this image for this runtime type only.
         const runtimeConfig = recipe.runtimeConfig as CodeWorkspaceRuntimeConfig;
 
@@ -60,15 +60,17 @@ export class RuntimeController {
             throw error;
         }
 
-        // 2. What the transform reads and where it writes: the job file Python is given on stdin. Pinned when it was claimed.
-        const inputs  = await catalog.getSignedReadUrls(job.inputs!);
-        const jobFile = JobFile.create(job.rid, runtimeConfig, inputs);
+        // 2. What the transform reads and where it writes: the job handoff Python is given on stdin. Pinned when it was claimed,
+        //    with the versions the last run read for the inputs that ask for them.
+        const inputs           = await catalog.getSignedReadUrls(job.inputs!);
+        const lastRunInputUrls = await catalog.getSignedReadUrls(JobHandoff.getLastRunVersions(runtimeConfig, lastJob));
+        const jobHandoff       = JobHandoff.create(job.rid, runtimeConfig, inputs, lastRunInputUrls);
 
         // 3. The transform, writing into its outputs' transactions.
         await catalog.openTransactions(recipe);
 
         try {
-            const failure = await this.transform(catalog, runtimeConfig, jobFile);
+            const failure = await this.transform(catalog, runtimeConfig, jobHandoff);
 
             if (failure) {
                 await catalog.abortTransactions();
@@ -97,12 +99,12 @@ export class RuntimeController {
 
     // Its files uploaded as Python announces them. The transform's own failure first, else the uploads'; null if
     // both succeeded. Uploads under way settle either way.
-    private async transform(catalog: CatalogHelper, runtimeConfig: CodeWorkspaceRuntimeConfig, jobFile: JobFile): Promise<string | null> {
+    private async transform(catalog: CatalogHelper, runtimeConfig: CodeWorkspaceRuntimeConfig, jobHandoff: JobHandoff): Promise<string | null> {
 
-        const uploads = new OutputUploads(catalog, JobFile.getOutputFolders(runtimeConfig));
+        const uploads = new OutputUploads(catalog, JobHandoff.getOutputFolders(runtimeConfig));
 
         try {
-            await PythonProcess.runTransform(jobFile, (line) => uploads.announce(line));
+            await PythonProcess.runTransform(jobHandoff, (line) => uploads.announce(line));
         }
         catch (error) {
             await uploads.finish();

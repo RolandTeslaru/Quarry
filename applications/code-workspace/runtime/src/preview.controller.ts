@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import * as path from 'node:path';
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
-import { CodeTransform, CodeWorkspace, type Stdio } from '@quarry/shared/domain';
+import { CodeWorkspace, type Stdio } from '@quarry/shared/domain';
 
 import Calls = CodeWorkspace.Runtime;
 
@@ -68,7 +68,7 @@ export class PreviewController {
         if (!stdout.trim())
             throw new Error(stderr.trim() || `Listing the transforms printed nothing (exit code ${code})`);
 
-        return { listing: CodeTransform.Listing.parse(JSON.parse(stdout)) };
+        return { listing: CodeWorkspace.Transform.Listing.parse(JSON.parse(stdout)) };
     }
 
     @MessagePattern('preview')

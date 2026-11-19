@@ -43,15 +43,7 @@ def main() -> int:
 
         return 1
 
-    inputs = {
-        name: TransformInput(
-            rid=job["inputs"][name]["rid"],
-            sequence=job["inputs"][name]["sequence"],
-            files=job["inputs"][name]["files"],
-            schema=job["inputs"][name]["schema"],
-        )
-        for name in candidate.inputs
-    }
+    inputs = {name: read_input(job["inputs"][name]) for name in candidate.inputs}
     outputs = {}
 
     for name in candidate.outputs:
@@ -78,6 +70,24 @@ def main() -> int:
     print(f"Ran {candidate.name}")
 
     return 0
+
+
+def read_input(declared: dict) -> TransformInput:
+    """One input as the job handoff gives it: its pinned version, and the last run's if it asked for it."""
+    last_run = declared.get("lastRun")
+
+    return TransformInput(
+        rid=declared["rid"],
+        sequence=declared["sequence"],
+        files=declared["files"],
+        schema=declared["schema"],
+        last_run=None if last_run is None else TransformInput(
+            rid=declared["rid"],
+            sequence=last_run["sequence"],
+            files=last_run["files"],
+            schema=last_run["schema"],
+        ),
+    )
 
 
 def file_writer(output: str, directory: Path, events: TextIO):

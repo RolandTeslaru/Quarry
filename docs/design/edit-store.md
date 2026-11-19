@@ -258,14 +258,69 @@ Known limits, not solved here:
 | One index applies, the other fails | the two pointers differ | each catches up from its own |
 | An edit an index can never apply | its pointer is stuck (rule 7) | not solved here: it needs a person. The pointer and the newest sequence show it |
 
-## 5. With the object type's pipeline
+## 5. The object type's pipeline, after Foundry's Funnel
 
-The pipeline (changelog, merge, index dataset, indexes) is the other reader of the queue. Its own design isn't written yet. What it needs from the edit store:
+_Researched 2026-11-19 from Palantir's docs. **[docs]** is what a page says; **[summary]** came from a summary of a page's later part and is less certain; **[inferred]** is our reading, not stated anywhere._
 
-- **Reading.** The merge job reads an object type's edits up to a sequence it picks, and records that sequence with the merged dataset's version. This is the pipeline's own pointer.
-- **After a batch is applied to an index.** A batch includes edits only up to the merge's sequence, while the index may already hold later ones. The indexing service re-applies the edits after that sequence, under the same lock, before the batch counts as live.
-- **A new version, on a schema change.** The same: built from a merged dataset, then caught up from its sequence, then swapped in.
-- **Draining.** Edits at or before every reader's pointer can be deleted, once the merged dataset keeps which values are edits. Until then the queue only grows.
+### Funnel, as Foundry builds it
+
+A Funnel batch pipeline is four Foundry build jobs, in order **[docs]**:
+
+| # | Job | Reads | Writes | Runs |
+|---|---|---|---|---|
+| 1 | **Changelog** | each of the object type's datasources | one changelog dataset per datasource, as **APPEND** transactions holding "the data difference in each transaction" | when a datasource gets new data or a transaction |
+| 2 | **Merge changes** | every changelog, and "any recent user edits coming from Actions" | the **merged dataset**: everything joined "by the object type's primary key" | after the changelogs; also every 6 hours when edits are waiting and no datasource changed **[summary]** |
+| 3 | **Indexing** | every row of the merged dataset | index files, in a separate index dataset; one job per object database | after the merge |
+| 4 | **Hydration** | the index files | the object database's search nodes' disks; the object type is queryable after this | last |
+
+Every one of these datasets is Funnel's: users can't open them **[docs]**.
+
+**The changelog reads only its datasource, never the merged dataset [inferred from the table above].** So it is the datasource against its own earlier version, and edits never appear in it. With an incremental input, only the changed rows are written (10 changed of 100 gives 10) **[summary]**. When more than 80% of the rows change in one transaction, Funnel reindexes in full instead **[summary]**. Where a primary key appears in several transactions, the newest row wins **[summary]**. A row is only deleted through a declared deletion column (legacy metadata), never by a column merely named `is_deleted` **[summary]**. How a snapshot transaction is diffed isn't described.
+
+**Where an edit goes, in order [docs]:**
+
+1. An action sends the edit to Funnel, into "a Funnel-managed queue that has offset tracking".
+2. It is applied to the index in the object databases **at once**, so a read after the action sees it.
+3. It is "periodically flushed into a persistent store": the merge folds it into the merged dataset, and that build drains the queue **[summary]**.
+
+The object databases are a copy that can be rebuilt; the merged dataset is what keeps the edits **[summary]**.
+
+**When the datasource and an edit disagree [summary].** Set per datasource:
+
+| Strategy | Rule |
+|---|---|
+| **Apply user edits** (the default) | a property a user edited keeps the edit, whatever the datasource does later; the others follow the datasource. A row gone from the datasource removes the object; if it comes back, its old edits apply again (an object a user created stays). A user's delete hides the object for good, and a new object with that key doesn't inherit the old edits |
+| **Apply most recent value** | per property, the edit wins only if the datasource's timestamp is older than the edit. Needs a UTC timestamp property |
+
+So the merged dataset has to remember, per object, **which properties were edited** and **which objects a user deleted**, or the next datasource change overwrites them **[inferred]**.
+
+**Live and replacement pipelines [summary].** The live pipeline runs as above. A schema change (a new property, a changed type, another datasource) creates a **replacement pipeline**, built in the background while the live one keeps serving. After its first successful run it takes over and the live one is discarded. What happens to the edits made while it builds isn't described.
+
+**Not found:** how several datasources' changelogs combine (the multi-datasource page wasn't read); whether changing the primary key drops the edits (the schema-migrations page, which lists "drop all edits", wasn't read).
+
+Sources: [Funnel batch pipelines](https://palantir.com/docs/foundry/object-indexing/funnel-batch-pipelines/), [How user edits are applied](https://www.palantir.com/docs/foundry/object-edits/how-edits-applied/), [Object indexing overview](https://palantir.com/docs/foundry/object-indexing/overview/).
+
+### Holocron's pipeline, for Car
+
+Car is backed by `cars`. Its pipeline is Python Code Workspace transforms, Forge recipes in the Holocron project:
+
+| # | Transform | Reads | Writes |
+|---|---|---|---|
+| 1 | **changelog** | `cars` now, and `cars` at the sequence the last run read | `cars_changelog`, appended: the rows added, changed and removed since then |
+| 2 | **merge** | the previous `cars_merged`, the new `cars_changelog` rows, Car's edits up to sequence N | `cars_merged`: every object, the backing data with the edits on top, which properties are edited, which objects were deleted by a user, and N |
+| 3 | **index dataset** | `cars_merged` | `cars_index`: the properties, as the index holds them (Funnel's index files) |
+| 4 | **index** | `cars_index` | Car's table on the tabular index, then the edits after N caught up (Funnel's hydration) |
+
+Edits go into the index when the action runs (catch-up, §2) and into `cars_merged` at the next merge. They never touch `cars` or `cars_changelog`.
+
+With the test data (`~/Desktop/holocron-test-data`): the pipeline runs after `cars_1_snapshot`, then `cars_2_append` and `cars_3_snapshot` land, then it runs again. That changelog covers both transactions: `a4b8`, `yaris3`, `clio5` added; `golf4`, `civic9`, `model3` changed; `polo2` removed. If a user had edited `golf4`'s cost, the merge keeps the edit and ignores the datasource's new cost (apply user edits).
+
+**What Holocron needs that it doesn't have:**
+
+- **An input at an earlier version.** The changelog reads `cars` as it was at the last run. The Python transforms library only gives an input's latest view (`TransformInput`); Catalog already serves a view at any sequence (`GetView`).
+- **The merge's sequence N recorded** with `cars_merged`'s version, as the pipeline's pointer into the edit queue.
+- **Draining:** edits at or before every reader's pointer can be deleted once `cars_merged` holds them.
+- **A replacement pipeline's edits:** it builds from `cars_merged`, so the edits up to its N are in; the ones after are caught up before it takes over.
 
 ## 6. Build order
 

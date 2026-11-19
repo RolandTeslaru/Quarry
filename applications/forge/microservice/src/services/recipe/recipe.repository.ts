@@ -10,7 +10,7 @@ import { ForgeDB } from '../forge/forge.db';
 
 /** A recipe as a producer publishes it — Forge fills in the RID, branch, producer and who. */
 export interface PublishedRecipe {
-    readonly runtimeConfig:     Forge.Recipe.RuntimeConfig;
+    readonly runtimeConfig:     Forge.Runtime.Config;
     readonly inputDatasetRids:  Dataset.Rid[];
     readonly dependencies?:     Forge.Recipe['dependencies'];    // none if omitted
     readonly outputs:           Forge.Recipe['outputs'];
