@@ -5,6 +5,7 @@ import { JobProcessor } from '@quarry/shared/server/queue';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { HolocronService } from '../holocron.service';
+import { PipelineService } from '../pipeline/pipeline.service';
 
 const Listener = Ontology.HolocronEventListener.RecipeChanged;
 
@@ -22,6 +23,7 @@ export class RecipeChangedProcessor extends JobProcessor<typeof Listener.queue> 
 
     constructor(
         private readonly holocron: HolocronService,
+        private readonly pipeline: PipelineService,
         private readonly outbox:   OutboxRepository,
     ) {
         super();
@@ -34,7 +36,7 @@ export class RecipeChangedProcessor extends JobProcessor<typeof Listener.queue> 
         const { datasetRid, branch, recipeRid } = event;
 
         if (recipeRid !== null && branch === Foundations.MAIN_BRANCH) {
-            const pipeline = await this.holocron.pipeline.getByMergedDataset(datasetRid);
+            const pipeline = await this.pipeline.getByMergedDataset(datasetRid);
 
             if (pipeline)
                 await this.holocron.runObjectTypeIndexation(pipeline.objectTypeRid);

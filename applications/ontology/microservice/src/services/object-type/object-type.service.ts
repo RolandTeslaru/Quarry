@@ -174,7 +174,7 @@ export class ObjectTypeService {
 
         const objectType = await this.repository.replace(principal, rid, request);
 
-        await this.holocron.pipeline.createReplacement(before, objectType);
+        await this.holocron.replaceObjectType(before, objectType);
 
         return {
             objectType,

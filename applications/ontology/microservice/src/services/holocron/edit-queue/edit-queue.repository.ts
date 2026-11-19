@@ -18,7 +18,7 @@ export class EditQueueRepository extends Repository(HolocronDB.database) {
     // One action's edits, all or none. Each object type's take the type's next place in its queue, the types in
     // RID order, so two actions on the same types can't wait on each other.
     @Transactional()
-    public async append(principal: Principal, edits: Ontology.Edit.Draft[]): Promise<Edit[]> {
+    public async append(principal: Principal, edits: Edit.Draft[]): Promise<Edit[]> {
 
         const appended: Edit[] = [];
 
@@ -104,7 +104,7 @@ export class EditQueueRepository extends Repository(HolocronDB.database) {
 
 
 // The object types the edits are of, each once, in RID order.
-function getObjectTypeRids(edits: Ontology.Edit.Draft[]): ObjectType.Rid[] {
+function getObjectTypeRids(edits: Edit.Draft[]): ObjectType.Rid[] {
 
     const rids = new Set<ObjectType.Rid>();
 

@@ -9,7 +9,7 @@ import ObjectType = Ontology.ObjectType;
 
 
 // A status change: the status, and the fields that come with it.
-type StatusUpdate = Pick<Ontology.Holocron.Pipeline, 'status'> & Partial<Pick<Ontology.Holocron.Pipeline, 'buildRid' | 'liveVersion' | 'indexedAt' | 'error'>>;
+type StatusUpdate = Pick<Pipeline, 'status'> & Partial<Pick<Pipeline, 'buildRid' | 'liveVersion' | 'indexedAt' | 'error'>>;
 
 
 // holocron.pipeline: each object type's pipeline, kept by Holocron as the service. Row-level security lets a user
@@ -19,7 +19,7 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
 
     // Null if the object type has none yet.
     @Transactional()
-    public async get(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<Ontology.Holocron.Pipeline | null> {
+    public async get(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<Pipeline | null> {
 
         const row = await this.trx
             .selectFrom('holocron.pipeline')
@@ -34,7 +34,7 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
 
     // The pipeline whose latest version writes this dataset: null if none does, an older version or another's.
     @Transactional()
-    public async getByMergedDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Ontology.Holocron.Pipeline | null> {
+    public async getByMergedDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Pipeline | null> {
 
         const row = await this.trx
             .selectFrom('holocron.pipeline')
@@ -49,7 +49,11 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
 
     // Its first version, never run.
     @Transactional()
-    public async create(principal: Principal, objectTypeRid: ObjectType.Rid, mergedDatasetRid: Dataset.Rid): Promise<Ontology.Holocron.Pipeline> {
+    public async create(
+        principal:        Principal,
+        objectTypeRid:    ObjectType.Rid,
+        mergedDatasetRid: Dataset.Rid,
+    ): Promise<Pipeline> {
 
         const row = await this.trx
             .insertInto('holocron.pipeline')
@@ -91,11 +95,19 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
 
     // A replacement: the newest version and its merged dataset, while the live one keeps serving.
     @Transactional()
-    public async setLatestVersion(principal: Principal, objectTypeRid: ObjectType.Rid, version: Pipeline.Version, mergedDatasetRid: Dataset.Rid): Promise<void> {
+    public async setLatestVersion(
+        principal:        Principal,
+        objectTypeRid:    ObjectType.Rid,
+        version:          Pipeline.Version,
+        mergedDatasetRid: Dataset.Rid,
+    ): Promise<void> {
 
         await this.trx
             .updateTable('holocron.pipeline')
-            .set({ latest_version: version, merged_dataset_rid: mergedDatasetRid })
+            .set({
+                latest_version:     version,
+                merged_dataset_rid: mergedDatasetRid,
+            })
             .where('object_type_rid', '=', objectTypeRid)
             .execute();
     }
