@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Form } from '@quarry/standard-ui/foundations/form'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Library, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
@@ -104,13 +103,12 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
 
     // Its names and icon after what it does and to what, unless the user chose their own.
     function suggestMetadata(objectType: Ontology.ObjectType) {
-        const name = getSuggestedName(form.getValues('kind'), objectType)
-
         if (!dirtyFields.name)
-            form.setValue('name', name)
+            form.setValue('name', getSuggestedName(form.getValues('kind'), objectType))
 
+        // After the name as it is, suggested or typed.
         if (!dirtyFields.apiName)
-            form.setValue('apiName', Ontology.Naming.getCamelCase(name))
+            form.setValue('apiName', Ontology.Naming.getCamelCase(form.getValues('name')))
 
         if (!dirtyFields.ui) {
             form.setValue('ui', {
@@ -139,7 +137,7 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
 
     // The API name follows the name while it's still what the name suggested.
     function rename(name: string) {
-        const previous = form.getValues('name') ?? ''
+        const previous = form.getValues('name')
 
         form.setValue('name', name, { shouldDirty: true, shouldValidate: true })
 
@@ -185,11 +183,8 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
                             )
 
                         case 'mapping':
-                            // Chosen by now (the first step's Next requires it), and read when it was chosen.
-                            if (!objectType)
-                                return <Spinner className='size-6' role='status' aria-label='Loading the object type' />
-
-                            return <MappingStep form={form} objectType={objectType} />
+                            // Chosen and read by now: the first step's Next requires and fetches it.
+                            return <MappingStep form={form} objectType={objectType!} />
 
                         case 'metadata':
                             return <MetadataStep form={form} onRename={rename} />

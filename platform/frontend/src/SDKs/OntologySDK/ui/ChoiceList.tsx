@@ -15,10 +15,7 @@ type Props<Value extends string> = Omit<ComponentProps<typeof RadioGroup>, 'valu
     onChange: (value: Value) => void
 }
 
-/**
- * One of a few choices, each with its icon, title and what it means: one bordered list, a radio per row. The rest of
- * its props go to the radio group, so a form's control can label it.
- */
+// One of a few choices, a radio row each with its icon, title and meaning; other props go to the radio group.
 export function ChoiceList<Value extends string>({ value, choices, onChange, className, ...props }: Props<Value>) {
     return (
         <RadioGroup

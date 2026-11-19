@@ -107,12 +107,9 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
         return objectTypes;
     }
 
-    /**
-     * A page of the live object types the principal can read (RLS), by name, without their properties: one more
-     * than the page is read, to know whether another follows.
-     */
+    // A page of the live object types the principal can read, by name, plus one to tell whether another follows.
     @Transactional()
-    async listMeta(principal: Principal, { query, offset, limit }: Ontology.API.ObjectType.Meta.List.Query) {
+    async listMeta(principal: Principal, { query, offset, limit }: Ontology.API.ObjectType.Meta.List.Query): Promise<Ontology.ObjectType.Meta[]> {
         const pattern = `%${escapeLike(query)}%`;
 
         const rows = await this.selectMetas()
@@ -127,14 +124,10 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
             .limit(limit + 1)
             .execute();
 
-        const objectTypes = rows
-            .slice(0, limit)
-            .map(OntologyDB.ObjectType.fromMetaJoined);
-
-        return { objectTypes, hasMore: rows.length > limit };
+        return rows.map(OntologyDB.ObjectType.fromMetaJoined);
     }
 
-    /** These object types as meta: one the principal can't read is left out. */
+    // These object types as meta: one the principal can't read is left out.
     @Transactional()
     async getMetas(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Ontology.ObjectType.Meta[]> {
         if (rids.length === 0)

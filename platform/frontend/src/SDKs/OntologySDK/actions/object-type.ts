@@ -5,6 +5,8 @@ import { api, describeError, errorMessage } from '@/SDKs/api'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import type { OntologySDKImpl } from '../sdk'
 
+import Meta = Ontology.API.ObjectType.Meta
+
 // A picker's page: enough to fill its list and start scrolling.
 const META_PAGE_SIZE = 50
 
@@ -14,13 +16,17 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
     protected readonly log = log.withContext('Ontology.Actions.ObjectType')
 
     /** A page of object types as meta, by name, matching `query`: a picker's list. */
-    public listMeta(query: string, offset: number): Promise<Ontology.API.ObjectType.Meta.List.Response> {
-        return Ontology.API.ObjectType.Meta.list(api, { query, offset, limit: META_PAGE_SIZE })
+    public listMeta(query: string, offset: number): Promise<Meta.List.Response> {
+        return Meta.list(api, {
+            query,
+            offset,
+            limit: META_PAGE_SIZE,
+        })
     }
 
     /** These object types as meta, by RID: what a list of links or actions names. */
     public async getMetas(rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>> {
-        const { objectTypes } = await Ontology.API.ObjectType.Meta.getMany(api, { rids })
+        const { objectTypes } = await Meta.getMany(api, { rids })
 
         return objectTypes
     }
@@ -29,6 +35,20 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         const { objectType } = await Ontology.API.ObjectType.get(api, rid)
 
         return objectType
+    }
+
+    /** Its link types, from either side. */
+    public async getLinkTypes(rid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
+        const { linkTypes } = await Ontology.API.ObjectType.listLinkTypes(api, rid)
+
+        return linkTypes
+    }
+
+    /** Its action types: the ways to change its objects. */
+    public async getActionTypes(rid: Ontology.ObjectType.Rid): Promise<Ontology.ActionType[]> {
+        const { actionTypes } = await Ontology.API.ObjectType.listActionTypes(api, rid)
+
+        return actionTypes
     }
 
     public async create(request: Ontology.API.ObjectType.Create.Request): Promise<Ontology.ObjectType> {

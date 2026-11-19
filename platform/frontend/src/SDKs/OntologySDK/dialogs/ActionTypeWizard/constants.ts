@@ -39,7 +39,8 @@ const Values = Ontology.API.ActionType.Create.Request
         objectParameter: ObjectParameter,
         mappings:        z.record(Property.ApiName, MappingRow),
         parentRid:       z.string({ error: 'Choose a project or folder' }).pipe(Library.Resource.Rid),
-        name:            z.string().trim().min(1, 'Name it').pipe(Library.Resource.Name),
+        name:            z.string().trim().min(1, 'Give it a name').pipe(Library.Resource.Name),
+        apiName:         z.string().trim().min(1, 'Give it an API name').pipe(ActionType.ApiName),
         description:     z.string().trim().transform(value => value || null),
     })
 
@@ -66,10 +67,26 @@ export type ActionTypeForm = UseFormReturn<FormInput, unknown, FormOutput>
 
 
 export const STEPS = [
-    { id: 'action-type', title: 'Action type',   description: 'The object type it changes, and what it does: create, change or delete its objects.' },
-    { id: 'mapping',     title: 'Mapping',       description: 'For each property, where its new value comes from when someone runs the action: a field in its form, or a fixed value.' },
-    { id: 'metadata',    title: 'Metadata',      description: 'Its name: what people see, and what code calls it.' },
-    { id: 'location',    title: 'Save location', description: 'Where it’s kept in the Library.' },
+    {
+        id:          'action-type',
+        title:       'Action type',
+        description: 'The object type it changes, and what it does: create, change or delete its objects.',
+    },
+    {
+        id:          'mapping',
+        title:       'Mapping',
+        description: 'For each property, where its new value comes from when someone runs the action: a field in its form, or a fixed value.',
+    },
+    {
+        id:          'metadata',
+        title:       'Metadata',
+        description: 'Its name: what people see, and what code calls it.',
+    },
+    {
+        id:          'location',
+        title:       'Save location',
+        description: 'Where it’s kept in the Library.',
+    },
 ] as const satisfies readonly DialogSDK.WizardTemplate.Step[]
 
 export type StepId = (typeof STEPS)[number]['id']

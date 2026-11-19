@@ -51,6 +51,24 @@ export namespace Resource {
         export type  Request = z.infer<typeof Request>
     }
 
+    /** The resources trashed themselves (not what's under them), newest first. */
+    export namespace Trash {
+        export const Response = z.object({ resources: ResourceD.Base.array() })
+        export type  Response = z.infer<typeof Response>
+    }
+
+    /** Trashed resources, back where they were. */
+    export namespace Restore {
+        export const Request = z.object({ rids: ResourceD.Rid.array().min(1) })
+        export type  Request = z.infer<typeof Request>
+    }
+
+    /** Trashed resources, deleted for good with everything under them. */
+    export namespace Purge {
+        export const Request = z.object({ rids: ResourceD.Rid.array().min(1) })
+        export type  Request = z.infer<typeof Request>
+    }
+
     export async function get(api: AxiosInstance, rid: ResourceD.Rid): Promise<Get.Response> {
         const { data } = await api.get(`/api/resources/${rid}`)
         return Get.Response.parse(data)
@@ -86,5 +104,18 @@ export namespace Resource {
 
     export async function trash(api: AxiosInstance, rid: ResourceD.Rid): Promise<void> {
         await api.post(`/api/resources/${rid}/trash`)
+    }
+
+    export async function getTrash(api: AxiosInstance): Promise<Trash.Response> {
+        const { data } = await api.get("/api/resources/trash")
+        return Trash.Response.parse(data)
+    }
+
+    export async function restore(api: AxiosInstance, req: Restore.Request): Promise<void> {
+        await api.post("/api/resources/restore", req)
+    }
+
+    export async function purge(api: AxiosInstance, req: Purge.Request): Promise<void> {
+        await api.post("/api/resources/purge", req)
     }
 }

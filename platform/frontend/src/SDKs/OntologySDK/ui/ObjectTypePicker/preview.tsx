@@ -30,7 +30,11 @@ export function Preview({ rid }: Props) {
         )
 
     if (objectTypeRequest.error)
-        return <div className='bg-muted/30 p-3'><ErrorNotice error={objectTypeRequest.error} /></div>
+        return (
+            <div className='bg-muted/30 p-3'>
+                <ErrorNotice error={objectTypeRequest.error} />
+            </div>
+        )
 
     const objectType = objectTypeRequest.data
 

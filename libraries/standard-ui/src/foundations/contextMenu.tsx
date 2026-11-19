@@ -154,10 +154,12 @@ function Item({
         data-[variant=destructive]:text-destructive
 
         data-[variant=destructive]:focus:text-destructive
+        data-[variant=destructive]:focus:bg-destructive/10
         data-[variant=destructive]:*:[svg]:text-destructive
         data-[variant=warning]:text-yellow-500
 
         data-[variant=warning]:focus:text-yellow-500
+        data-[variant=warning]:focus:bg-yellow-500/10
         data-[variant=warning]:*:[svg]:text-yellow-500
         not-data-[variant=destructive]:not-data-[variant=warning]:focus:**:text-highlight-foreground
         gap-1.5 rounded-sm px-1.5 py-1 text-sm

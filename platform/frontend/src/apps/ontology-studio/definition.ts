@@ -16,5 +16,8 @@ export const ontologyStudioApp: App.Definition = {
         tint: '--color-cyan-600',
         wave: { speed: 0.05, frequency: 1.5, amplitude: 0.24 },
     },
-    opens: {},
+    opens: {
+        'object-type': rid => ({ to: '/ontology-studio/object-types/$rid', params: { rid } }),
+        'link-type':   rid => ({ to: '/ontology-studio/link-types/$rid', params: { rid } }),
+    },
 }
