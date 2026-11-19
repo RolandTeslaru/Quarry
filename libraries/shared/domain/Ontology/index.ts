@@ -8,6 +8,7 @@ import * as EditMod         from "./Edit"
 import * as ValidationMod   from "./Validation"
 import * as NamingMod       from "./Naming"
 import * as HolocronMod     from "./Holocron"
+import * as HolocronEventListenerMod from "./HolocronEventListener"
 import * as ApiMod          from "./api"
 
 /** Quarry's model of the world on top of datasets: its types (docs/design/ontology.md). One ontology per deployment. */
@@ -25,6 +26,7 @@ export namespace Ontology {
     export import Validation = ValidationMod.Validation
     export import Naming     = NamingMod.Naming
     export import Holocron   = HolocronMod.Holocron
+    export import HolocronEventListener = HolocronEventListenerMod.HolocronEventListener
 
     export import API          = ApiMod.API
 }

@@ -22,11 +22,11 @@ export interface InitialCommit {
     readonly populate: (directory: string) => Promise<void>;
 }
 
-/** A commit made from the server: these files written into `main` (added, or replacing what's there), by the author. */
+/** A commit made from the server: these files written into `main` (added, replacing, or deleted), by the author. */
 export interface FileCommit {
     readonly author:  CodeWorkspace.Git.Author;
     readonly message: string;
-    readonly files:   Record<string, string>;          // a path in the repository → its contents
+    readonly files:   Record<string, string | null>;   // a path in the repository → its contents; null deletes it
 }
 
 /**
@@ -89,6 +89,11 @@ export class GitRepos {
 
             for (const [file, contents] of Object.entries(commit.files)) {
                 const target = path.join(workdir, file);
+
+                if (contents === null) {
+                    await fs.rm(target, { force: true });
+                    continue;
+                }
 
                 await fs.mkdir(path.dirname(target), { recursive: true });
                 await fs.writeFile(target, contents);

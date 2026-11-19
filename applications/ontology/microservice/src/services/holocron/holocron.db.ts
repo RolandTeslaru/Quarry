@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Identity, Ontology } from '@quarry/shared/domain';
+import { Dataset, Identity, Ontology } from '@quarry/shared/domain';
 import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 
@@ -57,9 +57,44 @@ export namespace HolocronDB {
 
 
 
+    // ─── Pipeline ───────────────────────────────────────────────────────────
+    export namespace Pipeline {
+
+        export const Row = z.object({
+            object_type_rid: Ontology.ObjectType.Rid,
+            latest_version:  Ontology.Holocron.Pipeline.Version,
+            merged_dataset_rid: Dataset.Rid,
+            live_version:    Ontology.Holocron.Pipeline.Version.nullable(),
+            status:          Ontology.Holocron.Pipeline.Status,
+            build_rid:       Ontology.Holocron.Pipeline.Schema.shape.buildRid,
+            indexed_at:      z.date().nullable(),
+            error:           z.string().nullable(),
+        });
+        export type Row = z.infer<typeof Row>;
+
+
+
+        export function toDomain(row: Row): Ontology.Holocron.Pipeline {
+
+            return Ontology.Holocron.Pipeline.Schema.parse({
+                objectTypeRid: row.object_type_rid,
+                latestVersion: row.latest_version,
+                mergedDatasetRid: row.merged_dataset_rid,
+                liveVersion:   row.live_version,
+                status:        row.status,
+                buildRid:      row.build_rid,
+                indexedAt:     row.indexed_at,
+                error:         row.error,
+            });
+        }
+    }
+
+
+
     export interface Tables {
         'holocron.edit_queue':   Table<typeof Edit.Row, 'created_at'>;
         'holocron.edit_counter': Table<typeof EditCounter.Row>;
+        'holocron.pipeline':     Table<typeof Pipeline.Row, 'live_version' | 'build_rid' | 'indexed_at' | 'error'>;
     }
 
     export const database = defineDatabase<Tables>({ user: 'holocron_user', service: 'holocron_service' });

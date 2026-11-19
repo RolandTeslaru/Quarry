@@ -55,7 +55,7 @@ export class ObjectTypeService {
             ontologyRid: Ontology.DEFAULT_RID,
         });
 
-        await this.holocron.pipeline.initialize(objectType);
+        await this.holocron.initializeObjectType(objectType);
 
         return { objectType, mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schema) };
     }

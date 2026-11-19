@@ -6,7 +6,7 @@ import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/g
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { EditQueueRepository } from './edit-queue/edit-queue.repository';
-import { HolocronPipelineService } from './pipeline/pipeline.service';
+import { PipelineService } from './pipeline/pipeline.service';
 import { type IndexedResource, type JobConnection, TabularIndexRepository } from './tabular/tabular-index.repository';
 
 import Holocron = Ontology.Holocron;
@@ -29,10 +29,15 @@ const BRANCH = Foundations.MAIN_BRANCH;
 //
 // Nothing is leased yet: a runtime that dies leaves its version open, and the type's next open fails until it's aborted.
 //
+// An object type, once it's created:
+//
+//   initializeObjectType      Holocron's account granted what its pipeline reads and writes, then its pipeline made.
+//
 // And the edit queue, for the actions Kinetics runs:
 //
 //   appendEdits               one action's edits, all or none, each object type's in its own order. Not applied yet.
-//   runObjectTypeIndexation   an object type's queued edits into its edits dataset, then its pipeline.
+//   runObjectTypeIndexation   an object type's queued edits into its edits dataset, then its pipeline. Also run when
+//                             its latest merge recipe is published (listeners/recipe-changed.processor.ts).
 @Injectable()
 export class HolocronService {
 
@@ -43,8 +48,17 @@ export class HolocronService {
         @Inject(forwardRef(() => ObjectTypeService))        // it injects Holocron back, for its pipelines
         private readonly objectTypes: ObjectTypeService,
         private readonly catalog:     CatalogService,
-        readonly pipeline:            HolocronPipelineService,        // an object type's pipeline, as code: initialize, createReplacement
+        readonly pipeline:            PipelineService,        // an object type's pipeline, as code: initialize, createReplacement
     ) {}
+
+
+
+    // A new object type, set up: Holocron's account granted what its pipeline's builds need, then its pipeline.
+    public async initializeObjectType(objectType: ObjectType): Promise<void> {
+
+        await this.ensureGrants(objectType);
+        await this.pipeline.initialize(objectType);
+    }
 
 
 
@@ -56,7 +70,7 @@ export class HolocronService {
 
 
 
-    // Runs an object type's pipeline. Every 6 hours (a durable queue, not built yet), and when its schema changes:
+    // Runs an object type's indexation. Every 6 hours (a schedule, not built yet), and when its schema changes:
     //
     //   1. Every edit still in its queue. The newest, N, bounds the drain: appends to one object type commit in
     //      sequence order, so every edit up to N is in, and one landing meanwhile gets N+1 or later.
@@ -65,17 +79,18 @@ export class HolocronService {
     //      stays apart from one set to null.
     //   3. Drained: they're in the dataset now. A crash before this appends them again next run; the merge drops
     //      duplicate edit RIDs.
-    //   4. The pipeline: merge, then index. Not built yet.
+    //   4. Its pipeline's latest version run: merge, then load into the tabular database (PipelineService.run).
+    //      Returns once Forge has the build; its jobs run on the agent.
     public async runObjectTypeIndexation(objectTypeRid: ObjectType.Rid): Promise<void> {
 
-        const edits = await this.editQueue.list(HOLOCRON, objectTypeRid);
+        const { objectType } = await this.objectTypes.get(HOLOCRON, objectTypeRid, { includeMappingHealth: false });
+        const edits          = await this.editQueue.list(HOLOCRON, objectTypeRid);
 
         if (edits.length > 0) {
             const upTo = edits[edits.length - 1].sequence;
 
-            const { objectType } = await this.objectTypes.get(HOLOCRON, objectTypeRid, { includeMappingHealth: false });
-            const path           = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectTypeRid);
-            const dataset        = await this.catalog.getOrCreateByReference(HOLOCRON, path);
+            const path    = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectTypeRid);
+            const dataset = await this.catalog.getOrCreateByReference(HOLOCRON, path);
 
             const rows = edits.map(edit => ({
                 ...edit,
@@ -90,7 +105,7 @@ export class HolocronService {
             await this.editQueue.drain(HOLOCRON, objectTypeRid, upTo);
         }
 
-        // 4. The pipeline: merge (backing, edits, previous merged), then the index. Not built yet.
+        await this.pipeline.run(objectType);
     }
 
 
@@ -188,5 +203,20 @@ export class HolocronService {
             columns[apiName as Property.ApiName] = property.type;
 
         return columns;
+    }
+
+
+
+    // Holocron's account granted what an object type's pipeline needs, in one batch: read on the backing dataset, which
+    // its merge reads, and write on the object type, which its load writes. The service grants them: the object
+    // type's creator may not manage its backing dataset. Granting again changes nothing.
+    private async ensureGrants(objectType: ObjectType): Promise<void> {
+
+        const subject = Holocron.ACCOUNT.GrantSubject;
+
+        await this.gatekeeper.grantMany(HOLOCRON, [
+            { resourceRid: objectType.backingDatasetRid, subject, role: 'viewer' },
+            { resourceRid: objectType.rid,               subject, role: 'editor' },
+        ]);
     }
 }

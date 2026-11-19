@@ -1,51 +1,53 @@
 import * as path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { ConflictException, Injectable } from '@nestjs/common';
-import { CodeWorkspace, Identity, Ontology } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { CodeWorkspace, type Dataset, Forge, Foundations, Ontology } from '@quarry/shared/domain';
+import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { CodeWorkspaceService, RepositoryTemplate } from '@quarry/code-workspace-microservice';
+import { ForgeService } from '@quarry/forge-microservice';
+import { PipelineRepository } from './pipeline.repository';
 
 import Holocron = Ontology.Holocron;
+import Version = Ontology.Holocron.Pipeline.Version;
 import ObjectType = Ontology.ObjectType;
 
-// Holocron's account, for what needs a member rather than the service: its pipelines workspaces, created and committed
-// to as it, and their checks, which publish the recipes. It owns Holocron's project, and nothing else.
-const HOLOCRON_ACCOUNT: Principal.User = {
-    type:          'user',
-    userRid:       Identity.InternalUser.Holocron.RID,
-    workspaceRole: 'member',
-    via:           'holocron',
-};
+type IndexConfig = Extract<Forge.Runtime.Config, { type: 'holocron' }>;
 
-// The pipelines' repository template: applications/ontology/holocron-pipelines.
-const TEMPLATE_DIRECTORY = path.resolve(__dirname, '../../../../../holocron-pipelines');
+const TEMPLATE_DIRECTORY = path.join(REPOSITORY_ROOT, Holocron.CODE_WORKSPACE_TEMPLATE_DIRECTORY);
 
-// Each ontology's pipelines workspace, in its Holocron folder.
-const WORKSPACE_NAME = 'Pipelines';
-
-// A pipeline version's folder: v1, v2, …
-const VERSION_FOLDER = /^v([1-9][0-9]*)$/;
+// An index job's machine: it streams the merged dataset into the tabular database.
+const INDEX_COMPUTE: Forge.Recipe.Compute = { cpuCores: 1, memoryGb: 4 };
 
 
-// An object type's pipeline, as code: one workspace per ontology (Holocron.FS), one folder per object type in it, one
-// file per pipeline version, rendered from the holocron-pipelines template and committed as Holocron's account. The
-// commit's checks publish the version's recipe, and its outputs (v<N>/merged) are created then.
+
+// An object type's pipeline, as code: a workspace of its own (Holocron.FS), one file per pipeline version, rendered from
+// the holocron-pipelines template and committed as Holocron's account. A commit's checks republish only this object
+// type's recipes, and a failing one holds up only its pipeline.
 //
-//   initialize         the object type's first version, v1, for one just created: its workspace created first if the
-//                      ontology has none.
-//   createReplacement  its next version, beside the live one, when a save changed what the pipeline reads. Taking
-//                      over isn't built yet.
+//   initialize         the object type's first version, v1, for one just created: its workspace created first, and its
+//                      pipeline kept (holocron.pipeline), never run yet.
+//   createReplacement  its next version, beside the live one, when a save changed what the pipeline reads.
+//   run                the latest version run, as one Forge build of two jobs: merge (the Code Workspace
+//                      runtime) writes v<N>/merged, then index (Holocron's runtime) copies it into the object type's
+//                      next index version in the tabular database. A replacement's index is its takeover.
+//
+// Each version is two recipes: merge, published by the workspace's check run, and index, published here with the
+// object type as its producer, so the check run's next publish doesn't drop it. Both run as Holocron's account, which
+// HolocronService grants what they read and write before a pipeline is made.
 //
 // Only for an object type whose every property reads from its backing dataset: ObjectTypeService checks that of
 // each one it saves, before it calls here, so no pipeline is ever built on a missing or mistyped column.
 //
-// A version is known by its folder in the Library: the highest v<N> under the object type's.
+// Its versions are kept with it: latestVersion is the newest committed. A version's row moves on only once its file is
+// committed, so a failed commit leaves the pipeline as it was.
 @Injectable()
-export class HolocronPipelineService {
+export class PipelineService {
 
     constructor(
+        private readonly repository:     PipelineRepository,
+        private readonly forge:          ForgeService,
         private readonly catalog:        CatalogService,
         private readonly codeWorkspaces: CodeWorkspaceService,
         private readonly library:        LibraryService,
@@ -56,106 +58,151 @@ export class HolocronPipelineService {
     // 409 if the object type has a pipeline already.
     public async initialize(objectType: ObjectType): Promise<void> {
 
-        if (await this.getLatestVersion(objectType) !== null)
+        if (await this.repository.get(Holocron.ACCOUNT, objectType.rid))
             throw new ConflictException(`${objectType.apiName} has a pipeline already`);
 
-        await this.commitVersion(objectType, 1);
+        const version   = Holocron.Pipeline.FIRST_VERSION;
+        const mergedRid = await this.ensureDatasets(objectType, version);
+
+        await this.repository.create(Holocron.ACCOUNT, objectType.rid, mergedRid);
+        await this.commitVersion(objectType, version, mergedRid, null);
     }
 
 
 
     // The object type before and after a save: a new version only if what the pipeline reads changed, not for a new
-    // name or icon. 409 if it has no pipeline yet: initialize it first.
+    // name or icon. Its commit deletes the last version's file: a workspace holds one version at a time. 409 if it has
+    // no pipeline yet: initialize it first.
     public async createReplacement(before: ObjectType, after: ObjectType): Promise<void> {
 
         if (isDeepStrictEqual(getPipelineInputs(before), getPipelineInputs(after)))
             return;
 
-        const latest = await this.getLatestVersion(after);
+        const pipeline = await this.repository.get(Holocron.ACCOUNT, after.rid);
 
-        if (latest === null)
+        if (!pipeline)
             throw new ConflictException(`${after.apiName} has no pipeline to replace`);
 
-        await this.commitVersion(after, latest + 1);
+        const version   = Holocron.Pipeline.getNextVersion(pipeline.latestVersion);
+        const mergedRid = await this.ensureDatasets(after, version);
+
+        await this.repository.setLatestVersion(Holocron.ACCOUNT, after.rid, version, mergedRid);
+        await this.commitVersion(after, version, mergedRid, pipeline.latestVersion);
     }
 
 
 
-    // The version's file, rendered for the object type and committed to its ontology's workspace. Its edits dataset is
-    // made sure of first: the recipe reads it, and publishing needs every input to exist.
-    private async commitVersion(objectType: ObjectType, version: number): Promise<void> {
+    // The latest version run: its merge, then its index, as one Forge build. 409 if the object type has no pipeline.
+    public async run(objectType: ObjectType): Promise<void> {
+
+        const pipeline = await this.repository.get(Holocron.ACCOUNT, objectType.rid);
+
+        if (!pipeline)
+            throw new ConflictException(`${objectType.apiName} has no pipeline to run`);
+
+        const { build } = await this.forge.initializeBuild(Holocron.ACCOUNT, Forge.API.CreateBuild.Request.parse({
+            target: { type: 'manual', resourceRids: [pipeline.mergedDatasetRid, objectType.rid] },
+        }));
+
+        await this.repository.setStatus(Holocron.ACCOUNT, objectType.rid, { status: 'indexing', buildRid: build.rid, error: null });
+    }
+
+
+
+    // The pipeline whose latest version writes this dataset: null for an older version's, or a dataset no pipeline
+    // writes. How a published recipe is known to be a pipeline's.
+    public async getByMergedDataset(datasetRid: Dataset.Rid): Promise<Ontology.Holocron.Pipeline | null> {
+        return this.repository.getByMergedDataset(Holocron.ACCOUNT, datasetRid);
+    }
+
+
+
+    // What a version needs before its row names it and its file is committed: its datasets, which its recipes name and
+    // publishing needs to exist. The check run's publish then finds v<N>/merged by its path. Its merged dataset.
+    private async ensureDatasets(objectType: ObjectType, version: Version): Promise<Dataset.Rid> {
+
+        const editsPath  = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
+        const mergedPath = Holocron.FS.MergedDataset.getPath(objectType.ontologyRid, objectType.rid, version);
+
+        await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, editsPath);
+
+        const merged = await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, mergedPath);
+
+        return merged.rid;
+    }
+
+
+
+    // The version's file committed to the object type's workspace, replacing the last version's if there was one, and
+    // its index recipe published.
+    private async commitVersion(objectType: ObjectType, version: Version, mergedRid: Dataset.Rid, replacing: Version | null): Promise<void> {
 
         const template  = await RepositoryTemplate.load(TEMPLATE_DIRECTORY);
-        const workspace = await this.getOrCreateWorkspace(objectType.ontologyRid, template);
+        const workspace = await this.getOrCreateWorkspace(objectType, template);
 
-        const editsPath = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
+        const files: Record<string, string | null> = renderVersion(template, objectType, version);
 
-        await this.catalog.getOrCreateByReference(HOLOCRON_ACCOUNT, editsPath);
+        // The last version's file, gone in the same commit: its path, rendered as its own.
+        if (replacing !== null)
+            for (const file of Object.keys(renderVersion(template, objectType, replacing)))
+                files[file] = null;
 
-        const files = RepositoryTemplate.renderInstance(template, {
-            OBJECT_TYPE:     getPackageName(objectType),
-            OBJECT_TYPE_RID: objectType.rid,
-            VERSION:         String(version),
-            BACKING_DATASET: objectType.backingDatasetRid,
-            EDITS_DATASET:   editsPath,
-            MERGED_DATASET:  Holocron.FS.MergedDataset.getPath(objectType.ontologyRid, objectType.rid, version),
-            PRIMARY_KEY:     objectType.primaryKey,
-            PROPERTIES:      JSON.stringify(getColumns(objectType)),
-        });
-
-        await this.codeWorkspaces.commitFiles(HOLOCRON_ACCOUNT, workspace, {
-            message: `${objectType.apiName}: pipeline version ${version}`,
+        await this.codeWorkspaces.commitFiles(Holocron.ACCOUNT, workspace, {
+            message: replacing === null
+                ? `${objectType.apiName}: pipeline version ${version}`
+                : `${objectType.apiName}: pipeline version ${version}, replacing ${replacing}`,
             files,
         });
+
+        await this.publishIndexRecipe(objectType, mergedRid);
     }
 
 
 
-    // The ontology's pipelines workspace, created from the template the first time.
-    private async getOrCreateWorkspace(ontologyRid: Ontology.Rid, template: RepositoryTemplate.Loaded): Promise<CodeWorkspace.Rid> {
+    // The version's index: its merged dataset, whose columns are the properties already, copied into the object type's
+    // next index version. The object type's only recipe as producer, replacing the last version's.
+    private async publishIndexRecipe(objectType: ObjectType, mergedRid: Dataset.Rid): Promise<void> {
 
-        const workspacePath = `${Holocron.FS.getOntologyFolder(ontologyRid)}/${WORKSPACE_NAME}`;
-        const existing = await this.library.findByPath(HOLOCRON_ACCOUNT, workspacePath);
+        const properties: IndexConfig['properties'] = {};
+
+        for (const [apiName, property] of Foundations.getEntries(objectType.properties))
+            properties[apiName] = { type: property.type, column: apiName };
+
+        await this.forge.publishRecipes(Holocron.ACCOUNT, objectType.rid, Foundations.MAIN_BRANCH, [{
+            runtimeConfig: {
+                type:          'holocron',
+                transform:     'index',
+                objectTypeRid: objectType.rid,
+                primaryKey:    objectType.primaryKey,
+                properties,
+            },
+            inputDatasetRids: [mergedRid],
+            outputs:          { [objectType.rid]: { kind: 'object-type' } },
+            compute:          INDEX_COMPUTE,
+        }]);
+    }
+
+
+
+    // The object type's pipeline workspace, created from the template the first time.
+    private async getOrCreateWorkspace(objectType: ObjectType, template: RepositoryTemplate.Loaded): Promise<CodeWorkspace.Rid> {
+
+        const workspacePath = Holocron.FS.getCodeWorkspacePath(objectType.ontologyRid, objectType.rid);
+        const existing = await this.library.findByPath(Holocron.ACCOUNT, workspacePath);
 
         if (existing)
             return CodeWorkspace.Rid.parse(existing.rid);
 
-        const { parentRid, name } = await this.library.ensureDestination(HOLOCRON_ACCOUNT, workspacePath);
+        const { parentRid, name } = await this.library.ensureDestination(Holocron.ACCOUNT, workspacePath);
 
-        const workspace = await this.codeWorkspaces.createFromRepositoryTemplate(HOLOCRON_ACCOUNT, {
+        const workspace = await this.codeWorkspaces.createFromRepositoryTemplate(Holocron.ACCOUNT, {
             name,
-            description: 'The object types\' pipelines, generated and kept by Holocron.',
+            description: `${objectType.apiName}'s pipeline, generated and kept by Holocron.`,
             parentRid,
         }, template, {});
 
         return workspace.rid;
     }
-
-
-
-    // The highest v<N> folder under the object type's: null if it has none yet.
-    private async getLatestVersion(objectType: ObjectType): Promise<number | null> {
-
-        const folder = await this.library.findByPath(HOLOCRON_ACCOUNT, Holocron.FS.getObjectTypeFolder(objectType.ontologyRid, objectType.rid));
-
-        if (!folder)
-            return null;
-
-        const versions = (await this.library.children(HOLOCRON_ACCOUNT, folder.rid))
-            .map(child => VERSION_FOLDER.exec(child.name))
-            .filter(match => match !== null)
-            .map(match => Number(match[1]));
-
-        return versions.length > 0 ? Math.max(...versions) : null;
-    }
-}
-
-
-
-// The object type's folder in the workspace, a Python package: its API name in snake case, `OffshoreEntity` →
-// `offshore_entity`.
-function getPackageName(objectType: ObjectType): string {
-    return Ontology.Naming.getWords(objectType.apiName).join('_').toLowerCase();
 }
 
 
@@ -180,4 +227,19 @@ function getPipelineInputs(objectType: ObjectType) {
         primaryKey:        objectType.primaryKey,
         properties:        objectType.properties,
     };
+}
+
+
+
+// A version's file, rendered for the object type.
+function renderVersion(template: RepositoryTemplate.Loaded, objectType: ObjectType, version: Version): Record<string, string> {
+    return RepositoryTemplate.renderInstance(template, {
+        OBJECT_TYPE_RID: objectType.rid,
+        VERSION:         String(version),
+        BACKING_DATASET: objectType.backingDatasetRid,
+        EDITS_DATASET:   Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid),
+        MERGED_DATASET:  Holocron.FS.MergedDataset.getPath(objectType.ontologyRid, objectType.rid, version),
+        PRIMARY_KEY:     objectType.primaryKey,
+        PROPERTIES:      JSON.stringify(getColumns(objectType)),
+    });
 }
