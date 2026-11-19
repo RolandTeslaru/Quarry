@@ -6,6 +6,7 @@ export const menuContentClasses = `
 export const menuItemClasses = `
     focus:bg-highlight cursor-pointer border border-transparent focus:text-highlight-foreground
     data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:text-destructive
+    data-[variant=destructive]:focus:bg-destructive/10
     data-[variant=destructive]:*:[svg]:text-destructive
     not-data-[variant=destructive]:focus:**:text-highlight-foreground gap-1.5 rounded-sm px-1.5 py-1 text-sm
     [&_svg:not([class*='size-'])]:size-4 relative flex items-center outline-hidden select-none

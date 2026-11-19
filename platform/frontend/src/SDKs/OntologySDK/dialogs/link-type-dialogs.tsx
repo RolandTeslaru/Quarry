@@ -30,7 +30,8 @@ const SIDE_KEYS = Ontology.LinkType.SideKey.options
 
 const Side = Ontology.LinkType.Side.Schema.extend({
     objectTypeRid: z.string({ error: 'Choose an object type' }).pipe(Ontology.ObjectType.Rid),
-    displayName:   z.string().trim().min(1, 'Name it'),
+    displayName:   z.string().trim().min(1, 'Give it a name'),
+    apiName:       z.string().trim().min(1, 'Give it an API name').pipe(Ontology.LinkType.ApiName),
 })
 
 // The backings, with the form's messages: what isn't chosen yet is empty.
@@ -117,12 +118,42 @@ const STEPS = [
 
 type StepId = (typeof STEPS)[number]['id']
 
-/** What each step asks for — validated before Next leaves it. */
-const FIELDS: Record<StepId, FieldPath<FormInput>[]> = {
-    kind:      ['backing.kind'],
-    resources: ['sides.a.objectTypeRid', 'sides.b.objectTypeRid', 'backing'],
-    names:     ['sides'],
-    location:  ['parentRid'],
+/** What each step asks for — validated before Next leaves it. The resources step's depends on what's chosen. */
+const FIELDS: Record<Exclude<StepId, 'resources'>, FieldPath<FormInput>[]> = {
+    kind:     ['backing.kind'],
+    names:    ['sides'],
+    location: ['parentRid'],
+}
+
+// The resources step's fields that can be filled now: a key isn't asked for before what it's chosen from.
+function getResourceFields(sides: FormInput['sides'], backing: FormInput['backing']): FieldPath<FormInput>[] {
+    const fields: FieldPath<FormInput>[] = ['sides.a.objectTypeRid', 'sides.b.objectTypeRid']
+
+    switch (backing.kind) {
+        case 'foreign-key':
+            if (sides[backing.foreignKey.side].objectTypeRid)
+                fields.push('backing.foreignKey.property')
+
+            break
+
+        case 'dataset':
+            fields.push('backing.datasetRid')
+
+            if (backing.datasetRid)
+                fields.push('backing.columns')
+
+            break
+
+        case 'object':
+            fields.push('backing.objectTypeRid')
+
+            if (backing.objectTypeRid)
+                fields.push('backing.foreignKeys')
+
+            break
+    }
+
+    return fields
 }
 
 interface Props {
@@ -203,8 +234,10 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
         form.setValue('sides.b.cardinality', 'many')
     }
 
+    // A backing starts over: what it asks for is checked as it's filled in, or on Next.
     function selectBacking(backing: FormInput['backing']) {
-        form.setValue('backing', backing, { shouldValidate: true })
+        form.setValue('backing', backing)
+        form.clearErrors('backing')
         setCardinalities(backing)
     }
 
@@ -226,8 +259,9 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
 
     async function leaveStep(step: DialogSDK.WizardTemplate.Step): Promise<boolean> {
         const id = step.id as StepId
+        const fields = id === 'resources' ? getResourceFields(form.getValues('sides'), form.getValues('backing')) : FIELDS[id]
 
-        if (!await form.trigger(FIELDS[id]))
+        if (!await form.trigger(fields))
             return false
 
         if (id === 'resources')
@@ -380,6 +414,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
     function renderSide(side: SideKey) {
         const objectType = getObjectType(sides[side].objectTypeRid)
         const keyType = getKeyType(Ontology.LinkType.getOtherSide(side))
+        const intermediary = backing.kind === 'object' ? getObjectType(backing.objectTypeRid) : undefined
 
         return (
             <div className='flex min-w-0 flex-col gap-2'>
@@ -401,7 +436,8 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                             <PropertySelect
                                 value={field.value}
                                 properties={getKeyProperties(objectType, keyType)}
-                                placeholder='Property holding the key…'
+                                placeholder={objectType ? 'Property holding the key…' : 'Choose an object type first'}
+                                disabled={!objectType}
                                 onChange={field.onChange}
                             />
                             <Form.Message />
@@ -431,7 +467,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                             <Select.Root value={field.value} onValueChange={field.onChange} disabled={!viewRequest?.data}>
                                 <Form.Control>
                                     <Select.Trigger size='default'>
-                                        <Select.Value placeholder='Column holding its key…' />
+                                        <Select.Value placeholder={viewRequest?.data ? 'Column holding its key…' : 'Choose a dataset first'} />
                                     </Select.Trigger>
                                 </Form.Control>
                                 <Select.Content>
@@ -457,11 +493,12 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 {backing.kind === 'object' && (
                     <Form.Field control={form.control} name={`backing.foreignKeys.${side}`} render={({ field }) => (
                         <Form.Item>
-                            <Form.Label help='The intermediary object type’s property holding this side’s primary key.'>Its property</Form.Label>
+                            <Form.Label help='The intermediary object type’s property holding this side’s primary key.'>Intermediary property</Form.Label>
                             <PropertySelect
                                 value={field.value}
-                                properties={getKeyProperties(getObjectType(backing.objectTypeRid), getKeyType(side))}
-                                placeholder='Property holding its key…'
+                                properties={getKeyProperties(intermediary, getKeyType(side))}
+                                placeholder={intermediary ? 'Property holding its key…' : 'Choose the intermediary first'}
+                                disabled={!intermediary}
                                 onChange={field.onChange}
                             />
                             <Form.Message />
@@ -639,12 +676,13 @@ interface PropertySelectProps {
     value:       string
     properties:  Record<Ontology.Property.ApiName, Ontology.Property>
     placeholder: string
+    disabled:    boolean
     onChange:    (apiName: string) => void
 }
 
-function PropertySelect({ value, properties, placeholder, onChange }: PropertySelectProps) {
+function PropertySelect({ value, properties, placeholder, disabled, onChange }: PropertySelectProps) {
     return (
-        <Select.Root value={value} onValueChange={onChange}>
+        <Select.Root value={value} onValueChange={onChange} disabled={disabled}>
             <Form.Control>
                 <Select.Trigger size='default'>
                     <Select.Value placeholder={placeholder} />

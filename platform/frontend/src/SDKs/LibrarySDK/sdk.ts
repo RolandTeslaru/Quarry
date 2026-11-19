@@ -38,6 +38,11 @@ export class LibrarySDKImpl extends BaseSDK<LibrarySDK.State> {
             queryFn: () => this.actions.resource.getChildren(rid),
         }),
 
+        trash: {
+            queryKey: ['library', 'trash'] as const,
+            queryFn: () => this.actions.resource.getTrash(),
+        },
+
         path: (rid: Library.Resource.Rid) => ({
             queryKey: ['library', 'path', rid] as const,
             queryFn: () => this.actions.resource.getPath(rid),

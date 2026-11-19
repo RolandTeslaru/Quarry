@@ -36,6 +36,12 @@ export class LibraryController {
         return { resource: await this.library.getByPath(principal, query.path) };
     }
 
+    /** Before `resources/:rid`, which would take "trash" for a RID. */
+    @Get('resources/trash')
+    async listTrash(@CurrentPrincipal() principal: Principal.User): Promise<API.Resource.Trash.Response> {
+        return { resources: await this.library.listTrash(principal) };
+    }
+
     @Get('resources/:rid')
     async get(@CurrentPrincipal() principal: Principal.User, @Param('rid', RidParam) rid: Library.Resource.Rid): Promise<API.Resource.Get.Response> {
         return { resource: await this.library.get(principal, rid) };
@@ -127,5 +133,21 @@ export class LibraryController {
     @Post('resources/:rid/trash')
     async trash(@CurrentPrincipal() principal: Principal.User, @Param('rid', RidParam) rid: Library.Resource.Rid): Promise<void> {
         await this.library.trash(principal, rid);
+    }
+
+    @Post('resources/restore')
+    async restore(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.Resource.Restore.Request)) body: API.Resource.Restore.Request,
+    ): Promise<void> {
+        await this.library.restore(principal, body.rids);
+    }
+
+    @Post('resources/purge')
+    async purge(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.Resource.Purge.Request)) body: API.Resource.Purge.Request,
+    ): Promise<void> {
+        await this.library.purge(principal, body.rids);
     }
 }

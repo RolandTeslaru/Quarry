@@ -23,10 +23,7 @@ interface Props {
     onChoose:    (meta: Ontology.ObjectType.Meta) => void
 }
 
-/**
- * The object types as meta, a row each: the one under the cursor (or the keyboard) is active, the chosen one is
- * marked. Reaching the end asks for the next page.
- */
+// A row per meta: the active one tinted, the chosen one ticked; reaching the end asks for the next page.
 export function MetaList({ ref, request, metas, activeIndex, selectedRid, onActive, onChoose }: Props) {
     if (request.isPending)
         return (
@@ -36,7 +33,11 @@ export function MetaList({ ref, request, metas, activeIndex, selectedRid, onActi
         )
 
     if (request.error)
-        return <div className='border-r p-3'><ErrorNotice error={request.error} /></div>
+        return (
+            <div className='border-r p-3'>
+                <ErrorNotice error={request.error} />
+            </div>
+        )
 
     if (metas.length === 0)
         return <p className='border-r p-3 text-sm text-muted-foreground'>No object types match.</p>

@@ -50,7 +50,7 @@ export function MetadataStep({ form, onRename }: Props) {
                 <Form.Item>
                     <Form.Label>Description</Form.Label>
                     <Form.Control>
-                        <Textarea {...field} value={field.value ?? ''} placeholder='Optional' />
+                        <Textarea {...field} placeholder='Optional' />
                     </Form.Control>
                     <Form.Message />
                 </Form.Item>

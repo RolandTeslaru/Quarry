@@ -8,6 +8,7 @@ import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { libraryApp } from '../definition'
 import { ProjectCards } from './ProjectCards'
+import { TrashTab } from './TrashTab'
 
 /** The app's sections, chosen in the left nav. Files is the default; the others live in `?tab=`. */
 export type LibraryTab = 'files' | 'cloud' | 'trash'
@@ -21,7 +22,7 @@ interface Props {
 /**
  * The Library Explorer: Files (the tree in the left sidebar; the projects as
  * cards, or the open folder's items, in the content), Cloud (not built yet)
- * and Trash.
+ * and Trash (what's trashed, to restore or purge).
  */
 export function LibraryExplorerApp({ cwd, tab }: Props) {
     const navigate = useNavigate()
@@ -110,7 +111,7 @@ export function LibraryExplorerApp({ cwd, tab }: Props) {
                 <App.Content>
                     {tab === 'files' && <FilesTab cwd={cwd} />}
                     {tab === 'cloud' && <PlaceholderTab icon='cloud' title='Cloud is coming' />}
-                    {tab === 'trash' && <PlaceholderTab icon='trash' title='Trash' />}
+                    {tab === 'trash' && <TrashTab />}
                 </App.Content>
             </App.Overlay>
         </LibraryExplorer.Root>
@@ -139,19 +140,15 @@ function FilesTab({ cwd }: FilesTabProps) {
 }
 
 interface PlaceholderTabProps {
-    icon:  'cloud' | 'trash'
+    icon:  'cloud'
     title: string
 }
 
-/** A section that isn't built yet. Trash needs an endpoint listing trashed resources (and one restoring them). */
+/** A section that isn't built yet. */
 function PlaceholderTab({ icon, title }: PlaceholderTabProps) {
-    const description = icon === 'trash'
-        ? 'Trashed projects, folders and datasets will be listed here, ready to restore.'
-        : 'Files from cloud storage will show up here.'
-
     return (
         <div className='px-6 pb-6'>
-            <Empty icon={icon} title={title} description={description} />
+            <Empty icon={icon} title={title} description='Files from cloud storage will show up here.' />
         </div>
     )
 }
