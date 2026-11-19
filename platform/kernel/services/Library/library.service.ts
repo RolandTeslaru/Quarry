@@ -92,15 +92,19 @@ export class LibraryService {
         return LibraryDB.Resource.toBase(row);
     }
 
-    /** Where a new resource at this path goes: its parent folder or project (404 if there's none) and its name. */
-    async getDestination(principal: Principal, path: string): Promise<{ parentRid: Library.Resource.Rid; name: string }> {
-        const segments = Library.Resource.parsePath(path);
-        const parent = await this.repository.getByPath(principal, segments.slice(0, -1));
+    /**
+     * Where a new resource at this path goes: its parent and its name. Folders missing on the way are created, as
+     * `mkdir -p` would; the project must exist (404 otherwise), since only workspace admins create one.
+     */
+    async ensureDestination(principal: Principal, path: string): Promise<{ parentRid: Library.Resource.Rid; name: string }> {
+
+        const names  = Library.Resource.parsePath(path).map(name => Library.Resource.Name.parse(name));
+        const parent = await this.repository.ensureFolders(principal, names.slice(0, -1));
 
         if (!parent)
             throw new NotFoundException('Not found');
 
-        return { parentRid: parent.rid, name: Library.Resource.Name.parse(segments.at(-1)) };
+        return { parentRid: parent.rid, name: names.at(-1)! };
     }
 
     /** Root first — ancestors the principal can't discover are left out (RLS). */

@@ -16,12 +16,12 @@ export interface StoredObject {
 }
 
 /**
- * The bucket behind `Storage.File`s: write-once objects by key, over the S3 API —
+ * The lake: the bucket behind `Storage.File`s: write-once objects by key, over the S3 API —
  * SeaweedFS locally, any S3-compatible store in production. Listing and deleting go
  * through here; DuckDB reads and writes the bytes directly (`url`, `settings`).
  */
 @Injectable()
-export class FileStorage {
+export class Lake {
 
     private client: S3Client | undefined;
 

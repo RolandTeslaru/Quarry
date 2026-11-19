@@ -1,20 +1,36 @@
+import { randomUUID } from 'node:crypto';
+import * as os from 'node:os';
 import * as path from 'node:path';
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Catalog, Dataset, Foundations, Library, type Platform } from '@quarry/shared/domain';
+import { identifier, literal, scan } from '@quarry/integrations/core/duckdb';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { FileStorage } from '@quarry/platform-kernel/infra/file-storage';
+import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { Audit } from '@quarry/platform-kernel/services/Audit/audit.decorator';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { DatasetRepository } from './dataset.repository';
-import { CatalogStorage, type IncomingFile, requireFormat } from './storage/catalog-storage.service';
+import { DuckDb } from './storage/duckdb';
+import { type IncomingFile, assertSameFormat, getColumnList, getReason, requireFormat } from './storage/files';
 import { TransactionService } from '../transaction/transaction.service';
 
+import ColumnSchema = Catalog.ColumnSchema;
+
+// Datasets have no other branches yet.
+const BRANCH = Foundations.MAIN_BRANCH;
+
+// A sample written for one response: where it is, and which version it came from.
+export interface DatasetSample {
+    readonly file:     string;
+    readonly sequence: Dataset.Sequence;
+}
+
 /**
- * Catalog's one way in, for its controllers and for other applications: datasets here; uploads, previews and
- * schema edits are CatalogStorage's, writes TransactionService's (src/transaction) — both Catalog's own.
+ * Catalog's one way in, for its controllers and for other applications: datasets, and reading their files (a
+ * preview, a sample, column stats, signed read URLs), gated since they hand out contents. Every write, an upload
+ * included, is TransactionService's (src/transaction), reached as `transaction`: open, write, commit.
  */
 @Injectable()
 export class CatalogService {
@@ -22,10 +38,10 @@ export class CatalogService {
     constructor(
         private readonly gatekeeper:            GatekeeperService,
         readonly audit:                         AuditService,
-        private readonly storage:               CatalogStorage,
         private readonly datasetRepository:     DatasetRepository,
-        private readonly transaction:           TransactionService,
-        private readonly files:                 FileStorage,
+        readonly transaction:                   TransactionService,
+        private readonly lake:                  Lake,
+        private readonly duckdb:                DuckDb,
         private readonly library:               LibraryService,
     ) {}
 
@@ -57,7 +73,12 @@ export class CatalogService {
         });
 
         try {
-            return await this.storage.upload(principal, dataset.rid, 'snapshot', file);
+            const schema = await this.transaction.upload(principal, dataset.rid, 'snapshot', file);
+
+            return {
+                dataset: await this.get(principal, dataset.rid),
+                schema,
+            };
         }
         catch (error) {
             // A failed trash leaves an empty dataset behind: the upload's own error is the one to report.
@@ -118,7 +139,7 @@ export class CatalogService {
         if (existing)
             return this.get(principal, Dataset.Rid.parse(existing.rid));
 
-        const destination = await this.library.getDestination(principal, reference);
+        const destination = await this.library.ensureDestination(principal, reference);
 
         return this.createDataset(principal, { ...destination, description: null });
     }
@@ -170,6 +191,192 @@ export class CatalogService {
         return opened;
     }
 
+    // ── reading a dataset's files ───────────────────────────────────────
+
+    // A random sample of the latest view, as a Parquet file in the temp directory: the caller streams and deletes it.
+    @Audit('read', (rows: number) => ({ op: 'sample', rows }))
+    @SecurityGate('read')
+    public async sample(principal: Principal, datasetRid: Dataset.Rid, rows: number): Promise<DatasetSample> {
+
+        const view = await this.transaction.resolveView(principal, datasetRid, BRANCH);
+
+        if (view.files.length === 0)
+            throw new ConflictException('The dataset has no committed data yet');
+
+        if (!view.schema)
+            throw new ConflictException('The dataset holds raw files, with no schema to sample by: a transform reads them with files()');
+
+        const urls    = this.getFileUrls(view);
+        const table   = scan(view.schema, urls);
+        const columns = getColumnList(view.schema);
+        const file    = path.join(os.tmpdir(), `quarry-sample-${randomUUID()}.parquet`);
+
+        const sampled = `SELECT ${columns} FROM ${table} USING SAMPLE reservoir(${rows} ROWS)`;
+        const query   = `COPY (${sampled}) TO ${literal(file)} (FORMAT parquet)`;
+
+        await this.duckdb.with((connection) => connection.run(query));
+
+        return {
+            file,
+            sequence: view.sequence,
+        };
+    }
+
+
+
+    // One version's files, for a job's runtime.
+    @Audit('read', (sequence: Dataset.Sequence) => ({ op: 'read-passes', sequence }))
+    @SecurityGate('read')
+    public async getSignedReadUrls(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        sequence:   Dataset.Sequence,
+    ): Promise<Catalog.SignedUrl.Read> {
+
+        const view = await this.transaction.resolveView(principal, datasetRid, BRANCH, sequence);
+
+        const files: Catalog.SignedUrl.Read.File[] = [];
+
+        for (const file of view.files) {
+            files.push({
+                url:   await this.lake.presignGet(file.key),
+                bytes: file.bytes,
+            });
+        }
+
+        return {
+            sequence: view.sequence,
+            schema:   view.schema,
+            files,
+        };
+    }
+
+
+
+    // RLS alone would answer a discoverer with an empty view.
+    @Audit('read', (limit: number) => ({ op: 'preview', limit }))
+    @SecurityGate('read')
+    public async preview(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        limit:      number,
+    ): Promise<Catalog.API.Dataset.Preview.Response> {
+
+        const view = await this.transaction.resolveView(principal, datasetRid, BRANCH);
+
+        if (!view.schema || view.files.length === 0) {
+            return {
+                schema: view.schema,
+                rows:   [],
+            };
+        }
+
+        const urls    = this.getFileUrls(view);
+        const table   = scan(view.schema, urls);
+        const columns = getColumnList(view.schema);
+
+        const rows = await this.readRows(`SELECT ${columns} FROM ${table} LIMIT ${limit}`);
+
+        return {
+            schema: view.schema,
+            rows,
+        };
+    }
+
+
+
+    // Read with a draft schema, nothing committed. Files that don't read this way are a 400 naming why, as in setSchema.
+    @Audit('read', (_schema: ColumnSchema, limit: number) => ({ op: 'preview', limit }))
+    @SecurityGate('read')
+    public async previewWithSchema(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        schema:     ColumnSchema,
+        limit:      number,
+    ): Promise<Catalog.API.Dataset.PreviewWithSchema.Response> {
+
+        const view = await this.transaction.resolveView(principal, datasetRid, BRANCH);
+
+        if (view.files.length === 0)
+            return { schema, rows: [] };
+
+        assertSameFormat(view, schema);
+
+        const urls    = this.getFileUrls(view);
+        const table   = scan(schema, urls);
+        const columns = getColumnList(schema);
+
+        try {
+            const rows = await this.readRows(`SELECT ${columns} FROM ${table} LIMIT ${limit}`);
+
+            return { schema, rows };
+        }
+        catch (error) {
+            throw new BadRequestException(`The files don't read with this schema: ${getReason(error)}`);
+        }
+    }
+
+
+
+    // Each column's nulls and approximate distinct values, in one pass over every file.
+    @Audit('read', () => ({ op: 'column-stats' }))
+    @SecurityGate('read')
+    public async getColumnStats(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+    ): Promise<Catalog.API.Dataset.GetColumnStats.Response> {
+
+        const view = await this.transaction.resolveView(principal, datasetRid, BRANCH);
+
+        if (!view.schema || view.files.length === 0) {
+            return {
+                sequence: view.sequence,
+                rowCount: 0,
+                columns:  {},
+            };
+        }
+
+        const measures = ['count(*)'];
+
+        for (const column of view.schema.columns) {
+            measures.push(`count(${identifier(column.name)})`);
+            measures.push(`approx_count_distinct(${identifier(column.name)})`);
+        }
+
+        const urls  = this.getFileUrls(view);
+        const table = scan(view.schema, urls);
+        const query = `SELECT ${measures.join(', ')} FROM ${table}`;
+
+        const values = await this.duckdb.with(async (connection) => {
+            const result = await connection.runAndReadAll(query);
+
+            return result.getRowsJS()[0]!;
+        });
+
+        const rowCount = Number(values[0]);
+        const columns: Catalog.API.Dataset.GetColumnStats.Response['columns'] = {};
+
+        // After the row count, each column's two measures in schema order.
+        let position = 1;
+
+        for (const column of view.schema.columns) {
+            columns[column.name] = {
+                nullCount:     rowCount - Number(values[position]),
+                distinctCount: Number(values[position + 1]),
+            };
+
+            position += 2;
+        }
+
+        return {
+            sequence: view.sequence,
+            rowCount,
+            columns,
+        };
+    }
+
+
+
     // ── housekeeping — called by the system worker through /internal ───
 
     /**
@@ -185,8 +392,24 @@ export class CatalogService {
         let filesDeleted = 0;
 
         for (const transaction of sweep)
-            filesDeleted += await this.files.deletePrefix(Dataset.getStoragePrefix(transaction.dataset_rid, transaction.rid));
+            filesDeleted += await this.lake.deletePrefix(Dataset.getStoragePrefix(transaction.dataset_rid, transaction.rid));
 
         return { aborted: aborted.length, filesDeleted };
+    }
+
+
+
+    private readRows(query: string) {
+        return this.duckdb.with(async (connection) => {
+            const result = await connection.runAndReadAll(query);
+
+            return result.getRowsJson();
+        });
+    }
+
+
+
+    private getFileUrls(view: Dataset.View): string[] {
+        return view.files.map((file) => this.lake.url(file.key));
     }
 }
