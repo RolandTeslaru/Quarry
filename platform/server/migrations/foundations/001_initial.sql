@@ -100,9 +100,12 @@ BEGIN
     EXECUTE format('GRANT SELECT (queue_name, job_id) ON durable.outbox TO %I', user_role);
     EXECUTE format('GRANT EXECUTE ON FUNCTION durable.publish_event(text, text, jsonb) TO %I', user_role);
 
-    -- The service: the Library read whole, the outbox relayed and acked.
-    EXECUTE format('GRANT SELECT ON library.resource TO %I', service_role);
+    -- The service: the Library read whole, its own types' rows deleted (a creation undone), the outbox relayed and
+    -- acked.
+    EXECUTE format('GRANT SELECT, DELETE ON library.resource TO %I', service_role);
     EXECUTE format('CREATE POLICY %I ON library.resource FOR SELECT TO %I USING (true)', service_role, service_role);
+    EXECUTE format('CREATE POLICY %I ON library.resource FOR DELETE TO %I USING (type = ANY (%L::text[]))',
+                   p_schema || '_deletes', service_role, p_resource_types);
     EXECUTE format('CREATE POLICY %I ON library.resource_ancestor FOR SELECT TO %I USING (true)', service_role, service_role);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE ON durable.outbox TO %I', service_role);
     EXECUTE format('GRANT EXECUTE ON FUNCTION durable.ack_outbox(text, text[]) TO %I', service_role);

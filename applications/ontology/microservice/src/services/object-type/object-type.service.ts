@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { HolocronService } from '../holocron/holocron.service';
@@ -8,6 +8,9 @@ import { ObjectTypeRepository } from './object-type.repository';
 
 import API = Ontology.API.ObjectType;
 import Validation = Ontology.Validation.ObjectType;
+
+// Undoing a creation is the service's: a user may trash an object type, never delete its rows.
+const ONTOLOGY = Principal.SELF('ontology.object-type');
 
 // What get may leave out.
 export interface GetOptions {
@@ -56,7 +59,15 @@ export class ObjectTypeService {
             ontologyRid: Ontology.DEFAULT_RID,
         });
 
-        await this.holocron.initializeObjectType(objectType);
+        // A saved object type always has its pipeline: one whose pipeline fails is deleted again, its name free.
+        try {
+            await this.holocron.initializeObjectType(objectType);
+        }
+        catch (error) {
+            await this.repository.delete(ONTOLOGY, objectType.rid);
+
+            throw error;
+        }
 
         return { objectType, mappingHealth: Validation.getMappingHealth(objectType, schema) };
     }
