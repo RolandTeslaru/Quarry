@@ -51,7 +51,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
             throw error;
         }
 
-        const { job, recipe, token } = claimed;
+        const { job, recipe, token, lastJob } = claimed;
 
         this.log.info(`Picked up ${message.jobRid} (attempt ${message.attempt})`, {
             build:     job.buildRid,
@@ -93,6 +93,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
                 job,
                 recipe,
                 token,
+                lastJob,
             });
         }
         catch (error) {

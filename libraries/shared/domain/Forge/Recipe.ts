@@ -1,17 +1,11 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { Dataset } from "../Dataset/Dataset"
-import { Sync } from "../DataConnection/Sync"
-import { Source } from "../DataConnection/Source"
 import { Resource } from "../Library/Resource"
 import { Scope } from "../Gatekeeper/Scope"
 import { User } from "../Identity/User"
-import { Workspace } from "../CodeWorkspace/Workspace"
-import { Git } from "../CodeWorkspace/Git"
-import { ModuleFunctionPath } from "../CodeWorkspace/ModuleFunctionPath"
-import { Holocron } from "../Ontology/Holocron"
 import { ObjectType } from "../Ontology/ObjectType"
-import { Property } from "../Ontology/Property"
+import { Config as RuntimeConfig } from "./Runtime/Config"
 
 /**
  * How to compute some resources — datasets, and object types' indexes: the runtime that runs it,
@@ -24,32 +18,6 @@ export namespace Recipe {
     export type  Rid = Foundations.Rid<"forge", "recipe">
     export const Rid = Foundations.Rid.generateSchema("forge", "recipe")
     export const createRid = () => Foundations.Rid.create("forge", "recipe")
-
-    /** Which runtime runs the recipe, and what that runtime needs — one per kind of producer. */
-    export const RuntimeConfig = z.discriminatedUnion("type", [
-        z.object({
-            type:         z.literal("code-workspace"),
-            workspaceRid: Workspace.Rid,
-            commit:       Git.Commit,
-            transform:    ModuleFunctionPath.Schema,
-            inputs:       z.record(z.string(), Dataset.Rid),     // the transform's parameter → the dataset it reads
-            outputs:      z.record(z.string(), Dataset.Rid),     // the transform's parameter → the dataset it writes
-        }),
-        z.object({
-            type:       z.literal("data-connection"),
-            sourceRid:  Source.Rid,
-            syncRid:    Sync.Rid,
-            syncConfig: Sync.Config,                             // what to copy, as the sync said when this was published
-        }),
-        z.object({
-            type:          z.literal("holocron"),
-            transform:     Holocron.Transform,                   // which of the runtime's predefined transforms the job runs
-            objectTypeRid: ObjectType.Rid,
-            primaryKey:    Property.ApiName,
-            properties:    z.record(Property.ApiName, z.object({ type: Property.Type, column: z.string() })),   // each read from its column of the input
-        }),
-    ])
-    export type RuntimeConfig = z.infer<typeof RuntimeConfig>
 
     /** How a job writes its outputs: replacing each dataset's view, or adding to it — by a column, for an incremental sync. */
     export const OutputTransaction = z.discriminatedUnion("type", [

@@ -1,0 +1,38 @@
+import { z } from "zod"
+import { Dataset } from "../../Dataset/Dataset"
+import { Sync } from "../../DataConnection/Sync"
+import { Source } from "../../DataConnection/Source"
+import { Workspace } from "../../CodeWorkspace/Workspace"
+import { Git } from "../../CodeWorkspace/Git"
+import { ModuleFunctionPath } from "../../CodeWorkspace/ModuleFunctionPath"
+import { Transform } from "../../CodeWorkspace/Transform"
+import { Holocron } from "../../Ontology/Holocron"
+import { ObjectType } from "../../Ontology/ObjectType"
+import { Property } from "../../Ontology/Property"
+
+// Which runtime runs a recipe, and what that runtime needs: one per kind of producer.
+export const Config = z.discriminatedUnion("type", [
+    z.object({
+        type:              z.literal("code-workspace"),
+        workspaceRid:      Workspace.Rid,
+        commit:            Git.Commit,
+        transform:         ModuleFunctionPath.Schema,
+        inputMapping:      z.record(Transform.Parameter, Dataset.Rid),     // each input parameter → the dataset it reads
+        outputMapping:     z.record(Transform.Parameter, Dataset.Rid),     // each output parameter → the dataset it writes
+        lastRunParameters: Transform.Parameter.array().default([]),        // the inputs also read as the last run read them (Input(last_run=True))
+    }),
+    z.object({
+        type:       z.literal("data-connection"),
+        sourceRid:  Source.Rid,
+        syncRid:    Sync.Rid,
+        syncConfig: Sync.Config,                              // what to copy, as the sync said when this was published
+    }),
+    z.object({
+        type:          z.literal("holocron"),
+        transform:     Holocron.Transform,                    // which of the runtime's predefined transforms the job runs
+        objectTypeRid: ObjectType.Rid,
+        primaryKey:    Property.ApiName,
+        properties:    z.record(Property.ApiName, z.object({ type: Property.Type, column: z.string() })),   // each read from its column of the input
+    }),
+])
+export type Config = z.infer<typeof Config>

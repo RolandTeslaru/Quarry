@@ -4,7 +4,7 @@ import { Forge, Stdio } from '@quarry/shared/domain';
 import { StdioClient } from '@quarry/shared/server/stdio/stdio-client';
 
 /** Each runtime type's image, tagged RUNTIME_TAG. */
-const RUNTIME_IMAGES: Record<Forge.Recipe.RuntimeConfig['type'], string> = {
+const RUNTIME_IMAGES: Record<Forge.Runtime.Config['type'], string> = {
     'code-workspace': 'quarry/code-workspace-runtime',
     'data-connection': 'quarry/data-connection-runtime',
     'holocron':        'quarry/holocron-runtime',

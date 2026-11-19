@@ -12,19 +12,25 @@ from typing import Callable
 
 CONTEXT_PARAMETER = "ctx"
 
-# Mirrors CodeTransform.DatasetReference.
+# Mirrors CodeWorkspace.Transform.DatasetReference.
 DATASET_RID = re.compile(r"^ri\.catalog\.main\.dataset\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 LIBRARY_PATH = re.compile(r"^/[^/]")
 
 
 class Input:
-    """A dataset the transform reads — a library path (`/Project/folder/name`) or a RID."""
+    """
+    A dataset the transform reads — a library path (`/Project/folder/name`) or a RID.
 
-    def __init__(self, ref: str):
+    `last_run=True` also gives the transform the version its last successful run read,
+    as `input.last_run`, to compare with: None on the first run.
+    """
+
+    def __init__(self, ref: str, last_run: bool = False):
         self.ref = _check_reference(ref)
+        self.last_run = last_run
 
     def __repr__(self) -> str:
-        return f"Input({self.ref!r})"
+        return f"Input({self.ref!r}, last_run=True)" if self.last_run else f"Input({self.ref!r})"
 
 
 class Output:

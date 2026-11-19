@@ -29,7 +29,7 @@ export class RuntimeController {
     public async run(@Payload() request: Forge.Runtime.Run.Request): Promise<Stdio.Payload<Forge.Runtime.Run.Response>> {
         const { job, recipe, token } = request;
         // The agent starts this image for this runtime type only.
-        const { sourceRid, syncConfig } = recipe.runtimeConfig as Extract<Forge.Recipe.RuntimeConfig, { type: 'data-connection' }>;
+        const { sourceRid, syncConfig } = recipe.runtimeConfig as Extract<Forge.Runtime.Config, { type: 'data-connection' }>;
         const [datasetRid] = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
 
         this.log.info(`Running ${job.rid} (attempt ${job.attempt})`);

@@ -1,8 +1,6 @@
 import { z } from "zod"
-import { CodeTransform } from "../../CodeTransform/CodeTransform"
-import { Recipe } from "../../Forge/Recipe"
 
-/** What a check runs (quarry-ci.yml) and what its publish step reports (the manifest). docs/design/code-workspaces/checks.md. */
+/** What a check runs (quarry-ci.yml). Its publish step reports a Manifest. docs/design/code-workspaces/checks.md. */
 export namespace Check {
 
     /** At the repository's root. */
@@ -41,24 +39,4 @@ export namespace Check {
         })
     }
     export type Config = z.infer<typeof Config.Schema>
-
-    export namespace Manifest {
-
-        export const Transform = CodeTransform.Schema.extend({
-            resources: Recipe.Compute,
-        })
-        export type Transform = z.infer<typeof Transform>
-
-        /** What `quarry/publish-transforms` claims the commit's transforms are — the server checks every claim. None is fine: nothing to publish. */
-        export const Schema = z.object({
-            transforms: Transform.array(),
-        }).superRefine((manifest, ctx) => {
-            const outputs = manifest.transforms.flatMap((transform) => Object.values(transform.outputs))
-            const repeated = outputs.filter((output, index) => outputs.indexOf(output) !== index)
-
-            for (const output of new Set(repeated))
-                ctx.addIssue({ code: "custom", path: ["transforms"], message: `Two transforms write ${output}` })
-        })
-    }
-    export type Manifest = z.infer<typeof Manifest.Schema>
 }

@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { Dataset } from "../Dataset/Dataset"
 import { Resource } from "../Library/Resource"
-import { ModuleFunctionPath } from "../CodeWorkspace/ModuleFunctionPath"
+import { ModuleFunctionPath } from "./ModuleFunctionPath"
 
 /** Logic that reads input datasets and writes output datasets (docs/design/transforms.md). */
 export namespace Transform {
@@ -9,17 +9,21 @@ export namespace Transform {
     export const DatasetReference = z.union([Dataset.Rid, Resource.Path])
     export type  DatasetReference = z.infer<typeof DatasetReference>
 
+    // One argument of the transform's function: `backing`, `changelog`.
+    export const Parameter = z.string().min(1).brand("CodeWorkspace.Transform.Parameter")
+    export type  Parameter = z.infer<typeof Parameter>
+
     export const Schema = z.object({
         name:    ModuleFunctionPath.Schema,
-        inputs:  z.record(z.string(), DatasetReference),
-        outputs: z.record(z.string(), DatasetReference),
+        inputs:  z.record(Parameter, DatasetReference),
+        outputs: z.record(Parameter, DatasetReference),
     })
 
     /** The user's code raised. */
     export const Failure = z.object({
         error: z.object({ message: z.string(), traceback: z.string() }),
     })
-export type Failure = z.infer<typeof Failure>
+    export type Failure = z.infer<typeof Failure>
 
     /** What a pipeline declares. */
     export const Listing = z.union([
