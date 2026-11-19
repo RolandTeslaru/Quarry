@@ -1,12 +1,14 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { type Dataset, type Forge, Foundations, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { EditQueueRepository } from './edit-queue/edit-queue.repository';
 import { type IndexedResource, type JobConnection, TabularIndexRepository } from './tabular/tabular-index.repository';
 
+import Holocron = Ontology.Holocron;
 import ObjectType = Ontology.ObjectType;
 import Property = Ontology.Property;
 
@@ -28,7 +30,8 @@ const BRANCH = Foundations.MAIN_BRANCH;
 //
 // And the edit queue, for the actions Kinetics runs:
 //
-//   appendEdits         one action's edits, all or none, each object type's in its own order. Not applied yet.
+//   appendEdits               one action's edits, all or none, each object type's in its own order. Not applied yet.
+//   runObjectTypeIndexation   an object type's queued edits into its edits dataset, then its pipeline.
 @Injectable()
 export class HolocronService {
 
@@ -37,6 +40,7 @@ export class HolocronService {
         private readonly tabular:     TabularIndexRepository,
         private readonly editQueue:   EditQueueRepository,
         private readonly objectTypes: ObjectTypeService,
+        private readonly catalog:     CatalogService,
     ) {}
 
 
@@ -45,6 +49,45 @@ export class HolocronService {
     public async appendEdits(edits: Ontology.Edit.Draft[]): Promise<Ontology.Edit[]> {
 
         return this.editQueue.append(HOLOCRON, edits);
+    }
+
+
+
+    // Runs an object type's pipeline. Every 6 hours (a durable queue, not built yet), and when its schema changes:
+    //
+    //   1. Every edit still in its queue. The newest, N, bounds the drain: appends to one object type commit in
+    //      sequence order, so every edit up to N is in, and one landing meanwhile gets N+1 or later.
+    //   2. Those appended to its edits dataset (Holocron.FS, created the first time) as one version, committed before
+    //      anything leaves the queue. Parquet, with each edit's properties as a JSON string, so a property left out
+    //      stays apart from one set to null.
+    //   3. Drained: they're in the dataset now. A crash before this appends them again next run; the merge drops
+    //      duplicate edit RIDs.
+    //   4. The pipeline: merge, then index. Not built yet.
+    public async runObjectTypeIndexation(objectTypeRid: ObjectType.Rid): Promise<void> {
+
+        const edits = await this.editQueue.list(HOLOCRON, objectTypeRid);
+
+        if (edits.length > 0) {
+            const upTo = edits[edits.length - 1].sequence;
+
+            const { objectType } = await this.objectTypes.get(HOLOCRON, objectTypeRid, { includeMappingHealth: false });
+            const path           = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectTypeRid);
+            const dataset        = await this.catalog.getOrCreateByReference(HOLOCRON, path);
+
+            const rows = edits.map(edit => ({
+                ...edit,
+                properties: JSON.stringify(edit.properties),
+            }));
+
+            await this.catalog.transaction
+                .begin(HOLOCRON, dataset.rid, 'append', { type: 'user-api' })
+                .writeFromJsonToParquet(`edits-${upTo}.parquet`, rows)
+                .commit();
+
+            await this.editQueue.drain(HOLOCRON, objectTypeRid, upTo);
+        }
+
+        // 4. The pipeline: merge (backing, edits, previous merged), then the index. Not built yet.
     }
 
 

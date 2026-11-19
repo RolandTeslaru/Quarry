@@ -7,6 +7,11 @@ import { ObjectTypeRepository } from './object-type.repository';
 
 import API = Ontology.API.ObjectType;
 
+// What get may leave out.
+export interface GetOptions {
+    readonly includeMappingHealth?: boolean;     // false: the object type alone, without reading its backing dataset's schema
+}
+
 // What getMany may leave out.
 export interface GetManyOptions {
     readonly requireAll?: boolean;      // a 404 unless the principal can read every one
@@ -119,12 +124,17 @@ export class ObjectTypeService {
 
 
 
-    /** The object type, and each property's mapping health against its backing dataset now. */
-    async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response> {
+    /** The object type, and each property's mapping health against its backing dataset now unless left out. */
+    async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response>;
+    async get(principal: Principal, rid: Ontology.ObjectType.Rid, options: { includeMappingHealth: false }): Promise<Pick<API.Get.Response, 'objectType'>>;
+    async get(principal: Principal, rid: Ontology.ObjectType.Rid, options: GetOptions = {}): Promise<API.Get.Response | Pick<API.Get.Response, 'objectType'>> {
         const objectType = await this.repository.get(principal, rid);
 
         if (!objectType)
             throw new NotFoundException('Not found');
+
+        if (options.includeMappingHealth === false)
+            return { objectType };
 
         const schemas = await this.catalog.getSchemas(principal, [objectType.backingDatasetRid]);
 

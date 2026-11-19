@@ -73,6 +73,19 @@ export class EditQueueRepository extends Repository(HolocronDB.database) {
 
 
 
+    // Deletes an object type's edits up to a place in its queue: a pipeline run took them into its edits dataset.
+    @Transactional()
+    public async drain(principal: Principal, objectTypeRid: ObjectType.Rid, upTo: Edit.Sequence): Promise<void> {
+
+        await this.trx
+            .deleteFrom('holocron.edit_queue')
+            .where('object_type_rid', '=', objectTypeRid)
+            .where('sequence', '<=', upTo)
+            .execute();
+    }
+
+
+
     // The object type's next place in its queue. Its counter's row stays locked until this transaction ends: the
     // type's next append waits for this one to commit, so its edits commit in order, and a rollback gives the
     // number back.
