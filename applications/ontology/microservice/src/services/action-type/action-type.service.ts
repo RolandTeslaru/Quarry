@@ -9,8 +9,8 @@ import API = Ontology.API.ActionType;
 import ActionType = Ontology.ActionType;
 
 
-// Action types: the ways to change an object type's objects, created in the default ontology. When one is saved,
-// its object type must be readable, every one of its mappings healthy, and the definition must fit it
+// Action types: the ways to change objects, created in the default ontology. When one is saved, every object type
+// its effects write must be readable, each one's mappings healthy, and the definition must fit them
 // (Ontology.Validation.ActionType). Rows are plain, so row-level security decides who may read or change one.
 @Injectable()
 export class ActionTypeService {
@@ -26,7 +26,7 @@ export class ActionTypeService {
     // Needs write on the parent folder (RLS, on the library row).
     public async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
 
-        await this.assertFitsObjectType(principal, request);
+        await this.assertFitsObjectTypes(principal, request);
 
         const actionType = await this.repository.create(principal, {
             ...request,
@@ -49,7 +49,7 @@ export class ActionTypeService {
 
 
 
-    // An object type's own that the principal can read, by name.
+    // Those writing the object type that the principal can read, by name.
     public async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.API.ObjectType.ListActionTypes.Response> {
 
         const actionTypes = await this.repository.listForObjectType(principal, objectTypeRid);
@@ -59,6 +59,7 @@ export class ActionTypeService {
 
 
 
+    // With the object types its effects write.
     public async get(principal: Principal, rid: ActionType.Rid): Promise<API.Get.Response> {
 
         const actionType = await this.repository.get(principal, rid);
@@ -66,7 +67,10 @@ export class ActionTypeService {
         if (!actionType)
             throw new NotFoundException('Not found');
 
-        return { actionType };
+        return {
+            actionType,
+            objectTypeRids: ActionType.getObjectTypeRids(actionType),
+        };
     }
 
 
@@ -75,7 +79,7 @@ export class ActionTypeService {
     public async replace(principal: Principal, rid: ActionType.Rid, request: API.Replace.Request): Promise<API.Replace.Response> {
 
         await this.gatekeeper.assert(principal, 'write', rid);
-        await this.assertFitsObjectType(principal, request);
+        await this.assertFitsObjectTypes(principal, request);
 
         await this.repository.replace(principal, rid, request);
 
@@ -84,12 +88,16 @@ export class ActionTypeService {
 
 
 
-    // Its object type readable (404 otherwise) and healthy, and the definition fitting it: one 400 naming every problem.
-    private async assertFitsObjectType(principal: Principal, definition: ActionType.Definition): Promise<void> {
+    // Every object type its effects write readable (404 otherwise) and healthy, and the definition fitting them: one
+    // 400 naming every problem.
+    private async assertFitsObjectTypes(principal: Principal, definition: ActionType.Definition): Promise<void> {
 
-        const { objectType, mappingHealth } = await this.objectTypes.get(principal, definition.objectTypeRid);
+        const objectTypeRids = ActionType.getObjectTypeRids(definition);
 
-        const problems = Ontology.Validation.ActionType.validate(definition, objectType, mappingHealth);
+        const objectTypes   = await this.objectTypes.getMany(principal, objectTypeRids, { requireAll: true });
+        const mappingHealth = await this.objectTypes.getMappingHealth(principal, objectTypes);
+
+        const problems = Ontology.Validation.ActionType.validate(definition, { objectTypes, mappingHealth });
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));

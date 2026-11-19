@@ -38,6 +38,17 @@ export class GrantRepository extends Repository(GatekeeperDB.database) {
             .execute();
     }
 
+    /** Several puts, all or none, in one transaction. */
+    @Transactional()
+    async putMany(principal: Principal, grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[]): Promise<GatekeeperDB.RoleGrant.Row[]> {
+        const rows: GatekeeperDB.RoleGrant.Row[] = [];
+
+        for (const { resourceRid, subject, role } of grants)
+            rows.push(await this.put(principal, resourceRid, subject, role));     // joins this transaction
+
+        return rows;
+    }
+
     /**
      * Sets the subject's role on the resource — one upsert on (resource, subject),
      * so concurrent puts don't collide and the row keeps its identity.

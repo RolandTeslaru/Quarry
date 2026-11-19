@@ -46,11 +46,23 @@ class TransformInput:
 
     `schema` is the dataset's (Catalog.ColumnSchema, as JSON): Parquet files describe
     themselves, CSV files are read with its reader and column types. None: Parquet.
+
+    `last_run`: the same input at the version the last successful run read, for an
+    Input(last_run=True). None if it wasn't asked for, or on the first run.
     """
 
-    def __init__(self, *, rid: str, sequence: int, files: list[str], schema: dict[str, Any] | None = None):
+    def __init__(
+        self,
+        *,
+        rid: str,
+        sequence: int,
+        files: list[str],
+        schema: dict[str, Any] | None = None,
+        last_run: TransformInput | None = None,
+    ):
         self.rid = rid
         self.sequence = sequence
+        self.last_run = last_run
         self._files = files
         self._schema = schema
 

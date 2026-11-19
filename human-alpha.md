@@ -113,29 +113,67 @@ The early entries (before 2026-11-12) are reconstructed from the session summary
 | 57 | "I really care about these internal services being only used by the facade… it's why I chose to split" | architecture | the boundary enforced without processes: one `index.ts` per app, tsconfig paths and package `exports` to it only, Nest `exports` = the facade, a boundary test; sub-services private behind ForgeService / CatalogService; forwarding allowed at app boundaries only | direct injection by convention: any app free to inject `JobService` | + | ++ |
 | 58 | Keep per-app database roles (one pool, `SET LOCAL ROLE` per transaction); remove `main_user`'s leftover grants on product tables | security | Postgres still refuses Forge writing `catalog.*`; an app's transaction only joins its own app's or the platform's repositories | one role for everything, as before the split | 0 | + |
 
+### Actions, and Holocron as a pipeline (2026-11-15 → 16)
+
+| # | Input | Kind | What it changed | Counterfactual | Short | Long |
+|---|---|---|---|---|---|---|
+| 59 | "I don't like how it's defined as a loose json. Should be a discriminated union with a type" (transaction provenance) | typing | `Catalog.Transaction.Provenance`: `forge-job`, `user-upload`, `user-schema-edit`, `user-api` | a loose JSON bag, checked nowhere | + | + |
+| 60 | "spaces damn it… I'm so sick of correcting this", "comments are too big", "rewrite the principal file, I can't read it" | pushback (Claude's failure: the PretzelGraph look was already in memory and wasn't applied) | `Transaction` and `Principal` rewritten; the spacing rule sharpened in memory | dense files, and the same correction again later | + | + |
+| 61 | "why do we have assertLive and also gatekeeper.assertAll?… an optional param like allowTrashed" | simplification | liveness is part of Gatekeeper's asserts; `@SecurityGate(action, { allowTrashed })` | two parallel checks at every call site | + | + |
+| 62 | Removed the AGENTS.md rules forcing for-loops and Record-by-default; `openBatch` returns an array; "patterns in PretzelGraph override patterns written in memory" | reversal (the human's own earlier rules, which had been making Claude write extra mapping code) | the rules gone; a precedence order: the user, then PretzelGraph, then AGENTS.md and memory | Claude kept obeying rules that made the code worse | + | ++ |
+| 63 | "the dev server has to run locally, but I can offload docker on a spare computer" | operability | both Postgres, Redis, GoTrue and SeaweedFS on overlord over Tailscale; the Mac stopped swapping | Claude couldn't know the machine existed. Claude's move missed `STORAGE_ENDPOINT`, which broke every transform until the human reported it | + | + |
+| 64 | PZ Quality reviewer: "I want it to use the Claude Code harness, not the API, I don't have money for the API"; only the human's PRs; its own identity, not the human's name | process / cost | reviews by Claude Code on overlord, posted as the `pz-quality[bot]` GitHub App | Claude's first design paid per review through the API and commented as the human. Unproven: the cron isn't installed | + | + |
+| 65 | Action types: the rule as one discriminated union with its variants inline ("hard to see with so many objects on the first level"), and `ActionType.Definition` picked from the schema | domain modelling | the `ActionType` namespace's shape | one exported const per rule kind, and the definition retyped in the API | + | + |
+| 66 | "why does ObjectTypeService publicly expose the repository?… always make repositories private… gatekeeper private" | reversal (of the earlier no-forwarding-wrappers rule, itself Claude's generalisation) | repositories and `gatekeeper` private in every service; thin service methods | public repositories reached into from other services. The reversal cost a sweep over 13 services | 0 | + |
+| 67 | "it's not a bad thing to assert the mapping health and not create if the object type isn't healthy" | domain | an action type is refused on an object type with a broken mapping | actions defined on types that can't be indexed | + | + |
+| 68 | "always think about what I'm going to be left to review so I can have a concise surface" | process | mechanical changes staged by hunk; only logic left unstaged | larger diffs to read, or unreviewed logic | + | 0 |
+| 69 | "we can skip building the changelog… I'm fine for a first version to reindex the whole backing dataset" | scope cut | no changelog job: Quarry only runs Foundry's replacement pipeline | none: Claude hadn't proposed one. It made the scope explicit | + | + |
+| 70 | "the keyword is pipeline… our equivalent would be Holocron utilizing Forge" (Foundry's pipeline graph read as real, Funnel-owned datasets) | domain fidelity / architecture. It reverses Claude's "you don't need a merged dataset", and it is the human's own idea, parked 2026-11-14, which Claude had argued against | a merge job writing a merged dataset, and the index job loading from it | the merge done at commit, in Postgres: less to build. Unproven: no object can be read yet, and this adds a job, a copy and hidden datasets first | − | + |
+| 71 | "this is a lot of machinery isn't it?", an appreciation of Foundry | pushback (Claude's failure: it read a complaint, and cut its own recommendation down on that misreading) | the recommendation restored | the design would have followed the human's mood as Claude guessed it | + | 0 |
+| 72 | "a folder created by a Holocron user where any other user doesn't have permissions to see it" | architecture | the Holocron account and its project, with one grant: no new permission machinery, and an account for index builds to run as | Claude had left it an open question, leaning to a hidden flag, a new concept | + | + |
+| 73 | "grant per dataset" (over making Holocron a workspace admin) | security decision | Holocron will reach only the datasets that back an object type | none: Claude recommended the same | 0 | 0 |
+| 74 | "`Identity.InternalUser.Holocron`… we might even have an `Identity.InternalUser.Forge`" | naming | one namespace for Quarry's own accounts | a constant on Ontology or Holocron, with nowhere for the next account | 0 | + |
+| 75 | "can we skip markings for now?" | scope cut | no markings: workspace admins can still see Holocron's project | Claude had offered building Markings first | + | 0 |
+| 76 | "make sure the info is updated for OSv2, not Phonograph" | pushback / verification | every claim re-checked against the docs; Claude's claim that OSv1 also applied edits immediately was unsupported, and withdrawn | an unverified claim left under the design | + | 0 |
+| 77 | "a job requires a JobSpec, and a JobSpec requires a runtime… just like how I have runtime and runtimeConfig", then "depending on the runtimeConfig, it decides which kind of transformation to run" | architecture | one `holocron` runtime type, so one image, with a `transform` field (`merge`, `index`) the runtime dispatches on | Claude had proposed two recipe types (`holocron-merge`, `holocron-index`) mapped to one image, which blurs "the type is the runtime" | 0 | + |
+| 78 | "create the skeleton for the holocron runtime, its nestjs server, stdio client and registers its runtime with forge" | direction | none of what it names: the runtime, its stdio server and its Forge registration existed since 2026-11-13. The human had lost track of it, and Claude's inventory hadn't made it plain. The work became the dispatch on `transform` | the same step, asked for by its real name | 0 | 0 |
+| 79 | "we'll keep it one rule per action, and then in the future some sort of array… with just one create" | scope cut | action types stay at one rule, so one action is one edit; a rule list is a stated later direction | Claude had listed a rule list and object-list parameters as the extensions toward Foundry | + | 0 |
+| 80 | "absolutely not on the index server… it's meant to be a database for one of the index, not a managerial platform database" | architecture / pushback (Claude proposed the edits pointer in `bookkeeping.index` on the index server, where Claude had also put the live-version bookkeeping on 2026-11-13) | Holocron's pointers go in the main database; the index server holds index data only | the pointer beside the rows it describes, changed in one transaction. The human's rule gives that up: applying edits must now be safe to repeat, and the existing `bookkeeping.index` contradicts the rule | 0 | + |
+| 81 | "we're not keeping these 4 for the moment. We only need to build the edits table… calling it an edit_queue" | scope cut / naming | no action log, edit history, metrics or run history; one table, `ontology.edit_queue` | Claude had asked which of the action RID, the action type version and the parameters to add to the row | + | 0 |
+| 82 | "I don't know if 'rule' is a good name to describe what an action actually does… 'kinetic'… or 'effect'?", then "I am completely fine and even welcome breaking off with the naming from Foundry" | naming | `rule` → `effect` across the domain, the database, the tests and the wizard; a standing rule that a clearer name beats Foundry's term | Claude had copied Foundry's "rule" without questioning it. Claude also misread the reply and had to ask which way it meant | + | + |
+| 83 | "modify the effect on the ActionType schema, make it an array… the effect which was created, make it the first one in that array" | reversal (of the human's own #79, a few hours earlier) / architecture | `effects` is an ordered array, at least one, one create at most; the wizard sends its one effect as the first | the single `effect` of #79. The array costs nothing yet and saves a later change of the API and the column; nothing uses more than one effect | 0 | + |
+| 84 | "can schemas be inside other schemas? like ontology.holocron.edit_queue" → "take the separate schema for holocron" | architecture | a `holocron` schema in the main database with its own roles, for the edit queue and, later, the index bookkeeping and pointers | the table in `ontology`, beside the type definitions | 0 | + |
+| 85 | "Edit.Value? like the value passed by a property? aren't properties the ones on the object types?" | naming (a question that exposed a vague name) | `Property.Value`, one definition used by edits, static mappings, validation and the wizard | `Edit.Value`, and three more copies of the same union | + | + |
+| 86 | "what's the primary_key in the edit table?", then "a slim Ontology.Object namespace, where we define the PK and the RID" | domain modelling | `Ontology.Object` with `PK` and `Rid`; the edit's key typed `Object.PK`. The identity question (key or RID) got answered from Foundry's docs first | a bare string field whose name confused its own designer | + | + |
+| 87 | "we're not doing full rebuilds. Full rebuilds only when the object type schema changes… the pipeline method with incremental changelog, merge datasets, index datasets… like OSv2" | reversal (of the human's own #69, the same day) / architecture | the pipeline is incremental: changelog → merge → index dataset → indexes. Claude had been designing on #69 for hours: the edit queue "never emptied", commit-time replay, a complexity of 4 | the full-rebuild shape of #69: far less to build, and measured fine up to ~10M objects (66 s). The incremental shape is what Foundry does and what scales, but it adds a changelog, an incremental merge that must remember which values are edits, and incremental index applies, before any object can be read | − | + |
+| 88 | "enough drawing board, it's too much context… we need to actually implement and we'll figure it out on the way if per object type sequence was the wrong idea. Create a kinetic service" | direction | Kinetics built: compile effects into edits, validate parameters, store through Holocron; the sequence per object type, as a counter row that is also the append's lock | more design rounds. Two days of design had produced a doc and a table; this produced the first running path from a form to stored edits | ++ | + |
+| 89 | "I need tangible examples, I can't hold all this abstract stuff in my head" | pushback (Claude's failure: explained queues, pointers and failures in rules and bullet lists for several replies) | worked examples with named objects, rows and pointer values; saved as a standing rule | the same abstract replies, and a human unable to check them | + | + |
+| 90 | "why did we change effects to an array if we didn't move object types into the effects… you go ahead and build around an action only for one object type. Am I in the wrong?" | pushback (Claude's failure: made effects an array but left one object type on the action type; designed the edit queue around multi-type actions, then built `compile` for one type, the gap only in a comment) | caught before the effects schema shipped beyond the branch; object types to move into each effect, as Foundry's rules | Kinetics built on the wrong model, found later by the frontend or a user | + | + |
+| 91 | "you do everything at once, then you go off from wrong presumptions, and I have to review it and tell you to throw it all away… then a small change and you rush off to change everything" | pushback / process (Claude's failure, repeated: whole plans built on unchecked assumptions; small requests grown into sweeping changes, tests included) | a working rule: exactly the change asked, broken callers listed not fixed, one question instead of an assumption | review time spent finding and undoing work that wasn't asked for | + | ++ |
+
 ---
 
 ## 2. Tally
 
 | | Count | Share |
 |---|---|---|
-| Inputs logged | 58 | |
-| ++ short term | 7 | 12% |
-| ++ long term | 16 | 28% |
-| A + or ++ somewhere | 56 | 97% |
-| No effect either way (0 / 0) | 1 | 2% |
-| A − somewhere | 2 | 3% |
+| Inputs logged | 91 | |
+| ++ short term | 8 | 9% |
+| ++ long term | 18 | 20% |
+| A + or ++ somewhere | 87 | 96% |
+| No effect either way (0 / 0) | 3 | 3% |
+| A − somewhere | 4 | 5% |
 
 **By kind,** where the value came from:
 
 | Kind | Inputs | Typical effect |
 |---|---|---|
-| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30, 53, 54 | the biggest: what gets built, and what doesn't |
-| Architecture | 2, 25, 26, 28, 33, 42, 45–47, 52, 57 | large and long-lived; several simplified Claude's proposals |
+| Direction, scope, sequencing | 1, 9, 20, 21, 27, 30, 53, 54, 63, 69, 75, 79, 81, 88 | the biggest: what gets built, and what doesn't |
+| Architecture | 2, 25, 26, 28, 33, 42, 45–47, 52, 57, 61, 72, 77, 80, 83, 84, 86, 87 | large and long-lived; several simplified Claude's proposals |
 | Real usage and bug reports | 10–13 | the only source of real-world failures; Claude doesn't find these on its own |
-| Domain fidelity (Foundry screenshots) | 14, 17, 18 | correctness of the model against the thing being replaced |
-| Pushback and review | 16, 19, 31, 34–36, 41, 43, 56 | mostly caught over-restriction, misleading output or house-rule drift |
-| Naming | 6, 7, 22, 23, 32 | modest; mattered most where names reach APIs and schemas |
+| Domain fidelity (Foundry screenshots) | 14, 17, 18, 70 | correctness of the model against the thing being replaced |
+| Pushback and review | 16, 19, 31, 34–36, 41, 43, 56, 60, 62, 66, 71, 76, 89, 90, 91 | mostly caught over-restriction, misleading output or house-rule drift |
+| Naming | 6, 7, 22, 23, 32, 65, 74, 82, 85 | modest; mattered most where names reach APIs and schemas |
 | Cosmetic | 24, 39 | close to zero |
 
 ---
@@ -228,9 +266,11 @@ scope, and catching Claude breaking rules already written down. Naming by iterat
 
 ## 6. Focus and parked ideas
 
-**Current focus (2026-11-14, a deliberate switch):** scoped identity tokens — runtimes talking to each data owner directly. Holocron is stashed (`git stash list`), to come back to.
+**Current focus (2026-11-16):** Holocron again, now as a pipeline on Forge, so that actions can change objects. Decided: a merge job writes a merged dataset (the backing dataset plus the edits) into Holocron's own project, and the index job loads from it; edits live in a Postgres table that is never emptied; no changelog and no markings yet. Done: the Holocron account (`Identity.InternalUser.Holocron`) and its project (`Ontology.Holocron.PROJECT_RID`). Next: viewer for Holocron on each backing dataset, the publisher and the triggers, the merge job, the edits table, an object read path.
 
-**Previous focus:** Holocron — the ontology's indexing and storage (0→1). Done: the tabular index repository, the Forge
+**Before that (2026-11-14 → 15):** scoped identity tokens and runtimes talking to each data owner directly; back to one process; action types' CRUD.
+
+**Earlier focus:** Holocron — the ontology's indexing and storage (0→1). Done: the tabular index repository, the Forge
 object-type output kind, the runtime body, the index login on Ontology's own route, Forge's own output locks with
 outputs opened at claim. Next: the publisher, the `catalog:dataset:updated` listener, the end-to-end test.
 
@@ -241,7 +281,7 @@ outputs opened at claim. Next: the publisher, the `catalog:dataset:updated` list
 | 2026-11-15 | A typography and text-hierarchy pass: one scale for titles, labels, body, descriptions and hints across apps and dialogs | Frontend / standard-ui | 1→n | Came up when the object type picker's description read as large as its title (fixed locally: text-xs, muted). Today sizes and weights are chosen per component |
 | 2026-11-14 | Runtimes call each data owner directly, not through Forge: input read URLs and output uploads from Catalog's own runtime routes, Forge's runtime API gone. Forge only pins, locks, opens/commits/aborts, and mints a job token scoped to the job's pinned inputs and outputs, which Catalog and Holocron verify themselves | Forge / Catalog / Identity | 0→1 (a primitive: the scoped job token) | Today the job token is the starter's full user token (forge-runtimes.md §4, "narrowing later"), so Forge's job-running and input checks are its only scoping. Without a scope claim, Catalog would have to call Forge to check, a lower service depending on a higher one. Catalog transactions already record provenance {buildRid, jobRid} |
 | 2026-11-14 | Forge output locks that wait instead of throwing: ~~open outputs at claim time, not build creation~~ (done, #46); a busy output requeues the job with a delay ("waiting for output") instead of a 409 failing the whole build | Forge | 0→1 | Now a queue on `forge.output_lock`, Forge's own. Before #46: Catalog and Holocron 409'd at once (one open transaction per dataset branch; the next version's table name). Foundry's jobs wait on the lock (from memory, unchecked). Cost: conflicts surface mid-build, no up-front reservation |
-| 2026-11-14 | OSv2-style Holocron: system-owned datasets hidden from users as pipeline stages (changelog → merge → index), incremental indexing (in-place upserts from Catalog's file changes, a row hash for snapshots, the 80% rule), Action edits with a durable store and replay, materializations | Holocron | 0→1 | Research in docs/research/palantir-foundry-object-storage-v2.md. Come back once Holocron indexes and fully reindexes when a backing dataset changes |
+| 2026-11-14 (picked up 2026-11-16, #70 and #72, without the changelog) | OSv2-style Holocron: system-owned datasets hidden from users as pipeline stages (changelog → merge → index), incremental indexing (in-place upserts from Catalog's file changes, a row hash for snapshots, the 80% rule), Action edits with a durable store and replay, materializations | Holocron | 0→1 | Research in docs/research/palantir-foundry-object-storage-v2.md. Come back once Holocron indexes and fully reindexes when a backing dataset changes |
 | 2026-11-13 | Generalise resource liveness: repositories check it by hand (`@Transactional` RID args, `isLive` in listings, `liveResources` in batches, `@RequireLive`) | Library / kernel | 0→1 (a primitive) | Options sketched: liveness in RLS read policies, `live_*` views, or a kernel query helper. Needs a one-page proposal |
 
 ---

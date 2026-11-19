@@ -17,11 +17,17 @@ CREATE TABLE identity.user (
     email           text NOT NULL,
     display_name    text NOT NULL,
     workspace_role  text NOT NULL DEFAULT 'member' CHECK (workspace_role IN ('member', 'admin')),
+    internal        boolean NOT NULL DEFAULT false,  -- one of Quarry's own accounts (Identity.InternalUser), not a person
     created_at      timestamptz NOT NULL DEFAULT now(),
     deactivated_at  timestamptz
 );
 
 CREATE UNIQUE INDEX user_email ON identity.user (lower(email));
+
+-- Quarry's own accounts (Identity.InternalUser), seeded here. No GoTrue user is behind one, so nobody signs in as
+-- it: the server mints its tokens, and it has only what it's granted.
+INSERT INTO identity.user (rid, email, display_name, internal)
+VALUES ('ri.identity.main.user.00000000-0000-7000-8000-000000000001', 'holocron@quarry.internal', 'Holocron', true);
 
 CREATE TABLE identity.group (
     rid          identity.group_rid PRIMARY KEY,

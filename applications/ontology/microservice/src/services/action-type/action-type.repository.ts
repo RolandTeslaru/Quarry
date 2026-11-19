@@ -13,8 +13,9 @@ import ActionType = Ontology.ActionType;
 import Rows = OntologyDB.ActionType;
 
 
-// ontology.action_type, and its library row. Every read is of live action types, joined with their library rows
-// (selectJoined); row-level security decides which the principal sees.
+// ontology.action_type, its library row, and the object types its effects write (ontology.action_type_object_type).
+// Every read is of live action types, joined with their library rows (selectJoined); row-level security decides
+// which the principal sees.
 @Injectable()
 export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
@@ -24,7 +25,7 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
 
 
-    // The library row (@EnsureResource) and the action type's, in one transaction.
+    // The library row (@EnsureResource), the action type's, and its object types', in one transaction.
     @Transactional()
     @EnsureResource('action-type')
     public async create(principal: Principal, values: ActionType.Definition & {
@@ -42,18 +43,20 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
                 ontology_rid:    values.ontologyRid,
                 api_name:        values.apiName,
                 ui:              json(values.ui),
-                object_type_rid: values.objectTypeRid,
                 parameters:      json(Rows.toParameterRows(values.parameters)),
                 effects:         json(values.effects),
             })
             .returningAll()
             .executeTakeFirstOrThrow();
 
+        await this.insertObjectTypes(values.rid, values);
+
         return Rows.toDomain(row, this.resource);
     }
 
 
 
+    // Its object types rewritten with it.
     @Transactional()
     public async replace(principal: Principal, rid: ActionType.Rid, definition: ActionType.Definition): Promise<void> {
 
@@ -62,7 +65,6 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
             .set({
                 api_name:        definition.apiName,
                 ui:              json(definition.ui),
-                object_type_rid: definition.objectTypeRid,
                 parameters:      json(Rows.toParameterRows(definition.parameters)),
                 effects:         json(definition.effects),
             })
@@ -70,6 +72,13 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
             .executeTakeFirst();
 
         requireAffected(result);
+
+        await this.trx
+            .deleteFrom('ontology.action_type_object_type')
+            .where('action_type_rid', '=', rid)
+            .execute();
+
+        await this.insertObjectTypes(rid, definition);
     }
 
 
@@ -87,12 +96,13 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
 
 
-    // An object type's own, by name.
+    // Those with an effect writing the object type, by name.
     @Transactional()
     public async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<ActionType[]> {
 
         const rows = await this.selectJoined()
-            .where('a.object_type_rid', '=', objectTypeRid)
+            .innerJoin('ontology.action_type_object_type as w', 'w.action_type_rid', 'a.rid')
+            .where('w.object_type_rid', '=', objectTypeRid)
             .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
@@ -114,6 +124,21 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
 
 
+    private async insertObjectTypes(rid: ActionType.Rid, definition: ActionType.Definition): Promise<void> {
+
+        const values = ActionType.getObjectTypeRids(definition).map((objectTypeRid) => ({
+            action_type_rid: rid,
+            object_type_rid: objectTypeRid,
+        }));
+
+        await this.trx
+            .insertInto('ontology.action_type_object_type')
+            .values(values)
+            .execute();
+    }
+
+
+
     private selectJoined() {
         return this.trx
             .selectFrom('ontology.action_type as a')
@@ -123,7 +148,6 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
                 'a.ontology_rid',
                 'a.api_name',
                 'a.ui',
-                'a.object_type_rid',
                 'a.parameters',
                 'a.effects',
             ])

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { isAxiosError, type AxiosInstance } from 'axios'
 import * as vscode from 'vscode'
-import { CodeWorkspace, Dataset, Forge, Foundations, Library, type CodeTransform } from '@quarry/shared/domain'
+import { CodeWorkspace, Dataset, Forge, Foundations, Library } from '@quarry/shared/domain'
 import type { Quarry } from '../quarry'
 import { pickTransform } from './transform-picker'
 
@@ -123,7 +123,7 @@ async function waitForCheck(
 }
 
 /** The transform's outputs as datasets: a RID as written, or the dataset at a path — the check created any that were new. */
-async function getOutputRids(api: AxiosInstance, transform: CodeTransform): Promise<Dataset.Rid[]> {
+async function getOutputRids(api: AxiosInstance, transform: CodeWorkspace.Transform): Promise<Dataset.Rid[]> {
     const rids: Dataset.Rid[] = []
 
     for (const value of Object.values(transform.outputs)) {

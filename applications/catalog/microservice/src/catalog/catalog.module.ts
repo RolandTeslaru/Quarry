@@ -2,8 +2,6 @@ import { Module } from '@nestjs/common';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { TransactionModule } from '../transaction/transaction.module';
 import { CatalogService } from './catalog.service';
-import { CatalogStorage } from './storage/catalog-storage.service';
-import { DuckDb } from './storage/duckdb';
 import { DatasetRepository } from './dataset.repository';
 import { CatalogController } from './controllers/http.controller';
 import { CatalogInternalController } from './controllers/internal-http.controller';
@@ -19,7 +17,7 @@ import { CatalogInternalController } from './controllers/internal-http.controlle
         // /api/internal/… — service token only, for the system worker
         CatalogInternalController,
     ],
-    providers:   [CatalogService, CatalogStorage, DuckDb, DatasetRepository],
+    providers:   [CatalogService, DatasetRepository],
     exports:     [CatalogService],
 })
 export class CatalogModule {}

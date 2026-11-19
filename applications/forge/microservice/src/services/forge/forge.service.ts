@@ -163,12 +163,14 @@ export class ForgeService {
 
 
     // Once per attempt, from scheduled. Pins each input, and hands its runtime a token for the build's starter:
-    // scoped to the job's own resources, and naming the job as what its writes came from.
+    // scoped to the job's own resources, and naming the job as what its writes came from. Also the job that built the
+    // outputs last, for a transform that compares its inputs with what that job read.
     public async claimJob(rid: Job.Rid, attempt: number): Promise<API.Agent.Claim.Response> {
 
         const waiting = await this.jobs.getJob(AGENT, rid);
         const recipe  = await this.recipes.get(AGENT, waiting.recipeRid);
         const inputs  = await this.pinInputs(recipe);
+        const lastJob = await this.getLastJob(recipe);
 
         // The FK guarantees the build; builds are started by people until schedules exist.
         const build   = (await this.repository.build.get(AGENT, waiting.buildRid))!;
@@ -191,7 +193,7 @@ export class ForgeService {
             },
         });
 
-        return { job, recipe, token };
+        return { job, recipe, token, lastJob };
     }
 
 
@@ -343,6 +345,23 @@ export class ForgeService {
         }
 
         return inputs;
+    }
+
+
+
+
+    // The job that built the outputs' newest versions: null if no job built them, after an upload say. One job writes
+    // all of a recipe's outputs, so any one of them names it.
+    private async getLastJob(recipe: Recipe): Promise<Job | null> {
+
+        const outputRids = Object.keys(recipe.outputs) as Dataset.Rid[];
+
+        const versions  = await this.catalog.getLatestTransactions(AGENT, outputRids);
+        const builtWith = await this.jobs.getBuiltWith(AGENT, versions);
+
+        const [built] = Object.values(builtWith);
+
+        return built?.job ?? null;
     }
 
 

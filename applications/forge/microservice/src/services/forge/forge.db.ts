@@ -13,7 +13,7 @@ export namespace ForgeDB {
             rid:          Forge.Recipe.Rid,
             producer_rid: Library.Resource.Rid,
             branch:       Foundations.Branch,
-            runtime_config: Forge.Recipe.RuntimeConfig,
+            runtime_config: Forge.Runtime.Config,
             dependencies: Gatekeeper.Scope.Schema,
             compute:      Forge.Recipe.Compute,
             published_by: Identity.User.Rid.nullable(),

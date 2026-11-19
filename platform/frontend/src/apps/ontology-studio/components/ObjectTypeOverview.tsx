@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Table } from '@quarry/standard-ui/foundations/table'
-import { Ontology } from '@quarry/shared/domain'
+import { Foundations, Ontology } from '@quarry/shared/domain'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
@@ -58,7 +58,7 @@ function Header({ objectType }: Props) {
 
 /** Its properties: the title and primary key first, then the rest, in display order. */
 function PropertiesCard({ objectType }: Props) {
-    const apiNames = Object.keys(objectType.properties)
+    const apiNames = Foundations.getKeys(objectType.properties)
 
     const roles = apiNames.filter(apiName => isRole(objectType, apiName))
     const others = apiNames.filter(apiName => !isRole(objectType, apiName))

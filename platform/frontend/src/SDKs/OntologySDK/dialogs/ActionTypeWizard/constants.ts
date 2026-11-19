@@ -2,7 +2,7 @@ import type { FieldPath, UseFormReturn } from 'react-hook-form'
 import { z } from 'zod'
 import type { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import type { IconName } from '@quarry/standard-ui/icons'
-import { Library, Ontology } from '@quarry/shared/domain'
+import { Foundations, Library, Ontology } from '@quarry/shared/domain'
 
 import ActionType = Ontology.ActionType
 import Property = Ontology.Property
@@ -37,7 +37,7 @@ const Values = Ontology.API.ActionType.Create.Request
         objectTypeRid:   z.string({ error: 'Choose an object type' }).pipe(Ontology.ObjectType.Rid),
         kind:            ActionType.Kind,
         objectParameter: ObjectParameter,
-        mappings:        z.record(z.string(), MappingRow),
+        mappings:        z.record(Property.ApiName, MappingRow),
         parentRid:       z.string({ error: 'Choose a project or folder' }).pipe(Library.Resource.Rid),
         name:            z.string().trim().min(1, 'Give it a name').pipe(Library.Resource.Name),
         apiName:         z.string().trim().min(1, 'Give it an API name').pipe(ActionType.ApiName),
@@ -241,7 +241,7 @@ export function getSuggestedName(kind: Kind, objectType: Ontology.ObjectType): s
 // The rows as the request: a parameter per row the form asks for, after the object parameter, and the effect: the action type's first.
 function getRequest(values: z.output<typeof Values>): Ontology.API.ActionType.Create.Request {
 
-    const { kind, objectParameter, mappings: rows, ...definition } = values
+    const { kind, objectTypeRid, objectParameter, mappings: rows, ...definition } = values
 
     const parameters: ActionType['parameters'] = {}
     const mappings: Record<Property.ApiName, ActionType.Mapping> = {}
@@ -249,15 +249,18 @@ function getRequest(values: z.output<typeof Values>): Ontology.API.ActionType.Cr
     // First in the form: the object it acts on.
     if (kind !== 'create') {
         parameters[objectParameter.apiName] = {
-            displayName: objectParameter.displayName,
-            description: null,
-            type:        'object',
-            required:    kind !== 'create-or-modify',
+            displayName:   objectParameter.displayName,
+            description:   null,
+            type:          'objectRef',
+            objectTypeRid,
+            required:      kind !== 'create-or-modify',
         }
     }
 
-    for (const [apiName, row] of Object.entries(rows)) {
-        const mapping = getMapping(apiName, row)
+    for (const [apiName, row] of Foundations.getEntries(rows)) {
+        // A parameter takes the property's API name: one parameter per property.
+        const parameter = ActionType.Parameter.ApiName.parse(apiName)
+        const mapping   = getMapping(parameter, row)
 
         if (!mapping)
             continue
@@ -267,7 +270,7 @@ function getRequest(values: z.output<typeof Values>): Ontology.API.ActionType.Cr
         if (row.source !== 'parameter')
             continue
 
-        parameters[apiName] = {
+        parameters[parameter] = {
             displayName: row.displayName,
             description: null,
             type:        row.type,
@@ -275,7 +278,7 @@ function getRequest(values: z.output<typeof Values>): Ontology.API.ActionType.Cr
         }
     }
 
-    const effect = getEffect(kind, objectParameter.apiName, mappings)
+    const effect = getEffect(kind, objectTypeRid, objectParameter.apiName, mappings)
 
     return {
         ...definition,
@@ -286,12 +289,12 @@ function getRequest(values: z.output<typeof Values>): Ontology.API.ActionType.Cr
 
 
 
-// A parameter takes the property's API name: one parameter per property. None if it isn't mapped.
-function getMapping(apiName: Property.ApiName, row: MappingRow): ActionType.Mapping | null {
+// What a row maps its property to: its own parameter, or another source. None if it isn't mapped.
+function getMapping(parameter: ActionType.Parameter.ApiName, row: MappingRow): ActionType.Mapping | null {
 
     switch (row.source) {
         case 'parameter':
-            return { from: 'parameter', parameter: apiName }
+            return { from: 'parameter', parameter }
 
         case 'static':
             return { from: 'static', value: getStaticValue(row) }
@@ -308,18 +311,23 @@ function getMapping(apiName: Property.ApiName, row: MappingRow): ActionType.Mapp
 
 
 
-function getEffect(kind: Kind, objectParameter: ActionType.Parameter.ApiName, mappings: Record<Property.ApiName, ActionType.Mapping>): ActionType.Effect {
+function getEffect(
+    kind:            Kind,
+    objectTypeRid:   Ontology.ObjectType.Rid,
+    objectParameter: ActionType.Parameter.ApiName,
+    mappings:        Record<Property.ApiName, ActionType.Mapping>,
+): ActionType.Effect {
 
     switch (kind) {
         case 'create':
-            return { kind, mappings }
+            return { kind, objectTypeRid, mappings }
 
         case 'modify':
         case 'create-or-modify':
-            return { kind, objectParameter, mappings }
+            return { kind, objectTypeRid, objectParameter, mappings }
 
         case 'delete':
-            return { kind, objectParameter }
+            return { kind, objectTypeRid, objectParameter }
     }
 }
 

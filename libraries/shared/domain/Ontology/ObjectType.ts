@@ -13,9 +13,7 @@ export namespace ObjectType {
     export const createRid = () => Foundations.Rid.create("ontology", "object-type")
 
     /** PascalCase, singular, unique within the ontology: `OffshoreEntity`. */
-    export const ApiName = z.string()
-        .max(100)
-        .regex(/^[A-Z][A-Za-z0-9]*$/, "An object type's API name is PascalCase: a capital letter, then letters and digits")
+    export const ApiName = Foundations.ApiName.generateSchema("ObjectType", "An object type", "PascalCase")
     export type  ApiName = z.infer<typeof ApiName>
 
     /** How apps show it: an icon from standard-ui and a palette token, never a hex value. */

@@ -1,6 +1,6 @@
 import * as path from 'node:path'
 import * as vscode from 'vscode'
-import { CodeWorkspace, type CodeTransform } from '@quarry/shared/domain'
+import { CodeWorkspace } from '@quarry/shared/domain'
 import { sessionRuntime } from './session-runtime'
 
 import Calls = CodeWorkspace.Runtime
@@ -12,7 +12,7 @@ export const PREVIEW_ROWS = 1000
  * The workspace's pipeline, as the working copy declares it — the session's
  * runtime imports it. A pipeline that doesn't import is an answer (`{ error }`), not a failure.
  */
-export async function getTransformsFromFolder(folder: vscode.Uri): Promise<CodeTransform.Listing> {
+export async function getTransformsFromFolder(folder: vscode.Uri): Promise<CodeWorkspace.Transform.Listing> {
     const runtime = await sessionRuntime.get()
     const { listing } = await runtime.request(Calls.Describe, { folder: folder.fsPath })
 

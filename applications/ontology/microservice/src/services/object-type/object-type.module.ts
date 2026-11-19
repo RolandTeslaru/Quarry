@@ -1,14 +1,15 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { GatekeeperModule } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.module';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { ObjectTypeRepository } from './object-type.repository';
 import { ObjectTypeService } from './object-type.service';
 import { ObjectTypeController } from './controllers/http.controller';
 import { CatalogModule } from '@quarry/catalog-microservice';
+import { HolocronModule } from '../holocron/holocron.module';
 
-/** Object types, checked against their backing datasets' schemas (Catalog's). */
+/** Object types, checked against their backing datasets' schemas (Catalog's), each with Holocron's pipeline: they need each other (forwardRef). */
 @Module({
-    imports:     [LibraryModule, GatekeeperModule, CatalogModule],
+    imports:     [LibraryModule, GatekeeperModule, CatalogModule, forwardRef(() => HolocronModule)],
     controllers: [ObjectTypeController],
     providers:   [ObjectTypeService, ObjectTypeRepository],
     exports:     [ObjectTypeService],

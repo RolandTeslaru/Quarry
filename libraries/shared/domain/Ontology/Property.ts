@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { ColumnSchema } from "../Catalog/ColumnSchema"
+import { Foundations } from "../Foundations"
 
 /** A field of an object type, mapped from a column of its backing dataset (docs/design/ontology.md §4). Part of its object type, not a resource. */
 export namespace Property {
@@ -8,10 +9,7 @@ export namespace Property {
     export const RESERVED: readonly string[] = ["rid", "primaryKey", "ontology", "objectType", "title"]
 
     /** camelCase, unique within its object type: `incorporationDate`. */
-    export const ApiName = z.string()
-        .max(100)
-        .regex(/^[a-z][A-Za-z0-9]*$/, "A property's API name is camelCase: a lowercase letter, then letters and digits")
-        .refine((name) => !RESERVED.includes(name), "This API name is reserved")
+    export const ApiName = Foundations.ApiName.generateSchema("Property", "A property", "camelCase", RESERVED)
     export type  ApiName = z.infer<typeof ApiName>
 
     /** An ontology type, not the column's: a `decimal` property takes any `decimal(p,s)` column. */

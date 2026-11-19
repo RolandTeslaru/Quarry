@@ -39,8 +39,8 @@ const Schema = Ontology.API.ObjectType.Create.Request
         pluralDisplayName: z.string().trim().min(1, 'Give it a plural name'),
         apiName:           z.string().trim().min(1, 'Give it an API name').pipe(Ontology.ObjectType.ApiName),
         description:       z.string().trim().transform(value => value || null),
-        primaryKey:        z.string().min(1, 'Choose the property that identifies an object'),
-        titleProperty:     z.string().min(1, 'Choose the property shown as an object’s title'),
+        primaryKey:        z.string().min(1, 'Choose the property that identifies an object').pipe(Ontology.Property.ApiName),
+        titleProperty:     z.string().min(1, 'Choose the property shown as an object’s title').pipe(Ontology.Property.ApiName),
         properties:        PropertyRow.array().min(1, 'Add at least one property'),
     })
     .superRefine((values, context) => {

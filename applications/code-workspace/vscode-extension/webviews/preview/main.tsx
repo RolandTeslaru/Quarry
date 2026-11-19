@@ -9,7 +9,7 @@ import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { Icon } from '@quarry/standard-ui/icons'
 import { TableViewer } from '@quarry/standard-ui/components/TableViewer'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { CodeWorkspace, type CodeTransform } from '@quarry/shared/domain'
+import { CodeWorkspace } from '@quarry/shared/domain'
 import { PreviewMessage } from '../../src/domain/PreviewMessage'
 import { followVsCodeTheme } from '../theme'
 import { vscode } from '../vscode'
@@ -167,7 +167,7 @@ function ResultColumn({ state, selected, onSelect }: ColumnProps) {
 }
 
 interface PreviewOutputsProps {
-    result:   Exclude<CodeWorkspace.Preview.Result, CodeTransform.Failure>
+    result:   Exclude<CodeWorkspace.Preview.Result, CodeWorkspace.Transform.Failure>
     selected: string
     onSelect: (tab: string) => void
 }
@@ -205,7 +205,7 @@ function PreviewOutputs({ result, selected, onSelect }: PreviewOutputsProps) {
 }
 
 /** The transform raised: its message, and the traceback to find where. */
-function PreviewFailure({ failure }: { failure: CodeTransform.Failure }) {
+function PreviewFailure({ failure }: { failure: CodeWorkspace.Transform.Failure }) {
     return (
         <div className='flex h-full flex-col gap-2 overflow-auto p-3'>
             <p className='text-xs font-medium text-destructive'>{failure.error.message}</p>

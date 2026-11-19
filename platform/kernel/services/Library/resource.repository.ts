@@ -97,6 +97,41 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
         return current;
     }
 
+    /**
+     * The folder at `names` (a project, then folders), in one transaction: each folder missing below the project is
+     * created, as `mkdir -p` would. Null if the project isn't there or is hidden: projects are never created here.
+     */
+    @Transactional()
+    async ensureFolders(principal: Principal, names: string[]): Promise<LibraryDB.Resource.Row | null> {
+
+        const [projectName, ...folderNames] = names;
+
+        let current = await this.getByPath(principal, [projectName]);
+
+        if (!current)
+            return null;
+
+        for (const name of folderNames) {
+            const existing = await this.trx
+                .selectFrom('library.resource')
+                .selectAll()
+                .where('parent_rid', '=', current.rid)
+                .where('name', '=', name)
+                .where('trashed_at', 'is', null)
+                .executeTakeFirst();
+
+            current = existing ?? await this.insert(principal, {
+                rid:         Library.Folder.createRid(),
+                type:        'folder',
+                name,
+                description: null,
+                parentRid:   current.rid,
+            });
+        }
+
+        return current;
+    }
+
     /** Root first, the resource itself last. */
     @Transactional()
     async path(principal: Principal, rid: Library.Resource.Rid): Promise<LibraryDB.Resource.Row[]> {

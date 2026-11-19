@@ -21,7 +21,7 @@ CREATE TABLE forge.recipe (
     rid           forge.recipe_rid PRIMARY KEY,
     producer_rid  foundations.rid NOT NULL REFERENCES library.resource (rid) ON DELETE RESTRICT,   -- the workspace (later: pipeline)
     branch        text NOT NULL,
-    runtime_config jsonb NOT NULL,                -- Forge.Recipe.RuntimeConfig: which runtime runs it, and what that runtime needs
+    runtime_config jsonb NOT NULL,                -- Forge.Runtime.Config: which runtime runs it, and what that runtime needs
     dependencies  jsonb NOT NULL DEFAULT '{}',    -- Forge.Recipe.dependencies: { <rid>: <action> } its runtime also needs (a sync's credential: read). In its jobs' token scope; not lineage, not its computation
     compute       jsonb NOT NULL,                 -- Forge.Recipe.Compute: cores and memory per job
     published_by  identity.user_rid REFERENCES identity.user(rid),

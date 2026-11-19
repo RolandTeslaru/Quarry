@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { CHECKOUT, TRANSFORM_ENV, TRANSFORM_USER, VENV } from '../container';
-import type { JobFile } from '../job-file';
+import type { JobHandoff } from '../job-handoff';
 import { Process } from './process';
 
 /** The transform's Python, as `transform`: its environment (through uv), then the transform itself. */
@@ -32,8 +32,8 @@ export namespace PythonProcess {
         });
     }
 
-    /** The transform, as the job file it's given on stdin describes it. It announces each finished output file on file descriptor 3. */
-    export function runTransform(jobFile: JobFile, onEvent: (line: string) => void): Promise<void> {
+    /** The transform, as the job handoff it's given on stdin describes it. It announces each finished output file on file descriptor 3. */
+    export function runTransform(jobHandoff: JobHandoff, onEvent: (line: string) => void): Promise<void> {
         return Process.run({
             name:    'Run the transform',
             command: path.join(VENV, 'bin/python'),
@@ -44,7 +44,7 @@ export namespace PythonProcess {
             },
             cwd:     CHECKOUT,
             user:    USER,
-            stdin:   JSON.stringify(jobFile),
+            stdin:   JSON.stringify(jobHandoff),
             onEvent,
         });
     }
