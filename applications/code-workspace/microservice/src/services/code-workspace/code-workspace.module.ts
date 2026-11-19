@@ -24,7 +24,8 @@ import CI = CodeWorkspace.CI;
  * sessions — which the code workspace worker runs; the server checks permissions and calls its API
  * (CodeWorkspaceWorkerClient) — and checks, queued for every pushed branch head (CIService). Datasets are
  * Catalog's (CatalogService), recipes Forge's (ForgeService); the tokens checks and sessions act with are
- * minted by IdentityService. Nothing of it is for other applications.
+ * minted by IdentityService. Other applications get CodeWorkspaceService, its facade: to keep their own code in a
+ * workspace (createFromRepositoryTemplate, commitFiles).
  */
 @Module({
     imports:     [IdentityModule, LibraryModule, CatalogModule, ForgeModule, DurableModule.registerQueue(CI.DurableQueue.RunCheck)],
@@ -36,5 +37,6 @@ import CI = CodeWorkspace.CI;
         CodeWorkspaceInternalController,
     ],
     providers:   [CodeWorkspaceService, CodeWorkspaceRepository, CheckRunRepository, CIService, PublisherService, GitService, GitRepos, CodeWorkspaceWorkerClient],
+    exports:     [CodeWorkspaceService],
 })
 export class CodeWorkspaceModule {}

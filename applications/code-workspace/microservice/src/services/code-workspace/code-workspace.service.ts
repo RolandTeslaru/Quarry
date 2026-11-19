@@ -14,6 +14,7 @@ import { CIService } from '../ci/ci.service';
 import { GitRepos } from '../git/git-repos';
 import { CodeWorkspaceWorkerClient } from './worker/code-workspace-worker.client';
 import { TEMPLATES, TEMPLATES_WIRE, type TemplateParams, type WorkspaceTemplate } from './templates';
+import { RepositoryTemplate } from './templates/repository-template';
 
 /**
  * Code Workspaces — library resources, each a bare Git repository of
@@ -96,6 +97,81 @@ export class CodeWorkspaceService {
         }
     }
 
+    /**
+     * A workspace whose first commit is a repository template's workspace files, rendered with these values: what
+     * another application keeps its own code in (Holocron's pipelines). Like create, write on the parent first.
+     */
+    async createFromRepositoryTemplate(
+        principal: Principal.User,
+        request:   Pick<CodeWorkspace.API.Create.Request, 'name' | 'description' | 'parentRid'>,
+        template:  RepositoryTemplate.Loaded,
+        values:    RepositoryTemplate.Values,
+    ): Promise<CodeWorkspace> {
+
+        await this.gatekeeper.assert(principal, 'write', request.parentRid);
+
+        const files  = RepositoryTemplate.renderWorkspace(template, values);
+        const author = await this.identity.me(principal);
+        const rid    = CodeWorkspace.createRid();
+
+        await this.gitRepos.create(rid, {
+            author:   { name: author.displayName, email: author.email },
+            message:  `Create ${request.name} from the ${template.definition.displayName} template, version ${template.definition.version}`,
+            populate: directory => writeFiles(files, directory),
+        });
+
+        try {
+            const workspace = await this.repository.create(principal, {
+                rid,
+                name:        request.name,
+                description: request.description,
+                parentRid:   request.parentRid,
+                templateId:  template.definition.id,
+            });
+
+            this.log.info(`Created ${rid} from ${template.definition.id} ${template.definition.version}`);
+
+            await this.ci.queueChecksForPush(principal, rid, {});
+
+            return workspace;
+        }
+        catch (error) {
+            await this.gitRepos.remove(rid);
+
+            throw error;
+        }
+    }
+
+
+
+    /**
+     * These files committed to the workspace's `main` by the principal, and the commit's checks queued, as a push
+     * would: a template's update, a generated file. False if they're already as given, so nothing was committed.
+     */
+    @SecurityGate('write')
+    async commitFiles(
+        principal: Principal.User,
+        rid:       CodeWorkspace.Rid,
+        commit:    { message: string; files: Record<string, string> },
+    ): Promise<boolean> {
+
+        const author = await this.identity.me(principal);
+        const before = await this.gitRepos.getHeads(rid);
+
+        const committed = await this.gitRepos.commit(rid, {
+            author:  { name: author.displayName, email: author.email },
+            message: commit.message,
+            files:   commit.files,
+        });
+
+        if (committed)
+            await this.ci.queueChecksForPush(principal, rid, before);
+
+        return committed;
+    }
+
+
+
     async get(principal: Principal, rid: CodeWorkspace.Rid): Promise<CodeWorkspace> {
         const workspace = await this.repository.get(principal, rid);
 
@@ -163,12 +239,15 @@ export class CodeWorkspaceService {
 }
 
 async function render(template: WorkspaceTemplate, params: TemplateParams, directory: string): Promise<void> {
-    for (const [file, contents] of Object.entries(template.files(params))) {
+    await writeFiles(template.files(params), directory);
+    await template.prepare?.(directory);
+}
+
+async function writeFiles(files: Record<string, string>, directory: string): Promise<void> {
+    for (const [file, contents] of Object.entries(files)) {
         const target = path.join(directory, file);
 
         await fs.mkdir(path.dirname(target), { recursive: true });
         await fs.writeFile(target, contents);
     }
-
-    await template.prepare?.(directory);
 }
