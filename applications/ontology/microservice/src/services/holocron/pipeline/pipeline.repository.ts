@@ -12,8 +12,8 @@ import ObjectType = Ontology.ObjectType;
 type StatusUpdate = Pick<Pipeline, 'status'> & Partial<Pick<Pipeline, 'buildRid' | 'liveVersion' | 'indexedAt' | 'error'>>;
 
 
-// holocron.pipeline: each object type's pipeline, kept by Holocron as the service. Row-level security lets a user
-// read those of the object types they may read.
+// holocron.pipeline: each object type's pipeline, kept by Holocron's account. Row-level security lets a user read
+// those of the object types they may read; only Holocron writes them (holocron.i_am_holocron).
 @Injectable()
 export class PipelineRepository extends Repository(HolocronDB.database) {
 

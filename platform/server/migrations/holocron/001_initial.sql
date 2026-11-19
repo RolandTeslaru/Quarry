@@ -61,14 +61,24 @@ CREATE TABLE holocron.pipeline (
 
 -- ── row-level security (gatekeeper/001_initial.sql explains the setup) ─────
 --
--- An edit, and a pipeline, are read by whoever may read their object type. No policy lets a user write either:
--- only the service appends edits, and keeps pipelines.
+-- An edit, and a pipeline, are read by whoever may read their object type. Only Holocron writes its schema: the
+-- service, and its account (Identity.InternalUser.Holocron), which keeps the pipelines.
+
+-- Is the current user Holocron's account itself, not a job's token scoped to it?
+CREATE FUNCTION holocron.i_am_holocron() RETURNS boolean
+LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT nullif(current_setting('app.scope', true), '') IS NULL
+       AND nullif(current_setting('app.user_rid', true), '') = 'ri.identity.main.user.00000000-0000-7000-8000-000000000001'
+$$;
 
 ALTER TABLE holocron.edit_queue ENABLE ROW LEVEL SECURITY;
 ALTER TABLE holocron.edit_counter ENABLE ROW LEVEL SECURITY;
 ALTER TABLE holocron.pipeline ENABLE ROW LEVEL SECURITY;
 CREATE POLICY read ON holocron.edit_queue FOR SELECT TO quarry_user USING (gatekeeper.can(object_type_rid, 'read'));
 CREATE POLICY read ON holocron.pipeline FOR SELECT TO quarry_user USING (gatekeeper.can(object_type_rid, 'read'));
+CREATE POLICY holocron_account ON holocron.edit_queue   FOR ALL TO quarry_user USING (holocron.i_am_holocron()) WITH CHECK (holocron.i_am_holocron());
+CREATE POLICY holocron_account ON holocron.edit_counter FOR ALL TO quarry_user USING (holocron.i_am_holocron()) WITH CHECK (holocron.i_am_holocron());
+CREATE POLICY holocron_account ON holocron.pipeline     FOR ALL TO quarry_user USING (holocron.i_am_holocron()) WITH CHECK (holocron.i_am_holocron());
 
 -- ── durable events Holocron listens to (Ontology.HolocronEventListener) ──
 --

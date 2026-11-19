@@ -84,6 +84,20 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
         return objectTypes[rid];
     }
 
+    /** Its rows gone, for a creation undone: the object type, then its library row, its lineage and grants with it. */
+    @Transactional('service')
+    async delete(principal: Principal.Service, rid: Ontology.ObjectType.Rid): Promise<void> {
+        await this.trx
+            .deleteFrom('ontology.object_type')
+            .where('rid', '=', rid)
+            .execute();
+
+        await this.trx
+            .deleteFrom('library.resource')
+            .where('rid', '=', rid)
+            .execute();
+    }
+
     /** Every live object type the principal can read (RLS), by name. */
     @Transactional()
     async list(principal: Principal): Promise<Ontology.ObjectType[]> {

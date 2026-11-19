@@ -97,7 +97,9 @@ export class PipelineService {
         if (!pipeline)
             throw new ConflictException(`${objectType.apiName} has no pipeline to run`);
 
+        // Forced: only datasets go stale, so an unforced build would drop the index job, whose output is the object type.
         const request = Forge.API.CreateBuild.Request.parse({
+            forceBuild: true,
             target: {
                 type:         'manual',
                 resourceRids: [pipeline.mergedDatasetRid, objectType.rid],
@@ -129,7 +131,13 @@ export class PipelineService {
         const editsPath  = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
         const mergedPath = Holocron.FS.MergedDataset.getPath(objectType.ontologyRid, objectType.rid, version);
 
-        await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, editsPath);
+        const edits = await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, editsPath);
+
+        // Forge builds only from inputs with data, and the merge reads the edits from its first run: an empty first version.
+        if (edits.lastSequence === 0)
+            await this.catalog.transaction
+                .begin(Holocron.ACCOUNT, edits.rid, 'append', { type: 'user-api' })
+                .commit();
 
         const merged = await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, mergedPath);
 
