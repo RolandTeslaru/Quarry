@@ -1,16 +1,15 @@
 import { Link } from '@tanstack/react-router'
 import { Fragment, type ReactNode } from 'react'
 import { Accordion } from '@quarry/standard-ui/foundations/accordion'
-import { Button } from '@quarry/standard-ui/foundations/button'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Icon } from '@quarry/standard-ui/icons'
-import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { Foundations, type Catalog, type Dataset, type Forge, type Identity, type Library } from '@quarry/shared/domain'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { Copyable } from '@/components/Copyable'
 import { Detail, Details } from '@/components/Details'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ago, dateTime, fileSize, number } from '@/utils/format'
@@ -201,25 +200,6 @@ function LastTransaction({ transaction, userName }: LastTransactionProps) {
             {provenance.type === 'forge-job' && <Detail label='Job'><Copyable value={provenance.jobRid} what='Job RID' /></Detail>}
             <Detail label='RID'><Copyable value={transaction.rid} what='Transaction RID' /></Detail>
         </Details>
-    )
-}
-
-/** A RID, truncated, with a button copying it whole. */
-function Copyable({ value, what }: { value: string; what: string }) {
-    return (
-        <span className='flex min-w-0 items-center gap-1'>
-            <span className='truncate font-mono text-xs' title={value}>{value}</span>
-            <Button
-                minimal
-                size='icon-xxs'
-                icon='duplicate'
-                aria-label={`Copy ${what}`}
-                onClick={() => {
-                    void navigator.clipboard.writeText(value)
-                    NotificationSDK.toast.success(`${what} copied`)
-                }}
-            />
-        </span>
     )
 }
 

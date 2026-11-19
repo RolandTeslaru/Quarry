@@ -176,6 +176,33 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
             .executeTakeFirstOrThrow());
     }
 
+    // Resources trashed themselves that the explorer lists, newest first; what's under them goes with them.
+    @Transactional()
+    async trashed(principal: Principal): Promise<LibraryDB.Resource.Row[]> {
+        return this.trx
+            .selectFrom('library.resource as r')
+            .innerJoin('library.resource_type as t', 't.type', 'r.type')
+            .selectAll('r')
+            .where('r.trashed_at', 'is not', null)
+            .where('t.show_in_explorer', '=', true)
+            .orderBy('r.trashed_at', 'desc')
+            .execute();
+    }
+
+    // All or none: one the principal can't find or write (RLS) 404s, a name a live sibling took since 409s.
+    @Transactional()
+    async restore(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {
+        const result = await this.trx
+            .updateTable('library.resource')
+            .set({ trashed_at: null, trashed_by: null })
+            .where('rid', 'in', rids)
+            .where('trashed_at', 'is not', null)
+            .executeTakeFirstOrThrow();
+
+        if (Number(result.numUpdatedRows) !== rids.length)
+            throw new NotFoundException('Not found');
+    }
+
     /** Live (the whole tree) and visible to the transaction's user (RLS; everything for the system). */
     private async isLiveAndVisible(rid: Library.Resource.Rid): Promise<boolean> {
         if (!(await liveResources(this.trx, [rid])).has(rid))

@@ -37,6 +37,20 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         return objectType
     }
 
+    /** Its link types, from either side. */
+    public async getLinkTypes(rid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
+        const { linkTypes } = await Ontology.API.ObjectType.listLinkTypes(api, rid)
+
+        return linkTypes
+    }
+
+    /** Its action types: the ways to change its objects. */
+    public async getActionTypes(rid: Ontology.ObjectType.Rid): Promise<Ontology.ActionType[]> {
+        const { actionTypes } = await Ontology.API.ObjectType.listActionTypes(api, rid)
+
+        return actionTypes
+    }
+
     public async create(request: Ontology.API.ObjectType.Create.Request): Promise<Ontology.ObjectType> {
         try {
             const { objectType } = await Ontology.API.ObjectType.create(api, request)
