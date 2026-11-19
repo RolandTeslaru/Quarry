@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, forwardRef } from '@nestjs/common';
 import { type Dataset, type Forge, Foundations, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
@@ -6,6 +6,7 @@ import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/g
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { EditQueueRepository } from './edit-queue/edit-queue.repository';
+import { HolocronPipelineService } from './pipeline/pipeline.service';
 import { type IndexedResource, type JobConnection, TabularIndexRepository } from './tabular/tabular-index.repository';
 
 import Holocron = Ontology.Holocron;
@@ -39,8 +40,10 @@ export class HolocronService {
         private readonly gatekeeper:  GatekeeperService,
         private readonly tabular:     TabularIndexRepository,
         private readonly editQueue:   EditQueueRepository,
+        @Inject(forwardRef(() => ObjectTypeService))        // it injects Holocron back, for its pipelines
         private readonly objectTypes: ObjectTypeService,
         private readonly catalog:     CatalogService,
+        readonly pipeline:            HolocronPipelineService,        // an object type's pipeline, as code: initialize, createReplacement
     ) {}
 
 
