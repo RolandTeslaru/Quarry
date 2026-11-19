@@ -15,15 +15,12 @@ export namespace IndexTransform {
 
         const { objectTypeRid, properties } = runtimeConfig;
 
-        const inputs = await catalog.getSignedReadUrls(job.inputs!);   // pinned when it was claimed
-        const [backingDataset] = Object.values(inputs);                // its one input
+        const inputs           = await catalog.getSignedReadUrls(job.inputs!);   // pinned when it was claimed
+        const [backingDataset] = Object.values(inputs);                          // its one input
+        const urls             = backingDataset.files.map(file => file.url);
 
-        const urls: string[] = [];
-        const columns: string[] = [];
+        const columns:  string[] = [];
         const selected: string[] = [];
-
-        for (const file of backingDataset.files)
-            urls.push(file.url);
 
         // Read with the dataset's schema, whose column types the properties' match (Ontology.Validation): nothing to cast.
         for (const [apiName, property] of Foundations.getEntries(properties)) {
@@ -32,21 +29,28 @@ export namespace IndexTransform {
         }
 
         const instance = await DuckDBInstance.create(':memory:');
-        const duckdb = await instance.connect();
+        const duckdb   = await instance.connect();
 
         // The version's table, and a login that may only INSERT into it.
         const connection = await Ontology.API.Runtime.openIndexVersion(api, objectTypeRid);
-        const dsn = `host=${connection.host} port=${connection.port} dbname=${connection.database} user=${connection.user} password=${connection.password}`;
-        const table = `holocron.${identifier(connection.schema)}.${identifier(connection.table)}`;
+        const dsn        = getDsn(connection);
+        const table      = `holocron.${identifier(connection.schema)}.${identifier(connection.table)}`;
 
         try {
             // Installed in the image: a job doesn't download anything.
             await duckdb.run('LOAD postgres');
             await duckdb.run(`ATTACH ${literal(dsn)} AS holocron (TYPE postgres, SCHEMA ${literal(connection.schema)})`);
 
-            const loaded = await duckdb.runAndReadAll(`INSERT INTO ${table} (${columns.join(', ')}) SELECT ${selected.join(', ')} FROM ${scan(backingDataset.schema!, urls)}`);
+            const source = scan(backingDataset.schema!, urls);
+            const insert = `INSERT INTO ${table} (${columns.join(', ')}) SELECT ${selected.join(', ')} FROM ${source}`;
+            const loaded = await duckdb.runAndReadAll(insert);
+            const [row]  = loaded.getRowObjectsJS();
 
-            sendEvent({ event: 'log', stream: 'stdout', line: `Indexed ${loaded.getRowObjectsJS()[0]!.Count} objects` });
+            sendEvent({
+                event:  'log',
+                stream: 'stdout',
+                line:   `Indexed ${row!.Count} objects`,
+            });
 
             await Ontology.API.Runtime.commitIndexVersion(api, objectTypeRid, { inputs: job.inputs! });
         }
@@ -60,4 +64,17 @@ export namespace IndexTransform {
             instance.closeSync();
         }
     }
+}
+
+
+
+// The tabular database's login, as libpq connection words.
+function getDsn(connection: Ontology.API.Runtime.OpenIndexVersion.Response): string {
+    return [
+        `host=${connection.host}`,
+        `port=${connection.port}`,
+        `dbname=${connection.database}`,
+        `user=${connection.user}`,
+        `password=${connection.password}`,
+    ].join(' ');
 }

@@ -68,14 +68,14 @@ export namespace Holocron {
         const BuildRid = Foundations.Rid.generateSchema("forge", "build")
 
         export const Schema = z.object({
-            objectTypeRid: ObjectType.Rid,
-            latestVersion: Version,                         // the newest committed: the live one, or a replacement building
+            objectTypeRid:    ObjectType.Rid,
+            latestVersion:    Version,                      // the newest committed: the live one, or a replacement building
             mergedDatasetRid: Dataset.Rid,                  // the latest version's merged dataset: how its recipe's publish is known
-            liveVersion:   Version.nullable(),              // the one the index serves: null until a run first succeeds
-            status:        Status,
-            buildRid:      BuildRid.nullable(),             // the latest run's build
-            indexedAt:     z.coerce.date().nullable(),      // when a run last succeeded
-            error:         z.string().nullable(),           // the last failed run's message
+            liveVersion:      Version.nullable(),           // the one the index serves: null until a run first succeeds
+            status:           Status,
+            buildRid:         BuildRid.nullable(),          // the latest run's build
+            indexedAt:        z.coerce.date().nullable(),   // when a run last succeeded
+            error:            z.string().nullable(),        // the last failed run's message
         })
     }
     export type Pipeline = z.infer<typeof Pipeline.Schema>

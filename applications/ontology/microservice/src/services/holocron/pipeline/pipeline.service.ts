@@ -55,11 +55,8 @@ export class PipelineService {
 
 
 
-    // 409 if the object type has a pipeline already.
+    // 409 if the object type has a pipeline already: the row's primary key.
     public async initialize(objectType: ObjectType): Promise<void> {
-
-        if (await this.repository.get(Holocron.ACCOUNT, objectType.rid))
-            throw new ConflictException(`${objectType.apiName} has a pipeline already`);
 
         const version   = Holocron.Pipeline.FIRST_VERSION;
         const mergedRid = await this.ensureDatasets(objectType, version);
@@ -100,25 +97,33 @@ export class PipelineService {
         if (!pipeline)
             throw new ConflictException(`${objectType.apiName} has no pipeline to run`);
 
-        const { build } = await this.forge.initializeBuild(Holocron.ACCOUNT, Forge.API.CreateBuild.Request.parse({
-            target: { type: 'manual', resourceRids: [pipeline.mergedDatasetRid, objectType.rid] },
-        }));
+        const request = Forge.API.CreateBuild.Request.parse({
+            target: {
+                type:         'manual',
+                resourceRids: [pipeline.mergedDatasetRid, objectType.rid],
+            },
+        });
 
-        await this.repository.setStatus(Holocron.ACCOUNT, objectType.rid, { status: 'indexing', buildRid: build.rid, error: null });
+        const { build } = await this.forge.initializeBuild(Holocron.ACCOUNT, request);
+
+        await this.repository.setStatus(Holocron.ACCOUNT, objectType.rid, {
+            status:   'indexing',
+            buildRid: build.rid,
+            error:    null,
+        });
     }
 
 
 
     // The pipeline whose latest version writes this dataset: null for an older version's, or a dataset no pipeline
     // writes. How a published recipe is known to be a pipeline's.
-    public async getByMergedDataset(datasetRid: Dataset.Rid): Promise<Ontology.Holocron.Pipeline | null> {
+    public async getByMergedDataset(datasetRid: Dataset.Rid): Promise<Holocron.Pipeline | null> {
         return this.repository.getByMergedDataset(Holocron.ACCOUNT, datasetRid);
     }
 
 
 
-    // What a version needs before its row names it and its file is committed: its datasets, which its recipes name and
-    // publishing needs to exist. The check run's publish then finds v<N>/merged by its path. Its merged dataset.
+    // The version's datasets, made before its recipes name them: its merged dataset.
     private async ensureDatasets(objectType: ObjectType, version: Version): Promise<Dataset.Rid> {
 
         const editsPath  = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
@@ -133,9 +138,13 @@ export class PipelineService {
 
 
 
-    // The version's file committed to the object type's workspace, replacing the last version's if there was one, and
-    // its index recipe published.
-    private async commitVersion(objectType: ObjectType, version: Version, mergedRid: Dataset.Rid, replacing: Version | null): Promise<void> {
+    // The version's file committed, replacing the last version's, and its index recipe published.
+    private async commitVersion(
+        objectType: ObjectType,
+        version:    Version,
+        mergedRid:  Dataset.Rid,
+        replacing:  Version | null,
+    ): Promise<void> {
 
         const template  = await RepositoryTemplate.load(TEMPLATE_DIRECTORY);
         const workspace = await this.getOrCreateWorkspace(objectType, template);
@@ -159,14 +168,15 @@ export class PipelineService {
 
 
 
-    // The version's index: its merged dataset, whose columns are the properties already, copied into the object type's
-    // next index version. The object type's only recipe as producer, replacing the last version's.
+    // The object type's one recipe: v<N>/merged, whose columns are its properties, into its next index version.
     private async publishIndexRecipe(objectType: ObjectType, mergedRid: Dataset.Rid): Promise<void> {
 
-        const properties: IndexConfig['properties'] = {};
-
-        for (const [apiName, property] of Foundations.getEntries(objectType.properties))
-            properties[apiName] = { type: property.type, column: apiName };
+        const properties: IndexConfig['properties'] = Object.fromEntries(
+            Foundations.getEntries(objectType.properties).map(([apiName, property]) => [
+                apiName,
+                { type: property.type, column: apiName },
+            ]),
+        );
 
         await this.forge.publishRecipes(Holocron.ACCOUNT, objectType.rid, Foundations.MAIN_BRANCH, [{
             runtimeConfig: {
@@ -185,7 +195,10 @@ export class PipelineService {
 
 
     // The object type's pipeline workspace, created from the template the first time.
-    private async getOrCreateWorkspace(objectType: ObjectType, template: RepositoryTemplate.Loaded): Promise<CodeWorkspace.Rid> {
+    private async getOrCreateWorkspace(
+        objectType: ObjectType,
+        template:   RepositoryTemplate.Loaded,
+    ): Promise<CodeWorkspace.Rid> {
 
         const workspacePath = Holocron.FS.getCodeWorkspacePath(objectType.ontologyRid, objectType.rid);
         const existing = await this.library.findByPath(Holocron.ACCOUNT, workspacePath);
@@ -209,13 +222,9 @@ export class PipelineService {
 
 // Each property's backing column, by its API name.
 function getColumns(objectType: ObjectType): Record<string, string> {
-
-    const columns: Record<string, string> = {};
-
-    for (const [apiName, property] of Object.entries(objectType.properties))
-        columns[apiName] = property.column;
-
-    return columns;
+    return Object.fromEntries(
+        Foundations.getEntries(objectType.properties).map(([apiName, property]) => [apiName, property.column]),
+    );
 }
 
 
@@ -232,7 +241,11 @@ function getPipelineInputs(objectType: ObjectType) {
 
 
 // A version's file, rendered for the object type.
-function renderVersion(template: RepositoryTemplate.Loaded, objectType: ObjectType, version: Version): Record<string, string> {
+function renderVersion(
+    template:   RepositoryTemplate.Loaded,
+    objectType: ObjectType,
+    version:    Version,
+): Record<string, string> {
     return RepositoryTemplate.renderInstance(template, {
         OBJECT_TYPE_RID: objectType.rid,
         VERSION:         String(version),

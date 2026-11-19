@@ -29,9 +29,11 @@ const BRANCH = Foundations.MAIN_BRANCH;
 //
 // Nothing is leased yet: a runtime that dies leaves its version open, and the type's next open fails until it's aborted.
 //
-// An object type, once it's created:
+// An object type, once it's created or saved:
 //
 //   initializeObjectType      Holocron's account granted what its pipeline reads and writes, then its pipeline made.
+//   replaceObjectType         the same grants, for a backing dataset it may have switched to, then its pipeline's
+//                             replacement, if the save changed what the pipeline reads.
 //
 // And the edit queue, for the actions Kinetics runs:
 //
@@ -48,7 +50,7 @@ export class HolocronService {
         @Inject(forwardRef(() => ObjectTypeService))        // it injects Holocron back, for its pipelines
         private readonly objectTypes: ObjectTypeService,
         private readonly catalog:     CatalogService,
-        readonly pipeline:            PipelineService,        // an object type's pipeline, as code: initialize, createReplacement
+        private readonly pipeline:    PipelineService,
     ) {}
 
 
@@ -58,6 +60,16 @@ export class HolocronService {
 
         await this.ensureGrants(objectType);
         await this.pipeline.initialize(objectType);
+    }
+
+
+
+    // An object type before and after a save: Holocron's account granted on what it reads now, then its pipeline's
+    // replacement.
+    public async replaceObjectType(before: ObjectType, after: ObjectType): Promise<void> {
+
+        await this.ensureGrants(after);
+        await this.pipeline.createReplacement(before, after);
     }
 
 
@@ -116,8 +128,8 @@ export class HolocronService {
         this.requireJob(principal);
 
         const { objectType } = await this.objectTypes.get(principal, objectTypeRid);
-        const index      = this.getIndex(objectTypeRid);
-        const columns    = this.getColumns(objectType);
+        const index          = this.getIndex(objectTypeRid);
+        const columns        = this.getColumns(objectType);
 
         await this.tabular.openVersion(HOLOCRON, index, objectType.primaryKey, columns);
 
@@ -167,7 +179,13 @@ export class HolocronService {
             const index   = { resourceRid: objectTypeRid, branch, prefix: 'ot' as const };
             const version = await this.tabular.getLiveVersion(HOLOCRON, index);
 
-            live[objectTypeRid] = version ? { version: version.version, jobRid: version.jobRid } : null;
+            if (!version)
+                live[objectTypeRid] = null;
+            else
+                live[objectTypeRid] = {
+                    version: version.version,
+                    jobRid:  version.jobRid,
+                };
         }
 
         return live;
@@ -196,13 +214,9 @@ export class HolocronService {
 
     // A column per property, of its type.
     private getColumns(objectType: ObjectType): Record<Property.ApiName, Property.Type> {
-
-        const columns: Record<Property.ApiName, Property.Type> = {};
-
-        for (const [apiName, property] of Object.entries(objectType.properties))
-            columns[apiName as Property.ApiName] = property.type;
-
-        return columns;
+        return Object.fromEntries(
+            Foundations.getEntries(objectType.properties).map(([apiName, property]) => [apiName, property.type]),
+        );
     }
 
 
