@@ -57,9 +57,9 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
         return OntologyDB.ObjectType.toDomain(row, this.resource);
     }
 
-    /** Replaces its definition and redeclares its lineage, in one transaction. */
+    /** Replaces its definition and redeclares its lineage, in one transaction: the object type as it is now. */
     @Transactional()
-    async replace(principal: Principal, rid: Ontology.ObjectType.Rid, definition: ObjectTypeDefinition): Promise<void> {
+    async replace(principal: Principal, rid: Ontology.ObjectType.Rid, definition: ObjectTypeDefinition): Promise<Ontology.ObjectType> {
         requireAffected(await this.trx
             .updateTable('ontology.object_type')
             .set({
@@ -77,6 +77,11 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
         await this.library.lineage.declare(principal, rid, Foundations.MAIN_BRANCH, [                 // joins this transaction
             { upstreamRid: definition.backingDatasetRid, downstreamRid: rid },
         ]);
+
+        // Read back in this transaction, joined with its library row: the update just matched it.
+        const objectTypes = await this.getMany(principal, [rid]);
+
+        return objectTypes[rid];
     }
 
     /** Every live object type the principal can read (RLS), by name. */

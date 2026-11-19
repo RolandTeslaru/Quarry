@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeRepository } from './object-type.repository';
 
 import API = Ontology.API.ObjectType;
@@ -21,6 +22,9 @@ export interface GetManyOptions {
  * Object types (docs/design/ontology.md §4): created in the default ontology, checked against their
  * backing dataset's schema (Catalog's) when saved, and read with each property's mapping health against
  * it now. Rows are plain, so row-level security decides who may read or change one.
+ *
+ * Each has a pipeline (Holocron's): its first version when it's created, a replacement when a save changes what
+ * the pipeline reads. Holocron reads object types too, so the two inject each other (forwardRef).
  */
 @Injectable()
 export class ObjectTypeService {
@@ -29,6 +33,9 @@ export class ObjectTypeService {
         private readonly gatekeeper: GatekeeperService,
         private readonly repository: ObjectTypeRepository,
         private readonly catalog:    CatalogService,
+
+        @Inject(forwardRef(() => HolocronService))
+        private readonly holocron:   HolocronService,
     ) {}
 
     /** Needs write on the parent folder (RLS, on the library row) and read on the backing dataset. */
@@ -47,6 +54,8 @@ export class ObjectTypeService {
             rid:         Ontology.ObjectType.createRid(),
             ontologyRid: Ontology.DEFAULT_RID,
         });
+
+        await this.holocron.pipeline.initialize(objectType);
 
         return { objectType, mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schema) };
     }
@@ -153,13 +162,21 @@ export class ObjectTypeService {
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
         const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
-        const problems = Ontology.Validation.ObjectType.validate(request, schemas[request.backingDatasetRid]);
+        const schema = schemas[request.backingDatasetRid];
+        const problems = Ontology.Validation.ObjectType.validate(request, schema);
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
 
-        await this.repository.replace(principal, rid, request);
+        const { objectType: before } = await this.get(principal, rid, { includeMappingHealth: false });
 
-        return this.get(principal, rid);
+        const objectType = await this.repository.replace(principal, rid, request);
+
+        await this.holocron.pipeline.createReplacement(before, objectType);
+
+        return {
+            objectType,
+            mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schema),
+        };
     }
 }
