@@ -1,0 +1,24 @@
+# The repository template of an ontology's Holocron pipelines workspace (RepositoryTemplate): one workspace per
+# ontology, one folder per object type, one file per pipeline version. Every file but the instance files below is
+# the workspace's, shipped with Quarry: bump `version` when they change, and Holocron commits them to every workspace.
+id: holocron-pipelines
+version: 1
+displayName: Holocron pipelines
+description: An ontology's object type pipelines, generated and kept by Holocron.
+
+# Rendered once per pipeline version: Car's v4.
+instance:
+  - src/holocron_pipelines/object_types/$$OBJECT_TYPE$$/__init__.py
+  - src/holocron_pipelines/object_types/$$OBJECT_TYPE$$/v$$VERSION$$.py
+
+params:
+  workspace: []
+  instance:
+    - OBJECT_TYPE            # the object type's folder: a Python identifier, `car`
+    - OBJECT_TYPE_RID
+    - VERSION                # the pipeline version: 4
+    - BACKING_DATASET        # the backing dataset's RID
+    - EDITS_DATASET          # Holocron.FS.EditDataset.getPath
+    - MERGED_DATASET         # Holocron.FS.MergedDataset.getPath
+    - PRIMARY_KEY            # the primary key property's API name
+    - PROPERTIES             # JSON: { <property API name>: <backing column> }
