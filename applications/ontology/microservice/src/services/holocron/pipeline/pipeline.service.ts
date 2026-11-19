@@ -156,12 +156,12 @@ export class PipelineService {
             for (const file of Object.keys(renderVersion(template, objectType, replacing)))
                 files[file] = null;
 
-        await this.codeWorkspaces.commitFiles(Holocron.ACCOUNT, workspace, {
-            message: replacing === null
-                ? `${objectType.apiName}: pipeline version ${version}`
-                : `${objectType.apiName}: pipeline version ${version}, replacing ${replacing}`,
-            files,
-        });
+        let message = `${objectType.apiName}: pipeline version ${version}`;
+
+        if (replacing !== null)
+            message = `${message}, replacing ${replacing}`;
+
+        await this.codeWorkspaces.commitFiles(Holocron.ACCOUNT, workspace, { message, files });
 
         await this.publishIndexRecipe(objectType, mergedRid);
     }
@@ -194,7 +194,6 @@ export class PipelineService {
 
 
 
-    // The object type's pipeline workspace, created from the template the first time.
     private async getOrCreateWorkspace(
         objectType: ObjectType,
         template:   RepositoryTemplate.Loaded,
@@ -208,11 +207,16 @@ export class PipelineService {
 
         const { parentRid, name } = await this.library.ensureDestination(Holocron.ACCOUNT, workspacePath);
 
-        const workspace = await this.codeWorkspaces.createFromRepositoryTemplate(Holocron.ACCOUNT, {
-            name,
-            description: `${objectType.apiName}'s pipeline, generated and kept by Holocron.`,
-            parentRid,
-        }, template, {});
+        const workspace = await this.codeWorkspaces.createFromRepositoryTemplate(
+            Holocron.ACCOUNT,
+            {
+                name,
+                description: `${objectType.apiName}'s pipeline, generated and kept by Holocron.`,
+                parentRid,
+            },
+            template,
+            {},
+        );
 
         return workspace.rid;
     }
@@ -220,7 +224,6 @@ export class PipelineService {
 
 
 
-// Each property's backing column, by its API name.
 function getColumns(objectType: ObjectType): Record<string, string> {
     return Object.fromEntries(
         Foundations.getEntries(objectType.properties).map(([apiName, property]) => [apiName, property.column]),
@@ -240,7 +243,6 @@ function getPipelineInputs(objectType: ObjectType) {
 
 
 
-// A version's file, rendered for the object type.
 function renderVersion(
     template:   RepositoryTemplate.Loaded,
     objectType: ObjectType,

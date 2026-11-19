@@ -10,6 +10,7 @@ import ActionType = Ontology.ActionType;
 import Edit = Ontology.Edit;
 import ObjectType = Ontology.ObjectType;
 import Property = Ontology.Property;
+import Validation = Ontology.Validation.Action;
 
 type Parameters = API.ExecuteAction.Request['parameters'];
 type Properties = Record<Property.ApiName, Property.Value>;
@@ -53,7 +54,7 @@ export class KineticService {
         const { actionType, objectTypeRids } = await this.actionTypes.get(principal, actionTypeRid);
         const objectTypes = await this.objectTypes.getMany(principal, objectTypeRids, { requireAll: true });
 
-        const problems = Ontology.Validation.Action.validate(actionType, parameters);
+        const problems = Validation.validate(actionType, parameters);
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
@@ -260,7 +261,11 @@ export class KineticService {
             return `It creates ${later.primaryKey}, which an earlier effect already writes`;
 
         if (later.kind === 'delete')
-            return { ...earlier, kind: 'delete', properties: {} };
+            return {
+                ...earlier,
+                kind:       'delete',
+                properties: {},
+            };
 
         return {
             ...earlier,
