@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, NotImplementedException } from '@nestjs/common';
 import { Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { LibraryDB } from './library.db';
@@ -133,5 +133,21 @@ export class LibraryService {
 
     async trash(principal: Principal, rid: Library.Resource.Rid): Promise<void> {
         await this.repository.trash(principal, rid);
+    }
+
+    // What the principal can see in the trash (RLS), newest first.
+    async listTrash(principal: Principal): Promise<Library.Resource.Base[]> {
+        const rows = await this.repository.trashed(principal);
+
+        return rows.map(LibraryDB.Resource.toBase);
+    }
+
+    async restore(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {
+        await this.repository.restore(principal, rids);
+    }
+
+    // Not built yet: purging deletes each resource, everything under it, and their data in every service.
+    async purge(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {
+        throw new NotImplementedException('Purging isn’t built yet');
     }
 }

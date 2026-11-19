@@ -60,7 +60,7 @@ CREATE TABLE ontology.link_type (
 CREATE INDEX link_type_a ON ontology.link_type (a_object_type_rid);
 CREATE INDEX link_type_b ON ontology.link_type (b_object_type_rid);
 
--- One way to change one object type's objects (Ontology.ActionType): its parameters are the form, its rule what a
+-- One way to change one object type's objects (Ontology.ActionType): its parameters are the form, its effects what a
 -- submission writes. Its object type is a column, so it can't be deleted from under it.
 CREATE TABLE ontology.action_type (
     rid              ontology.action_type_rid PRIMARY KEY,
@@ -70,7 +70,7 @@ CREATE TABLE ontology.action_type (
     ui               jsonb NOT NULL,                 -- { icon, color }
     object_type_rid  ontology.object_type_rid NOT NULL REFERENCES ontology.object_type(rid) ON DELETE RESTRICT,
     parameters       jsonb NOT NULL,                 -- [{ apiName, displayName, description, type, required }], in form order
-    rule             jsonb NOT NULL,                 -- Ontology.ActionType.Rule: { kind, objectParameter?, mappings? }
+    effects          jsonb NOT NULL,                 -- Ontology.ActionType.Effect[], in order: [{ kind, objectParameter?, mappings? }]
     FOREIGN KEY (rid, type) REFERENCES library.resource (rid, type) ON DELETE RESTRICT,
     UNIQUE (ontology_rid, api_name)
 );

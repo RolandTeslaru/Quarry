@@ -64,14 +64,14 @@ describe('action types', () => {
                 name:      { displayName: 'Name', description: null, type: 'string', required: true },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', required: false },
             },
-            rule: {
+            effects: [{
                 kind: 'create',
                 mappings: {
                     nodeId:    { from: 'generated' },
                     name:      { from: 'parameter', parameter: 'name' },
                     valuation: { from: 'parameter', parameter: 'valuation' },
                 },
-            },
+            }],
             ...changes,
         };
     }
@@ -85,13 +85,13 @@ describe('action types', () => {
                 entity: { displayName: 'Entity', description: null, type: 'object', required: objectRequired },
                 name:   { displayName: 'Name', description: null, type: 'string', required: true },
             },
-            rule: {
+            effects: [{
                 kind:            'modify',
                 objectParameter: 'entity',
                 mappings: {
                     name: { from: 'parameter', parameter: 'name' },
                 },
-            },
+            }],
         };
     }
 
@@ -107,7 +107,7 @@ describe('action types', () => {
             parentRid:     projectRid,
             ontologyRid:   Ontology.DEFAULT_RID,
             objectTypeRid: objectType.rid,
-            rule:          created.rule,
+            effects:       created.effects,
         });
         expect(Object.keys(actionType.parameters)).toEqual(['name', 'valuation']);
         expect(await harness.actionTypes.get(user, actionType.rid)).toEqual({ actionType });
@@ -125,14 +125,14 @@ describe('action types', () => {
 
     it("refuses a create that doesn't fit its object type, naming each problem", async () => {
         const refused = harness.actionTypes.create(user, request({
-            rule: {
+            effects: [{
                 kind: 'create',
                 mappings: {
                     name:      { from: 'parameter', parameter: 'valuation' },
                     valuation: { from: 'current-time' },
                     address:   { from: 'static', value: 'Nowhere' },
                 },
-            },
+            }],
         }));
 
         await expect(refused).rejects.toBeInstanceOf(BadRequestException);
@@ -140,20 +140,46 @@ describe('action types', () => {
     });
 
     it('refuses a modify that changes the primary key, or whose object parameter is optional', async () => {
-        const { parameters, rule } = modify(false);
+        const { parameters } = modify(false);
 
         const refused = harness.actionTypes.create(user, request({
             parameters,
-            rule: {
-                ...rule,
+            effects: [{
+                kind:            'modify',
+                objectParameter: 'entity',
                 mappings: {
                     nodeId: { from: 'static', value: 'e2' },
                 },
-            } as Ontology.ActionType.Rule,
+            }],
         }));
 
         await expect(refused).rejects.toThrow(/object parameter entity must be required.*can't change the primary key nodeId/);
         await expect(harness.actionTypes.create(user, request(modify()))).resolves.toBeDefined();
+    });
+
+    it('takes several effects, kept in order, and one create at most', async () => {
+        const { parameters } = modify();
+        const { effects: [create] } = request();
+
+        const rename: Ontology.ActionType.Effect = {
+            kind:            'modify',
+            objectParameter: 'entity',
+            mappings: {
+                name: { from: 'parameter', parameter: 'name' },
+            },
+        };
+        const revalue: Ontology.ActionType.Effect = {
+            kind:            'modify',
+            objectParameter: 'entity',
+            mappings: {
+                valuation: { from: 'static', value: 0 },
+            },
+        };
+
+        const { actionType } = await harness.actionTypes.create(user, request({ parameters, effects: [rename, revalue] }));
+
+        expect(actionType.effects).toEqual([rename, revalue]);
+        await expect(harness.actionTypes.create(user, request({ effects: [create, create] }))).rejects.toThrow(/2 create effects/);
     });
 
     it('takes an API name once per ontology', async () => {
@@ -173,7 +199,7 @@ describe('action types', () => {
             apiName,
         });
 
-        expect(replaced.rule).toMatchObject({ kind: 'modify', objectParameter: 'entity' });
+        expect(replaced.effects).toMatchObject([{ kind: 'modify', objectParameter: 'entity' }]);
         await expect(harness.actionTypes.replace(user, actionType.rid, { ...request(modify(false)), apiName })).rejects.toBeInstanceOf(BadRequestException);
     });
 
