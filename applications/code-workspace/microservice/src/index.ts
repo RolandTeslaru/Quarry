@@ -1,2 +1,4 @@
-// Code Workspaces, as the main server sees it: its module. It offers other applications nothing.
+// Code Workspaces, as other applications and the main server see it: its module, and CodeWorkspaceService — the one way in.
 export { CodeWorkspaceModule } from './services/code-workspace/code-workspace.module';
+export { CodeWorkspaceService } from './services/code-workspace/code-workspace.service';
+export { RepositoryTemplate } from './services/code-workspace/templates/repository-template';

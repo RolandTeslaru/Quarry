@@ -4,6 +4,7 @@ import * as PreviewMod   from "./Preview"
 import * as RuntimeMod   from "./Runtime"
 import * as WorkbenchMod from "./Workbench"
 import * as ModuleFunctionPathMod from "./ModuleFunctionPath"
+import * as TransformMod  from "./Transform"
 import * as GitMod      from "./Git"
 import * as EventMod    from "./Event"
 import * as CIMod       from "./CI"
@@ -24,6 +25,7 @@ export namespace CodeWorkspace {
     export import Runtime  = RuntimeMod.Runtime
     export import Workbench = WorkbenchMod.Workbench
     export import ModuleFunctionPath = ModuleFunctionPathMod.ModuleFunctionPath
+    export import Transform = TransformMod.Transform
     export import Git      = GitMod.Git
     export import CI       = CIMod.CI
     export import Event    = EventMod.Event

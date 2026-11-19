@@ -20,6 +20,7 @@ export namespace User {
         email:         z.email(),
         displayName:   z.string(),
         workspaceRole: WorkspaceRole,
+        internal:      z.boolean(),                 // one of Quarry's own accounts (InternalUser), not a person
         createdAt:     z.coerce.date(),
         deactivatedAt: z.coerce.date().nullable(),
     })

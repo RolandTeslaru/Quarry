@@ -1,0 +1,22 @@
+# The repository template of an object type's Holocron pipeline workspace (RepositoryTemplate): one workspace per
+# object type, one file per pipeline version. Every file but the instance file below is the workspace's, shipped with
+# Quarry: bump `version` when they change, and Holocron commits them to every workspace.
+id: holocron-pipelines
+version: 1
+displayName: Holocron pipelines
+description: An object type's pipeline, generated and kept by Holocron.
+
+# Rendered once per pipeline version: v4.
+instance:
+  - src/holocron_pipelines/versions/v$$VERSION$$.py
+
+params:
+  workspace: []
+  instance:
+    - OBJECT_TYPE_RID
+    - VERSION                # the pipeline version: 4
+    - BACKING_DATASET        # the backing dataset's RID
+    - EDITS_DATASET          # Holocron.FS.EditDataset.getPath
+    - MERGED_DATASET         # Holocron.FS.MergedDataset.getPath
+    - PRIMARY_KEY            # the primary key property's API name
+    - PROPERTIES             # JSON: { <property API name>: <backing column> }

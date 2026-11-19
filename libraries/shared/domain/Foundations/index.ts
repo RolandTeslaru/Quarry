@@ -1,6 +1,8 @@
 import * as RidMod   from "./Rid"
 import * as QueueMod from "./Queue"
 import * as BranchMod from "./Branch"
+import * as ApiNameMod from "./ApiName"
+import * as RecordsMod from "./Records"
 
 /** Types every service depends on. */
 export namespace Foundations {
@@ -15,7 +17,14 @@ export namespace Foundations {
     /** A branch name. */
     export import Branch = BranchMod.Branch
 
+    /** `Foundations.ApiName.generateSchema(kind, label, casing, reserved)`: a kind's API name schema, branded. */
+    export import ApiName = ApiNameMod.ApiName
+
     export const MAIN_BRANCH = BranchMod.MAIN_BRANCH
 
     export const uuidv7 = RidMod.uuidv7
+
+    /** Object.keys and Object.entries keeping a record's key type. */
+    export const getKeys    = RecordsMod.getKeys
+    export const getEntries = RecordsMod.getEntries
 }

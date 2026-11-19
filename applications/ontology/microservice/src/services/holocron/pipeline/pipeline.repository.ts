@@ -1,0 +1,114 @@
+import { Injectable } from '@nestjs/common';
+import { type Dataset, Ontology } from '@quarry/shared/domain';
+import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { HolocronDB } from '../holocron.db';
+
+import Pipeline = Ontology.Holocron.Pipeline;
+import ObjectType = Ontology.ObjectType;
+
+
+// A status change: the status, and the fields that come with it.
+type StatusUpdate = Pick<Pipeline, 'status'> & Partial<Pick<Pipeline, 'buildRid' | 'liveVersion' | 'indexedAt' | 'error'>>;
+
+
+// holocron.pipeline: each object type's pipeline, kept by Holocron as the service. Row-level security lets a user
+// read those of the object types they may read.
+@Injectable()
+export class PipelineRepository extends Repository(HolocronDB.database) {
+
+    // Null if the object type has none yet.
+    @Transactional()
+    public async get(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<Pipeline | null> {
+
+        const row = await this.trx
+            .selectFrom('holocron.pipeline')
+            .selectAll()
+            .where('object_type_rid', '=', objectTypeRid)
+            .executeTakeFirst();
+
+        return row ? HolocronDB.Pipeline.toDomain(row) : null;
+    }
+
+
+
+    // The pipeline whose latest version writes this dataset: null if none does, an older version or another's.
+    @Transactional()
+    public async getByMergedDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Pipeline | null> {
+
+        const row = await this.trx
+            .selectFrom('holocron.pipeline')
+            .selectAll()
+            .where('merged_dataset_rid', '=', datasetRid)
+            .executeTakeFirst();
+
+        return row ? HolocronDB.Pipeline.toDomain(row) : null;
+    }
+
+
+
+    // Its first version, never run.
+    @Transactional()
+    public async create(
+        principal:        Principal,
+        objectTypeRid:    ObjectType.Rid,
+        mergedDatasetRid: Dataset.Rid,
+    ): Promise<Pipeline> {
+
+        const row = await this.trx
+            .insertInto('holocron.pipeline')
+            .values({
+                object_type_rid:    objectTypeRid,
+                latest_version:     Pipeline.FIRST_VERSION,
+                merged_dataset_rid: mergedDatasetRid,
+                status:             'idle',
+            })
+            .returningAll()
+            .executeTakeFirstOrThrow();
+
+        return HolocronDB.Pipeline.toDomain(row);
+    }
+
+
+
+    // The latest run's status, and what comes with it: its build when it starts, the live version and when once it
+    // succeeds, why once it fails. A field left out keeps its value.
+    @Transactional()
+    public async setStatus(principal: Principal, objectTypeRid: ObjectType.Rid, update: StatusUpdate): Promise<void> {
+
+        const { status, buildRid, liveVersion, indexedAt, error } = update;
+
+        await this.trx
+            .updateTable('holocron.pipeline')
+            .set({
+                status,
+                build_rid:    buildRid,
+                live_version: liveVersion,
+                indexed_at:   indexedAt,
+                error,
+            })
+            .where('object_type_rid', '=', objectTypeRid)
+            .execute();
+    }
+
+
+
+    // A replacement: the newest version and its merged dataset, while the live one keeps serving.
+    @Transactional()
+    public async setLatestVersion(
+        principal:        Principal,
+        objectTypeRid:    ObjectType.Rid,
+        version:          Pipeline.Version,
+        mergedDatasetRid: Dataset.Rid,
+    ): Promise<void> {
+
+        await this.trx
+            .updateTable('holocron.pipeline')
+            .set({
+                latest_version:     version,
+                merged_dataset_rid: mergedDatasetRid,
+            })
+            .where('object_type_rid', '=', objectTypeRid)
+            .execute();
+    }
+}

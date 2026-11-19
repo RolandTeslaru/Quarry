@@ -6,7 +6,7 @@ import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
-import type { Ontology } from '@quarry/shared/domain'
+import { Ontology } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
@@ -178,14 +178,15 @@ function LinkTypesView() {
     return <LinkTypesTable linkTypes={linkTypesRequest.data} objectTypes={objectTypesRequest.data ?? {}} />
 }
 
-/** The action types, and the object types they change as meta: only those, read once the action types are. */
+/** The action types, and the object types their effects write as meta: only those, read once the action types are. */
 function ActionTypesView() {
     const [, [actionTypesRequest]] = OntologySDK.useWith(() => null, query => [query.actionTypes])
 
     const rids = new Set<Ontology.ObjectType.Rid>()
 
     for (const actionType of actionTypesRequest.data ?? [])
-        rids.add(actionType.objectTypeRid)
+        for (const rid of Ontology.ActionType.getObjectTypeRids(actionType))
+            rids.add(rid)
 
     const [, [objectTypesRequest]] = OntologySDK.useWith(
         () => null,
@@ -290,7 +291,7 @@ interface ActionTypesTableProps {
     objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>
 }
 
-/** Action types: the object type each changes and how, how many parameters its form has, and when it last changed. */
+/** Action types: the object types each writes and how, how many parameters its form has, and when it last changed. */
 function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
     if (actionTypes.length === 0)
         return <p className='text-sm text-muted-foreground'>No action types yet.</p>
@@ -301,7 +302,7 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                 <Table.Row>
                     <Table.Head>Name</Table.Head>
                     <Table.Head>API name</Table.Head>
-                    <Table.Head>Object type</Table.Head>
+                    <Table.Head>Object types</Table.Head>
                     <Table.Head>Action</Table.Head>
                     <Table.Head>Parameters</Table.Head>
                     <Table.Head>Last updated</Table.Head>
@@ -318,7 +319,11 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                         </Table.Cell>
                         <Table.Cell className='text-muted-foreground'>{actionType.apiName}</Table.Cell>
                         <Table.Cell>
-                            <ObjectTypeName objectType={objectTypes[actionType.objectTypeRid]} />
+                            <span className='flex items-center gap-3'>
+                                {Ontology.ActionType.getObjectTypeRids(actionType).map(rid => (
+                                    <ObjectTypeName key={rid} objectType={objectTypes[rid]} />
+                                ))}
+                            </span>
                         </Table.Cell>
                         <Table.Cell>{actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}</Table.Cell>
                         <Table.Cell>{Object.keys(actionType.parameters).length}</Table.Cell>

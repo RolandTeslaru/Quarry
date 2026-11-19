@@ -1,16 +1,31 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeRepository } from './object-type.repository';
 
 import API = Ontology.API.ObjectType;
+import Validation = Ontology.Validation.ObjectType;
+
+// What get may leave out.
+export interface GetOptions {
+    readonly includeMappingHealth?: boolean;     // false: the object type alone, without reading its backing dataset's schema
+}
+
+// What getMany may leave out.
+export interface GetManyOptions {
+    readonly requireAll?: boolean;      // a 404 unless the principal can read every one
+}
 
 /**
  * Object types (docs/design/ontology.md §4): created in the default ontology, checked against their
  * backing dataset's schema (Catalog's) when saved, and read with each property's mapping health against
  * it now. Rows are plain, so row-level security decides who may read or change one.
+ *
+ * Each has a pipeline (Holocron's): its first version when it's created, a replacement when a save changes what
+ * the pipeline reads. Holocron reads object types too, so the two inject each other (forwardRef).
  */
 @Injectable()
 export class ObjectTypeService {
@@ -19,6 +34,9 @@ export class ObjectTypeService {
         private readonly gatekeeper: GatekeeperService,
         private readonly repository: ObjectTypeRepository,
         private readonly catalog:    CatalogService,
+
+        @Inject(forwardRef(() => HolocronService))
+        private readonly holocron:   HolocronService,
     ) {}
 
     /** Needs write on the parent folder (RLS, on the library row) and read on the backing dataset. */
@@ -27,7 +45,7 @@ export class ObjectTypeService {
 
         const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
         const schema = schemas[request.backingDatasetRid];
-        const problems = Ontology.Validation.ObjectType.validate(request, schema);
+        const problems = Validation.validate(request, schema);
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
@@ -38,7 +56,9 @@ export class ObjectTypeService {
             ontologyRid: Ontology.DEFAULT_RID,
         });
 
-        return { objectType, mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schema) };
+        await this.holocron.initializeObjectType(objectType);
+
+        return { objectType, mappingHealth: Validation.getMappingHealth(objectType, schema) };
     }
 
     // Every live object type the principal can read, by name.
@@ -78,26 +98,61 @@ export class ObjectTypeService {
 
 
 
-    // These object types, by RID: one the principal can't read is left out.
-    async getMany(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
+    // These object types, by RID: one the principal can't read is left out, unless requireAll.
+    async getMany(
+        principal: Principal,
+        rids:      Ontology.ObjectType.Rid[],
+        options:   GetManyOptions = {},
+    ): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
 
-        return this.repository.getMany(principal, rids);
+        const objectTypes = await this.repository.getMany(principal, rids);
+
+        if (options.requireAll && rids.some(rid => !objectTypes[rid]))
+            throw new NotFoundException('Not found');
+
+        return objectTypes;
     }
 
 
 
-    /** The object type, and each property's mapping health against its backing dataset now. */
-    async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response> {
+    // Each one's properties' mapping health against its backing dataset now, by RID.
+    async getMappingHealth(
+        principal:   Principal,
+        objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>,
+    ): Promise<Record<Ontology.ObjectType.Rid, Validation.MappingHealth>> {
+
+        const all         = Object.values(objectTypes);
+        const datasetRids = all.map(objectType => objectType.backingDatasetRid);
+
+        const schemas = await this.catalog.getSchemas(principal, datasetRids);
+
+        return Object.fromEntries(
+            all.map(objectType => [
+                objectType.rid,
+                Validation.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]),
+            ]),
+        );
+    }
+
+
+
+    /** The object type, and each property's mapping health against its backing dataset now unless left out. */
+    async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response>;
+    async get(principal: Principal, rid: Ontology.ObjectType.Rid, options: { includeMappingHealth: false }): Promise<Pick<API.Get.Response, 'objectType'>>;
+    async get(principal: Principal, rid: Ontology.ObjectType.Rid, options: GetOptions = {}): Promise<API.Get.Response | Pick<API.Get.Response, 'objectType'>> {
         const objectType = await this.repository.get(principal, rid);
 
         if (!objectType)
             throw new NotFoundException('Not found');
 
+        if (options.includeMappingHealth === false)
+            return { objectType };
+
         const schemas = await this.catalog.getSchemas(principal, [objectType.backingDatasetRid]);
 
         return { 
             objectType, 
-            mappingHealth: Ontology.Validation.ObjectType.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]) 
+            mappingHealth: Validation.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]) 
         };
     }
 
@@ -110,13 +165,21 @@ export class ObjectTypeService {
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
         const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
-        const problems = Ontology.Validation.ObjectType.validate(request, schemas[request.backingDatasetRid]);
+        const schema = schemas[request.backingDatasetRid];
+        const problems = Validation.validate(request, schema);
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
 
-        await this.repository.replace(principal, rid, request);
+        const { objectType: before } = await this.get(principal, rid, { includeMappingHealth: false });
 
-        return this.get(principal, rid);
+        const objectType = await this.repository.replace(principal, rid, request);
+
+        await this.holocron.replaceObjectType(before, objectType);
+
+        return {
+            objectType,
+            mappingHealth: Validation.getMappingHealth(objectType, schema),
+        };
     }
 }

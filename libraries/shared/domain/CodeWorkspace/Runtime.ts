@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { Stdio } from "../Stdio/Stdio"
-import { CodeTransform } from "../CodeTransform/CodeTransform"
+import { Transform } from "./Transform"
 import { ModuleFunctionPath } from "./ModuleFunctionPath"
 import { Preview as PreviewD } from "./Preview"
 
@@ -19,7 +19,7 @@ export namespace Runtime {
         })
         export type  Request = z.infer<typeof Request>
 
-        export const Response = Stdio.Response.Base.extend({ listing: CodeTransform.Listing })
+        export const Response = Stdio.Response.Base.extend({ listing: Transform.Listing })
         export type  Response = z.infer<typeof Response>
     }
 
