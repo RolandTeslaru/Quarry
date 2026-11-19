@@ -132,6 +132,16 @@ export class GatekeeperService {
 
 
 
+    // Several grants, all or none.
+    public async grantMany(principal: Principal, grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[]): Promise<Gatekeeper.Grant[]> {
+
+        const rows = await this.repository.putMany(principal, grants);
+
+        return rows.map(GatekeeperDB.RoleGrant.toDomain);
+    }
+
+
+
     public async revoke(principal: Principal, rid: Resource.Rid, subject: Gatekeeper.Grant.Subject): Promise<void> {
         await this.repository.revoke(principal, rid, subject);
     }

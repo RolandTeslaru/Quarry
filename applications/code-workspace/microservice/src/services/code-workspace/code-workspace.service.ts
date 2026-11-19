@@ -146,13 +146,13 @@ export class CodeWorkspaceService {
 
     /**
      * These files committed to the workspace's `main` by the principal, and the commit's checks queued, as a push
-     * would: a template's update, a generated file. False if they're already as given, so nothing was committed.
+     * would: a template's update, a generated file, one deleted. False if they're already as given, so nothing was committed.
      */
     @SecurityGate('write')
     async commitFiles(
         principal: Principal.User,
         rid:       CodeWorkspace.Rid,
-        commit:    { message: string; files: Record<string, string> },
+        commit:    { message: string; files: Record<string, string | null> },      // null deletes a file
     ): Promise<boolean> {
 
         const author = await this.identity.me(principal);

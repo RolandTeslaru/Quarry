@@ -1,7 +1,7 @@
 -- 001_initial — the `holocron` schema.
 --
--- What Holocron, the ontology's object storage, keeps in the main database: the edit queue. Its index servers
--- hold the indexes and nothing else. Part of the Ontology application, whose types these rows point at.
+-- What Holocron, the ontology's object storage, keeps in the main database: the edit queue, and each object
+-- type's pipeline. Its index servers hold the indexes and nothing else. Part of the Ontology application, whose types these rows point at.
 --
 -- Living document until launch: schema changes are edits to this file, not new
 -- numbered migrations.
@@ -42,14 +42,39 @@ CREATE TABLE holocron.edit_queue (
     CHECK (kind <> 'delete' OR properties = '{}')               -- a delete names no properties
 );
 
+-- ── pipelines ────────────────────────────────────────────────────────────
+--
+-- Each object type's pipeline (Ontology.Holocron.Pipeline): its versions, and the status of its latest run, which
+-- the UI shows. Written by Holocron only, as the service.
+
+CREATE TABLE holocron.pipeline (
+    object_type_rid  foundations.rid PRIMARY KEY REFERENCES library.resource (rid) ON DELETE CASCADE
+                     CHECK (object_type_rid LIKE 'ri.ontology.main.object-type.%'),
+    latest_version   integer NOT NULL CHECK (latest_version >= 1),     -- the newest committed: the live one, or a replacement
+    merged_dataset_rid foundations.rid NOT NULL CHECK (merged_dataset_rid LIKE 'ri.catalog.main.dataset.%'),   -- the latest version's
+    live_version     integer CHECK (live_version >= 1),                -- the one the index serves: null until a run first succeeds
+    status           text NOT NULL CHECK (status IN ('idle', 'indexing', 'indexed', 'failed')),
+    build_rid        foundations.rid CHECK (build_rid LIKE 'ri.forge.main.build.%'),   -- the latest run's
+    indexed_at       timestamptz,                                       -- when a run last succeeded
+    error            text                                               -- the last failed run's message
+);
+
 -- ── row-level security (gatekeeper/001_initial.sql explains the setup) ─────
 --
--- An edit is read by whoever may read its object type. No policy lets a user write one yet: who may run an
--- action is decided with action submission. Until then only the service appends.
+-- An edit, and a pipeline, are read by whoever may read their object type. No policy lets a user write either:
+-- only the service appends edits, and keeps pipelines.
 
 ALTER TABLE holocron.edit_queue ENABLE ROW LEVEL SECURITY;
 ALTER TABLE holocron.edit_counter ENABLE ROW LEVEL SECURITY;
+ALTER TABLE holocron.pipeline ENABLE ROW LEVEL SECURITY;
 CREATE POLICY read ON holocron.edit_queue FOR SELECT TO quarry_user USING (gatekeeper.can(object_type_rid, 'read'));
+CREATE POLICY read ON holocron.pipeline FOR SELECT TO quarry_user USING (gatekeeper.can(object_type_rid, 'read'));
+
+-- ── durable events Holocron listens to (Ontology.HolocronEventListener) ──
+--
+-- Forge's recipe changes: an object type's latest merge recipe, published, runs its indexation.
+
+INSERT INTO durable.event_listener (topic, queue_name) VALUES ('forge:recipe:changed', 'holocron.recipe-changed');
 
 -- ── the service's roles: holocron_service, holocron_user (foundations.create_service_roles) ──
 SELECT foundations.create_service_roles('holocron', ARRAY[]::text[]);

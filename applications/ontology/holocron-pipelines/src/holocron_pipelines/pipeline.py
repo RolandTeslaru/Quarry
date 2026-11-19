@@ -1,6 +1,6 @@
 from quarry.transforms import Pipeline
 
-from . import object_types
+from . import versions
 
 pipeline = Pipeline()
-pipeline.discover_transforms(object_types)
+pipeline.discover_transforms(versions)
