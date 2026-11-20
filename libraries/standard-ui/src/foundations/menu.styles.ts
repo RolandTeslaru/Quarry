@@ -3,19 +3,23 @@ export const menuContentClasses = `
     border border-popover-border p-1 shadow-xl backdrop-blur-md dark:shadow-black/30 light:shadow-neutral-950/30
 `
 
+// Under the pointer or the arrow keys, an item is tinted grey and keeps its colours, as Blueprint's menus do. Primary
+// is opt-in, an item at a time (variant='primary'), as Blueprint's intent is.
 export const menuItemClasses = `
-    focus:bg-highlight cursor-pointer border border-transparent focus:text-highlight-foreground
+    focus:bg-accent cursor-pointer border border-transparent
+    data-[variant=primary]:focus:bg-highlight data-[variant=primary]:focus:text-highlight-foreground
+    data-[variant=primary]:focus:**:text-highlight-foreground
     data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:text-destructive
     data-[variant=destructive]:focus:bg-destructive/10
     data-[variant=destructive]:*:[svg]:text-destructive
-    not-data-[variant=destructive]:focus:**:text-highlight-foreground gap-1.5 rounded-sm px-1.5 py-1 text-sm
+    gap-1.5 rounded-sm px-1.5 py-1 text-sm
     [&_svg:not([class*='size-'])]:size-4 relative flex items-center outline-hidden select-none
     data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-8 [&_svg]:pointer-events-none
     [&_svg]:shrink-0 [&_svg]:text-accent-foreground/80
 `
 
 export const menuCheckableItemClasses = `
-    focus:bg-highlight border border-transparent focus:text-highlight-foreground focus:**:text-highlight-foreground
+    focus:bg-accent border border-transparent
     relative flex cursor-default
     items-center gap-2 rounded-sm py-1 pr-2 pl-8 text-sm outline-hidden select-none
     data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0
@@ -23,9 +27,8 @@ export const menuCheckableItemClasses = `
 `
 
 export const menuSubTriggerClasses = `
-    focus:bg-highlight focus:text-highlight-foreground border border-transparent data-[state=open]:bg-highlight
-    data-[state=open]:text-highlight-foreground
-    not-data-[variant=destructive]:focus:**:text-highlight-foreground gap-1.5 rounded-sm px-1.5 py-1 text-sm
+    focus:bg-accent border border-transparent data-[state=open]:bg-accent
+    gap-1.5 rounded-sm px-1.5 py-1 text-sm
     [&_svg:not([class*='size-'])]:size-4 flex cursor-default items-center outline-hidden select-none
     data-[inset]:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-accent-foreground/50
 `

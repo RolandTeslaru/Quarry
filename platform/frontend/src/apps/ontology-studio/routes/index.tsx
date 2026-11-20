@@ -106,7 +106,7 @@ function OntologyStudioHome() {
                                 </DropdownMenu.Trigger>
                                 <DropdownMenu.Content align='end' className='w-72'>
                                     {NEW_ITEMS.map(item => (
-                                        <DropdownMenu.Item key={item.title} onSelect={item.open} className='items-start py-1.5'>
+                                        <DropdownMenu.Item key={item.title} variant='primary' onSelect={item.open} className='items-start py-1.5'>
                                             <Icon name={item.icon} className='mt-0.5' />
                                             <span className='flex min-w-0 flex-col gap-0.5'>
                                                 {item.title}
@@ -306,6 +306,7 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                     <Table.Head>Action</Table.Head>
                     <Table.Head>Parameters</Table.Head>
                     <Table.Head>Last updated</Table.Head>
+                    <Table.Head><span className='sr-only'>Actions</span></Table.Head>
                 </Table.Row>
             </Table.Header>
             <Table.Body>
@@ -328,10 +329,39 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                         <Table.Cell>{actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}</Table.Cell>
                         <Table.Cell>{Object.keys(actionType.parameters).length}</Table.Cell>
                         <Table.Cell><DateTime value={actionType.updatedAt} /></Table.Cell>
+                        <Table.Cell className='w-0'>
+                            <ActionTypeMenu actionType={actionType} />
+                        </Table.Cell>
                     </Table.Row>
                 ))}
             </Table.Body>
         </Table.Root>
+    )
+}
+
+interface ActionTypeMenuProps {
+    actionType: Ontology.ActionType
+}
+
+/** What a row offers: executing it, and trashing it. */
+function ActionTypeMenu({ actionType }: ActionTypeMenuProps) {
+    return (
+        <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+                <Button variant='minimal' size='sm' icon='more' aria-label={`${actionType.name} actions`} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align='end' className='w-48'>
+                <DropdownMenu.Item onSelect={() => OntologySDK.dialogs.openExecuteAction(actionType)}>
+                    <Icon name='take-action' />
+                    Execute…
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.openTrashActionType(actionType)}>
+                    <Icon name='trash' />
+                    Move to trash
+                </DropdownMenu.Item>
+            </DropdownMenu.Content>
+        </DropdownMenu.Root>
     )
 }
 

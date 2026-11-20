@@ -26,7 +26,7 @@ namespace DropdownMenu {
     export type Group = React.ComponentProps<typeof DropdownMenuPrimitive.Group>
     export type Item = React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
         inset?: boolean
-        variant?: 'default' | 'destructive'
+        variant?: 'default' | 'primary' | 'destructive'
     }
     export type StaticItem = React.ComponentProps<'div'>
     export type CheckboxItem = React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>
