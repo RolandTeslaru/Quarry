@@ -1,17 +1,17 @@
 import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
-import { Ontology } from '@quarry/shared/domain';
+import { Holocron, Ontology } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { HolocronService } from '../holocron.service';
 
-import API = Ontology.API.Runtime;
+import API = Holocron.API.Generation;
 
 const ObjectTypeRidParam = new ZodPipe(Ontology.ObjectType.Rid);
 
 
-// `/api/ontology/object-types/…/index-versions` for an index job's runtime, with the job's scoped token. Mirrors
-// Ontology.API.Runtime.
+// `/api/ontology/object-types/…/generations` for a generation job's runtime, with the job's scoped token. Mirrors
+// Holocron.API.Generation.
 @Controller('ontology/object-types')
 export class HolocronRuntimeController {
 
@@ -19,38 +19,38 @@ export class HolocronRuntimeController {
 
 
 
-    @Post(':rid/index-versions/open')
+    @Post(':rid/generations/open')
     @HttpCode(200)
-    public openIndexVersion(
+    public openGeneration(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
-    ): Promise<API.OpenIndexVersion.Response> {
+    ): Promise<API.Open.Response> {
 
-        return this.holocron.openIndexVersion(principal, rid);
+        return this.holocron.objectType.openGeneration(principal, rid);
     }
 
 
 
-    @Post(':rid/index-versions/commit')
+    @Post(':rid/generations/commit')
     @HttpCode(204)
-    public async commitIndexVersion(
+    public async commitGeneration(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
-        @Body(new ZodPipe(API.CommitIndexVersion.Request)) body: API.CommitIndexVersion.Request,
+        @Body(new ZodPipe(API.Commit.Request)) body: API.Commit.Request,
     ): Promise<void> {
 
-        await this.holocron.commitIndexVersion(principal, rid, body.inputs);
+        await this.holocron.objectType.commitGeneration(principal, rid, body.source);
     }
 
 
 
-    @Post(':rid/index-versions/abort')
+    @Post(':rid/generations/abort')
     @HttpCode(204)
-    public async abortIndexVersion(
+    public async abortGeneration(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
     ): Promise<void> {
 
-        await this.holocron.abortIndexVersion(principal, rid);
+        await this.holocron.objectType.abortGeneration(principal, rid);
     }
 }
