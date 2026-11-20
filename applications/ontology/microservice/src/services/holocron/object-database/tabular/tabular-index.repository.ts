@@ -142,7 +142,8 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
     // Readers see the old generation or the new one, never between: the edits made while it was built first, so it goes
     // live with them, then Postgres lookup indexes and statistics, then the pointer moves, and the old table and the
-    // loader's login go.
+    // loader's login go. Under the family's lock, the catch-up edits read only once it's taken: an action's edit is
+    // either among them, or its applyEdits waits and lands on this generation.
     @Transactional('service')
     public async commitGeneration(
         principal:        Principal.Service,
@@ -151,13 +152,16 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
         source:           Holocron.API.Generation.Commit.Request['source'],
         lookupColumns:    Ontology.Property.ApiName[],
         primaryKeyColumn: Ontology.Property.ApiName,
-        edits:            Ontology.Edit[],
+        getCatchUpEdits:  () => Promise<Ontology.Edit[]>,
     ): Promise<GenerationTable> {
 
-        const live = await this.getLiveGeneration(principal, resource);
-        const open = await this.getNextGeneration(principal, resource);
+        await this.lockFamily(resource);
 
-        await this.applyEditsTo(open.tableName, primaryKeyColumn, edits);
+        const live         = await this.getLiveGeneration(principal, resource);
+        const open         = await this.getNextGeneration(principal, resource);
+        const catchUpEdits = await getCatchUpEdits();
+
+        await this.applyEditsTo(open.tableName, primaryKeyColumn, catchUpEdits);
         await this.createPgLookupIndexes(open.tableName, lookupColumns);
 
         await sql`analyze ${sql.id(OBJECTS, open.tableName)}`.execute(this.trx);
@@ -191,14 +195,17 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
     // In order, all or none: a create replaces the object, a modify sets the properties it names, a delete removes it.
-    // A type never indexed has no live generation: its first build takes the edits in.
+    // A type never indexed has no live generation: its first build takes the edits in. Under the family's lock, so it
+    // never lands on a generation a commit is replacing.
     @Transactional('service')
     public async applyEdits(
-        principal:  Principal.Service,
+        principal:        Principal.Service,
         resource:         TableFamily,
         primaryKeyColumn: Ontology.Property.ApiName,
         edits:            Ontology.Edit[],
     ): Promise<void> {
+
+        await this.lockFamily(resource);
 
         const live = await this.getLiveGeneration(principal, resource);
 
@@ -206,6 +213,18 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
             return;
 
         await this.applyEditsTo(live.tableName, primaryKeyColumn, edits);
+    }
+
+
+
+
+    // The family's advisory lock, held until this transaction ends. Commits and actions' applies take it first, so
+    // they run one after the other per type.
+    private async lockFamily(family: TableFamily): Promise<void> {
+
+        const key = `${family.prefix}:${family.resourceRid}:${family.branch}`;
+
+        await sql`select pg_advisory_xact_lock(hashtext(${key}))`.execute(this.trx);
     }
 
 

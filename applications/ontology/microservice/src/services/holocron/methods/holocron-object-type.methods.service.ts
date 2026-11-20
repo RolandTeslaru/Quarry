@@ -92,10 +92,11 @@ export class ObjectTypeMethods {
 
         const { objectType } = await this.objectTypes.get(principal, objectTypeRid, { includeMappingHealth: false });
 
-        // Still queued: made while the run built this generation, after it drained the queue, so missing from it.
-        const catchUpEdits = await this.editQueue.list(HOLOCRON, objectTypeRid);
+        // The catch-up edits: still queued, made while the run built this generation, after it drained the queue, so
+        // missing from it. Read by the commit, under the generation's lock.
+        const getCatchUpEdits = () => this.editQueue.list(HOLOCRON, objectTypeRid);
 
-        await this.objectDatabase.commitGeneration(objectType, jobRid, source, catchUpEdits);
+        await this.objectDatabase.commitGeneration(objectType, jobRid, source, getCatchUpEdits);
         await this.pipeline.setIndexed(objectTypeRid);
     }
 
