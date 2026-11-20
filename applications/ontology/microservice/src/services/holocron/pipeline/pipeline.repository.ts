@@ -1,15 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { type Dataset, Ontology } from '@quarry/shared/domain';
+import { type Dataset, Holocron, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { HolocronDB } from '../holocron.db';
 
-import Pipeline = Ontology.Holocron.Pipeline;
+import Pipeline = Holocron.Pipeline;
 import ObjectType = Ontology.ObjectType;
 
 
 // A status change: the status, and the fields that come with it.
 type StatusUpdate = Pick<Pipeline, 'status'> & Partial<Pick<Pipeline, 'buildRid' | 'liveVersion' | 'indexedAt' | 'error'>>;
+
+type BuildRid = NonNullable<Pipeline['buildRid']>;
 
 
 // holocron.pipeline: each object type's pipeline, kept by Holocron's account. Row-level security lets a user read
@@ -88,6 +90,40 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
                 error,
             })
             .where('object_type_rid', '=', objectTypeRid)
+            .execute();
+    }
+
+
+
+    // Its latest version live: the generation job committed it.
+    @Transactional()
+    public async setIndexed(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<void> {
+
+        await this.trx
+            .updateTable('holocron.pipeline')
+            .set(eb => ({
+                status:       'indexed',
+                live_version: eb.ref('latest_version'),
+                indexed_at:   new Date(),
+                error:        null,
+            }))
+            .where('object_type_rid', '=', objectTypeRid)
+            .execute();
+    }
+
+
+
+    // The pipeline whose latest run is this build failed, with why. A build no pipeline runs now: nothing.
+    @Transactional()
+    public async setFailed(principal: Principal, buildRid: BuildRid, error: string | null): Promise<void> {
+
+        await this.trx
+            .updateTable('holocron.pipeline')
+            .set({
+                status: 'failed',
+                error,
+            })
+            .where('build_rid', '=', buildRid)
             .execute();
     }
 

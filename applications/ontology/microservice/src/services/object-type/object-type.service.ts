@@ -61,7 +61,7 @@ export class ObjectTypeService {
 
         // A saved object type always has its pipeline: one whose pipeline fails is deleted again, its name free.
         try {
-            await this.holocron.initializeObjectType(objectType);
+            await this.holocron.objectType.initialize(objectType);
         }
         catch (error) {
             await this.repository.delete(ONTOLOGY, objectType.rid);
@@ -186,7 +186,7 @@ export class ObjectTypeService {
 
         const objectType = await this.repository.replace(principal, rid, request);
 
-        await this.holocron.replaceObjectType(before, objectType);
+        await this.holocron.objectType.replace(before, objectType);
 
         return {
             objectType,

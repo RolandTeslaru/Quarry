@@ -1,23 +1,15 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import axios from 'axios';
-import { Forge, type Ontology, type Stdio } from '@quarry/shared/domain';
+import { Forge, type Stdio } from '@quarry/shared/domain';
 import { requireEnv } from '@quarry/shared/server/env';
 import { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
 import { System } from '@quarry/shared/server/system';
-import type { HolocronRuntimeConfig, PipelineJob } from './pipeline-job';
-import { IndexTransform } from './transforms/index-transform';
-import { MergeTransform } from './transforms/merge-transform';
+import type { HolocronRuntimeConfig } from './pipeline-job';
+import { GenerationTransform } from './transforms/generation-transform';
 
-// The pipeline's predefined transforms, by what a recipe names them.
-const TRANSFORMS: Record<Ontology.Holocron.Transform, (job: PipelineJob) => Promise<void>> = {
-    merge: MergeTransform.run,
-    index: IndexTransform.run,
-};
-
-
-// One job of an object type's pipeline: the transform its recipe names, run with the job's token, which is the
-// runtime's own. A transform that throws fails the job.
+// One generation job: its object type's merged dataset loaded into its next generation, with the job's token, which is
+// the runtime's own. A transform that throws fails the job.
 @Controller()
 export class RuntimeController {
 
@@ -33,7 +25,6 @@ export class RuntimeController {
         const runtimeConfig = recipe.runtimeConfig as HolocronRuntimeConfig;
 
         this.log.info(`Running ${job.rid} (attempt ${job.attempt})`, {
-            transform:     runtimeConfig.transform,
             objectTypeRid: runtimeConfig.objectTypeRid,
         });
 
@@ -42,7 +33,7 @@ export class RuntimeController {
             headers: { authorization: `Bearer ${token}` },
         });
 
-        await TRANSFORMS[runtimeConfig.transform]({
+        await GenerationTransform.run({
             job,
             recipe,
             runtimeConfig,

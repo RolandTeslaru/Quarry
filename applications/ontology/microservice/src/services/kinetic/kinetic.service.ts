@@ -17,8 +17,8 @@ type Properties = Record<Property.ApiName, Property.Value>;
 
 
 // Kinetics: running action types. A run's values are checked against its action type's parameters, made into one
-// edit per object, and handed to Holocron's edit queue, all of them or none. Applying them to the index is
-// Holocron's, and isn't built yet.
+// edit per object, and handed to Holocron, which stores them in its edit queue, all of them or none, then applies
+// them to the object database before the response.
 //
 // Its effects run in order, and effects on the same object become one edit:
 //
@@ -60,7 +60,7 @@ export class KineticService {
             throw new BadRequestException(problems.join('. '));
 
         const drafts = this.generateEditDrafts(principal, actionType, objectTypes, parameters);
-        const edits  = await this.holocron.appendEdits(drafts);
+        const edits  = await this.holocron.appendEdits(objectTypes, drafts);
 
         return { edits };
     }

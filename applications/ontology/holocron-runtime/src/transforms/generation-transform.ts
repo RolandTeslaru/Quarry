@@ -1,17 +1,17 @@
 import { DuckDBInstance } from '@duckdb/node-api';
-import { Foundations, Ontology } from '@quarry/shared/domain';
+import { Foundations, Holocron } from '@quarry/shared/domain';
 import { sendEvent } from '@quarry/shared/server/stdio/stdio-server';
 import { identifier, literal, scan } from '@quarry/integrations/core/duckdb';
 import type { PipelineJob } from '../pipeline-job';
 
-import Runtime = Ontology.API.Runtime;
+import Generation = Holocron.API.Generation;
 
 
-// The index transform (docs/design/ontology-indexer.md §6): the object type's backing dataset read through the job's
-// signed input URLs, and loaded by DuckDB, in one statement, into the next version's table. The version is opened
+// The generation transform (docs/design/ontology-indexer.md §6): the object type's merged dataset read through the job's
+// signed input URLs, and loaded by DuckDB, in one statement, into the next generation's table. The generation is opened
 // here, through a login that may only INSERT into it, then committed here, or aborted if anything fails. A duplicate
 // or null primary key fails the load, and so the job.
-export namespace IndexTransform {
+export namespace GenerationTransform {
 
     export async function run({ job, runtimeConfig, api, catalog }: PipelineJob): Promise<void> {
 
@@ -19,6 +19,7 @@ export namespace IndexTransform {
 
         const inputs           = await catalog.getSignedReadUrls(job.inputs!);   // pinned when it was claimed
         const [backingDataset] = Object.values(inputs);                          // its one input
+        const [[datasetRid, sequence]] = Foundations.getEntries(job.inputs!);
         const urls             = backingDataset.files.map(file => file.url);
 
         // Read with the dataset's schema, whose column types the properties' match (Ontology.Validation): nothing to cast.
@@ -31,8 +32,8 @@ export namespace IndexTransform {
         const instance = await DuckDBInstance.create(':memory:');
         const duckdb   = await instance.connect();
 
-        // The version's table, and a login that may only INSERT into it.
-        const connection = await Runtime.openIndexVersion(api, objectTypeRid);
+        // The generation's table, and a login that may only INSERT into it.
+        const connection = await Generation.open(api, objectTypeRid);
         const dsn        = getDsn(connection);
         const table      = `holocron.${identifier(connection.schema)}.${identifier(connection.table)}`;
 
@@ -52,10 +53,10 @@ export namespace IndexTransform {
                 line:   `Indexed ${row!.Count} objects`,
             });
 
-            await Runtime.commitIndexVersion(api, objectTypeRid, { inputs: job.inputs! });
+            await Generation.commit(api, objectTypeRid, { source: { datasetRid, sequence } });
         }
         catch (error) {
-            await Runtime.abortIndexVersion(api, objectTypeRid);
+            await Generation.abort(api, objectTypeRid);
 
             throw error;
         }
@@ -69,7 +70,7 @@ export namespace IndexTransform {
 
 
 // The tabular database's login, as libpq connection words.
-function getDsn(connection: Runtime.OpenIndexVersion.Response): string {
+function getDsn(connection: Generation.Open.Response): string {
     return [
         `host=${connection.host}`,
         `port=${connection.port}`,

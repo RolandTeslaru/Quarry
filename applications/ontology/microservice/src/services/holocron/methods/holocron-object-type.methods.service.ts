@@ -1,0 +1,181 @@
+import { ForbiddenException, Inject, Injectable, forwardRef } from '@nestjs/common';
+import { type Dataset, type Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { CatalogService } from '@quarry/catalog-microservice';
+import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
+import { ObjectTypeService } from '../../object-type/object-type.service';
+import { EditQueueRepository } from '../edit-queue/edit-queue.repository';
+import { type LiveIndexGeneration, ObjectDatabaseService } from '../object-database/object-database.service';
+import { PipelineService } from '../pipeline/pipeline.service';
+import type { JobConnection } from '../object-database/tabular/tabular-index.repository';
+
+import ObjectType = Ontology.ObjectType;
+
+// Holocron works as the service: whoever asked was checked first, by its own routes or by Kinetics. Its own, not
+// holocron.service.ts's HOLOCRON: that file imports this one.
+const HOLOCRON = Principal.SELF('holocron');
+
+
+// An object type's life in Holocron: its pipeline, its indexation, and its generations, which a generation job's
+// runtime opens and commits with the job's token (write on the object type, from its scope).
+// HolocronService.objectType: a class of its own, so @SecurityGate gates its methods.
+@Injectable()
+export class ObjectTypeMethods {
+
+    constructor(
+        private readonly gatekeeper:     GatekeeperService,             // @SecurityGate's
+        private readonly editQueue:      EditQueueRepository,
+        @Inject(forwardRef(() => ObjectTypeService))                    // it injects Holocron back, for its pipelines
+        private readonly objectTypes:    ObjectTypeService,
+        private readonly catalog:        CatalogService,
+        private readonly pipeline:       PipelineService,
+        private readonly objectDatabase: ObjectDatabaseService,
+    ) {}
+
+
+
+    // A new object type, set up: Holocron's account granted what its pipeline's builds need, then its pipeline.
+    public async initialize(objectType: ObjectType): Promise<void> {
+
+        await this.ensureGrants(objectType);
+        await this.pipeline.initialize(objectType);
+    }
+
+
+
+    // An object type before and after a save: Holocron's account granted on what it reads now, then its pipeline's
+    // replacement.
+    public async replace(before: ObjectType, after: ObjectType): Promise<void> {
+
+        await this.ensureGrants(after);
+        await this.pipeline.createReplacement(before, after);
+    }
+
+
+
+    // Its queued edits into its edits dataset, then its pipeline's latest version started: merge, then generation. Returns
+    // once Forge has the build; its jobs run on the agent.
+    public async startIndexation(objectTypeRid: ObjectType.Rid): Promise<void> {
+
+        const { objectType } = await this.objectTypes.get(HOLOCRON, objectTypeRid, { includeMappingHealth: false });
+
+        await this.drainEditQueue(objectType);
+        await this.pipeline.run(objectType);
+    }
+
+
+
+    // The next generation's empty table, and a login that may only INSERT into it.
+    @SecurityGate('write')
+    public async openGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<JobConnection> {
+
+        this.requireJob(principal);
+
+        const { objectType } = await this.objectTypes.get(principal, objectTypeRid);
+
+        return this.objectDatabase.openGeneration(objectType);
+    }
+
+
+
+    // The generation goes live, built by the token's job from its source dataset, with the edits made while it was
+    // built: its pipeline indexed.
+    @SecurityGate('write')
+    public async commitGeneration(
+        principal:     Principal.User,
+        objectTypeRid: ObjectType.Rid,
+        source:        Holocron.API.Generation.Commit.Request['source'],
+    ): Promise<void> {
+
+        const jobRid = this.requireJob(principal);
+
+        const { objectType } = await this.objectTypes.get(principal, objectTypeRid, { includeMappingHealth: false });
+
+        // Still queued: made while the run built this generation, after it drained the queue, so missing from it.
+        const catchUpEdits = await this.editQueue.list(HOLOCRON, objectTypeRid);
+
+        await this.objectDatabase.commitGeneration(objectType, jobRid, source, catchUpEdits);
+        await this.pipeline.setIndexed(objectTypeRid);
+    }
+
+
+
+    // The open generation dropped, and its login. Cleanup works on a type trashed meanwhile.
+    @SecurityGate('write', { allowTrashed: true })
+    public async abortGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<void> {
+
+        this.requireJob(principal);
+
+        await this.objectDatabase.abortGeneration(objectTypeRid);
+    }
+
+
+
+    public async getLiveGenerations(
+        objectTypeRids: ObjectType.Rid[],
+        branch:         Foundations.Branch,
+    ): Promise<Record<ObjectType.Rid, LiveIndexGeneration | null>> {
+
+        return this.objectDatabase.getLiveGenerations(objectTypeRids, branch);
+    }
+
+
+
+    // A running job's token, never a person's session: its job, from the token's provenance.
+    private requireJob(principal: Principal.User): Forge.Job.Rid {
+
+        const { via, provenance } = principal;
+
+        if (via !== 'forge-job' || provenance?.type !== 'forge-job')
+            throw new ForbiddenException('Only a running job builds an index');
+
+        return provenance.jobRid;
+    }
+
+
+
+    // The queued edits appended to the edits dataset as one version, committed before anything leaves the queue, then
+    // drained. The newest, N, bounds the drain: appends to one object type commit in sequence order, so every edit up to
+    // N is in. Each edit's properties are a JSON string, so one left out stays apart from one set to null. A crash
+    // before the drain appends them again next run; the merge drops duplicate edit RIDs.
+    private async drainEditQueue(objectType: ObjectType): Promise<void> {
+
+        const edits = await this.editQueue.list(HOLOCRON, objectType.rid);
+
+        if (edits.length === 0)
+            return;
+
+        const upTo = edits[edits.length - 1].sequence;
+
+        const path    = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
+        const dataset = await this.catalog.getOrCreateByReference(HOLOCRON, path);
+
+        const rows = edits.map(edit => ({
+            ...edit,
+            properties: JSON.stringify(edit.properties),
+        }));
+
+        await this.catalog.transaction
+            .begin(HOLOCRON, dataset.rid, 'append', { type: 'user-api' })
+            .writeFromJsonToParquet(`edits-${upTo}.parquet`, rows)
+            .commit();
+
+        await this.editQueue.drain(HOLOCRON, objectType.rid, upTo);
+    }
+
+
+
+    // Holocron's account granted what an object type's pipeline needs, in one batch: read on the backing dataset, which
+    // its merge reads, and write on the object type, which its load writes. The service grants them: the object
+    // type's creator may not manage its backing dataset. Granting again changes nothing.
+    private async ensureGrants(objectType: ObjectType): Promise<void> {
+
+        const subject = Holocron.ACCOUNT.GrantSubject;
+
+        await this.gatekeeper.grantMany(HOLOCRON, [
+            { resourceRid: objectType.backingDatasetRid, subject, role: 'viewer' },
+            { resourceRid: objectType.rid,               subject, role: 'editor' },
+        ]);
+    }
+}
