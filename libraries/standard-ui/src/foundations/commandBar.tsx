@@ -77,8 +77,7 @@ const commandBarCommandVariants = cva(
     {
         variants: {
             variant: {
-                default: `text-label-primary hover:bg-highlight hover:text-highlight-foreground
-                    focus:bg-highlight focus:text-highlight-foreground `,
+                default: 'text-label-primary hover:bg-accent focus:bg-accent',
                 disabled: 'text-gray-500 cursor-not-allowed',
             },
         },

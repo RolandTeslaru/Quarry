@@ -92,8 +92,7 @@ const popoverItemVariants = cva(
     {
         variants: {
             variant: {
-                default: `text-label-primary hover:bg-highlight hover:text-highlight-foreground
-                    focus:bg-highlight focus:text-highlight-foreground `,
+                default: 'text-label-primary hover:bg-accent focus:bg-accent',
                 destructive: `text-destructive hover:bg-secondary
                     focus:bg-secondary `,
             },

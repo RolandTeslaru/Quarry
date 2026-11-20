@@ -34,4 +34,18 @@ export class ActionTypeActions extends ActionGroup<OntologySDKImpl> {
             throw error
         }
     }
+
+    /** Executes it with its form’s values: the edits it made. The caller shows why one failed. */
+    public async execute(rid: Ontology.ActionType.Rid, request: Ontology.API.Kinetic.ExecuteAction.Request): Promise<Ontology.Edit[]> {
+        const { edits } = await Ontology.API.Kinetic.executeAction(api, rid, request)
+
+        return edits
+    }
+
+    /** Into the Library's trash, which reports how it went; then out of every list of action types. */
+    public async trash(actionType: Ontology.ActionType): Promise<void> {
+        await LibrarySDK.actions.resource.trash(actionType)
+
+        await this.sdk.invalidate({ queryKey: this.sdk.query.actionTypes.queryKey })
+    }
 }

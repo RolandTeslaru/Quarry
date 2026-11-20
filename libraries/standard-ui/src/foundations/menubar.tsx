@@ -28,7 +28,7 @@ namespace MenubarComponents {
     export type Content = FC<ComponentProps<typeof MenubarPrimitive.Content> & { pointer?: boolean }>
     export type Item = FC<ComponentProps<typeof MenubarPrimitive.Item> & {
         inset?: boolean
-        variant?: 'default' | 'destructive'
+        variant?: 'default' | 'primary' | 'destructive'
     }>
     export type CheckboxItem = FC<ComponentProps<typeof MenubarPrimitive.CheckboxItem>>
     export type RadioItem = FC<ComponentProps<typeof MenubarPrimitive.RadioItem>>
