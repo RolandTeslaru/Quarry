@@ -49,12 +49,13 @@ export class ObjectDatabaseService {
 
 
 
-    // The catch-up edits are those its merged dataset lacks: made after its run drained the queue.
+    // The catch-up edits are those its merged dataset lacks: made after its run drained the queue. Read through
+    // getCatchUpEdits under the generation's lock, so none slips in between the read and the swap.
     public async commitGeneration(
-        objectType:   ObjectType,
-        jobRid:       Forge.Job.Rid,
-        source:       Holocron.API.Generation.Commit.Request['source'],
-        catchUpEdits: Edit[],
+        objectType:      ObjectType,
+        jobRid:          Forge.Job.Rid,
+        source:          Holocron.API.Generation.Commit.Request['source'],
+        getCatchUpEdits: () => Promise<Edit[]>,
     ): Promise<void> {
 
         const index = this.getIndex(objectType.rid);
@@ -67,7 +68,7 @@ export class ObjectDatabaseService {
             source,
             [],
             objectType.primaryKey,
-            catchUpEdits,
+            getCatchUpEdits,
         );
     }
 
