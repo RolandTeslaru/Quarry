@@ -9,9 +9,11 @@ import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.
 import { ObjectTypeModule } from '../object-type/object-type.module';
 import { HolocronService } from './holocron.service';
 import { ObjectTypeMethods } from './methods/holocron-object-type.methods.service';
+import { HolocronController } from './controllers/http.controller';
 import { HolocronRuntimeController } from './controllers/runtime-http.controller';
 import { EditQueueRepository } from './edit-queue/edit-queue.repository';
 import { ObjectDatabaseService } from './object-database/object-database.service';
+import { BackingDatasetUpdatedProcessor } from './listeners/backing-dataset-updated.processor';
 import { JobFailedProcessor } from './listeners/job-failed.processor';
 import { RecipeChangedProcessor } from './listeners/recipe-changed.processor';
 import { PipelineRepository } from './pipeline/pipeline.repository';
@@ -24,17 +26,24 @@ import { TabularIndexRepository } from './object-database/tabular/tabular-index.
     imports:     [
         forwardRef(() => ObjectTypeModule), CatalogModule, CodeWorkspaceModule, ForgeModule, LibraryModule,
         // the durable events it listens to: their queues, relayed and swept, and consumed here (listeners/)
-        DurableModule.registerQueue(Holocron.EventListener.RecipeChanged, Holocron.EventListener.JobFailed),
+        DurableModule.registerQueue(
+            Holocron.EventListener.RecipeChanged,
+            Holocron.EventListener.BackingDatasetUpdated,
+            Holocron.EventListener.JobFailed,
+        ),
         BullModule.registerQueue(
             { name: Holocron.EventListener.RecipeChanged.name },
+            { name: Holocron.EventListener.BackingDatasetUpdated.name },
             { name: Holocron.EventListener.JobFailed.name },
         ),
     ],
     controllers: [
+        // users: an object type's indexation, on request
+        HolocronController,
         // a running generation job's runtime: its login to the object database
         HolocronRuntimeController,
     ],
-    providers:   [TabularIndexDatabase, TabularIndexRepository, EditQueueRepository, ObjectDatabaseService, PipelineRepository, PipelineService, ObjectTypeMethods, HolocronService, RecipeChangedProcessor, JobFailedProcessor],
+    providers:   [TabularIndexDatabase, TabularIndexRepository, EditQueueRepository, ObjectDatabaseService, PipelineRepository, PipelineService, ObjectTypeMethods, HolocronService, RecipeChangedProcessor, BackingDatasetUpdatedProcessor, JobFailedProcessor],
     exports:     [HolocronService],
 })
 export class HolocronModule {}

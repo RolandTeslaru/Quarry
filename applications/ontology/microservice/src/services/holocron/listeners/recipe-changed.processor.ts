@@ -9,7 +9,7 @@ import { PipelineService } from '../pipeline/pipeline.service';
 
 const Listener = Holocron.EventListener.RecipeChanged;
 
-const ACKER = Principal.SELF('holocron.recipe-changed');
+const SERVICE = Principal.SELF('holocron.recipe-changed');
 
 
 // Forge's recipe changes, in the server: an object type's latest version's merge recipe, published, runs its
@@ -39,10 +39,10 @@ export class RecipeChangedProcessor extends JobProcessor<typeof Listener.queue> 
             const pipeline = await this.pipeline.getByMergedDataset(datasetRid);
 
             if (pipeline)
-                await this.holocron.objectType.startIndexation(pipeline.objectTypeRid);
+                await this.holocron.objectType.startIndexation(Holocron.ACCOUNT, pipeline.objectTypeRid);
         }
 
-        await this.outbox.ackAlone(ACKER, Listener.name, [String(raw.id)]);
+        await this.outbox.ackAlone(SERVICE, Listener.name, [String(raw.id)]);
 
         return {};
     }

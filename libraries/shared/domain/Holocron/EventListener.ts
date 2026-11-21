@@ -1,3 +1,4 @@
+import { DurableEvent as CatalogDurableEvent } from "../Catalog/durable-event"
 import { DurableEventListener } from "../Durable/EventListener"
 import { DurableEvent as ForgeDurableEvent } from "../Forge/durable-event"
 
@@ -9,6 +10,12 @@ export namespace EventListener {
     export const RecipeChanged = DurableEventListener.define({
         event: ForgeDurableEvent.RecipeChanged,
         queue: "holocron.recipe-changed",
+    })
+
+    // A dataset has a new version: an object type backed by it, indexed again.
+    export const BackingDatasetUpdated = DurableEventListener.define({
+        event: CatalogDurableEvent.DatasetUpdated,
+        queue: "holocron.backing-dataset-updated",
     })
 
     // A job failed: the pipeline whose latest run it was, failed.

@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
-import { Ontology } from '@quarry/shared/domain';
+import { type Dataset, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
@@ -73,6 +73,11 @@ export class ObjectTypeService {
     }
 
     // Every live object type the principal can read, by name.
+    // The object types backed by this dataset: those an update to it should index again.
+    async listByBackingDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Ontology.ObjectType[]> {
+        return this.repository.listByBackingDataset(principal, datasetRid);
+    }
+
     async list(principal: Principal): Promise<API.List.Response> {
 
         const objectTypes = await this.repository.list(principal);

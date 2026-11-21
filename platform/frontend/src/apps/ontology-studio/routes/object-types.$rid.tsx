@@ -1,9 +1,11 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import { Button } from '@quarry/standard-ui/foundations/button'
 import { Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
+import { useTask } from '@/hooks/useTask'
 import { orNotFound } from '@/utils/loader'
 import { ObjectTypeDatasources } from '../components/ObjectTypeDatasources'
 import { ObjectTypeOverview } from '../components/ObjectTypeOverview'
@@ -55,6 +57,8 @@ function ObjectTypeRoute() {
     // Read by the loader.
     const objectType = objectTypeRequest.data!
 
+    const [indexation, withIndexation] = useTask()
+
     return (
         <App.Overlay>
             <App.Nav>
@@ -64,6 +68,16 @@ function ObjectTypeRoute() {
                         <ResourceBreadcrumbs rid={rid} root={<StudioCrumb />} />
                     </App.Nav.Rows>
                 </App.Nav.Start>
+                <App.Nav.End>
+                    {/* A Forge build of its pipeline; the action toasts how starting it went. */}
+                    <Button
+                        icon='anvil'
+                        loading={indexation.pending}
+                        onClick={withIndexation(() => OntologySDK.actions.objectType.startIndexation(objectType))}
+                    >
+                        Index
+                    </Button>
+                </App.Nav.End>
             </App.Nav>
 
             <App.LeftSidebar className='w-72'>

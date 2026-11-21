@@ -1,6 +1,7 @@
 import { Grant } from "../Gatekeeper/Grant"
 import { InternalUser } from "../Identity/InternalUser"
 import { Project } from "../Library/Project"
+import * as CacheMod         from "./Cache"
 import * as PipelineMod      from "./Pipeline"
 import * as FSMod            from "./FS"
 import * as EventListenerMod from "./EventListener"
@@ -28,6 +29,7 @@ export namespace Holocron {
     // Its repository template, from the repository's root: the shared files, and one per pipeline version.
     export const CODE_WORKSPACE_TEMPLATE_DIRECTORY = "applications/ontology/holocron-pipelines"
 
+    export import Cache         = CacheMod.Cache
     export import Pipeline      = PipelineMod.Pipeline
     export import FS            = FSMod.FS
     export import EventListener = EventListenerMod.EventListener
