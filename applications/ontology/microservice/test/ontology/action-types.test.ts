@@ -1,10 +1,13 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import { type Dataset, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 import API = Ontology.API.ActionType;
+
+type Changes = Partial<z.input<typeof API.Create.Request>>;
 
 
 // Action types: an object type's ways to change its objects, checked against it when saved.
@@ -22,7 +25,7 @@ describe('action types', () => {
         projectRid = await harness.createProject(user);
         entities = await harness.createDataset(user, projectRid, 'entities', 'node_id,name,valuation\ne1,Acme,1.5\n');
 
-        const created = await harness.objectTypes.create(user, {
+        const created = await harness.objectTypes.create(user, Ontology.API.ObjectType.Create.Request.parse({
             parentRid:         projectRid,
             name:              'Offshore Entity',
             description:       null,
@@ -37,7 +40,7 @@ describe('action types', () => {
                 name:      { displayName: 'Name', description: null, type: 'string', column: 'name' },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', column: 'valuation' },
             },
-        });
+        }));
 
         objectType = created.objectType;
     });
@@ -49,17 +52,17 @@ describe('action types', () => {
 
 
     // "Create Offshore Entity": a generated primary key, the name and valuation from the form. Its names are its own.
-    function request(changes: Partial<API.Create.Request> = {}): API.Create.Request {
+    // Parsed, as the controller would.
+    function request(changes: Changes = {}): API.Create.Request {
 
         const apiName = `createEntity${Math.floor(Math.random() * 1e9)}`;
 
-        return {
+        return API.Create.Request.parse({
             parentRid:     projectRid,
             name:          apiName,
             description:   null,
             apiName,
             ui:            { icon: 'send-message', color: 'blue' },
-            objectTypeRid: objectType.rid,
             parameters: {
                 name:      { displayName: 'Name', description: null, type: 'string', required: true },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', required: false },
@@ -74,17 +77,23 @@ describe('action types', () => {
                 },
             }],
             ...changes,
-        };
+        });
     }
 
 
 
     // "Rename Offshore Entity": the entity picked, its name from the form.
-    function modify(objectRequired = true): Partial<API.Create.Request> {
+    function modify(objectRequired = true): Changes {
         return {
             parameters: {
-                entity: { displayName: 'Entity', description: null, type: 'object', required: objectRequired },
-                name:   { displayName: 'Name', description: null, type: 'string', required: true },
+                entity: {
+                    displayName:   'Entity',
+                    description:   null,
+                    type:          'objectRef',
+                    objectTypeRid: objectType.rid,
+                    required:      objectRequired,
+                },
+                name: { displayName: 'Name', description: null, type: 'string', required: true },
             },
             effects: [{
                 kind:            'modify',
@@ -104,15 +113,14 @@ describe('action types', () => {
         const { actionType } = await harness.actionTypes.create(user, created);
 
         expect(actionType).toMatchObject({
-            type:          'action-type',
-            name:          created.name,
-            parentRid:     projectRid,
-            ontologyRid:   Ontology.DEFAULT_RID,
-            objectTypeRid: objectType.rid,
-            effects:       created.effects,
+            type:        'action-type',
+            name:        created.name,
+            parentRid:   projectRid,
+            ontologyRid: Ontology.DEFAULT_RID,
+            effects:     created.effects,
         });
         expect(Object.keys(actionType.parameters)).toEqual(['name', 'valuation']);
-        expect(await harness.actionTypes.get(user, actionType.rid)).toEqual({ actionType });
+        expect(await harness.actionTypes.get(user, actionType.rid)).toEqual({ actionType, objectTypeRids: [objectType.rid] });
     });
 
     it('is listed with every action type its reader can see, and under its object type', async () => {
@@ -165,22 +173,22 @@ describe('action types', () => {
         const { parameters } = modify();
         const { effects: [create] } = request();
 
-        const rename: Ontology.ActionType.Effect = {
+        const rename = Ontology.ActionType.Effect.Schema.parse({
             kind:            'modify',
             objectTypeRid:   objectType.rid,
             objectParameter: 'entity',
             mappings: {
                 name: { from: 'parameter', parameter: 'name' },
             },
-        };
-        const revalue: Ontology.ActionType.Effect = {
+        });
+        const revalue = Ontology.ActionType.Effect.Schema.parse({
             kind:            'modify',
             objectTypeRid:   objectType.rid,
             objectParameter: 'entity',
             mappings: {
                 valuation: { from: 'static', value: 0 },
             },
-        };
+        });
 
         const { actionType } = await harness.actionTypes.create(user, request({ parameters, effects: [rename, revalue] }));
 

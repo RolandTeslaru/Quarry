@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import { type Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OntologyHarness } from '../support/ontology-fixtures';
@@ -48,8 +49,13 @@ describe('link types', () => {
         await harness.stop();
     });
 
-    async function createObjectType(name: string, backingDatasetRid: Dataset.Rid, properties: Ontology.ObjectType['properties'], primaryKey: string): Promise<Ontology.ObjectType> {
-        const { objectType } = await harness.objectTypes.create(user, {
+    async function createObjectType(
+        name:              string,
+        backingDatasetRid: Dataset.Rid,
+        properties:        z.input<typeof Ontology.ObjectType.Schema.shape.properties>,
+        primaryKey:        string,
+    ): Promise<Ontology.ObjectType> {
+        const { objectType } = await harness.objectTypes.create(user, Ontology.API.ObjectType.Create.Request.parse({
             parentRid:         projectRid,
             name,
             description:       null,
@@ -60,19 +66,33 @@ describe('link types', () => {
             primaryKey,
             titleProperty:     primaryKey,
             properties,
-        });
+        }));
 
         return objectType;
     }
 
     /** A side of a link: from this object type, named this, leading to one object or many. */
     function side(objectType: Ontology.ObjectType, apiName: string, cardinality: Ontology.LinkType.Side.Cardinality): Ontology.LinkType.Side {
-        return { objectTypeRid: objectType.rid, displayName: apiName, apiName, cardinality };
+        return Ontology.LinkType.Side.Schema.parse({
+            objectTypeRid: objectType.rid,
+            displayName:   apiName,
+            apiName,
+            cardinality,
+        });
     }
 
-    /** Named after its sides: names are unique in a folder, and these object types have many links. */
-    function request(sides: Ontology.LinkType['sides'], backing: Ontology.LinkType.Backing): Ontology.API.LinkType.Create.Request {
-        return { parentRid: projectRid, name: `${sides.a.apiName} ↔ ${sides.b.apiName}`, description: null, sides, backing };
+    /** Named after its sides: names are unique in a folder, and these object types have many links. Parsed, as the controller would. */
+    function request(
+        sides:   Ontology.LinkType['sides'],
+        backing: z.input<typeof Ontology.LinkType.Backing.Schema>,
+    ): Ontology.API.LinkType.Create.Request {
+        return Ontology.API.LinkType.Create.Request.parse({
+            parentRid:   projectRid,
+            name:        `${sides.a.apiName} ↔ ${sides.b.apiName}`,
+            description: null,
+            sides,
+            backing,
+        });
     }
 
     it("by a foreign key: named after its object types, listed from both, its lineage from both", async () => {

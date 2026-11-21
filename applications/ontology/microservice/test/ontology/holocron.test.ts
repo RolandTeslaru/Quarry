@@ -5,12 +5,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Dataset, Forge, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { HOLOCRON, HolocronService } from '@quarry/ontology-microservice/services/holocron/holocron.service';
-import { TabularIndexRepository } from '@quarry/ontology-microservice/services/holocron/tabular/tabular-index.repository';
+import { TabularIndexRepository } from '@quarry/ontology-microservice/services/holocron/object-database/tabular/tabular-index.repository';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 const MAIN = Foundations.MAIN_BRANCH;
 
-/** Holocron as an index job's runtime uses it, with the job's token: an object type's next version opened, committed, aborted. */
+/** Holocron as a generation job's runtime uses it, with the job's token: an object type's next generation opened, committed, aborted. */
 describe('Holocron, for index jobs', () => {
 
     let harness: OntologyHarness;
@@ -38,7 +38,7 @@ describe('Holocron, for index jobs', () => {
 
     async function createObjectType(): Promise<Ontology.ObjectType> {
         const apiName = `OffshoreEntity${Math.floor(Math.random() * 1e9)}`;
-        const { objectType } = await harness.objectTypes.create(user, {
+        const { objectType } = await harness.objectTypes.create(user, Ontology.API.ObjectType.Create.Request.parse({
             parentRid:         projectRid,
             name:              apiName,
             description:       null,
@@ -53,12 +53,12 @@ describe('Holocron, for index jobs', () => {
                 name:      { displayName: 'Name', description: null, type: 'string', column: 'name' },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', column: 'valuation' },
             },
-        });
+        }));
 
         return objectType;
     }
 
-    // As an index job's runtime: the user's token, minted for the job.
+    // As a generation job's runtime: the user's token, minted for the job.
     function asJob(jobRid = Forge.Job.createRid()): Principal.User {
         return {
             ...user,
@@ -73,12 +73,12 @@ describe('Holocron, for index jobs', () => {
 
 
 
-    it("opens the next version as a table of its properties, keyed by its primary key, and hands the job a login to it", async () => {
+    it("opens the next generation as a table of its properties, keyed by its primary key, and hands the job a login to it", async () => {
         const objectType = await createObjectType();
         const job = asJob();
 
-        const connection = await holocron.openIndexVersion(job, objectType.rid);
-        const open = await tabular.getNextVersion(HOLOCRON, getIndex(objectType));
+        const connection = await holocron.objectType.openGeneration(job, objectType.rid);
+        const open = await tabular.getNextGeneration(HOLOCRON, getIndex(objectType));
 
         const { rows: columns } = await sql<{ column_name: string; data_type: string }>`
             select column_name, data_type from information_schema.columns
@@ -94,43 +94,43 @@ describe('Holocron, for index jobs', () => {
             { column_name: 'valuation', data_type: 'double precision' },
         ]);
         expect(key).toEqual([{ column_name: 'nodeId' }]);
-        expect(await holocron.getLiveIndexVersions([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
+        expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
     });
 
-    it("commits: the version is live, built by the token's job — the next open is the version after it", async () => {
+    it("commits: the generation is live, built by the token's job — the next open is the generation after it", async () => {
         const objectType = await createObjectType();
         const jobRid = Forge.Job.createRid();
         const job = asJob(jobRid);
 
-        await holocron.openIndexVersion(job, objectType.rid);
-        await holocron.commitIndexVersion(job, objectType.rid, { [entities]: 1 as Dataset.Sequence });
+        await holocron.objectType.openGeneration(job, objectType.rid);
+        await holocron.objectType.commitGeneration(job, objectType.rid, { datasetRid: entities, sequence: 1 as Dataset.Sequence });
 
-        expect(await holocron.getLiveIndexVersions([objectType.rid], MAIN)).toEqual({ [objectType.rid]: { version: 1, jobRid } });
+        expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: { generation: 1, jobRid } });
 
-        const next = await holocron.openIndexVersion(job, objectType.rid);
+        const next = await holocron.objectType.openGeneration(job, objectType.rid);
 
-        expect(next.table).toBe((await tabular.getNextVersion(HOLOCRON, getIndex(objectType))).tableName);
-        expect(next.table).toMatch(/_v2$/);
+        expect(next.table).toBe((await tabular.getNextGeneration(HOLOCRON, getIndex(objectType))).tableName);
+        expect(next.table).toMatch(/_g2$/);
     });
 
-    it('aborts: the open version is dropped, so the same version opens again', async () => {
+    it('aborts: the open generation is dropped, so the same generation opens again', async () => {
         const objectType = await createObjectType();
         const job = asJob();
 
-        const first = await holocron.openIndexVersion(job, objectType.rid);
+        const first = await holocron.objectType.openGeneration(job, objectType.rid);
 
-        await holocron.abortIndexVersion(job, objectType.rid);
+        await holocron.objectType.abortGeneration(job, objectType.rid);
 
-        expect(await holocron.getLiveIndexVersions([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
+        expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
 
-        const again = await holocron.openIndexVersion(job, objectType.rid);
+        const again = await holocron.objectType.openGeneration(job, objectType.rid);
 
         expect(again.table).toBe(first.table);
     });
 
-    it("refuses anyone but a running job: a person's own session can't open a version", async () => {
+    it("refuses anyone but a running job: a person's own session can't open a generation", async () => {
         const objectType = await createObjectType();
 
-        await expect(holocron.openIndexVersion(user, objectType.rid)).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(holocron.objectType.openGeneration(user, objectType.rid)).rejects.toBeInstanceOf(ForbiddenException);
     });
 });
