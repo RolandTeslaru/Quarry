@@ -80,11 +80,15 @@ CREATE POLICY holocron_account ON holocron.edit_queue   FOR ALL TO quarry_user U
 CREATE POLICY holocron_account ON holocron.edit_counter FOR ALL TO quarry_user USING (holocron.i_am_holocron()) WITH CHECK (holocron.i_am_holocron());
 CREATE POLICY holocron_account ON holocron.pipeline     FOR ALL TO quarry_user USING (holocron.i_am_holocron()) WITH CHECK (holocron.i_am_holocron());
 
--- ── durable events Holocron listens to (Ontology.HolocronEventListener) ──
+-- ── durable events Holocron listens to (Holocron.EventListener) ──
 --
--- Forge's recipe changes: an object type's latest merge recipe, published, runs its indexation.
+-- Forge's recipe changes: an object type's latest merge recipe, published, runs its indexation. Its failed jobs: the
+-- pipeline whose latest run it was, failed. Catalog's dataset updates, every one: a new version of an object type's
+-- backing dataset runs its indexation.
 
 INSERT INTO durable.event_listener (topic, queue_name) VALUES ('forge:recipe:changed', 'holocron.recipe-changed');
+INSERT INTO durable.event_listener (topic, queue_name) VALUES ('forge:job:failed', 'holocron.job-failed');
+INSERT INTO durable.event_listener (topic, queue_name) VALUES ('catalog:dataset:updated', 'holocron.backing-dataset-updated');
 
 -- ── the service's roles: holocron_service, holocron_user (foundations.create_service_roles) ──
 SELECT foundations.create_service_roles('holocron', ARRAY[]::text[]);

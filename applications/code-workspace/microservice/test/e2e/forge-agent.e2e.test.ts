@@ -148,9 +148,9 @@ describe('a real ForgeAgent', () => {
                 outputs[name] = datasets[name];
 
             recipes.push({
-                runtimeConfig:     Forge.Recipe.RuntimeConfig.parse({ type: 'code-workspace', ...code, transform: `pkg.${shape.name}.${shape.name}`, inputs, outputs }),
+                runtimeConfig:     Forge.Runtime.Config.parse({ type: 'code-workspace', ...code, transform: `pkg.${shape.name}.${shape.name}`, inputMapping: inputs, outputMapping: outputs }),
                 inputDatasetRids:  Object.values(inputs),
-                dependencies:      {},
+                dependencies:      { [code.workspaceRid]: 'read' },  // the job clones the workspace: its producer here is the project
                 outputs: Object.fromEntries(Object.values(outputs).map((datasetRid) => [datasetRid, { kind: 'dataset' as const, transaction: { type: 'snapshot' as const } }])),
                 compute:           { cpuCores: 1, memoryGb: 4 },
             });

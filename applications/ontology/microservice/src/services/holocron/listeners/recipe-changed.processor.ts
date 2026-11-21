@@ -1,15 +1,15 @@
 import { Processor } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
-import { type Durable, Foundations, Ontology } from '@quarry/shared/domain';
+import { type Durable, Foundations, Holocron } from '@quarry/shared/domain';
 import { JobProcessor } from '@quarry/shared/server/queue';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { HolocronService } from '../holocron.service';
 import { PipelineService } from '../pipeline/pipeline.service';
 
-const Listener = Ontology.HolocronEventListener.RecipeChanged;
+const Listener = Holocron.EventListener.RecipeChanged;
 
-const ACKER = Principal.SELF('holocron.recipe-changed');
+const SERVICE = Principal.SELF('holocron.recipe-changed');
 
 
 // Forge's recipe changes, in the server: an object type's latest version's merge recipe, published, runs its
@@ -39,10 +39,10 @@ export class RecipeChangedProcessor extends JobProcessor<typeof Listener.queue> 
             const pipeline = await this.pipeline.getByMergedDataset(datasetRid);
 
             if (pipeline)
-                await this.holocron.runObjectTypeIndexation(pipeline.objectTypeRid);
+                await this.holocron.objectType.startIndexation(Holocron.ACCOUNT, pipeline.objectTypeRid);
         }
 
-        await this.outbox.ackAlone(ACKER, Listener.name, [String(raw.id)]);
+        await this.outbox.ackAlone(SERVICE, Listener.name, [String(raw.id)]);
 
         return {};
     }

@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import { type Dataset, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { EditQueueRepository } from '@quarry/ontology-microservice/services/holocron/edit-queue/edit-queue.repository';
@@ -8,6 +9,7 @@ import { KineticService } from '@quarry/ontology-microservice/services/kinetic/k
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 import ActionType = Ontology.ActionType;
+import ExecuteAction = Ontology.API.Kinetic.ExecuteAction;
 
 
 // Kinetics: an action type run with the form's values, its edits stored in the edit queue.
@@ -38,7 +40,7 @@ describe('running an action type', () => {
     // Its own object type for each test: its queue starts empty, at 1.
     async function createObjectType(): Promise<Ontology.ObjectType> {
         const apiName = `OffshoreEntity${Math.floor(Math.random() * 1e9)}`;
-        const { objectType } = await harness.objectTypes.create(user, {
+        const { objectType } = await harness.objectTypes.create(user, Ontology.API.ObjectType.Create.Request.parse({
             parentRid:         projectRid,
             name:              apiName,
             description:       null,
@@ -53,31 +55,41 @@ describe('running an action type', () => {
                 name:      { displayName: 'Name', description: null, type: 'string', column: 'name' },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', column: 'valuation' },
             },
-        });
+        }));
 
         return objectType;
     }
 
 
 
+    // Parsed, as the controller would.
     async function createActionType(
-        objectType: Ontology.ObjectType,
-        parameters: ActionType['parameters'],
-        effects:    ActionType.Effect[],
+        parameters: z.input<typeof ActionType.Schema.shape.parameters>,
+        effects:    z.input<typeof ActionType.Effect.Schema>[],
     ): Promise<ActionType> {
         const apiName = `act${Math.floor(Math.random() * 1e9)}`;
-        const { actionType } = await harness.actionTypes.create(user, {
-            parentRid:     projectRid,
-            name:          apiName,
-            description:   null,
+        const { actionType } = await harness.actionTypes.create(user, Ontology.API.ActionType.Create.Request.parse({
+            parentRid:   projectRid,
+            name:        apiName,
+            description: null,
             apiName,
-            ui:            { icon: 'send-message', color: 'blue' },
-            objectTypeRid: objectType.rid,
+            ui:          { icon: 'send-message', color: 'blue' },
             parameters,
             effects,
-        });
+        }));
 
         return actionType;
+    }
+
+
+
+    // The form's values, parsed as the controller would.
+    function execute(
+        principal:  Principal.User,
+        actionType: ActionType,
+        parameters: z.input<typeof ExecuteAction.Request>['parameters'],
+    ): Promise<ExecuteAction.Response> {
+        return kinetic.executeAction(principal, actionType.rid, ExecuteAction.Request.parse({ parameters }));
     }
 
 
@@ -85,7 +97,6 @@ describe('running an action type', () => {
     // "Register entity": a generated key, its name and valuation from the form.
     function register(objectType: Ontology.ObjectType): Promise<ActionType> {
         return createActionType(
-            objectType,
             {
                 name:      { displayName: 'Name', description: null, type: 'string', required: true },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', required: false },
@@ -107,9 +118,14 @@ describe('running an action type', () => {
     // "Revalue entity": the entity picked, its valuation from the form and its name fixed, in two effects.
     function revalue(objectType: Ontology.ObjectType): Promise<ActionType> {
         return createActionType(
-            objectType,
             {
-                entity:    { displayName: 'Entity', description: null, type: 'object', required: true },
+                entity: {
+                    displayName:   'Entity',
+                    description:   null,
+                    type:          'objectRef',
+                    objectTypeRid: objectType.rid,
+                    required:      true,
+                },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', required: false },
             },
             [
@@ -139,7 +155,7 @@ describe('running an action type', () => {
         const objectType = await createObjectType();
         const actionType = await register(objectType);
 
-        const { edits } = await kinetic.executeAction(user, actionType.rid, { parameters: { name: 'Acme', valuation: 1.5 } });
+        const { edits } = await execute(user, actionType, { name: 'Acme', valuation: 1.5 });
 
         expect(edits).toHaveLength(1);
         expect(edits[0]).toMatchObject({
@@ -150,7 +166,7 @@ describe('running an action type', () => {
             properties:    { name: 'Acme', valuation: 1.5 },
             createdBy:     user.userRid,
         });
-        expect(edits[0].properties.nodeId).toBe(edits[0].primaryKey);
+        expect(edits[0].properties).toHaveProperty('nodeId', edits[0].primaryKey);
         expect(await editQueue.list(HOLOCRON, objectType.rid)).toEqual(edits);
     });
 
@@ -158,8 +174,8 @@ describe('running an action type', () => {
         const objectType = await createObjectType();
         const actionType = await revalue(objectType);
 
-        const given = await kinetic.executeAction(user, actionType.rid, { parameters: { entity: 'e1', valuation: null } });
-        const left  = await kinetic.executeAction(user, actionType.rid, { parameters: { entity: 'e2' } });
+        const given = await execute(user, actionType, { entity: 'e1', valuation: null });
+        const left  = await execute(user, actionType, { entity: 'e2' });
 
         expect(given.edits).toEqual([expect.objectContaining({ primaryKey: 'e1', kind: 'modify', properties: { valuation: null, name: 'Revalued' } })]);
         expect(left.edits).toEqual([expect.objectContaining({ primaryKey: 'e2', kind: 'modify', properties: { name: 'Revalued' } })]);
@@ -171,9 +187,9 @@ describe('running an action type', () => {
         const onFirst = await register(first);
         const onSecond = await register(second);
 
-        const a = await kinetic.executeAction(user, onFirst.rid, { parameters: { name: 'Acme' } });
-        const b = await kinetic.executeAction(user, onSecond.rid, { parameters: { name: 'Globex' } });
-        const c = await kinetic.executeAction(user, onFirst.rid, { parameters: { name: 'Initech' } });
+        const a = await execute(user, onFirst, { name: 'Acme' });
+        const b = await execute(user, onSecond, { name: 'Globex' });
+        const c = await execute(user, onFirst, { name: 'Initech' });
 
         expect([a, b, c].map(({ edits }) => edits[0].sequence)).toEqual([1, 1, 2]);
     });
@@ -182,7 +198,7 @@ describe('running an action type', () => {
         const objectType = await createObjectType();
         const actionType = await register(objectType);
 
-        const refused = kinetic.executeAction(user, actionType.rid, { parameters: { valuation: 'high', colour: 'blue' } });
+        const refused = execute(user, actionType, { valuation: 'high', colour: 'blue' });
 
         await expect(refused).rejects.toBeInstanceOf(BadRequestException);
         await expect(refused).rejects.toThrow(/colour isn't one of its parameters.*name is required.*valuation must be a double/);
@@ -194,7 +210,7 @@ describe('running an action type', () => {
         const actionType = await register(objectType);
         const stranger = await harness.createUser('member');
 
-        await expect(kinetic.executeAction(stranger, actionType.rid, { parameters: { name: 'Acme' } })).rejects.toBeInstanceOf(NotFoundException);
+        await expect(execute(stranger, actionType, { name: 'Acme' })).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('runs through the main server, as browsers do', async () => {
@@ -204,6 +220,9 @@ describe('running an action type', () => {
 
         const { edits } = await Ontology.API.Kinetic.executeAction(api, actionType.rid, { parameters: { name: 'Acme' } });
 
-        expect(edits).toEqual([expect.objectContaining({ kind: 'create', properties: { name: 'Acme' } })]);
+        expect(edits).toEqual([expect.objectContaining({
+            kind:       'create',
+            properties: { name: 'Acme', nodeId: expect.any(String) },      // the generated key is a property too
+        })]);
     });
 });

@@ -1,4 +1,4 @@
-import { Ontology } from '@quarry/shared/domain'
+import { Holocron, Ontology } from '@quarry/shared/domain'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { api, describeError, errorMessage } from '@/SDKs/api'
@@ -65,6 +65,21 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         catch (error) {
             this.log.error('create failed', describeError(error))
             NotificationSDK.toast.error("Couldn't create object type", { description: errorMessage(error) })
+
+            throw error
+        }
+    }
+
+    /** Its queued edits written, then its pipeline's build started in Forge: resolves once Forge has the build. */
+    public async startIndexation(objectType: Ontology.ObjectType): Promise<void> {
+        try {
+            await Holocron.API.Indexation.start(api, objectType.rid)
+
+            NotificationSDK.toast.success(`Indexing ${objectType.name}`, { description: 'Forge is building its pipeline.' })
+        }
+        catch (error) {
+            this.log.error('startIndexation failed', describeError(error))
+            NotificationSDK.toast.error(`Couldn't index ${objectType.name}`, { description: errorMessage(error) })
 
             throw error
         }

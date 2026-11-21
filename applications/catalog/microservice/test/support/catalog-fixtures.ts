@@ -9,7 +9,6 @@ import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { CatalogModule } from '@quarry/catalog-microservice/catalog/catalog.module';
 import { CatalogService } from '@quarry/catalog-microservice/catalog/catalog.service';
-import { CatalogStorage } from '@quarry/catalog-microservice/catalog/storage/catalog-storage.service';
 import { TransactionService } from '@quarry/catalog-microservice/transaction/transaction.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 
@@ -25,7 +24,6 @@ class CatalogTestModule {}
 export class CatalogHarness {
 
     public readonly catalog: CatalogService;
-    public readonly storage: CatalogStorage;
     public readonly transaction: TransactionService;
     public readonly library: LibraryService;
 
@@ -34,7 +32,6 @@ export class CatalogHarness {
         private readonly owner: Kysely<unknown>,
     ) {
         this.catalog = app.get(CatalogService);
-        this.storage = app.get(CatalogStorage);
         this.transaction = app.get(TransactionService);
         this.library = app.get(LibraryService);
     }

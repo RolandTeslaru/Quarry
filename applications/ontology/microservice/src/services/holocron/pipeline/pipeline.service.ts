@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { ConflictException, Injectable } from '@nestjs/common';
-import { CodeWorkspace, type Dataset, Forge, Foundations, Ontology } from '@quarry/shared/domain';
+import { CodeWorkspace, type Dataset, Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { CatalogService } from '@quarry/catalog-microservice';
@@ -9,16 +9,15 @@ import { CodeWorkspaceService, RepositoryTemplate } from '@quarry/code-workspace
 import { ForgeService } from '@quarry/forge-microservice';
 import { PipelineRepository } from './pipeline.repository';
 
-import Holocron = Ontology.Holocron;
-import Version = Ontology.Holocron.Pipeline.Version;
+import Version = Holocron.Pipeline.Version;
 import ObjectType = Ontology.ObjectType;
 
-type IndexConfig = Extract<Forge.Runtime.Config, { type: 'holocron' }>;
+type GenerationConfig = Extract<Forge.Runtime.Config, { type: 'holocron' }>;
 
 const TEMPLATE_DIRECTORY = path.join(REPOSITORY_ROOT, Holocron.CODE_WORKSPACE_TEMPLATE_DIRECTORY);
 
-// An index job's machine: it streams the merged dataset into the tabular database.
-const INDEX_COMPUTE: Forge.Recipe.Compute = { cpuCores: 1, memoryGb: 4 };
+// A generation job's machine: it streams the merged dataset into the tabular database.
+const GENERATION_COMPUTE: Forge.Recipe.Compute = { cpuCores: 1, memoryGb: 4 };
 
 
 
@@ -30,10 +29,10 @@ const INDEX_COMPUTE: Forge.Recipe.Compute = { cpuCores: 1, memoryGb: 4 };
 //                      pipeline kept (holocron.pipeline), never run yet.
 //   createReplacement  its next version, beside the live one, when a save changed what the pipeline reads.
 //   run                the latest version run, as one Forge build of two jobs: merge (the Code Workspace
-//                      runtime) writes v<N>/merged, then index (Holocron's runtime) copies it into the object type's
-//                      next index version in the tabular database. A replacement's index is its takeover.
+//                      runtime) writes v<N>/merged, then generation (Holocron's runtime) copies it into the object
+//                      type's next generation in the object database. A replacement's first generation is its takeover.
 //
-// Each version is two recipes: merge, published by the workspace's check run, and index, published here with the
+// Each version is two recipes: merge, published by the workspace's check run, and generation, published here with the
 // object type as its producer, so the check run's next publish doesn't drop it. Both run as Holocron's account, which
 // HolocronService grants what they read and write before a pipeline is made.
 //
@@ -89,7 +88,7 @@ export class PipelineService {
 
 
 
-    // The latest version run: its merge, then its index, as one Forge build. 409 if the object type has no pipeline.
+    // The latest version run: its merge, then its generation job, as one Forge build. 409 if the object type has no pipeline.
     public async run(objectType: ObjectType): Promise<void> {
 
         const pipeline = await this.repository.get(Holocron.ACCOUNT, objectType.rid);
@@ -97,7 +96,8 @@ export class PipelineService {
         if (!pipeline)
             throw new ConflictException(`${objectType.apiName} has no pipeline to run`);
 
-        // Forced: only datasets go stale, so an unforced build would drop the index job, whose output is the object type.
+        // Forced: only datasets go stale, so an unforced build would drop the generation job, whose output is the object
+        // type.
         const request = Forge.API.CreateBuild.Request.parse({
             forceBuild: true,
             target: {
@@ -113,6 +113,20 @@ export class PipelineService {
             buildRid: build.rid,
             error:    null,
         });
+    }
+
+
+
+    // Its latest version went live: the generation job committed it (HolocronService.objectType.commitGeneration).
+    public async setIndexed(objectTypeRid: ObjectType.Rid): Promise<void> {
+        await this.repository.setIndexed(Holocron.ACCOUNT, objectTypeRid);
+    }
+
+
+
+    // A job of a run failed (Forge's JobFailed): its pipeline failed, with the job's message, if that run is its latest.
+    public async setFailed(job: Forge.Job): Promise<void> {
+        await this.repository.setFailed(Holocron.ACCOUNT, job.buildRid, job.failure?.message ?? null);
     }
 
 
@@ -146,7 +160,7 @@ export class PipelineService {
 
 
 
-    // The version's file committed, replacing the last version's, and its index recipe published.
+    // The version's file committed, replacing the last version's, and its generation recipe published.
     private async commitVersion(
         objectType: ObjectType,
         version:    Version,
@@ -171,15 +185,15 @@ export class PipelineService {
 
         await this.codeWorkspaces.commitFiles(Holocron.ACCOUNT, workspace, { message, files });
 
-        await this.publishIndexRecipe(objectType, mergedRid);
+        await this.publishGenerationRecipe(objectType, mergedRid);
     }
 
 
 
-    // The object type's one recipe: v<N>/merged, whose columns are its properties, into its next index version.
-    private async publishIndexRecipe(objectType: ObjectType, mergedRid: Dataset.Rid): Promise<void> {
+    // The object type's one recipe: v<N>/merged, whose columns are its properties, into its next generation.
+    private async publishGenerationRecipe(objectType: ObjectType, mergedRid: Dataset.Rid): Promise<void> {
 
-        const properties: IndexConfig['properties'] = Object.fromEntries(
+        const properties: GenerationConfig['properties'] = Object.fromEntries(
             Foundations.getEntries(objectType.properties).map(([apiName, property]) => [
                 apiName,
                 { type: property.type, column: apiName },
@@ -189,14 +203,13 @@ export class PipelineService {
         await this.forge.publishRecipes(Holocron.ACCOUNT, objectType.rid, Foundations.MAIN_BRANCH, [{
             runtimeConfig: {
                 type:          'holocron',
-                transform:     'index',
                 objectTypeRid: objectType.rid,
                 primaryKey:    objectType.primaryKey,
                 properties,
             },
             inputDatasetRids: [mergedRid],
             outputs:          { [objectType.rid]: { kind: 'object-type' } },
-            compute:          INDEX_COMPUTE,
+            compute:          GENERATION_COMPUTE,
         }]);
     }
 

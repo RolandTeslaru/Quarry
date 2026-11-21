@@ -1,10 +1,11 @@
 import type { ComponentProps } from 'react'
 import type { IconName as BlueprintIconName } from '@blueprintjs/icons'
+import type { CustomIconName } from './custom'
 
-/** An icon drawn from Blueprint's paths. */
-export type PathIconName = BlueprintIconName
+/** An icon drawn from paths: Blueprint's, or one of ours on its grids. */
+export type PathIconName = BlueprintIconName | CustomIconName
 
-/** Every icon `Icon` draws: Blueprint's, and `spinner` (the Spinner component). */
+/** Every icon `Icon` draws: the path icons, and `spinner` (the Spinner component). */
 export type IconName = PathIconName | 'spinner'
 
 export type IconGrid = 16 | 20

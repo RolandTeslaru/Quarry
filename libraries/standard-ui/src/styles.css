@@ -124,8 +124,8 @@ code {
     --secondary: #edeff2;
     --secondary-foreground: var(--foreground);
 
-    /* The active item of a menu, select or picker, the one Enter picks: tinted primary, its text and icons primary
-       (Blueprint's selected menu item). Plain hover elsewhere — rows, lists, buttons — stays grey (--muted). */
+    /* An item that asks for primary: tinted primary, its text and icons primary (Blueprint's intent). Menus and selects
+       tint the item under the pointer grey (--accent), keeping its colours, as Blueprint does. */
     --highlight: color-mix(in srgb, var(--primary) 10%, transparent);
     --highlight-foreground: var(--primary-hover);
 

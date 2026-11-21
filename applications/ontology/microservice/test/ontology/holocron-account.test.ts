@@ -1,12 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Identity, Ontology } from '@quarry/shared/domain';
+import { Holocron, Identity } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 const HOLOCRON_RID = Identity.InternalUser.Holocron.RID;
-const PROJECT_RID  = Ontology.Holocron.PROJECT_RID;
+const PROJECT_RID  = Holocron.PROJECT_RID;
 
 
 // Holocron's account and its project, as the migrations seed them.

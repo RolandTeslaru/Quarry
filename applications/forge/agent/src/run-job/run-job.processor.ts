@@ -59,10 +59,10 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
             runtime:   recipe.runtimeConfig.type,
         });
 
-        const onLog = (log: Stdio.Event.Log) => this.log.info(log.line, {
-            job:    job.rid,
-            stream: log.stream,
-        });
+        // Everything the job prints, one line each, behind its RID's last part: whether it came on stdout or stderr isn't
+        // shown, since tools write their progress to stderr (uv) and it says nothing about errors.
+        const jobTag = job.rid.slice(job.rid.lastIndexOf('-') + 1);
+        const onLog  = (log: Stdio.Event.Log) => this.log.info(`${jobTag} ${log.line}`);
 
         const runtime = this.containers.start(job, recipe, onLog);
 

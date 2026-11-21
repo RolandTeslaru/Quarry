@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, Dataset, Forge } from '@quarry/shared/domain';
 import { literal } from '@quarry/integrations/core/duckdb';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { FileStorage } from '@quarry/platform-kernel/infra/file-storage';
+import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { DuckDb } from '@quarry/catalog-microservice/catalog/storage/duckdb';
 import { ForgeHarness } from '../support/forge-fixtures';
 
@@ -20,7 +20,7 @@ describe('output files', () => {
     beforeAll(async () => {
         harness = await ForgeHarness.start();
         admin = await harness.createUser();
-        duckdb = new DuckDb(harness.get(FileStorage));          // Catalog's — not in Forge's context
+        duckdb = new DuckDb(harness.get(Lake));          // Catalog's — not in Forge's context
     });
 
     afterAll(async () => {
@@ -47,7 +47,7 @@ describe('output files', () => {
     /** Puts a real Parquet file where the job's runtime would: under the output's transaction. */
     async function writeParquet(datasetRid: Dataset.Rid, transactionRid: Catalog.Transaction.Rid, filename: string, select: string): Promise<void> {
         const key = Dataset.getStorageKey(datasetRid, transactionRid, filename);
-        const url = harness.get(FileStorage).url(key);
+        const url = harness.get(Lake).url(key);
 
         await duckdb.with((connection) => connection.run(`COPY (${select}) TO ${literal(url)} (FORMAT parquet)`));
     }

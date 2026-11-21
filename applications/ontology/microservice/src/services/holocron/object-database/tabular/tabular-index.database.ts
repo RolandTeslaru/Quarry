@@ -5,18 +5,18 @@ import { migrateAll } from '@quarry/platform-kernel/db/migrator';
 import type { Database } from '@quarry/platform-kernel/db/pool';
 import { setLogin } from '@quarry/platform-kernel/db/service-logins';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
-import { MIGRATIONS_FOLDER } from '../../../migrations-folder';
-import type { TabularIndexDB } from './tabular-index.db';
+import { MIGRATIONS_FOLDER } from '../../../../migrations-folder';
+import type { TabularDB } from './tabular-index.db';
 
 /** The schemas this service migrates on its tabular index server, in order. */
 const SCHEMAS = ['bookkeeping'] as const;
 
 // Its own pool, apart from the main database's. Created on first use, like the kernel's: tests point the URL at
 // their database before then.
-let instance: Kysely<TabularIndexDB.Tables> | undefined;
+let instance: Kysely<TabularDB.Tables> | undefined;
 
 const getDb = () =>
-    (instance ??= new Kysely<TabularIndexDB.Tables>({
+    (instance ??= new Kysely<TabularDB.Tables>({
         dialect: new PostgresDialect({
             pool: new Pool({
                 connectionString: requireEnv('HOLOCRON_TABULAR_INDEX_DATABASE_URL'),
@@ -33,7 +33,7 @@ const getDb = () =>
 export class TabularIndexDatabase implements OnModuleInit, OnModuleDestroy {
 
     /** What TabularIndexRepository's @Transactional opens its transactions on. */
-    public static readonly database: Database<TabularIndexDB.Tables> = {
+    public static readonly database: Database<TabularDB.Tables> = {
         // Its pool's own login, on another server: never one of the main database's transactions.
         roles:  { user: 'holocron_service', service: null },
         asUser: () => {

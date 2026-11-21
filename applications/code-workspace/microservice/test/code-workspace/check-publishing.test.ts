@@ -8,7 +8,7 @@ import CI = CodeWorkspace.CI;
 import CheckRun = CI.CheckRun;
 import Outcome = CI.API.Internal.CheckRun.Finish.Request;
 
-type Transform = CI.Check.Manifest.Transform;
+type Transform = CI.Manifest.Transform;
 
 /**
  * A passing check run publishes (docs/design/code-workspaces/checks.md §5): its
@@ -37,7 +37,13 @@ describe('publishing recipes', () => {
     }
 
     function transform(name: string, inputs: Record<string, string>, outputs: Record<string, string>): Transform {
-        return { name: CodeWorkspace.ModuleFunctionPath.Schema.parse(name), inputs, outputs, resources: { cpuCores: 1, memoryGb: 4 } };
+        return {
+            name:              CodeWorkspace.ModuleFunctionPath.Schema.parse(name),
+            inputs,
+            outputs,
+            resources:         { cpuCores: 1, memoryGb: 4 },
+            lastRunParameters: [],
+        };
     }
 
     /** A workspace's check run, pushed and started by `pusher`: ready for the worker's finish. */
@@ -76,12 +82,12 @@ describe('publishing recipes', () => {
             producerRid:       workspace.rid,
             branch:            MAIN,
             runtimeConfig:     {
-                type:         'code-workspace',
-                workspaceRid: workspace.rid,
-                commit:       run.commit,
-                transform:    'sales.datasets.orders.clean',
-                inputs:       { raw: datasets.raw },               // by parameter, as the code names them
-                outputs:      { out: datasets.clean },
+                type:          'code-workspace',
+                workspaceRid:  workspace.rid,
+                commit:        run.commit,
+                transform:     'sales.datasets.orders.clean',
+                inputMapping:  { raw: datasets.raw },              // by parameter, as the code names them
+                outputMapping: { out: datasets.clean },
             },
             inputDatasetRids:  [datasets.raw],
             outputs: { [datasets.clean]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
@@ -126,12 +132,13 @@ describe('publishing recipes', () => {
         const claimed = await harness.claimJob(job);
 
         expect(claimed.recipe.runtimeConfig).toEqual({
-            type:         'code-workspace',
-            workspaceRid: run.workspaceRid,
-            commit:       run.commit,
-            transform:    'pkg.a.clean',
-            inputs:       { raw: datasets.raw },
-            outputs:      { out: datasets.clean },
+            type:              'code-workspace',
+            workspaceRid:      run.workspaceRid,
+            commit:            run.commit,
+            transform:         'pkg.a.clean',
+            inputMapping:      { raw: datasets.raw },
+            outputMapping:     { out: datasets.clean },
+            lastRunParameters: [],
         });
     });
 
@@ -153,11 +160,12 @@ describe('publishing recipes', () => {
             expect(await harness.getCurrentRecipe(admin, datasets.clean)).toBeNull();
         });
 
-        it('an output in a folder that doesn\'t exist', async () => {
-            const { projectRid, datasets } = await harness.createDatasets(admin, ['raw'], ['raw']);
+        // Missing folders are created on the way (mkdir -p); a missing project isn't.
+        it('an output in a project that doesn\'t exist', async () => {
+            const { datasets } = await harness.createDatasets(admin, ['raw'], ['raw']);
             const { run } = await startedRun();
 
-            await expectRefused(run, [transform('pkg.a.a', { raw: datasets.raw }, { out: `${await getPath(projectRid)}/missing/out` })], /Not found/);
+            await expectRefused(run, [transform('pkg.a.a', { raw: datasets.raw }, { out: '/Nowhere/missing/out' })], /Not found/);
         });
 
         it("an output that's a project, not a dataset", async () => {

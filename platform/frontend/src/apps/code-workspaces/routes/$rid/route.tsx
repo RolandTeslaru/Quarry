@@ -136,7 +136,7 @@ function WorkspaceLayout({ rid }: WorkspaceLayoutProps) {
                             Preview
                         </Button>
                         <Button
-                            icon='build'
+                            icon='anvil'
                             disabled={sessionBusy}
                             onClick={() => void CodeWorkspaceSDK.actions.workbench.execute('quarry.build')}
                         >

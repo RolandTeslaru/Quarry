@@ -19,7 +19,7 @@ const BUILD_DONE_MS = 60_000;
  * End to end: a sync as a Forge build. A real ForgeAgent takes the job and starts the
  * `quarry/data-connection-runtime:dev` image (`npm run build:data-connection-runtime`), which gets its credential
  * from Data Connection on the harness's server, copies a real Postgres through DuckDB, and uploads through signed URLs. The source is a
- * throwaway database on the dev Postgres, reached from the container as the host.
+ * throwaway database on the dev Postgres, reached from the container at its own host, or at the host machine when it runs there.
  */
 describe('a sync as a Forge build', () => {
 
@@ -35,7 +35,7 @@ describe('a sync as a Forge build', () => {
     beforeAll(async () => {
         const local = await createExternalDatabase(external);
 
-        login = { ...local, host: 'host.docker.internal' };
+        login = { ...local, host: getContainerHost(local.host) };
 
         // The harness first: it serves Data Connection, Forge and Catalog, and sets QUARRY_SERVER_URL the agent reaches.
         harness = await DataConnectionHarness.start();
@@ -164,6 +164,14 @@ function startAgent(onOutput: (chunk: string) => void): ChildProcess {
     child.stderr?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
 
     return child;
+}
+
+/** Where a job's container reaches the dev Postgres: at its own host, or at the host machine when it runs there. */
+function getContainerHost(host: string): string {
+    if (host === 'localhost' || host === '127.0.0.1')
+        return 'host.docker.internal';
+
+    return host;
 }
 
 /** Polls until the condition holds, or fails with `describe()` after `timeoutMs`. */

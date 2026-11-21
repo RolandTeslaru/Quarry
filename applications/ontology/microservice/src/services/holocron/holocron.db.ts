@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Dataset, Identity, Ontology } from '@quarry/shared/domain';
+import { Dataset, Holocron, Identity, Ontology } from '@quarry/shared/domain';
 import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 
@@ -62,11 +62,11 @@ export namespace HolocronDB {
 
         export const Row = z.object({
             object_type_rid:    Ontology.ObjectType.Rid,
-            latest_version:     Ontology.Holocron.Pipeline.Version,
+            latest_version:     Holocron.Pipeline.Version,
             merged_dataset_rid: Dataset.Rid,
-            live_version:       Ontology.Holocron.Pipeline.Version.nullable(),
-            status:             Ontology.Holocron.Pipeline.Status,
-            build_rid:          Ontology.Holocron.Pipeline.Schema.shape.buildRid,
+            live_version:       Holocron.Pipeline.Version.nullable(),
+            status:             Holocron.Pipeline.Status,
+            build_rid:          Holocron.Pipeline.Schema.shape.buildRid,
             indexed_at:         z.date().nullable(),
             error:              z.string().nullable(),
         });
@@ -74,9 +74,9 @@ export namespace HolocronDB {
 
 
 
-        export function toDomain(row: Row): Ontology.Holocron.Pipeline {
+        export function toDomain(row: Row): Holocron.Pipeline {
 
-            return Ontology.Holocron.Pipeline.Schema.parse({
+            return Holocron.Pipeline.Schema.parse({
                 objectTypeRid:    row.object_type_rid,
                 latestVersion:    row.latest_version,
                 mergedDatasetRid: row.merged_dataset_rid,

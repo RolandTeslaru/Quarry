@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Foundations, type Library, Ontology } from '@quarry/shared/domain';
+import { type Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { isLive } from '@quarry/platform-kernel/db/liveness';
@@ -96,6 +96,24 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
             .deleteFrom('library.resource')
             .where('rid', '=', rid)
             .execute();
+    }
+
+    /** The live object types backed by this dataset that the principal can read (RLS). */
+    @Transactional()
+    async listByBackingDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Ontology.ObjectType[]> {
+        const rows = await this.trx
+            .selectFrom('ontology.object_type as o')
+            .innerJoin('library.resource as r', 'r.rid', 'o.rid')
+            .selectAll('r')
+            .select([
+                'o.ontology_rid', 'o.api_name', 'o.plural_display_name', 'o.ui', 'o.backing_dataset_rid',
+                'o.primary_key', 'o.title_property', 'o.properties',
+            ])
+            .where('o.backing_dataset_rid', '=', datasetRid)
+            .where(isLive('r.rid'))
+            .execute();
+
+        return rows.map(OntologyDB.ObjectType.fromJoined);
     }
 
     /** Every live object type the principal can read (RLS), by name. */

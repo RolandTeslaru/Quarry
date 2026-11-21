@@ -6,7 +6,6 @@ import { Workspace } from "../../CodeWorkspace/Workspace"
 import { Git } from "../../CodeWorkspace/Git"
 import { ModuleFunctionPath } from "../../CodeWorkspace/ModuleFunctionPath"
 import { Transform } from "../../CodeWorkspace/Transform"
-import { Holocron } from "../../Ontology/Holocron"
 import { ObjectType } from "../../Ontology/ObjectType"
 import { Property } from "../../Ontology/Property"
 
@@ -28,8 +27,7 @@ export const Config = z.discriminatedUnion("type", [
         syncConfig: Sync.Config,                              // what to copy, as the sync said when this was published
     }),
     z.object({
-        type:          z.literal("holocron"),
-        transform:     Holocron.Transform,                    // which of the runtime's predefined transforms the job runs
+        type:          z.literal("holocron"),                 // a generation job: its merged dataset into its next generation
         objectTypeRid: ObjectType.Rid,
         primaryKey:    Property.ApiName,
         properties:    z.record(Property.ApiName, z.object({ type: Property.Type, column: z.string() })),   // each read from its column of the input
