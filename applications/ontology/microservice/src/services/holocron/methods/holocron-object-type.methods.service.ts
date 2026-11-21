@@ -4,6 +4,7 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
+import { CacheService, Cached } from '@quarry/platform-kernel/infra/cache';
 import { ObjectTypeService } from '../../object-type/object-type.service';
 import { EditQueueRepository } from '../edit-queue/edit-queue.repository';
 import { type LiveIndexGeneration, ObjectDatabaseService } from '../object-database/object-database.service';
@@ -31,12 +32,16 @@ export class ObjectTypeMethods {
         private readonly catalog:        CatalogService,
         private readonly pipeline:       PipelineService,
         private readonly objectDatabase: ObjectDatabaseService,
+        private readonly cache:          CacheService,              // @Cached's, and the invalidations
     ) {}
 
 
 
     // A new object type, set up: Holocron's account granted what its pipeline's builds need, then its pipeline.
     public async initialize(objectType: ObjectType): Promise<void> {
+
+        // A new type backed by this dataset.
+        this.cache.invalidate(Holocron.Cache.BackedObjectTypes.getKey(objectType.backingDatasetRid));
 
         await this.ensureGrants(objectType);
         await this.pipeline.initialize(objectType);
@@ -48,6 +53,10 @@ export class ObjectTypeMethods {
     // replacement.
     public async replace(before: ObjectType, after: ObjectType): Promise<void> {
 
+        // Its backing dataset may have switched: both lists change.
+        this.cache.invalidate(Holocron.Cache.BackedObjectTypes.getKey(before.backingDatasetRid));
+        this.cache.invalidate(Holocron.Cache.BackedObjectTypes.getKey(after.backingDatasetRid));
+
         await this.ensureGrants(after);
         await this.pipeline.createReplacement(before, after);
     }
@@ -55,10 +64,12 @@ export class ObjectTypeMethods {
 
 
     // Its queued edits into its edits dataset, then its pipeline's latest version started: merge, then generation. Returns
-    // once Forge has the build; its jobs run on the agent.
-    public async startIndexation(objectTypeRid: ObjectType.Rid): Promise<void> {
+    // once Forge has the build; its jobs run on the agent. A user needs write on the object type; the listeners and the
+    // schedule start it as Holocron's account, which does the work either way.
+    @SecurityGate('write')
+    public async startIndexation(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<void> {
 
-        const { objectType } = await this.objectTypes.get(HOLOCRON, objectTypeRid, { includeMappingHealth: false });
+        const { objectType } = await this.objectTypes.get(Holocron.ACCOUNT, objectTypeRid, { includeMappingHealth: false });
 
         await this.drainEditQueue(objectType);
         await this.pipeline.run(objectType);
@@ -94,7 +105,7 @@ export class ObjectTypeMethods {
 
         // The catch-up edits: still queued, made while the run built this generation, after it drained the queue, so
         // missing from it. Read by the commit, under the generation's lock.
-        const getCatchUpEdits = () => this.editQueue.list(HOLOCRON, objectTypeRid);
+        const getCatchUpEdits = () => this.editQueue.list(Holocron.ACCOUNT, objectTypeRid);
 
         await this.objectDatabase.commitGeneration(objectType, jobRid, source, getCatchUpEdits);
         await this.pipeline.setIndexed(objectTypeRid);
@@ -123,6 +134,15 @@ export class ObjectTypeMethods {
 
 
 
+    // The object types a dataset backs, as Holocron's account sees them: its own. None for most datasets, which is
+    // what makes it worth caching; initialize and replace invalidate it.
+    @Cached(Holocron.Cache.BackedObjectTypes.getKey)
+    public async listBackedBy(datasetRid: Dataset.Rid): Promise<ObjectType[]> {
+        return this.objectTypes.listByBackingDataset(Holocron.ACCOUNT, datasetRid);
+    }
+
+
+
     // A running job's token, never a person's session: its job, from the token's provenance.
     private requireJob(principal: Principal.User): Forge.Job.Rid {
 
@@ -142,7 +162,7 @@ export class ObjectTypeMethods {
     // before the drain appends them again next run; the merge drops duplicate edit RIDs.
     private async drainEditQueue(objectType: ObjectType): Promise<void> {
 
-        const edits = await this.editQueue.list(HOLOCRON, objectType.rid);
+        const edits = await this.editQueue.list(Holocron.ACCOUNT, objectType.rid);
 
         if (edits.length === 0)
             return;
@@ -150,7 +170,7 @@ export class ObjectTypeMethods {
         const upTo = edits[edits.length - 1].sequence;
 
         const path    = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
-        const dataset = await this.catalog.getOrCreateByReference(HOLOCRON, path);
+        const dataset = await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, path);
 
         const rows = edits.map(edit => ({
             ...edit,
@@ -158,11 +178,11 @@ export class ObjectTypeMethods {
         }));
 
         await this.catalog.transaction
-            .begin(HOLOCRON, dataset.rid, 'append', { type: 'user-api' })
+            .begin(Holocron.ACCOUNT, dataset.rid, 'append', { type: 'user-api' })
             .writeFromJsonToParquet(`edits-${upTo}.parquet`, rows)
             .commit();
 
-        await this.editQueue.drain(HOLOCRON, objectType.rid, upTo);
+        await this.editQueue.drain(Holocron.ACCOUNT, objectType.rid, upTo);
     }
 
 

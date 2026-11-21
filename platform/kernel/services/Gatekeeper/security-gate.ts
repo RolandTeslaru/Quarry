@@ -7,6 +7,12 @@ type RidSecond<M> = M extends (principal: never, rid: infer R, ...rest: never[])
     : never;
 
 
+// The methods SecurityGate has wrapped, so a decorator above one can tell it would run before the gate (@Cached).
+const gatedMethods = new WeakSet<object>();
+
+export const isGated = (method: object): boolean => gatedMethods.has(method);
+
+
 // Gates a service method shaped (principal, resourceRid, ...rest): asserts `action` on the resource before the method
 // runs, and that it's live unless `allowTrashed`. Service principals pass the rank check.
 //
@@ -32,5 +38,7 @@ export function SecurityGate(action: Gatekeeper.Action.Name, options: AssertOpti
 
             return original.call(this, principal, rid, ...rest);
         } as unknown as M;
+
+        gatedMethods.add(descriptor.value as object);
     };
 }
