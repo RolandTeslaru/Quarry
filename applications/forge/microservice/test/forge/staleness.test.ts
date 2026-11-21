@@ -100,7 +100,7 @@ describe('staleness', () => {
         await buildAll([datasets.a, datasets.b]);
         await harness.recipes.publish(user, projectRid, MAIN, [
             { ...recipes.A, compute: { cpuCores: 8, memoryGb: 64 } },
-            { ...recipes.B, runtimeConfig: { ...recipes.B.runtimeConfig, commit: NEW_CODE.commit } as Forge.Recipe.RuntimeConfig },
+            { ...recipes.B, runtimeConfig: { ...recipes.B.runtimeConfig, commit: NEW_CODE.commit } as Forge.Runtime.Config },
         ]);
 
         const staleness = await getStaleness([datasets.a, datasets.b]);
@@ -141,9 +141,9 @@ describe('staleness', () => {
 
         await buildAll([datasets.d]);
         await harness.recipes.publish(user, projectRid, MAIN, [
-            { ...recipes.A, runtimeConfig: { ...recipes.A.runtimeConfig, commit: NEW_CODE.commit } as Forge.Recipe.RuntimeConfig },
+            { ...recipes.A, runtimeConfig: { ...recipes.A.runtimeConfig, commit: NEW_CODE.commit } as Forge.Runtime.Config },
             recipes.B,
-            { ...recipes.C, runtimeConfig: { ...recipes.C.runtimeConfig, commit: NEW_CODE.commit } as Forge.Recipe.RuntimeConfig },
+            { ...recipes.C, runtimeConfig: { ...recipes.C.runtimeConfig, commit: NEW_CODE.commit } as Forge.Runtime.Config },
             recipes.D,
         ]);
 

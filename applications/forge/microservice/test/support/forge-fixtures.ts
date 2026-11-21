@@ -166,13 +166,13 @@ export class ForgeHarness {
         code:        RecipeCode = MADE_UP_CODE,
     ): Promise<Record<string, Forge.Recipe>> {
         const recipes = await this.recipes.publish(principal, producerRid, branch, shapes.map((shape) => ({
-            runtimeConfig: Forge.Recipe.RuntimeConfig.parse({
-                type:         'code-workspace',
-                workspaceRid: code.workspaceRid,
-                commit:       code.commit,
-                transform:    `pkg.${shape.name}.${shape.name}`,
-                inputs:       Object.fromEntries(shape.inputs.map((name) => [name, datasets[name]])),
-                outputs:      Object.fromEntries(shape.outputs.map((name) => [name, datasets[name]])),
+            runtimeConfig: Forge.Runtime.Config.parse({
+                type:          'code-workspace',
+                workspaceRid:  code.workspaceRid,
+                commit:        code.commit,
+                transform:     `pkg.${shape.name}.${shape.name}`,
+                inputMapping:  Object.fromEntries(shape.inputs.map((name) => [name, datasets[name]])),
+                outputMapping: Object.fromEntries(shape.outputs.map((name) => [name, datasets[name]])),
             }),
             inputDatasetRids:  shape.inputs.map((name) => datasets[name]),
             outputs: Object.fromEntries(shape.outputs.map((name) => [datasets[name], { kind: 'dataset' as const, transaction: shape.outputTransaction ?? { type: 'snapshot' as const } }])),

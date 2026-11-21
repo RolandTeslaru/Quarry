@@ -35,7 +35,7 @@ describe('the edit queue', () => {
     // An object type of its own for each test: its queue starts empty.
     async function createObjectType(): Promise<Ontology.ObjectType> {
         const apiName = `OffshoreEntity${Math.floor(Math.random() * 1e9)}`;
-        const { objectType } = await harness.objectTypes.create(user, {
+        const { objectType } = await harness.objectTypes.create(user, Ontology.API.ObjectType.Create.Request.parse({
             parentRid:         projectRid,
             name:              apiName,
             description:       null,
@@ -50,7 +50,7 @@ describe('the edit queue', () => {
                 name:      { displayName: 'Name', description: null, type: 'string', column: 'name' },
                 valuation: { displayName: 'Valuation', description: null, type: 'double', column: 'valuation' },
             },
-        });
+        }));
 
         return objectType;
     }
@@ -58,14 +58,14 @@ describe('the edit queue', () => {
 
 
     // A rename of one object, by the user: what an action hands the queue.
-    function rename(objectType: Ontology.ObjectType, primaryKey: string): Omit<Edit, 'sequence' | 'createdAt'> {
+    function rename(objectType: Ontology.ObjectType, primaryKey: string): Edit.Draft {
         return {
             rid:           Edit.createRid(),
             actionTypeRid: Ontology.ActionType.createRid(),
             objectTypeRid: objectType.rid,
             primaryKey:    Ontology.Object.PK.parse(primaryKey),
             kind:          'modify',
-            properties:    { name: `${primaryKey} renamed`, valuation: null },
+            properties:    Edit.Schema.shape.properties.parse({ name: `${primaryKey} renamed`, valuation: null }),
             createdBy:     user.userRid,
         };
     }

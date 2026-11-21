@@ -14,7 +14,7 @@ import CI = CodeWorkspace.CI;
 const run = promisify(execFile);
 
 /** quarry.transforms and the engines, as the runtime image has them — transforms-python's own environment. */
-const TRANSFORMS = path.resolve(__dirname, '../../../../applications/code-workspace/transforms-python');
+const TRANSFORMS = path.resolve(__dirname, '../../../transforms-python');
 const PYTHON = path.join(TRANSFORMS, '.venv/bin/python');
 
 const WITH_EXAMPLE: TemplateParams = {
@@ -81,13 +81,14 @@ describe('the python-transforms template', () => {
             const directory = await render(WITH_EXAMPLE);
 
             const { stdout } = await python(directory, ['-m', 'quarry.transforms.manifest']);
-            const manifest = CI.Check.Manifest.Schema.parse(JSON.parse(stdout));
+            const manifest = CI.Manifest.Schema.parse(JSON.parse(stdout));
 
             expect(manifest.transforms).toEqual([{
-                name:      'sales_cleaning.datasets.example.example',
-                inputs:    { source: '/Sales/raw/orders' },
-                outputs:   { out: '/Sales/raw/orders (clean)' },
-                resources: { cpuCores: 1, memoryGb: 4 },
+                name:              'sales_cleaning.datasets.example.example',
+                inputs:            { source: '/Sales/raw/orders' },
+                outputs:           { out: '/Sales/raw/orders (clean)' },
+                resources:         { cpuCores: 1, memoryGb: 4 },
+                lastRunParameters: [],
             }]);
         });
 
@@ -96,7 +97,7 @@ describe('the python-transforms template', () => {
 
             const { stdout } = await python(directory, ['-m', 'quarry.transforms.manifest']);
 
-            expect(CI.Check.Manifest.Schema.parse(JSON.parse(stdout))).toEqual({ transforms: [] });
+            expect(CI.Manifest.Schema.parse(JSON.parse(stdout))).toEqual({ transforms: [] });
         });
     });
 });

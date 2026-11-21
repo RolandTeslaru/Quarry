@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { Check } from "../Check"
+import { Manifest } from "../Manifest"
 
 const PUBLISH = { name: "Publish transforms", uses: "quarry/publish-transforms" }
 const RID = "ri.catalog.main.dataset.01234567-89ab-cdef-0123-456789abcdef"
@@ -56,7 +57,7 @@ describe("Check.Config", () => {
     })
 })
 
-describe("Check.Manifest", () => {
+describe("Manifest", () => {
 
     const transform = (name: string, outputs: Record<string, string>) => ({
         name,
@@ -66,7 +67,7 @@ describe("Check.Manifest", () => {
     })
 
     it("accepts transforms writing paths and RIDs", () => {
-        const manifest = Check.Manifest.Schema.safeParse({
+        const manifest = Manifest.Schema.safeParse({
             transforms: [
                 transform("sales.datasets.orders.clean", { out: "/Sales/clean/orders" }),
                 transform("sales.datasets.orders.summary", { out: RID }),
@@ -77,11 +78,11 @@ describe("Check.Manifest", () => {
     })
 
     it("accepts a pipeline with no transforms — nothing to publish", () => {
-        expect(Check.Manifest.Schema.safeParse({ transforms: [] }).success).toBe(true)
+        expect(Manifest.Schema.safeParse({ transforms: [] }).success).toBe(true)
     })
 
     it("refuses two transforms writing the same output, naming it", () => {
-        const result = Check.Manifest.Schema.safeParse({
+        const result = Manifest.Schema.safeParse({
             transforms: [
                 transform("sales.datasets.a.a", { out: "/Sales/clean/orders" }),
                 transform("sales.datasets.b.b", { out: "/Sales/clean/orders" }),
@@ -92,6 +93,6 @@ describe("Check.Manifest", () => {
     })
 
     it("refuses a reference that's neither a path nor a dataset RID", () => {
-        expect(Check.Manifest.Schema.safeParse({ transforms: [transform("sales.datasets.a.a", { out: "clean/orders" })] }).success).toBe(false)
+        expect(Manifest.Schema.safeParse({ transforms: [transform("sales.datasets.a.a", { out: "clean/orders" })] }).success).toBe(false)
     })
 })

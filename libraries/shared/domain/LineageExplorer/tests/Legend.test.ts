@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { Dataset } from "../../Dataset/Dataset"
+import { Source } from "../../DataConnection/Source"
 import type { Lineage } from "../../Library/Lineage"
 import type { Resource } from "../../Library/Resource"
 import { Legend } from "../Legend"
 
 const DATASET = { rid: Dataset.createRid(), type: "dataset" } as Resource.Base
-const SOURCE = { rid: "ri.data-connection.main.source.1", type: "source" } as Resource.Base
+const SOURCE = { rid: Source.createRid(), type: "source" } as Resource.Base
 
 function stalenessOf(staleness: Partial<Lineage.Staleness>): Record<Dataset.Rid, Lineage.Staleness> {
     return { [DATASET.rid]: { reasons: [], changedInputs: [], distance: null, ...staleness } }

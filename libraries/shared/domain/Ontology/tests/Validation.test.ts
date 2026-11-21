@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { ColumnSchema } from "../../Catalog/ColumnSchema"
-import type { LinkType } from "../LinkType"
-import type { ObjectType } from "../ObjectType"
+import { LinkType } from "../LinkType"
+import { ObjectType } from "../ObjectType"
 import { Property } from "../Property"
 import { Validation } from "../Validation"
 
@@ -42,17 +42,21 @@ describe("Property", () => {
 
 describe("Validation: object types", () => {
 
-    const properties: ObjectType["properties"] = {
+    const properties = ObjectType.Schema.shape.properties.parse({
         nodeId:    { displayName: "Node ID", description: null, type: "string", column: "node_id" },
         valuation: { displayName: "Valuation", description: null, type: "decimal", column: "valuation" },
-    }
+    })
+
+    const nodeId    = Property.ApiName.parse("nodeId")
+    const valuation = Property.ApiName.parse("valuation")
+    const label     = Property.ApiName.parse("label")
 
     it("has no problems when its properties fit the schema and its key and title are among them", () => {
-        expect(Validation.ObjectType.validate({ primaryKey: "nodeId", titleProperty: "nodeId", properties }, schema)).toEqual([])
+        expect(Validation.ObjectType.validate({ primaryKey: nodeId, titleProperty: nodeId, properties }, schema)).toEqual([])
     })
 
     it("names each problem: no schema, a primary key of the wrong type, a title that isn't a property", () => {
-        expect(Validation.ObjectType.validate({ primaryKey: "valuation", titleProperty: "label", properties }, null)).toEqual([
+        expect(Validation.ObjectType.validate({ primaryKey: valuation, titleProperty: label, properties }, null)).toEqual([
             "The backing dataset has no columns: it has no data yet, holds raw files, or can't be read",
             "The primary key valuation is a decimal: it must be a string, integer, long",
             "The title label isn't one of its properties",
@@ -79,13 +83,16 @@ describe("Validation: link types", () => {
     const context: Validation.LinkType.Context = { objectTypes: { [officer.rid]: officer, [entity.rid]: entity }, joinDatasetSchema: null }
 
     const sides = (aCardinality: LinkType.Side.Cardinality): LinkType["sides"] => ({
-        a: { objectTypeRid: officer.rid, displayName: "Employer", apiName: "employer", cardinality: aCardinality },
-        b: { objectTypeRid: entity.rid, displayName: "Employees", apiName: "employees", cardinality: "many" },
+        a: { objectTypeRid: officer.rid, displayName: "Employer", apiName: LinkType.ApiName.parse("employer"), cardinality: aCardinality },
+        b: { objectTypeRid: entity.rid, displayName: "Employees", apiName: LinkType.ApiName.parse("employees"), cardinality: "many" },
     })
 
+    const entityId = Property.ApiName.parse("entityId")
+    const age      = Property.ApiName.parse("age")
+
     it("checks a foreign key against the primary key it points at", () => {
-        const byEntityId = { sides: sides("one"), backing: { kind: "foreign-key" as const, foreignKey: { side: "a" as const, property: "entityId" } } }
-        const byAge = { sides: sides("one"), backing: { kind: "foreign-key" as const, foreignKey: { side: "a" as const, property: "age" } } }
+        const byEntityId = { sides: sides("one"), backing: { kind: "foreign-key" as const, foreignKey: { side: "a" as const, property: entityId } } }
+        const byAge = { sides: sides("one"), backing: { kind: "foreign-key" as const, foreignKey: { side: "a" as const, property: age } } }
 
         expect(Validation.LinkType.getMappingHealth(byEntityId, context)).toEqual({ foreignKey: "ok" })
         expect(Validation.LinkType.getMappingHealth(byAge, context)).toEqual({ foreignKey: "incompatible-type" })
@@ -98,7 +105,7 @@ describe("Validation: link types", () => {
     })
 
     it("names the cardinality the foreign key's side must have, and a side named after a property or another link", () => {
-        const definition = { sides: sides("many"), backing: { kind: "foreign-key" as const, foreignKey: { side: "a" as const, property: "entityId" } } }
+        const definition = { sides: sides("many"), backing: { kind: "foreign-key" as const, foreignKey: { side: "a" as const, property: entityId } } }
         const taken = { [entity.rid]: new Set(["employees"]) }
 
         expect(Validation.LinkType.validate(definition, context, taken)).toEqual([
