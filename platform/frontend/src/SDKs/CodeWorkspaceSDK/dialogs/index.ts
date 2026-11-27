@@ -1,8 +1,11 @@
 import { openCreateWorkspaceDialog } from './workspace-dialogs'
 
+// By what they're about, as the actions are: CodeWorkspaceSDK.dialogs.workspace.openCreate().
 export function _createCodeWorkspaceDialogs_() {
     return {
-        openCreateWorkspace: openCreateWorkspaceDialog,
+        workspace: {
+            openCreate: openCreateWorkspaceDialog,
+        },
     }
 }
 

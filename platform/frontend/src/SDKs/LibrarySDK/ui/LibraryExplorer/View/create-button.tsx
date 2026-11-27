@@ -25,7 +25,7 @@ export function CreateBtn() {
                 intent='success'
                 icon='plus'
                 disabled={!isAdmin}
-                onClick={() => LibrarySDK.dialogs.openCreateProject()}
+                onClick={() => LibrarySDK.dialogs.project.openCreate()}
             >
                 New project
             </Button>
@@ -38,16 +38,16 @@ export function CreateBtn() {
                 <Button intent='success' icon='plus' endIcon='caret-down'>New</Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align='end'>
-                <DropdownMenu.Item onSelect={() => LibrarySDK.dialogs.openCreateFolder({ parentRid: cwd })}>
+                <DropdownMenu.Item onSelect={() => LibrarySDK.dialogs.folder.openCreate({ parentRid: cwd })}>
                     <FolderFlatIllustration className='size-4' />
                     Folder
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator />
-                <DropdownMenu.Item onSelect={() => CatalogSDK.dialogs.openCreateDatasetFromFile({ parentRid: cwd })}>
+                <DropdownMenu.Item onSelect={() => CatalogSDK.dialogs.dataset.openCreateFromFile({ parentRid: cwd })}>
                     <TypeGlyph type='dataset' />
                     Dataset
                 </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => LineageExplorerSDK.dialogs.openCreateExploration({ parentRid: cwd })}>
+                <DropdownMenu.Item onSelect={() => LineageExplorerSDK.dialogs.exploration.openCreate({ parentRid: cwd })}>
                     <TypeGlyph type='lineage-exploration' />
                     Lineage exploration
                 </DropdownMenu.Item>

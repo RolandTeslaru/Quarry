@@ -51,7 +51,7 @@ export function ResourceMenuItems({ rid }: Props) {
             )}
             <OpenInSubMenu url={url} />
             <ContextMenu.Separator />
-            <ContextMenu.Item icon={<Icon name='edit' />} onSelect={() => LibrarySDK.dialogs.openRenameResource(resource)}>
+            <ContextMenu.Item icon={<Icon name='edit' />} onSelect={() => LibrarySDK.dialogs.resource.openRename(resource)}>
                 Rename…
             </ContextMenu.Item>
             {/* A project is at the top of the tree: there's nowhere to move it. */}
@@ -85,7 +85,7 @@ export function ResourceMenuItems({ rid }: Props) {
                 </ContextMenu.SubContent>
             </ContextMenu.Sub>
             <ContextMenu.Separator />
-            <ContextMenu.Item variant='destructive' icon={<Icon name='trash' />} onSelect={() => LibrarySDK.dialogs.openTrashResource(resource)}>
+            <ContextMenu.Item variant='destructive' icon={<Icon name='trash' />} onSelect={() => LibrarySDK.dialogs.resource.openTrash(resource)}>
                 Move to trash
             </ContextMenu.Item>
         </>
@@ -93,7 +93,7 @@ export function ResourceMenuItems({ rid }: Props) {
 }
 
 function openMove(resource: Library.Resource.Base) {
-    LibrarySDK.dialogs.openLibrarySelector({
+    LibrarySDK.dialogs.resource.openSelector({
         accept:     Library.Resource.CONTAINERS,
         initialCwd: resource.parentRid ?? undefined,
         onSelect:   parent => {

@@ -1,6 +1,8 @@
 import { type Dataset, Forge, Foundations } from '@quarry/shared/domain'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { api, describeError, errorMessage } from '@/SDKs/api'
+import { RealtimeSDK } from '@/SDKs/RealtimeSDK/sdk'
+import { AsyncEventQueueHandler } from '@/SDKs/RealtimeSDK/EventQueue'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import type { ForgeSDKImpl } from '../sdk'
 
@@ -37,6 +39,35 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
         })
 
         return data
+    }
+
+    /**
+     * Keeps the build's jobs live (scheduled, started, finished) until the returned function is called. A job that
+     * finishes refetches the build: its own status changes then, and it has no event of its own.
+     */
+    public follow(rid: Forge.Build.Rid): () => void {
+        const events = new AsyncEventQueueHandler<Forge.Event.Job.Updated>(async event => {
+            const job = event.job
+
+            this.sdk.setState(state => {
+                state.buildJobs[rid] ??= {}
+                state.buildJobs[rid][job.rid] = job
+            })
+
+            if (!Forge.Job.UNFINISHED.includes(job.status))
+                await this.sdk.invalidate(this.sdk.query.build(rid))
+        })
+
+        const unsubscribe = RealtimeSDK.subscribeToChannel(
+            Forge.Event.getChannel(rid),
+            Forge.Event.Job.Updated.Schema,
+            event => events.add(event),
+        )
+
+        return () => {
+            unsubscribe()
+            events.clear()
+        }
     }
 
     /** Starts a build of the dataset on main: whatever its current recipe says — only if it's out of date, unless forced. */

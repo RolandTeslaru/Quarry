@@ -309,9 +309,11 @@ if (projectsRequest.isError)
   another dialog framework or manager when one already exists.
 - Dialogs belong to their SDK, as in PretzelGraph: `SDKs/<X>SDK/dialogs/<entity>-dialogs.tsx` exports
   `open<Verb><Entity>Dialog(args)`, which pushes the dialog (`DialogSDK.actions.push`); the dialog's
-  component stays private to that file. `dialogs/index.ts` collects them in `_create<X>Dialogs_()`, and the SDK
-  exposes `public readonly dialogs`. Screens call `XSDK.dialogs.openCreateFolder({ … })` — never push dialogs
-  themselves, and never keep dialog components in `ui/`.
+  component stays private to that file. `dialogs/index.ts` collects them in `_create<X>Dialogs_()`, grouped by
+  the entity they're about, as the SDK's actions are, each named without it (`folder: { openCreate:
+  openCreateFolderDialog }`); the SDK exposes `public readonly dialogs`. Screens call
+  `XSDK.dialogs.folder.openCreate({ … })` — never push dialogs themselves, and never keep dialog components in
+  `ui/`. Unlike PretzelGraph, whose dialogs are flat.
 - Keep form validation, submission, pending state, success, and failure paths easy
   to identify. Do not hide them in dense callbacks or nested expressions.
 - Keep credential values local to the form or operation that needs them. Do not

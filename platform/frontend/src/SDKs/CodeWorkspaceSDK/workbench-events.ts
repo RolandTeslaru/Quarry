@@ -20,7 +20,7 @@ export function handleWorkbenchEvent(ask: Workbench.Ask): Promise<Workbench.Answ
                 // Choosing closes the dialog too: its close must not answer before the choice's path is in.
                 let chosen = false
 
-                LibrarySDK.dialogs.openLibrarySelector({
+                LibrarySDK.dialogs.resource.openSelector({
                     accept:   ask.args.accept,
                     onSelect: async resource => {
                         chosen = true

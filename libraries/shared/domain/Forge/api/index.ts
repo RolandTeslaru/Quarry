@@ -46,8 +46,11 @@ export namespace API {
         export type  Response = z.infer<typeof Response>
     }
 
+    /** With what each job runs: the recipes the caller can see, so a job is named by what it writes. */
     export namespace GetBuild {
-        export const Response = BuildWithJobs
+        export const Response = BuildWithJobs.extend({
+            recipes: z.record(RecipeD.Rid, RecipeD.Schema),
+        })
         export type  Response = z.infer<typeof Response>
     }
 

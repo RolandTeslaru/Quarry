@@ -242,12 +242,13 @@ code {
     --accent: var(--dark-gray-5);
     --accent-foreground: var(--light-gray-5);
     --destructive: theme(--color-red-500);
-    --border: color-mix(in srgb, var(--light-gray-1) 15%, transparent);
+    /* Blueprint's dark divider, white at 20%: what Gotham's panels and cards are edged with. */
+    --border: color-mix(in srgb, white 20%, transparent);
     /* Panels part on a dark line, as in Palantir's apps, not a light one. */
     --separator: var(--dark-gray-0);
 
     --input: color-mix(in srgb, var(--dark-gray-0) 30%, transparent);
-    --input-border: color-mix(in srgb, var(--light-gray-1) 20%, transparent);
+    --input-border: color-mix(in srgb, white 20%, transparent);
     --input-shadow: 0 -1px 1px rgb(255 255 255 / 0.1);
     --ring: color-mix(in oklch, #4c90f0 55%, transparent);
     --canvas-dot: var(--dark-gray-5);

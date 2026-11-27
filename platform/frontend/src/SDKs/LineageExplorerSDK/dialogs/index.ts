@@ -1,8 +1,15 @@
 import { openCreateExplorationDialog } from './exploration-dialogs'
+import { openAddResourceDialog } from './resource-dialogs'
 
+// By what they're about, as the actions are: LineageExplorerSDK.dialogs.exploration.openCreate().
 export function _createLineageExplorerDialogs_() {
     return {
-        openCreateExploration: openCreateExplorationDialog,
+        exploration: {
+            openCreate: openCreateExplorationDialog,
+        },
+        resource: {
+            openAdd: openAddResourceDialog,
+        },
     }
 }
 

@@ -69,6 +69,8 @@ export function LineageCanvas() {
                 edges={edgeDrivers}
                 onNodeDoubleClick={openResource}
                 colorMode={readTheme()}
+                // React Flow's dark edges (#3e3e3e) all but vanish on our canvas.
+                className='dark:[--xy-edge-stroke:color-mix(in_srgb,var(--gray-2)_60%,transparent)]'
                 {...canvasProps}
                 {...callbacks}
             >
@@ -91,7 +93,7 @@ function EmptyCanvas() {
                     title='Nothing on the canvas yet'
                     description='Add a resource, then expand it to see what feeds it and what it feeds.'
                     action={(
-                        <Button icon='plus' onClick={() => LineageExplorerSDK.actions.graph.openAddResource()}>
+                        <Button icon='plus' onClick={() => LineageExplorerSDK.dialogs.resource.openAdd()}>
                             Add resource
                         </Button>
                     )}

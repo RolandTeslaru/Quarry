@@ -36,7 +36,7 @@ export function ResourceInput({ value, onChange, accept, placeholder = 'Selectâ€
     const chosen = path.at(-1)
 
     function open() {
-        LibrarySDK.dialogs.openLibrarySelector({
+        LibrarySDK.dialogs.resource.openSelector({
             accept,
             // A container opens on itself; anything else, on its folder.
             initialCwd: chosen && (chosen.type === 'project' || chosen.type === 'folder') ? chosen.rid : chosen?.parentRid ?? undefined,

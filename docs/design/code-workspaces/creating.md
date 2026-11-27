@@ -1,6 +1,6 @@
 # Creating a Code Workspace
 
-`POST /api/code-workspaces` — from the "New workspace" wizard (`CodeWorkspaceSDK.dialogs.openCreateWorkspace`).
+`POST /api/code-workspaces` — from the "New workspace" wizard (`CodeWorkspaceSDK.dialogs.workspace.openCreate`).
 
 ```jsonc
 {
