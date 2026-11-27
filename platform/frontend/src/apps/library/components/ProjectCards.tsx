@@ -1,6 +1,6 @@
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
-import { FolderIllustration } from '@quarry/standard-ui/icons'
+import { BoxIllustration } from '@quarry/standard-ui/icons'
 import type { Library } from '@quarry/shared/domain'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { cn } from '@quarry/standard-ui/utils/cn'
@@ -70,7 +70,7 @@ function ProjectCard({ project }: ProjectCardProps) {
             className='group h-auto flex-col gap-2 rounded-xl p-3'
             onClick={() => setCwd(project.rid)}
         >
-            <FolderIllustration className='size-28 transition-transform group-hover:scale-105' />
+            <BoxIllustration className='size-28 transition-transform group-hover:scale-105' />
             <h2 className='w-full truncate text-sm font-medium'>{project.name}</h2>
         </Button>
     )

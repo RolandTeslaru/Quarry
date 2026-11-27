@@ -158,3 +158,13 @@ during the repair. They aren't part of it, but they pass and are counted above.
    `lineage.declare(producerRid = objectType.rid, …)`, which replaces every edge that RID declared. Only
    merged dataset → object type is left, after create and after replace. The second test also checks a replace's
    mapping health and its refusal of a bad title, and those checks are skipped with it.
+
+   **Fix, agreed and deferred (2026-11-21):** publish the generation recipe with **the object type's Holocron
+   folder** (`/Holocron/<ontology>/Object types/<rid>`, owned by Holocron's account) as its producer instead of the
+   object type. A producer is only an owner key, an exclusive claim on outputs and the signature on the recipe's
+   lineage, so any Holocron-owned resource works. Then the two writers sign differently and both edges stay: backing
+   dataset → object type (signed by the object type) and `v<N>/merged` → object type (signed by the folder). Users
+   see only the first, since they can't discover Holocron's datasets; Holocron's account sees the whole chain. For an
+   existing object type, in order: `publishRecipes(objectType.rid, [])` to release the output (`requireUnowned`
+   would refuse the folder otherwise), publish under the folder, then save the object type once to re-declare its
+   edge. Unskip the two tests afterwards.
