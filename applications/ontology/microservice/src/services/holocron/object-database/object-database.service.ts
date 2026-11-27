@@ -25,7 +25,7 @@ export type LiveIndexGeneration = Pick<LiveGeneration, 'generation' | 'jobRid'>;
 //                         while it was built.
 //   abortGeneration     the open generation dropped, and its login.
 //   getLiveGenerations  each object type's live generation, and the job that built it.
-//   applyEdits            an action's edits on each object type's live generation, at once.
+//   applyEdits            an action's edits on each object type's live generation, at once, in one transaction.
 //
 // Nothing is leased yet: a runtime that dies leaves its generation open, and the type's next open fails until it's aborted.
 @Injectable()
@@ -83,16 +83,17 @@ export class ObjectDatabaseService {
 
 
 
-    // Each object type's edits on its live generation, one transaction each. The edit queue keeps them all the same: the
-    // next indexation takes them into the merged dataset.
+    // Every object type's edits on its live generation, in one transaction: a read sees the whole action or none of it.
+    // The edit queue keeps them all the same: the next indexation takes them into the merged dataset.
     public async applyEdits(objectTypes: Record<ObjectType.Rid, ObjectType>, edits: Edit[]): Promise<void> {
 
-        for (const objectType of Object.values(objectTypes)) {
-            const index = this.getIndex(objectType.rid);
-            const own   = edits.filter(edit => edit.objectTypeRid === objectType.rid);
+        const families = Object.values(objectTypes).map(objectType => ({
+            family:           this.getIndex(objectType.rid),
+            primaryKeyColumn: objectType.primaryKey,
+            edits:            edits.filter(edit => edit.objectTypeRid === objectType.rid),
+        }));
 
-            await this.tabular.applyEdits(OBJECT_DATABASE, index, objectType.primaryKey, own);
-        }
+        await this.tabular.applyEdits(OBJECT_DATABASE, families);
     }
 
 
