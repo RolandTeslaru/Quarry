@@ -1,5 +1,7 @@
+import { Button } from '@quarry/standard-ui/foundations/button'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import type { Ontology } from '@quarry/shared/domain'
+import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
 import { PropertyRoles, TypeCard } from './TypeCard'
 
@@ -13,9 +15,14 @@ export function ObjectTypeProperties({ objectType }: Props) {
 
     return (
         <>
-            <header className='flex flex-col pt-2'>
-                <h1 className='type-page-title'>Properties</h1>
-                <span className='type-secondary'>Each is read from a column of the backing dataset.</span>
+            <header className='flex items-end justify-between gap-4 pt-2'>
+                <div className='flex flex-col'>
+                    <h1 className='type-page-title'>Properties</h1>
+                    <span className='type-secondary'>Each is read from a column of the backing dataset.</span>
+                </div>
+                <Button icon='edit' onClick={() => OntologySDK.dialogs.objectType.openEditProperties(objectType)}>
+                    Edit
+                </Button>
             </header>
 
             <TypeCard title='Properties' count={properties.length}>

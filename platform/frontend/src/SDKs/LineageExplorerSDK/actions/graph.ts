@@ -47,13 +47,6 @@ export class GraphActions extends ActionGroup<LineageExplorerSDKImpl> {
         }
     }
 
-    public openAddResource(): void {
-        LibrarySDK.dialogs.openLibrarySelector({
-            accept:   ['dataset', 'source'],
-            onSelect: resource => this.addResource(resource),
-        })
-    }
-
     /** A resource already on the canvas stays where it is. */
     public async addResource(resource: Library.Resource.Base): Promise<void> {
         const document = this.sdk.document

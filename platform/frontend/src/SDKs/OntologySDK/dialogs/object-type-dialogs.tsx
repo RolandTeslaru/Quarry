@@ -1,21 +1,23 @@
-import { useFieldArray, useForm, type UseFieldArrayReturn, type UseFormReturn } from 'react-hook-form'
+import { useFieldArray, useForm, useFormContext, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { Dialog } from '@quarry/standard-ui/foundations/dialog'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { HelpTip } from '@quarry/standard-ui/foundations/helpTip'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { NonIdealState } from '@quarry/standard-ui/foundations/nonIdealState'
 import { Select } from '@quarry/standard-ui/foundations/select'
+import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Textarea } from '@quarry/standard-ui/foundations/textarea'
-import { Dataset, Library, Ontology } from '@quarry/shared/domain'
+import { Dataset, Foundations, Library, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { DEFAULT_OBJECT_TYPE_UI } from '../ui/TypeIcon'
+import { DEFAULT_OBJECT_TYPE_UI, TypeIcon } from '../ui/TypeIcon'
 import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
 import { ObjectTypeUiPicker } from '../ui/ObjectTypeUiPicker'
 import { OntologySDK } from '../sdk'
@@ -26,9 +28,57 @@ const PropertyRow = z.object({
     type:        Ontology.Property.Type,
     displayName: z.string().trim().min(1, 'Give it a name'),
     apiName:     z.string().trim().min(1, 'Give it an API name').pipe(Ontology.Property.ApiName),
+    // Not edited here: kept as it was, so saving doesn't clear it.
+    description: z.string().nullable(),
 })
 
 type PropertyRow = z.infer<typeof PropertyRow>
+
+// The properties, its key and its title: what creating sets and editing them changes.
+const PropertiesFields = {
+    primaryKey:    z.string().min(1, 'Choose the property that identifies an object').pipe(Ontology.Property.ApiName),
+    titleProperty: z.string().min(1, 'Choose the property shown as an object’s title').pipe(Ontology.Property.ApiName),
+    properties:    PropertyRow.array().min(1, 'Add at least one property'),
+}
+
+const PropertiesSchema = z.object(PropertiesFields)
+
+type PropertiesInput = z.input<typeof PropertiesSchema>
+
+function checkProperties(values: z.output<typeof PropertiesSchema>, context: z.RefinementCtx) {
+    const apiNames = new Set<string>()
+
+    // Keyed by API name once submitted: a second one would replace the first.
+    for (let index = 0; index < values.properties.length; index++) {
+        const apiName = values.properties[index].apiName
+
+        if (apiNames.has(apiName))
+            context.addIssue({ code: 'custom', path: ['properties', index, 'apiName'], message: 'Another property has this API name' })
+
+        apiNames.add(apiName)
+    }
+
+    // A key or title whose property was removed or renamed.
+    if (values.primaryKey && !apiNames.has(values.primaryKey))
+        context.addIssue({ code: 'custom', path: ['primaryKey'], message: 'Choose the property that identifies an object' })
+
+    if (values.titleProperty && !apiNames.has(values.titleProperty))
+        context.addIssue({ code: 'custom', path: ['titleProperty'], message: 'Choose the property shown as an object’s title' })
+}
+
+function getProperties(rows: PropertyRow[]): Record<Ontology.Property.ApiName, Ontology.Property> {
+    const properties: Record<Ontology.Property.ApiName, Ontology.Property> = {}
+
+    for (const row of rows)
+        properties[row.apiName] = {
+            displayName: row.displayName,
+            description: row.description,
+            type:        row.type,
+            column:      row.column,
+        }
+
+    return properties
+}
 
 // The create request, with the form's messages: properties are rows, in order, until they're submitted.
 const Schema = Ontology.API.ObjectType.Create.Request
@@ -39,46 +89,13 @@ const Schema = Ontology.API.ObjectType.Create.Request
         pluralDisplayName: z.string().trim().min(1, 'Give it a plural name'),
         apiName:           z.string().trim().min(1, 'Give it an API name').pipe(Ontology.ObjectType.ApiName),
         description:       z.string().trim().transform(value => value || null),
-        primaryKey:        z.string().min(1, 'Choose the property that identifies an object').pipe(Ontology.Property.ApiName),
-        titleProperty:     z.string().min(1, 'Choose the property shown as an object’s title').pipe(Ontology.Property.ApiName),
-        properties:        PropertyRow.array().min(1, 'Add at least one property'),
+        ...PropertiesFields,
     })
-    .superRefine((values, context) => {
-        const apiNames = new Set<string>()
-
-        // Keyed by API name once submitted: a second one would replace the first.
-        for (let index = 0; index < values.properties.length; index++) {
-            const apiName = values.properties[index].apiName
-
-            if (apiNames.has(apiName))
-                context.addIssue({ code: 'custom', path: ['properties', index, 'apiName'], message: 'Another property has this API name' })
-
-            apiNames.add(apiName)
-        }
-
-        // A key or title whose property was removed or renamed.
-        if (values.primaryKey && !apiNames.has(values.primaryKey))
-            context.addIssue({ code: 'custom', path: ['primaryKey'], message: 'Choose the property that identifies an object' })
-
-        if (values.titleProperty && !apiNames.has(values.titleProperty))
-            context.addIssue({ code: 'custom', path: ['titleProperty'], message: 'Choose the property shown as an object’s title' })
-    })
-    .transform(values => {
-        const properties: Record<Ontology.Property.ApiName, Ontology.Property> = {}
-
-        for (const row of values.properties)
-            properties[row.apiName] = {
-                displayName: row.displayName,
-                description: null,
-                type:        row.type,
-                column:      row.column,
-            }
-
-        return {
-            ...values,
-            properties,
-        }
-    })
+    .superRefine(checkProperties)
+    .transform(values => ({
+        ...values,
+        properties: getProperties(values.properties),
+    }))
 
 type FormInput  = z.input<typeof Schema>
 type FormOutput = z.output<typeof Schema>
@@ -165,8 +182,6 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
             properties:        [],
         },
     })
-
-    const properties = useFieldArray({ control: form.control, name: 'properties' })
 
     const submitting = form.formState.isSubmitting
 
@@ -290,11 +305,7 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
 
                         case 'properties':
                             return (
-                                <PropertiesStep
-                                    form={form}
-                                    datasetRid={form.getValues('backingDatasetRid') as Dataset.Rid}
-                                    properties={properties}
-                                />
+                                <PropertiesStep datasetRid={form.getValues('backingDatasetRid') as Dataset.Rid} />
                             )
 
                         case 'location':
@@ -389,15 +400,22 @@ function MetadataStep({ form, onRename }: MetadataStepProps) {
 }
 
 interface PropertiesStepProps {
-    form:       ObjectTypeForm
     datasetRid: Dataset.Rid
-    properties: UseFieldArrayReturn<FormInput, 'properties'>
 }
 
-/** The properties table — a column, its type, a name and an API name per row — then the key and the title. */
-function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
-    // Read already, by Next on the first step.
+/**
+ * The properties table — a column, its type, a name and an API name per row — then the key and the title. In the
+ * form of whichever dialog it's in: the wizard's step, or editing them after.
+ */
+function PropertiesStep({ datasetRid }: PropertiesStepProps) {
+    const form = useFormContext<PropertiesInput>()
+    const properties = useFieldArray({ control: form.control, name: 'properties' })
+
+    // Read already by the wizard's first step; editing reads it here.
     const [, [viewRequest]] = CatalogSDK.useWith(() => null, query => [query.view(datasetRid)])
+
+    if (viewRequest.isPending)
+        return <PropertiesSkeleton />
 
     const columns: Record<string, Ontology.Property.Type> = {}
 
@@ -476,6 +494,7 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                 type:        columns[column],
                 displayName: Ontology.Naming.getDisplayName(column),
                 apiName:     Ontology.Naming.getCamelCase(column),
+                description: null,
             }, { shouldFocus: false })
         }
     }
@@ -500,6 +519,7 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
             type:        columns[next],
             displayName: Ontology.Naming.getDisplayName(next),
             apiName:     Ontology.Naming.getCamelCase(next),
+            description: null,
         })
     }
 
@@ -656,5 +676,111 @@ function PropertiesStep({ form, datasetRid, properties }: PropertiesStepProps) {
                 )} />
             </div>
         </>
+    )
+}
+
+// Rows the skeleton draws while the dataset's columns load.
+const SKELETON_ROWS = [0, 1, 2, 3]
+
+function PropertiesSkeleton() {
+    return (
+        <div className='flex flex-col gap-2' role='status' aria-label='Loading'>
+            {SKELETON_ROWS.map(row => <Skeleton key={row} className='h-7 w-full' />)}
+        </div>
+    )
+}
+
+// Editing them: the wizard's properties step on its own, its rows as the object type has them.
+const EditPropertiesSchema = PropertiesSchema
+    .superRefine(checkProperties)
+    .transform(values => ({
+        ...values,
+        properties: getProperties(values.properties),
+    }))
+
+type EditPropertiesOutput = z.output<typeof EditPropertiesSchema>
+
+/** Its properties, key and title, edited after it's created: the same table the wizard fills. */
+export function openEditObjectTypePropertiesDialog(objectType: Ontology.ObjectType) {
+    DialogSDK.actions.push(`edit-object-type-properties-${objectType.rid}`, dialog => (
+        <EditPropertiesDialog objectType={objectType} dialog={dialog} />
+    ))
+}
+
+interface EditPropertiesDialogProps {
+    objectType: Ontology.ObjectType
+    dialog:     DialogSDK.TemplateProps
+}
+
+function EditPropertiesDialog({ objectType, dialog }: EditPropertiesDialogProps) {
+    const rows = Foundations.getEntries(objectType.properties).map(([apiName, property]) => ({
+        column:      property.column,
+        type:        property.type,
+        displayName: property.displayName,
+        apiName,
+        description: property.description,
+    }))
+
+    const form = useForm<PropertiesInput, unknown, EditPropertiesOutput>({
+        resolver:      zodResolver(EditPropertiesSchema),
+        mode:          'onChange',
+        defaultValues: {
+            primaryKey:    objectType.primaryKey,
+            titleProperty: objectType.titleProperty,
+            properties:    rows,
+        },
+    })
+
+    const submitting = form.formState.isSubmitting
+
+    async function submit(values: EditPropertiesOutput) {
+        try {
+            await OntologySDK.actions.objectType.replace(objectType.rid, {
+                apiName:           objectType.apiName,
+                pluralDisplayName: objectType.pluralDisplayName,
+                ui:                objectType.ui,
+                backingDatasetRid: objectType.backingDatasetRid,
+                ...values,
+            })
+
+            NotificationSDK.toast.success(`Saved ${objectType.name}’s properties`)
+            DialogSDK.actions.pop(dialog.entry.dialogId)
+        }
+        catch (error) {
+            form.setError('root', { message: errorMessage(error) })
+        }
+    }
+
+    return (
+        <DialogSDK.Template {...dialog} dismissible={!submitting} className='max-h-[min(680px,calc(100dvh-64px))] w-[min(760px,calc(100vw-32px))]'>
+            <Dialog.Header>
+                <Dialog.Title className='flex items-center gap-2'>
+                    <TypeIcon ui={objectType.ui} />
+                    Edit properties
+                </Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Description className='px-4 type-secondary'>
+                The columns of its backing dataset that become its properties.
+            </Dialog.Description>
+
+            <Form.Root {...form}>
+                <form onSubmit={form.handleSubmit(submit)} autoComplete='off' className='flex min-h-0 flex-col'>
+                    <Dialog.Body>
+                        <fieldset disabled={submitting} className='flex flex-col gap-4'>
+                            <PropertiesStep datasetRid={objectType.backingDatasetRid} />
+                        </fieldset>
+
+                        <ErrorNotice error={form.formState.errors.root?.message ?? null} />
+                    </Dialog.Body>
+
+                    <Dialog.Footer>
+                        <Dialog.Cancel disabled={submitting}>Cancel</Dialog.Cancel>
+                        <Dialog.Action type='submit' intent='primary' loading={submitting}>
+                            Save
+                        </Dialog.Action>
+                    </Dialog.Footer>
+                </form>
+            </Form.Root>
+        </DialogSDK.Template>
     )
 }

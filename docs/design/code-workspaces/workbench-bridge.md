@@ -21,7 +21,7 @@ sequenceDiagram
     X->>X: ⌘-click on Input("…") runs quarry.pickResource
     X->>W: executeCommand quarry.workbench.pickResource { accept, current }
     W->>P: postMessage quarry:ask { id, command, args }
-    P->>L: LibrarySDK.dialogs.openLibrarySelector
+    P->>L: LibrarySDK.dialogs.resource.openSelector
     L-->>P: onSelect, or onClose without a choice
     P->>P: the chosen resource's path (LibrarySDK.actions.resource.getPath)
     P->>W: postMessage quarry:answer { id, result: { rid, path } or null }

@@ -146,7 +146,7 @@ export function DatasetAbout({ dataset, view }: Props) {
                                         <button
                                             type='button'
                                             className='w-fit text-left text-primary hover:underline'
-                                            onClick={() => CatalogSDK.dialogs.openEditSchema({ datasetRid: dataset.rid })}
+                                            onClick={() => CatalogSDK.dialogs.dataset.openEditSchema({ datasetRid: dataset.rid })}
                                         >
                                             Edit schema
                                         </button>

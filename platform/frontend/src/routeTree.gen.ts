@@ -47,6 +47,7 @@ import { Route as CodeWorkspacesRidChecksRouteImport } from './apps/code-workspa
 import { Route as CodeWorkspacesRidPullRequestsRouteImport } from './apps/code-workspaces/routes/$rid/pull-requests'
 import { Route as CodeWorkspacesRidSettingsRouteImport } from './apps/code-workspaces/routes/$rid/settings'
 import { Route as DataConnectionSourcesDotridRouteImport } from './apps/data-connection/routes/sources.$rid'
+import { Route as ForgeBuildsDotridRouteImport } from './apps/forge/routes/builds.$rid'
 import { Route as OntologyStudioLinkTypesDotridRouteImport } from './apps/ontology-studio/routes/link-types.$rid'
 import { Route as OntologyStudioObjectTypesDotridRouteImport } from './apps/ontology-studio/routes/object-types.$rid'
 
@@ -244,6 +245,11 @@ const DataConnectionSourcesDotridRoute =
     path: '/sources/$rid',
     getParentRoute: () => DataConnectionRouteRoute,
   } as any)
+const ForgeBuildsDotridRoute = ForgeBuildsDotridRouteImport.update({
+  id: '/builds/$rid',
+  path: '/builds/$rid',
+  getParentRoute: () => ForgeRouteRoute,
+} as any)
 const OntologyStudioLinkTypesDotridRoute =
   OntologyStudioLinkTypesDotridRouteImport.update({
     id: '/link-types/$rid',
@@ -294,6 +300,7 @@ export interface FileRoutesByFullPath {
   '/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
   '/code-workspaces/$rid/settings': typeof CodeWorkspacesRidSettingsRoute
   '/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
+  '/forge/builds/$rid': typeof ForgeBuildsDotridRoute
   '/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/code-workspaces/$rid/': typeof CodeWorkspacesRidIndexRoute
@@ -323,6 +330,7 @@ export interface FileRoutesByTo {
   '/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
   '/code-workspaces/$rid/settings': typeof CodeWorkspacesRidSettingsRoute
   '/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
+  '/forge/builds/$rid': typeof ForgeBuildsDotridRoute
   '/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/code-workspaces/$rid': typeof CodeWorkspacesRidIndexRoute
@@ -366,6 +374,7 @@ export interface FileRoutesById {
   '/_shell/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
   '/_shell/code-workspaces/$rid/settings': typeof CodeWorkspacesRidSettingsRoute
   '/_shell/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
+  '/_shell/forge/builds/$rid': typeof ForgeBuildsDotridRoute
   '/_shell/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/_shell/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/_shell/code-workspaces/$rid/': typeof CodeWorkspacesRidIndexRoute
@@ -409,6 +418,7 @@ export interface FileRouteTypes {
     | '/code-workspaces/$rid/pull-requests'
     | '/code-workspaces/$rid/settings'
     | '/data-connection/sources/$rid'
+    | '/forge/builds/$rid'
     | '/ontology-studio/link-types/$rid'
     | '/ontology-studio/object-types/$rid'
     | '/code-workspaces/$rid/'
@@ -438,6 +448,7 @@ export interface FileRouteTypes {
     | '/code-workspaces/$rid/pull-requests'
     | '/code-workspaces/$rid/settings'
     | '/data-connection/sources/$rid'
+    | '/forge/builds/$rid'
     | '/ontology-studio/link-types/$rid'
     | '/ontology-studio/object-types/$rid'
     | '/code-workspaces/$rid'
@@ -480,6 +491,7 @@ export interface FileRouteTypes {
     | '/_shell/code-workspaces/$rid/pull-requests'
     | '/_shell/code-workspaces/$rid/settings'
     | '/_shell/data-connection/sources/$rid'
+    | '/_shell/forge/builds/$rid'
     | '/_shell/ontology-studio/link-types/$rid'
     | '/_shell/ontology-studio/object-types/$rid'
     | '/_shell/code-workspaces/$rid/'
@@ -762,6 +774,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DataConnectionSourcesDotridRouteImport
       parentRoute: typeof DataConnectionRouteRoute
     }
+    '/_shell/forge/builds/$rid': {
+      id: '/_shell/forge/builds/$rid'
+      path: '/builds/$rid'
+      fullPath: '/forge/builds/$rid'
+      preLoaderRoute: typeof ForgeBuildsDotridRouteImport
+      parentRoute: typeof ForgeRouteRoute
+    }
     '/_shell/ontology-studio/link-types/$rid': {
       id: '/_shell/ontology-studio/link-types/$rid'
       path: '/link-types/$rid'
@@ -843,10 +862,12 @@ const DatasetsRouteRouteWithChildren = DatasetsRouteRoute._addFileChildren(
 
 interface ForgeRouteRouteChildren {
   ForgeIndexRoute: typeof ForgeIndexRoute
+  ForgeBuildsDotridRoute: typeof ForgeBuildsDotridRoute
 }
 
 const ForgeRouteRouteChildren: ForgeRouteRouteChildren = {
   ForgeIndexRoute: ForgeIndexRoute,
+  ForgeBuildsDotridRoute: ForgeBuildsDotridRoute,
 }
 
 const ForgeRouteRouteWithChildren = ForgeRouteRoute._addFileChildren(

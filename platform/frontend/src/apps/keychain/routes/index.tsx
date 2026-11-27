@@ -33,7 +33,7 @@ function KeychainApp() {
         if (!template)
             return
 
-        KeychainSDK.dialogs.openEditCredentialValues({ credential, template })
+        KeychainSDK.dialogs.credential.openEditValues({ credential, template })
     }
 
     return (
@@ -62,7 +62,7 @@ function KeychainApp() {
                                 intent='primary'
                                 icon='plus'
                                 disabled={Object.keys(templates).length === 0}
-                                onClick={() => KeychainSDK.dialogs.openCreateCredential({ templates })}
+                                onClick={() => KeychainSDK.dialogs.credential.openCreate({ templates })}
                             >
                                 New credential
                             </Button>

@@ -112,7 +112,7 @@ export class ForgeService {
 
 
 
-    // Two reads, no shared snapshot needed: a job that moves in between shows up through realtime.
+    // Three reads, no shared snapshot needed: a job that moves in between shows up through realtime.
     public async getBuild(principal: Principal, rid: Build.Rid): Promise<API.GetBuild.Response> {
 
         const build = await this.repository.build.get(principal, rid);
@@ -126,7 +126,10 @@ export class ForgeService {
         for (const job of listed)
             jobs[job.rid] = job;
 
-        return { build, jobs };
+        // Every recipe in its plan: one per job.
+        const recipes = await this.recipes.getMany(principal, Foundations.getKeys(build.plan.children));
+
+        return { build, jobs, recipes };
     }
 
     /** A producer publishing its recipes on a branch: a workspace's passing check run as its pusher, a source's syncs. */

@@ -31,19 +31,19 @@ const NEW_ITEMS: { icon: IconName; title: string; description: string; open: () 
         icon:        'cube',
         title:       'Object type',
         description: 'The things a dataset’s rows describe.',
-        open:        () => OntologySDK.dialogs.openCreateObjectType(),
+        open:        () => OntologySDK.dialogs.objectType.openCreate(),
     },
     {
         icon:        'link',
         title:       'Link type',
         description: 'How the objects of two object types relate.',
-        open:        () => OntologySDK.dialogs.openCreateLinkType(),
+        open:        () => OntologySDK.dialogs.linkType.openCreate(),
     },
     {
         icon:        'take-action',
         title:       'Action type',
         description: 'A form that creates, edits or deletes objects.',
-        open:        () => OntologySDK.dialogs.openCreateActionType(),
+        open:        () => OntologySDK.dialogs.actionType.openCreate(),
     },
 ]
 
@@ -351,12 +351,12 @@ function ActionTypeMenu({ actionType }: ActionTypeMenuProps) {
                 <Button variant='minimal' size='sm' icon='more' aria-label={`${actionType.name} actions`} />
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align='end' className='w-48'>
-                <DropdownMenu.Item onSelect={() => OntologySDK.dialogs.openExecuteAction(actionType)}>
+                <DropdownMenu.Item onSelect={() => OntologySDK.dialogs.actionType.openExecute(actionType)}>
                     <Icon name='take-action' />
                     Execute…
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator />
-                <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.openTrashActionType(actionType)}>
+                <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.actionType.openTrash(actionType)}>
                     <Icon name='trash' />
                     Move to trash
                 </DropdownMenu.Item>

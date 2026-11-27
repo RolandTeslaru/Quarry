@@ -45,7 +45,7 @@ const titleOf = (accept: readonly LibrarySelector.Accept[]) =>
  * as you click them; an accepted container is chosen with "Select '<name>'",
  * anything else by clicking it.
  *
- *   LibrarySDK.dialogs.openLibrarySelector({ accept: 'folder', onSelect: folder => … })
+ *   LibrarySDK.dialogs.resource.openSelector({ accept: 'folder', onSelect: folder => … })
  */
 export function openLibrarySelectorDialog(options: LibrarySelector.Options) {
     const accept = Array.isArray(options.accept) ? options.accept : [options.accept as LibrarySelector.Accept]
