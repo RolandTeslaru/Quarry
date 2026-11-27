@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
 import { Library } from '@quarry/shared/domain'
-import { CodeWorkspaceFrontIllustration, CodeWorkspaceIllustration, FolderFlatIllustration, FolderFrontIllustration, FolderIllustration, Icon } from '@quarry/standard-ui/icons'
+import { BoxFlatIllustration, BoxFrontIllustration, BoxIllustration, CodeWorkspaceFrontIllustration, CodeWorkspaceIllustration, FolderFlatIllustration, FolderFrontIllustration, FolderIllustration, Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { App } from '@/AppKit'
-import { codeWorkspaceFlatGlyph } from '@/apps/code-workspaces/definition'
 import { resourceGlyph } from '@/routes/shell.layout/components/apps'
 import { resourceIcon } from './ResourceLink'
 
@@ -19,15 +18,22 @@ type Mark = (pixels: number, className: string) => ReactNode
  * it doesn't list it shows its app's glyph.
  */
 const MARKS: Partial<Record<Library.Resource.Type, Partial<Record<ResourceIconSize, Mark>>>> = {
-    // Flat `</>` inline; the brick from the front, then isometric (also the app's own glyph).
+    // The brick from the front inline and small; isometric on cards (also the app's own glyph).
     workspace: {
-        xs: (pixels, className) => <App.Glyph glyph={codeWorkspaceFlatGlyph} size={pixels} bare className={className} />,
+        xs: (pixels, className) => <CodeWorkspaceFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
         sm: (pixels, className) => <CodeWorkspaceFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
         lg: (pixels, className) => <CodeWorkspaceIllustration className={className} style={{ width: pixels, height: pixels }} />,
     },
 }
 
-/** Projects and folders: flat inline, simpler small, shaded large (Typology's icons). */
+/** Projects: the cardboard box — flat inline, simpler small, shaded large (Typology's icons). */
+const PROJECT_MARKS: Record<ResourceIconSize, Mark> = {
+    xs: (pixels, className) => <BoxFlatIllustration className={className} style={{ width: pixels, height: pixels }} />,
+    sm: (pixels, className) => <BoxFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
+    lg: (pixels, className) => <BoxIllustration className={className} style={{ width: pixels, height: pixels }} />,
+}
+
+/** Folders: flat inline, simpler small, shaded large (Typology's icons). */
 const FOLDER_MARKS: Record<ResourceIconSize, Mark> = {
     xs: (pixels, className) => <FolderFlatIllustration className={className} style={{ width: pixels, height: pixels }} />,
     sm: (pixels, className) => <FolderFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
@@ -42,13 +48,16 @@ interface Props {
 
 /**
  * A resource's mark, the same everywhere it's shown (rows, links, recents, the
- * tree, pickers, cards): a project or folder is the folder, by size; a type
- * with its own mark at this size shows it (Code Workspaces: `</>`, then the
- * brick from the front, then isometric); anything else is the glyph of the app
+ * tree, pickers, cards): a project is the box and a folder the folder, by size; a type
+ * with its own mark at this size shows it (Code Workspaces: the brick from
+ * the front, then isometric); anything else is the glyph of the app
  * that opens it — same icon, same colours as the app.
  */
 export function ResourceIcon({ type, size = 'xs', className }: Props) {
     const pixels = PIXELS[size]
+
+    if (type === 'project')
+        return PROJECT_MARKS[size](pixels, cn('shrink-0', className))
 
     if (Library.Resource.CONTAINERS.includes(type))
         return FOLDER_MARKS[size](pixels, cn('shrink-0', className))

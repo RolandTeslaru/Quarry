@@ -1,6 +1,6 @@
 import { useMemo, type ComponentType, type CSSProperties } from 'react'
 import svgpath from 'svgpath'
-import { AnvilIllustration, CodeWorkspaceIllustration, DataConnectionIllustration, FolderIllustration, KeychainIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
+import { AnvilIllustration, CodeWorkspaceIllustration, DataConnectionIllustration, DatasetIllustration, FolderIllustration, KeychainIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
 /**
@@ -11,7 +11,7 @@ import { cn } from '@quarry/standard-ui/utils/cn'
  *                 its path, numbered in order — painted over in their own colour
  *   illustration  a standard-ui illustration — shaded in its own colours (the
  *                 folder, the code workspace brick, the data connection stack, the
- *                 keychain's keys, the anvil)
+ *                 keychain's keys, the anvil, the dataset sheet)
  *
  * Classes are Tailwind palette utilities (`fill-sky-600`, `bg-sky-500/15`).
  */
@@ -29,10 +29,11 @@ export type GlyphDefinition =
         share?:       number
     }
 
-const ILLUSTRATIONS: Record<'folder' | 'codeWorkspace' | 'dataConnection' | 'anvil' | 'keychain', ComponentType<{ className?: string, style?: CSSProperties }>> = {
+const ILLUSTRATIONS: Record<'folder' | 'codeWorkspace' | 'dataConnection' | 'dataset' | 'anvil' | 'keychain', ComponentType<{ className?: string, style?: CSSProperties }>> = {
     folder:         FolderIllustration,
     codeWorkspace:  CodeWorkspaceIllustration,
     dataConnection: DataConnectionIllustration,
+    dataset:        DatasetIllustration,
     anvil:          AnvilIllustration,
     keychain:       KeychainIllustration,
 }

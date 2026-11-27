@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import type { Forge, Library } from '@quarry/shared/domain'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
@@ -33,7 +34,12 @@ export function BuildTable({ builds }: BuildTableProps) {
                             </div>
                         </Table.Cell>
                         <Table.Cell>{build.branch}</Table.Cell>
-                        <Table.Cell className='whitespace-nowrap'><DateTime value={build.createdAt} /></Table.Cell>
+                        <Table.Cell className='whitespace-nowrap'>
+                            {/* The build's page: its jobs, live. */}
+                            <Link to='/forge/builds/$rid' params={{ rid: build.rid }} className='text-primary hover:underline'>
+                                <DateTime value={build.createdAt} />
+                            </Link>
+                        </Table.Cell>
                         <Table.Cell className='whitespace-nowrap'><DateTime value={build.finishedAt} /></Table.Cell>
                     </Table.Row>
                 ))}

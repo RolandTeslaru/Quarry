@@ -70,6 +70,23 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         }
     }
 
+    /** Its whole definition, as edited: its index is rebuilt to match. */
+    public async replace(rid: Ontology.ObjectType.Rid, request: Ontology.API.ObjectType.Replace.Request): Promise<Ontology.ObjectType> {
+        try {
+            const { objectType } = await Ontology.API.ObjectType.replace(api, rid, request)
+
+            await this.sdk.invalidate(this.sdk.query.objectTypes)
+
+            return objectType
+        }
+        catch (error) {
+            this.log.error('replace failed', describeError(error))
+            NotificationSDK.toast.error("Couldn't save object type", { description: errorMessage(error) })
+
+            throw error
+        }
+    }
+
     /** Its queued edits written, then its pipeline's build started in Forge: resolves once Forge has the build. */
     public async startIndexation(objectType: Ontology.ObjectType): Promise<void> {
         try {

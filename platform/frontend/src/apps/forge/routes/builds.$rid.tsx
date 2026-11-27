@@ -1,0 +1,297 @@
+import { createFileRoute, Link, notFound } from '@tanstack/react-router'
+import { useEffect, type ReactNode } from 'react'
+import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
+import { Card } from '@quarry/standard-ui/foundations/card'
+import { Icon } from '@quarry/standard-ui/icons'
+import { cn } from '@quarry/standard-ui/utils/cn'
+import { Forge, Foundations, type Library } from '@quarry/shared/domain'
+import { App } from '@/AppKit'
+import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
+import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
+import { JobStatus, JobStatusIcon } from '@/SDKs/ForgeSDK/ui/JobStatus'
+import { JobTimeline } from '@/SDKs/ForgeSDK/ui/JobTimeline'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { DateTime } from '@/components/DateTime'
+import { Detail, Details } from '@/components/Details'
+import { ErrorNotice } from '@/components/ErrorNotice'
+import { ResourceLink } from '@/components/ResourceLink'
+import { ago, dateTime, duration } from '@/utils/format'
+import { useNow } from '@/hooks/useNow'
+import { orNotFound } from '@/utils/loader'
+import { forgeApp } from '../definition'
+
+interface BuildSearch {
+    job?: Forge.Job.Rid
+}
+
+export const Route = createFileRoute('/_shell/forge/builds/$rid')({
+    validateSearch: (search: Record<string, unknown>): BuildSearch => {
+        const job = Forge.Job.Rid.safeParse(search.job)
+
+        return job.success ? { job: job.data } : {}
+    },
+    params: {
+        parse: params => {
+            const parsed = Forge.Build.Rid.safeParse(params.rid)
+
+            if (!parsed.success)
+                throw notFound()
+
+            return { rid: parsed.data }
+        },
+    },
+    // One the user can't see is a 404: the route's not-found.
+    loader: ({ params }) => orNotFound(ForgeSDK.fetch(ForgeSDK.query.build(params.rid))),
+    component: BuildRoute,
+})
+
+/** A build's page: its jobs in the order they run, in the sidebar; the chosen one, live, in the content. */
+function BuildRoute() {
+    const { rid } = Route.useParams()
+    const search = Route.useSearch()
+
+    const [jobs, [buildRequest]] = ForgeSDK.useWith(
+        state => state.buildJobs[rid] ?? {},
+        query => [query.build(rid)],
+    )
+
+    // Read by the loader.
+    const { build, recipes } = buildRequest.data!
+
+    useEffect(() => ForgeSDK.actions.build.follow(rid), [rid])
+
+    const ordered = getJobsInOrder(build, jobs)
+    const selected = (search.job && jobs[search.job]) || ordered[0]
+
+    return (
+        <App.Overlay>
+            <App.Nav>
+                <App.Nav.Start>
+                    <App.Nav.Icon glyph={forgeApp.glyph} />
+                    <App.Nav.Rows>
+                        <App.Nav.Breadcrumbs>
+                            <Breadcrumb.Item>
+                                <Breadcrumb.Link asChild>
+                                    <Link to='/forge'>Forge</Link>
+                                </Breadcrumb.Link>
+                            </Breadcrumb.Item>
+                            <Breadcrumb.Separator />
+                            <Breadcrumb.Item>
+                                <App.Nav.Title>
+                                    Build of <ResourceNames rids={build.target.resourceRids} />
+                                </App.Nav.Title>
+                            </Breadcrumb.Item>
+                        </App.Nav.Breadcrumbs>
+                    </App.Nav.Rows>
+                </App.Nav.Start>
+            </App.Nav>
+
+            <App.LeftSidebar className='w-72'>
+                <Sidebar build={build} jobs={ordered} recipes={recipes} selected={selected} />
+            </App.LeftSidebar>
+
+            <App.Content>
+                <div className='mx-auto flex w-full max-w-225 flex-col gap-5 px-6 pt-4 pb-6'>
+                    {selected
+                        ? <JobPage build={build} job={selected} recipe={recipes[selected.recipeRid]} />
+                        : <p className='pt-2 type-secondary'>Nothing was out of date: this build ran no jobs.</p>}
+                </div>
+            </App.Content>
+        </App.Overlay>
+    )
+}
+
+type Recipes = Forge.API.GetBuild.Response['recipes']
+
+interface SidebarProps {
+    build:    Forge.Build
+    jobs:     Forge.Job[]
+    recipes:  Recipes
+    selected: Forge.Job | undefined
+}
+
+/** Back to the builds, the build itself, its jobs in run order, and when it started. */
+function Sidebar({ build, jobs, recipes, selected }: SidebarProps) {
+    return (
+        <div className='flex min-h-full flex-col'>
+            <Link to='/forge' className='flex items-center gap-1.5 px-3 pt-3 pb-2 type-secondary hover:text-foreground'>
+                <Icon name='arrow-left' size={12} />
+                Builds
+            </Link>
+
+            <div className='flex flex-col items-start gap-1.5 px-3 pb-3'>
+                <h2 className='type-label font-semibold'>Build on {build.branch}</h2>
+                <BuildStatus status={build.status} />
+            </div>
+
+            <nav aria-label='Jobs' className='flex flex-col gap-0.5 border-t p-2'>
+                {jobs.map(job => (
+                    <JobLink key={job.rid} job={job} recipe={recipes[job.recipeRid]} active={job.rid === selected?.rid} />
+                ))}
+            </nav>
+
+            <p className='mt-auto border-t px-3 py-2.5 type-secondary' title={dateTime(build.createdAt)}>
+                Started {ago(build.createdAt)}
+            </p>
+        </div>
+    )
+}
+
+interface JobLinkProps {
+    job:     Forge.Job
+    recipe:  Forge.Recipe | undefined
+    active:  boolean
+}
+
+/** A job, by what it writes, with how it's going: the chosen one tinted. */
+function JobLink({ job, recipe, active }: JobLinkProps) {
+    return (
+        <Link
+            to='.'
+            search={{ job: job.rid }}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+                'flex h-8 items-center gap-2 rounded-sm px-2 type-label hover:bg-muted',
+                active && 'bg-primary/10 font-medium text-primary hover:bg-primary/10',
+            )}
+        >
+            <JobStatusIcon status={job.status} />
+            <span className='min-w-0 flex-1 truncate'>
+                <JobName recipe={recipe} />
+            </span>
+            {job.startedAt && (
+                <span className='type-secondary'><JobDuration job={job} /></span>
+            )}
+        </Link>
+    )
+}
+
+interface JobPageProps {
+    build:  Forge.Build
+    job:    Forge.Job
+    recipe: Forge.Recipe | undefined
+}
+
+/** One job: how it's going, its phases over time, why it failed, and what it read and wrote. */
+function JobPage({ build, job, recipe }: JobPageProps) {
+    return (
+        <>
+            <header className='flex items-center justify-between gap-4 pt-2'>
+                <div className='flex min-w-0 flex-col'>
+                    <h1 className='truncate type-page-title'><JobName recipe={recipe} /></h1>
+                    <span className='type-secondary'>Job · attempt {job.attempt}</span>
+                </div>
+                <JobStatus status={job.status} />
+            </header>
+
+            <ErrorNotice error={job.failure?.message ?? null} />
+
+            <Section title='Progress'>
+                <div className='p-4'>
+                    <JobTimeline job={job} start={build.createdAt} />
+                </div>
+            </Section>
+
+            <Section title='Details'>
+                <Details className='grid-cols-[9rem_1fr] p-4'>
+                    <Detail label='Started'><DateTime value={job.startedAt} /></Detail>
+                    <Detail label='Finished'><DateTime value={job.finishedAt} /></Detail>
+                    <Detail label='Duration'>{job.startedAt ? <JobDuration job={job} /> : '—'}</Detail>
+                    <Detail label='Writes'>
+                        {recipe ? <ResourceLinks rids={Foundations.getKeys(recipe.outputs)} /> : '—'}
+                    </Detail>
+                    <Detail label='Reads'>
+                        {recipe && recipe.inputDatasetRids.length > 0 ? <ResourceLinks rids={recipe.inputDatasetRids} /> : '—'}
+                    </Detail>
+                </Details>
+            </Section>
+        </>
+    )
+}
+
+/** A titled card. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <Card.Root className='gap-0 py-0'>
+            <h3 className='flex h-12 items-center border-b px-4 type-label font-semibold'>{title}</h3>
+            {children}
+        </Card.Root>
+    )
+}
+
+/** A job by what it writes; one whose recipe the caller can't see is just a job. */
+function JobName({ recipe }: { recipe: Forge.Recipe | undefined }) {
+    if (!recipe)
+        return 'Job'
+
+    return <ResourceNames rids={Foundations.getKeys(recipe.outputs)} />
+}
+
+/** From its start: to its end, or to now, every second, while it runs. */
+function JobDuration({ job }: { job: Forge.Job }) {
+    const now = useNow(!job.finishedAt)
+    const end = job.finishedAt?.getTime() ?? now
+
+    return duration(end - job.startedAt!.getTime())
+}
+
+/** The first resource's name, and how many more. */
+function ResourceNames({ rids }: { rids: Library.Resource.Rid[] }) {
+    const more = rids.length - 1
+
+    return (
+        <>
+            <ResourceName rid={rids[0]} />
+            {more > 0 && ` + ${more} more`}
+        </>
+    )
+}
+
+function ResourceName({ rid }: { rid: Library.Resource.Rid }) {
+    const resource = useResource(rid)
+
+    return resource?.name ?? '…'
+}
+
+function ResourceLinks({ rids }: { rids: Library.Resource.Rid[] }) {
+    return (
+        <div className='flex flex-wrap gap-x-3 gap-y-1'>
+            {rids.map(rid => <ResourceLinkByRid key={rid} rid={rid} />)}
+        </div>
+    )
+}
+
+function ResourceLinkByRid({ rid }: { rid: Library.Resource.Rid }) {
+    const resource = useResource(rid)
+
+    if (!resource)
+        return <span className='text-muted-foreground'>…</span>
+
+    return <ResourceLink resource={resource} />
+}
+
+// Its Library path is fetched once and cached.
+function useResource(rid: Library.Resource.Rid) {
+    const [resource] = LibrarySDK.useWith(
+        state => state.resources[rid],
+        query => [query.path(rid)],
+    )
+
+    return resource
+}
+
+// In the order its plan runs them.
+function getJobsInOrder(build: Forge.Build, jobs: Record<Forge.Job.Rid, Forge.Job>): Forge.Job[] {
+    const byRecipe: Record<Forge.Recipe.Rid, Forge.Job> = {}
+
+    for (const job of Object.values(jobs))
+        byRecipe[job.recipeRid] = job
+
+    const ordered: Forge.Job[] = []
+
+    for (const recipeRid of Forge.Build.Plan.getOrder(build.plan))
+        if (byRecipe[recipeRid])
+            ordered.push(byRecipe[recipeRid])
+
+    return ordered
+}

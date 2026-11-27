@@ -53,11 +53,11 @@ export function DatasetApp({ rid }: Props) {
                             <Menubar.Menu>
                                 <Menubar.Trigger>File</Menubar.Trigger>
                                 <Menubar.Content>
-                                    <Menubar.Item onSelect={() => CatalogSDK.dialogs.openUploadToDataset({ datasetRid: rid })}>
+                                    <Menubar.Item onSelect={() => CatalogSDK.dialogs.dataset.openUpload({ datasetRid: rid })}>
                                         <Icon name='upload' />
                                         Upload file…
                                     </Menubar.Item>
-                                    <Menubar.Item onSelect={() => CatalogSDK.dialogs.openEditSchema({ datasetRid: rid })}>
+                                    <Menubar.Item onSelect={() => CatalogSDK.dialogs.dataset.openEditSchema({ datasetRid: rid })}>
                                         <Icon name='th-derived' />
                                         Edit schema…
                                     </Menubar.Item>
@@ -75,7 +75,7 @@ export function DatasetApp({ rid }: Props) {
                     <Button icon='refresh' loading={viewRequest.isFetching} onClick={refresh}>
                         Refresh
                     </Button>
-                    <Button intent='primary' icon='upload' onClick={() => CatalogSDK.dialogs.openUploadToDataset({ datasetRid: rid })}>
+                    <Button intent='primary' icon='upload' onClick={() => CatalogSDK.dialogs.dataset.openUpload({ datasetRid: rid })}>
                         Upload file
                     </Button>
                 </App.Nav.End>

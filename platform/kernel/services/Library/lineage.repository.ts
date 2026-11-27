@@ -11,7 +11,7 @@ export class LineageRepository extends Repository(LibraryDB.database) {
 
     /** Replaces everything the declarer has on the branch. */
     @Transactional()
-    public async declare(
+    public async replace(
         principal:     Principal,
         declaredByRid: Library.Resource.Rid,
         branch:        Foundations.Branch,

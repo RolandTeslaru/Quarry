@@ -33,7 +33,7 @@ It's a separate table from `forge.recipe_input_dataset` and `forge.recipe_output
 
 ## 3. Declaring
 
-`library.lineage.declare(principal, declaredByRid, branch, edges)` deletes the declarer's edges on the branch and inserts the new set. `LineageService` hangs off the kernel's `LibraryService`, and its repository joins the caller's transaction, so edges commit with what they describe. "Uses" and "produces" are the same call with different edges:
+`library.lineage.replace(principal, declaredByRid, branch, edges)` deletes the declarer's edges on the branch and inserts the new set. `LineageService` hangs off the kernel's `LibraryService`, and its repository joins the caller's transaction, so edges commit with what they describe. "Uses" and "produces" are the same call with different edges:
 
 | Producer | When | Edges | Declarer |
 | --- | --- | --- | --- |
@@ -41,9 +41,9 @@ It's a separate table from `forge.recipe_input_dataset` and `forge.recipe_output
 | Data Connection | Publish | Source → dataset | The source |
 | Pipeline Builder (later) | Deploy | Each input → each output | The pipeline |
 | App Builder (later) | Save | Dataset → app | The app |
-| Ontology (later) | Save | Dataset → object type | The ontology |
+| Ontology | Save | Backing dataset → object type; object types and join dataset or intermediary type → link type | The object type, the link type |
 
-Everything that publishes recipes goes through Forge, so Forge is the only writer for those producers: `RecipeRepository.publish` writes the edges with `declared_by_rid` set to `recipe.producer_rid`. A recipe isn't a resource, and each publish creates new recipes, so a recipe can't be the declarer. A recipe with no inputs gets producer → output, which is how a sync gets source → dataset. If a second writer also declared for the same producer, each would wipe the other's edges.
+Everything that publishes recipes goes through Forge, so Forge is the only writer for those producers: `RecipeRepository.publish` writes the edges with `declared_by_rid` set to `recipe.producer_rid`. They go into **datasets only**: a resource of another kind declares its own. An object type's generation recipe, published by Holocron with the object type as producer, gets no edge, and a producer that writes no dataset, before or now, replaces nothing, or it would wipe the object type's backing dataset → object type. A recipe isn't a resource, and each publish creates new recipes, so a recipe can't be the declarer. A recipe with no inputs gets producer → output, which is how a sync gets source → dataset. If a second writer also declared for the same producer, each would wipe the other's edges.
 
 A recipe records no mapping from inputs to outputs, so a recipe with 2 inputs and 2 outputs declares 4 edges.
 

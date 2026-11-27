@@ -54,3 +54,21 @@ export function ago(value: Date, now: Date = new Date()): string {
 
     return dateTime(value)
 }
+
+/** How long something took: `850 ms`, `12 s`, `3 min 4 s`, `2 h 5 min`. */
+export function duration(ms: number): string {
+    if (ms < 1_000)
+        return `${Math.max(0, Math.round(ms))} ms`
+
+    const seconds = Math.round(ms / 1_000)
+
+    if (seconds < 60)
+        return `${seconds} s`
+
+    const minutes = Math.floor(seconds / 60)
+
+    if (minutes < 60)
+        return `${minutes} min ${seconds % 60} s`
+
+    return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+}

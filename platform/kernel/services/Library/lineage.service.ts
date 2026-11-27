@@ -14,13 +14,13 @@ export class LineageService {
     constructor(private readonly repository: LineageRepository) {}
 
     /** Replaces everything the declarer has on the branch. Call it inside the transaction that publishes what the edges describe. */
-    public async declare(
+    public async replace(
         principal:     Principal,
         declaredByRid: Library.Resource.Rid,
         branch:        Foundations.Branch,
         edges:         Pick<Library.Lineage.Edge, 'upstreamRid' | 'downstreamRid'>[],
     ): Promise<Library.Lineage.Edge[]> {
-        const rows = await this.repository.declare(principal, declaredByRid, branch, edges);
+        const rows = await this.repository.replace(principal, declaredByRid, branch, edges);
 
         return rows.map(LibraryDB.LineageEdge.toDomain);
     }

@@ -62,9 +62,7 @@ describe('object types', () => {
         expect(await harness.objectTypes.get(user, objectType.rid)).toEqual({ objectType, mappingHealth });
     });
 
-    // test-repair: its pipeline's generation recipe is published with the object type as producer, and Forge's
-    // lineage.declare for it replaces every edge the object type declared: backing dataset → it is gone, merged → it instead.
-    it.skip('declares its lineage: its backing dataset → it', async () => {
+    it('declares its lineage: its backing dataset → it', async () => {
         const { objectType } = await harness.objectTypes.create(user, request());
         const { edges } = await harness.library.lineage.getUpstream(user, objectType.rid, Foundations.MAIN_BRANCH);
 
@@ -117,8 +115,7 @@ describe('object types', () => {
         expect((await harness.objectTypes.get(user, objectType.rid)).mappingHealth).toEqual({ nodeId: 'missing-column', name: 'missing-column', valuation: 'missing-column' });
     });
 
-    // test-repair: as above, the pipeline's republished generation recipe replaces the redeclared backing dataset → it edge.
-    it.skip('is replaced whole, checked again, with its lineage redeclared for a new backing dataset', async () => {
+    it('is replaced whole, checked again, with its lineage redeclared for a new backing dataset', async () => {
         const { objectType } = await harness.objectTypes.create(user, request());
         const officers = await harness.createDataset(user, projectRid, 'officers', 'node_id,name\no1,Ada\n');
 

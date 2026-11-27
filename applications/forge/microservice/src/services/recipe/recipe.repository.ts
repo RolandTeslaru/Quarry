@@ -32,8 +32,8 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
     /**
      * Replaces everything the producer publishes on the branch: inserts the new
      * recipes, drops the producer's old pointers, points each output at its new
-     * recipe, and declares the producer's lineage: each input → each output, or
-     * the producer → each output for a recipe with no inputs. An output another
+     * recipe, and replaces the producer's lineage: each input → each output dataset,
+     * or the producer → each for a recipe with no inputs. An output another
      * producer owns is a conflict. `forge:recipe:changed` for each output dataset now computed
      * differently, or no longer computed.
      */
@@ -93,13 +93,17 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
             published.push(await this.insert(principal, producerRid, branch, recipe));
 
             const upstreamRids = recipe.inputDatasetRids.length > 0 ? recipe.inputDatasetRids : [producerRid];
+            const datasetRids  = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
 
             for (const upstreamRid of upstreamRids)
-                for (const downstreamRid of Forge.Recipe.getOutputs(recipe))
+                for (const downstreamRid of datasetRids)
                     edges.push({ upstreamRid, downstreamRid });
         }
 
-        await this.library.lineage.declare(principal, producerRid, branch, edges);       // joins this transaction
+        // Lineage into datasets only: an object type declares its own, from its backing dataset. A producer that
+        // writes no dataset, before or now, replaces nothing: it would wipe what its object type declared.
+        if (writesDatasets(recipes, Object.values(previous)))
+            await this.library.lineage.replace(principal, producerRid, branch, edges);       // joins this transaction
 
         const changes: Durable.Event.InputOf<typeof Forge.DurableEvent.RecipeChanged>[] = [];
 
@@ -290,4 +294,13 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
         if (owned)
             throw new ConflictException(`${owned.resource_rid} is already produced by ${owned.producer_rid} on ${branch}`);
     }
+}
+
+
+
+// Whether any of a producer's recipes, published now or before, writes a dataset.
+function writesDatasets(recipes: PublishedRecipe[], previous: Forge.Recipe[]): boolean {
+    const all = [...recipes, ...previous];
+
+    return all.some(recipe => Object.keys(Forge.Recipe.getDatasetOutputs(recipe)).length > 0);
 }

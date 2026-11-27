@@ -72,6 +72,29 @@ export namespace Build {
             return descendants
         }
 
+        /** Every node in the order it can run: the roots, then each node once all its parents are before it. */
+        export function getOrder(plan: Plan): Recipe.Rid[] {
+            const order: Recipe.Rid[] = []
+            const placed = new Set<Recipe.Rid>()
+            const next = [...plan.roots]
+
+            while (next.length > 0) {
+                const node = next.shift()!
+
+                if (placed.has(node))
+                    continue
+
+                order.push(node)
+                placed.add(node)
+
+                for (const child of plan.children[node])
+                    if (getParents(plan, child).every(parent => placed.has(parent)))
+                        next.push(child)
+            }
+
+            return order
+        }
+
         /** The finished node's children whose parents have all succeeded — they may run now. */
         export function getReadyChildren(plan: Plan, finished: Recipe.Rid, succeeded: Set<Recipe.Rid>): Recipe.Rid[] {
             const ready: Recipe.Rid[] = []

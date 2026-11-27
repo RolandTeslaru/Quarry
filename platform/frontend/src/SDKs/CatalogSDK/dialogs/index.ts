@@ -1,11 +1,14 @@
 import { openCreateDatasetFromFileDialog, openUploadToDatasetDialog } from './dataset-dialogs'
 import { openEditSchemaDialog } from './schema-dialogs'
 
+// By what they're about, as the actions are: CatalogSDK.dialogs.dataset.openEditSchema().
 export function _createCatalogDialogs_() {
     return {
-        openCreateDatasetFromFile: openCreateDatasetFromFileDialog,
-        openUploadToDataset:       openUploadToDatasetDialog,
-        openEditSchema:            openEditSchemaDialog,
+        dataset: {
+            openCreateFromFile: openCreateDatasetFromFileDialog,
+            openUpload:         openUploadToDatasetDialog,
+            openEditSchema:     openEditSchemaDialog,
+        },
     }
 }
 

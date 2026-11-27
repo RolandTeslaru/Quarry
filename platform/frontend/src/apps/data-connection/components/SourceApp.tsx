@@ -57,7 +57,7 @@ export function SourceApp({ rid, table }: Props) {
 
     function createSync(from?: DataConnection.Source.Table) {
         if (source && definition)
-            DataConnectionSDK.dialogs.openCreateSync({ source, definition, table: from })
+            DataConnectionSDK.dialogs.sync.openCreate({ source, definition, table: from })
     }
 
     const canExplore = definition?.capabilities.explore ?? false

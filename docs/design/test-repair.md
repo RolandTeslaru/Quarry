@@ -158,3 +158,13 @@ during the repair. They aren't part of it, but they pass and are counted above.
    `lineage.declare(producerRid = objectType.rid, …)`, which replaces every edge that RID declared. Only
    merged dataset → object type is left, after create and after replace. The second test also checks a replace's
    mapping health and its refusal of a bad title, and those checks are skipped with it.
+
+   **Fixed (2026-11-28):** Forge's lineage goes into datasets only. `RecipeRepository.publish` writes edges into a
+   recipe's dataset outputs, and a producer that writes no dataset, before or now, replaces nothing. The generation
+   recipe keeps the object type as producer and declares no edge, so the object type's own backing dataset → object
+   type stays, and Holocron's `edits` and `v<N>/merged` stay out of the object type's lineage. Its merge recipe's
+   edges, backing dataset and `edits` → `v<N>/merged`, are unchanged: staleness walks them. `lineage.declare` was
+   renamed `lineage.replace`. Both tests are unskipped and pass. An existing object type is repaired by one save: its
+   replace swaps the old `merged` → object type, which it signed too, for backing dataset → object type.
+   (The earlier plan, the type's Holocron folder as producer, would have kept a second edge into the object type
+   for no reader.)

@@ -6,4 +6,6 @@ export { DataConnectionIllustration, type DataConnectionIllustrationProps } from
 export { CodeWorkspaceFrontIllustration, CodeWorkspaceIllustration, type CodeWorkspaceIllustrationProps } from './illustrations/codeWorkspace'
 export { AnvilIllustration, type AnvilIllustrationProps } from './illustrations/anvil'
 export { KeychainIllustration, type KeychainIllustrationProps } from './illustrations/keychain'
+export { BoxFlatIllustration, BoxFrontIllustration, BoxIllustration, type BoxIllustrationProps } from './illustrations/box'
+export { DatasetIllustration, type DatasetIllustrationProps } from './illustrations/dataset'
 export type { IconName, IconProps, PathIconName } from './types'

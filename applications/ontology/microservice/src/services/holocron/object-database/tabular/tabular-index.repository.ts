@@ -34,6 +34,13 @@ export interface LiveGeneration extends GenerationTable {
 
 export type JobConnection = Holocron.API.Generation.Open.Response;
 
+// One type's share of an action: its family, the column holding its primary key, and its edits.
+export interface FamilyEdits {
+    readonly family:           TableFamily;
+    readonly primaryKeyColumn: Ontology.Property.ApiName;
+    readonly edits:            Ontology.Edit[];
+}
+
 
 // Holocron's tabular index: each indexed type's objects in one table in `objects`, and in bookkeeping.index which
 // generation of it is live. A rebuild writes the next generation beside the live one:
@@ -43,7 +50,8 @@ export type JobConnection = Holocron.API.Generation.Open.Response;
 //   commitGeneration  the edits made while it was built applied to it, then its Postgres lookup indexes built and
 //                     it analyzed, bookkeeping pointed at it, the old table and the login dropped.
 //   abortGeneration   drops it and the login, whichever exist.
-//   applyEdits        an action's edits on the live generation, at once: what a read sees until the next rebuild.
+//   applyEdits        an action's edits on its types' live generations, at once and together: what a read sees until
+//                     the next rebuild.
 @Injectable()
 export class TabularIndexRepository extends Repository(TabularIndexDatabase.database) {
 
@@ -194,25 +202,27 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-    // In order, all or none: a create replaces the object, a modify sets the properties it names, a delete removes it.
-    // A type never indexed has no live generation: its first build takes the edits in. Under the family's lock, so it
-    // never lands on a generation a commit is replacing.
+    // One action's edits on each of its types' live generations, in one transaction: a read sees the whole action or
+    // none of it. In order: a create replaces the object, a modify sets the properties it names, a delete removes it.
+    // Every family is locked first, in RID order, so two actions on the same types wait for each other instead of
+    // deadlocking, and none lands on a generation a commit is replacing. A type never indexed has no live
+    // generation: its first build takes its edits in.
     @Transactional('service')
-    public async applyEdits(
-        principal:        Principal.Service,
-        resource:         TableFamily,
-        primaryKeyColumn: Ontology.Property.ApiName,
-        edits:            Ontology.Edit[],
-    ): Promise<void> {
+    public async applyEdits(principal: Principal.Service, families: FamilyEdits[]): Promise<void> {
 
-        await this.lockFamily(resource);
+        const ordered = [...families].sort(byResourceRid);
 
-        const live = await this.getLiveGeneration(principal, resource);
+        for (const { family } of ordered)
+            await this.lockFamily(family);
 
-        if (!live)
-            return;
+        for (const { family, primaryKeyColumn, edits } of ordered) {
+            const live = await this.getLiveGeneration(principal, family);
 
-        await this.applyEditsTo(live.tableName, primaryKeyColumn, edits);
+            if (!live)
+                continue;
+
+            await this.applyEditsTo(live.tableName, primaryKeyColumn, edits);
+        }
     }
 
 
@@ -368,4 +378,11 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
         await sql`revoke insert on ${sql.id(OBJECTS, tableName)} from ${role}`.execute(this.trx);
         await sql`drop role ${role}`.execute(this.trx);
     }
+}
+
+
+
+// The order families are locked in, the same for every action.
+function byResourceRid(a: FamilyEdits, b: FamilyEdits): number {
+    return a.family.resourceRid.localeCompare(b.family.resourceRid);
 }
