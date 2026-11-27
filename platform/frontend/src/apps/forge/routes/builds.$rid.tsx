@@ -91,7 +91,7 @@ function BuildRoute() {
             </App.LeftSidebar>
 
             <App.Content>
-                <div className='mx-auto flex w-full max-w-225 flex-col gap-5 px-6 pb-6'>
+                <div className='mx-auto flex w-full max-w-225 flex-col gap-5 px-6 pt-4 pb-6'>
                     {selected
                         ? <JobPage build={build} job={selected} recipe={recipes[selected.recipeRid]} />
                         : <p className='pt-2 type-secondary'>Nothing was out of date: this build ran no jobs.</p>}

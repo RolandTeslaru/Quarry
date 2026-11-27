@@ -63,7 +63,7 @@ export function ShellSidebar({ expanded, onToggle }: ShellSidebarProps) {
                 theme === 'light' && 'dark',
                 theme === 'dark' && 'light',
                 // Opaque, so the page behind doesn't tint it.
-                'surface-elevated-sidebar [--material-opacity:100%] rounded-md',
+                'surface-elevated-sidebar [--material-opacity:100%]',
                 // Light on a dark page: the light palette's pale grey, not pure white.
                 '[.dark_&]:bg-(--surface-content)',
                 'group flex h-full w-(--shell-sidebar-width) shrink-0 flex-col overflow-hidden',
@@ -71,7 +71,7 @@ export function ShellSidebar({ expanded, onToggle }: ShellSidebarProps) {
                 'transition-[width] duration-200 ease-out motion-reduce:transition-none',
             )}
         >
-            <div className='mb-6 flex h-14 shrink-0 items-center gap-1.5'>
+            <div className='mb-6 flex h-(--shell-bar-size) shrink-0 items-center gap-1.5'>
                 <Button
                     variant='minimal'
                     icon='menu'

@@ -21,7 +21,7 @@ export function LineageLegend() {
     const keys = Object.keys(counts).sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0))
 
     return (
-        <App.RightSidebar className='flex flex-col gap-3 self-start p-3'>
+        <App.Float.RightSidebar className='flex flex-col gap-3 self-start p-3'>
             <Select.Root value={type} onValueChange={value => LineageExplorerSDK.actions.legend.setType(value as LineageExplorer.Legend.Type)}>
                 <Select.Trigger size='default' aria-label='Colour nodes by'>
                     <Select.Value />
@@ -55,6 +55,6 @@ export function LineageLegend() {
                     )
                 })}
             </ul>
-        </App.RightSidebar>
+        </App.Float.RightSidebar>
     )
 }
