@@ -175,7 +175,7 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         for (const upstreamRid of upstreams)
             edges.push({ upstreamRid, downstreamRid: rid });
 
-        await this.library.lineage.declare(principal, rid, Foundations.MAIN_BRANCH, edges);       // joins this transaction
+        await this.library.lineage.replace(principal, rid, Foundations.MAIN_BRANCH, edges);       // joins this transaction
     }
 
 }
