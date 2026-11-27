@@ -1,7 +1,7 @@
 import { Glyph, type GlyphDefinition } from './glyph/Glyph'
 import { Nav } from './nav'
 import { Background, Content, LeftNav, LeftSidebar, Overlay, RightSidebar, Root, SafeArea, useApp } from './layout'
-import { Toolbar } from './toolbar'
+import { Float } from './float'
 import type { Definition as DefinitionD } from './definition'
 
 export { Home } from './home'
@@ -13,7 +13,7 @@ export const App = {
     SafeArea,
     Overlay,
     Nav,
-    Toolbar,
+    Float,
     LeftNav,
     LeftSidebar,
     RightSidebar,

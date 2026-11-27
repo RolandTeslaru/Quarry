@@ -2,15 +2,14 @@ import type { ComponentProps } from 'react'
 import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import { Menubar as MenubarPrimitive } from '@quarry/standard-ui/foundations/menubar'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { Overlay } from '@/components/overlay'
 import { Glyph, type GlyphDefinition } from './glyph/Glyph'
 
-/** The top bar, one panel floating over the content: `Start` at the left, `End` at the right. */
+/** The top bar, across the app above its sidebars and content: `Start` at the left, `End` at the right. */
 function NavRoot({ className, ...props }: ComponentProps<'div'>) {
     return (
-        <Overlay.Panel
+        <div
             data-slot='app-nav'
-            className={cn('z-10 mt-surface-gap flex h-(--app-nav-height) items-center justify-between gap-3 [grid-area:nav]', className)}
+            className={cn('surface-panel flex h-(--app-nav-height) items-center justify-between gap-3 border-b [grid-area:nav]', className)}
             {...props}
         />
     )
@@ -50,7 +49,7 @@ function Icon({ glyph }: IconProps) {
     return (
         <div
             data-slot='app-nav-icon'
-            className={cn('grid w-12 shrink-0 place-items-center self-stretch border-r border-border', glyph.tile)}
+            className={cn('grid w-(--app-nav-height) shrink-0 place-items-center self-stretch border-r border-border', glyph.tile)}
         >
             <Glyph glyph={glyph} size={28} bare />
         </div>
@@ -112,7 +111,8 @@ function Menubar({ className, ...props }: ComponentProps<typeof MenubarPrimitive
     )
 }
 
-export const Nav = Object.assign(NavRoot, {
+/** What goes in a nav, flat or floating (`App.Float.Nav`). */
+export const NAV_PARTS = {
     Start,
     End,
     Icon,
@@ -121,4 +121,6 @@ export const Nav = Object.assign(NavRoot, {
     Breadcrumbs,
     Title,
     Menubar,
-})
+}
+
+export const Nav = Object.assign(NavRoot, NAV_PARTS)

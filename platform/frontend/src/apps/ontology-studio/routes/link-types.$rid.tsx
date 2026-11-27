@@ -90,7 +90,7 @@ function LinkTypeRoute() {
             </App.LeftSidebar>
 
             <App.Content>
-                <div className='mx-auto flex w-full max-w-225 flex-col gap-5 px-6 pb-6'>
+                <div className='mx-auto flex w-full max-w-225 flex-col gap-5 px-6 pt-4 pb-6'>
                     {page === 'overview' && <LinkTypeOverview linkType={linkType} objectTypes={objectTypes} />}
                     {page === 'datasources' && <LinkTypeDatasources linkType={linkType} objectTypes={objectTypes} />}
                 </div>
