@@ -50,7 +50,7 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
             .returningAll()
             .executeTakeFirstOrThrow();
 
-        await this.library.lineage.declare(principal, values.rid, Foundations.MAIN_BRANCH, [         // joins this transaction
+        await this.library.lineage.replace(principal, values.rid, Foundations.MAIN_BRANCH, [         // joins this transaction
             { upstreamRid: values.backingDatasetRid, downstreamRid: values.rid },
         ]);
 
@@ -74,7 +74,7 @@ export class ObjectTypeRepository extends Repository(OntologyDB.database) {
             .where('rid', '=', rid)
             .executeTakeFirst());
 
-        await this.library.lineage.declare(principal, rid, Foundations.MAIN_BRANCH, [                 // joins this transaction
+        await this.library.lineage.replace(principal, rid, Foundations.MAIN_BRANCH, [                 // joins this transaction
             { upstreamRid: definition.backingDatasetRid, downstreamRid: rid },
         ]);
 

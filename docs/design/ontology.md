@@ -235,14 +235,14 @@ Purge isn't built. The foreign keys from `ontology.object_type` and `ontology.li
 
 ### Lineage
 
-Types declare lineage on save, with `library.lineage.declare` on main, in the same transaction:
+Types declare lineage on save, with `library.lineage.replace` on main, in the same transaction:
 
 | Declarer | Edges |
 | --- | --- |
 | Object type | Backing dataset → object type |
 | Link type | Each of its object types → link type, and its join dataset or intermediary object type → link type |
 
-The declarer is the type itself, not the ontology: the ontology isn't a resource. lineage.md §3 still lists "the ontology" as the declarer and needs updating.
+The declarer is the type itself, not the ontology: the ontology isn't a resource. An object type's is the only edge into it: its pipeline's generation recipe, published with the object type as producer, declares none, since Forge's lineage goes into datasets only (lineage.md §3). Holocron's `edits` and `v<N>/merged` stay out of it, and only Holocron's account can see them.
 
 ## 8. Service and API
 
