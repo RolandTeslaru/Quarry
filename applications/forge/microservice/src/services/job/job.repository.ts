@@ -151,6 +151,45 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Job.toDomain(row) : null;
     }
 
+    /**
+     * The running attempt failed, and its build allows another: back to `scheduled` as `attempt + 1`, its failure kept
+     * as the last one, its inputs pinned again when it's claimed. Null if this attempt wasn't running.
+     */
+    @Transactional()
+    public async retry(principal: Principal, rid: Forge.Job.Rid, outcome: Forge.API.Agent.Finish.Request): Promise<Forge.Job | null> {
+        const row = await this.trx
+            .updateTable('forge.job')
+            .set({
+                status:       'scheduled',
+                attempt:      outcome.attempt + 1,
+                failure:      outcome.failure ? json(outcome.failure) : null,
+                inputs:       null,
+                scheduled_at: new Date(),
+                started_at:   null,
+                heartbeat_at: null,
+            })
+            .where('rid', '=', rid)
+            .where('attempt', '=', outcome.attempt)
+            .where('status', '=', 'running')
+            .returningAll()
+            .executeTakeFirst();
+
+        return row ? ForgeDB.Job.toDomain(row) : null;
+    }
+
+    /** Running attempts with no heartbeat since `before`: their ForgeAgent is gone. */
+    @Transactional()
+    public async listSilent(principal: Principal, before: Date): Promise<Forge.Job[]> {
+        const rows = await this.trx
+            .selectFrom('forge.job')
+            .selectAll()
+            .where('status', '=', 'running')
+            .where('heartbeat_at', '<', before)
+            .execute();
+
+        return rows.map(ForgeDB.Job.toDomain);
+    }
+
     /** Records how the running attempt ended. Null if this attempt wasn't running. */
     @Transactional()
     public async finish(principal: Principal, rid: Forge.Job.Rid, outcome: Forge.API.Agent.Finish.Request): Promise<Forge.Job | null> {

@@ -5,6 +5,7 @@ import * as JobMod     from "./Job"
 import * as ScheduleMod from "./Schedule"
 import * as EventMod   from "./Event"
 import * as QueueMod   from "./queue"
+import * as SweepMod   from "./sweep"
 import * as DurableQueueMod from "./durable-queue"
 import * as DurableEventMod from "./durable-event"
 import * as EventListenerMod from "./EventListener"
@@ -20,6 +21,7 @@ export namespace Forge {
 
     export import API   = ApiMod.API
     export import Queue = QueueMod.Queue
+    export import Sweep = SweepMod.Sweep
     export import DurableQueue = DurableQueueMod.DurableQueue
     export import DurableEvent = DurableEventMod.DurableEvent
     export import EventListener = EventListenerMod.EventListener
