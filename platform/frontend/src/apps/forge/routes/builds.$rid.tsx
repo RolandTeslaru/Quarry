@@ -4,13 +4,17 @@ import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import { Card } from '@quarry/standard-ui/foundations/card'
 import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { Forge, Foundations, type Library } from '@quarry/shared/domain'
+import { Table } from '@quarry/standard-ui/foundations/table'
+import { Forge, Foundations, Identity, type Library } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { JobStatus, JobStatusIcon } from '@/SDKs/ForgeSDK/ui/JobStatus'
 import { JobTimeline } from '@/SDKs/ForgeSDK/ui/JobTimeline'
+import { getRetriesLabel, ON_JOB_FAILURE_LABELS, TARGET_SCOPE_LABELS } from '@/SDKs/ForgeSDK/ui/buildOptions'
+import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { Copyable } from '@/components/Copyable'
 import { DateTime } from '@/components/DateTime'
 import { Detail, Details } from '@/components/Details'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -45,7 +49,7 @@ export const Route = createFileRoute('/_shell/forge/builds/$rid')({
     component: BuildRoute,
 })
 
-/** A build's page: its jobs in the order they run, in the sidebar; the chosen one, live, in the content. */
+/** A build's page: its overview and its jobs, in the order they run, in the sidebar; the chosen one, live, in the content. */
 function BuildRoute() {
     const { rid } = Route.useParams()
     const search = Route.useSearch()
@@ -61,7 +65,8 @@ function BuildRoute() {
     useEffect(() => ForgeSDK.actions.build.follow(rid), [rid])
 
     const ordered = getJobsInOrder(build, jobs)
-    const selected = (search.job && jobs[search.job]) || ordered[0]
+    // None chosen: the build's overview.
+    const selected = search.job ? jobs[search.job] : undefined
 
     return (
         <App.Overlay>
@@ -94,7 +99,7 @@ function BuildRoute() {
                 <div className='mx-auto flex w-full max-w-225 flex-col gap-5 px-6 pt-4 pb-6'>
                     {selected
                         ? <JobPage build={build} job={selected} recipe={recipes[selected.recipeRid]} />
-                        : <p className='pt-2 type-secondary'>Nothing was out of date: this build ran no jobs.</p>}
+                        : <BuildOverview build={build} jobs={ordered} recipes={recipes} />}
                 </div>
             </App.Content>
         </App.Overlay>
@@ -110,7 +115,7 @@ interface SidebarProps {
     selected: Forge.Job | undefined
 }
 
-/** Back to the builds, the build itself, its jobs in run order, and when it started. */
+/** Back to the builds, the build itself, its overview and its jobs in run order, and when it started. */
 function Sidebar({ build, jobs, recipes, selected }: SidebarProps) {
     return (
         <div className='flex min-h-full flex-col'>
@@ -124,7 +129,22 @@ function Sidebar({ build, jobs, recipes, selected }: SidebarProps) {
                 <BuildStatus status={build.status} />
             </div>
 
-            <nav aria-label='Jobs' className='flex flex-col gap-0.5 border-t p-2'>
+            <nav aria-label='Build' className='flex flex-col gap-0.5 border-t p-2'>
+                <Link
+                    to='.'
+                    search={{}}
+                    aria-current={selected ? undefined : 'page'}
+                    className={cn(
+                        'flex h-8 items-center gap-2 rounded-sm px-2 type-label hover:bg-muted',
+                        !selected && 'bg-primary/10 font-medium text-primary hover:bg-primary/10',
+                    )}
+                >
+                    <Icon name='home' size={14} className={selected ? 'text-muted-foreground' : 'text-primary'} />
+                    Overview
+                </Link>
+
+                {jobs.length > 0 && <span className='px-2 pt-3 pb-1 type-secondary'>Jobs</span>}
+
                 {jobs.map(job => (
                     <JobLink key={job.rid} job={job} recipe={recipes[job.recipeRid]} active={job.rid === selected?.rid} />
                 ))}
@@ -164,6 +184,166 @@ function JobLink({ job, recipe, active }: JobLinkProps) {
             )}
         </Link>
     )
+}
+
+interface BuildOverviewProps {
+    build:   Forge.Build
+    jobs:    Forge.Job[]
+    recipes: Recipes
+}
+
+/** The build: who started it and how, when, what it builds and with which options; then its jobs. */
+function BuildOverview({ build, jobs, recipes }: BuildOverviewProps) {
+    const { target, failureStrategy } = build
+
+    return (
+        <>
+            <header className='flex items-center justify-between gap-4 pt-2'>
+                <div className='flex min-w-0 flex-col'>
+                    <h1 className='truncate type-page-title'>Build of <ResourceNames rids={target.resourceRids} /></h1>
+                    <span className='type-secondary'>{jobs.length === 1 ? '1 job' : `${jobs.length} jobs`} · on {build.branch}</span>
+                </div>
+                <BuildStatus status={build.status} />
+            </header>
+
+            <Section title='Details'>
+                <Details className='grid-cols-[9rem_1fr] p-4'>
+                    <Detail label='Started by'><StartedBy build={build} /></Detail>
+                    <Detail label='Started'><DateTime value={build.createdAt} /></Detail>
+                    <Detail label='Finished'><DateTime value={build.finishedAt} /></Detail>
+                    <Detail label='Duration'><Duration from={build.createdAt} to={build.finishedAt} /></Detail>
+                    <Detail label='Builds'>
+                        <div className='flex flex-col gap-1'>
+                            <ResourceLinks rids={target.resourceRids} />
+                            <span className='type-secondary'>{TARGET_SCOPE_LABELS[target.type]}</span>
+                        </div>
+                    </Detail>
+                    {target.type === 'connecting' && (
+                        <Detail label='From'><ResourceLinks rids={target.inputRids} /></Detail>
+                    )}
+                    <Detail label='Branch'>
+                        {build.branch}
+                        {build.fallbackBranches.length > 0 && (
+                            <span className='type-secondary'> · falls back to {build.fallbackBranches.join(', ')}</span>
+                        )}
+                    </Detail>
+                    <Detail label='Up to date'>{build.forceBuild ? 'Built again (forced)' : 'Skipped: only what was out of date'}</Detail>
+                    <Detail label='When a job fails'>{ON_JOB_FAILURE_LABELS[failureStrategy.onJobFailure]}</Detail>
+                    <Detail label='Retries'>{getRetriesLabel(failureStrategy.jobRetryCount)}</Detail>
+                    <Detail label='RID'><Copyable value={build.rid} what='RID' /></Detail>
+                </Details>
+            </Section>
+
+            <Section title='Jobs'>
+                {jobs.length === 0
+                    ? <p className='p-4 type-secondary'>Nothing was out of date: this build ran no jobs.</p>
+                    : <JobTable jobs={jobs} recipes={recipes} />}
+            </Section>
+        </>
+    )
+}
+
+// Holocron's account isn't a member the users list has: its builds index object types.
+const ACCOUNT_NAMES: Partial<Record<Identity.User.Rid, string>> = {
+    [Identity.InternalUser.Holocron.RID]: 'Holocron (indexing)',
+}
+
+/**
+ * Who it runs as: the user who started it, or the system. A schedule's build runs as the schedule's owner, its
+ * creator: then the schedule is named too.
+ */
+function StartedBy({ build }: { build: Forge.Build }) {
+    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users])
+
+    const name = getStarterName(build.createdBy, usersRequest.data, usersRequest.isPending)
+
+    return (
+        <span>
+            {name}
+            {build.scheduleRid && (
+                <span className='type-secondary'> · through <ScheduleName rid={build.scheduleRid} /></span>
+            )}
+        </span>
+    )
+}
+
+function getStarterName(
+    userRid: Identity.User.Rid | null,
+    users:   Record<Identity.User.Rid, { displayName: string }> | undefined,
+    pending: boolean,
+): string {
+    if (!userRid)
+        return 'The system'
+
+    const name = users?.[userRid]?.displayName ?? ACCOUNT_NAMES[userRid]
+
+    if (name)
+        return name
+
+    return pending ? '…' : 'Someone you can’t see'
+}
+
+/** A schedule by name, opening its editor; one that's gone since, as a schedule. */
+function ScheduleName({ rid }: { rid: Forge.Schedule.Rid }) {
+    const [, [scheduleRequest]] = ForgeSDK.useWith(() => null, query => [query.schedule(rid)])
+
+    const schedule = scheduleRequest.data
+
+    if (!schedule)
+        return 'a schedule'
+
+    return (
+        <button
+            type='button'
+            className='cursor-pointer text-primary hover:underline'
+            onClick={() => ForgeSDK.dialogs.schedule.openEdit(schedule)}
+        >
+            {schedule.name}
+        </button>
+    )
+}
+
+interface JobTableProps {
+    jobs:    Forge.Job[]
+    recipes: Recipes
+}
+
+/** Its jobs in run order: how each went, what it writes, when it started and how long it took. */
+function JobTable({ jobs, recipes }: JobTableProps) {
+    return (
+        <Table.Root>
+            <Table.Header>
+                <Table.Row>
+                    <Table.Head className='pl-4'>Job</Table.Head>
+                    <Table.Head>Status</Table.Head>
+                    <Table.Head>Started</Table.Head>
+                    <Table.Head>Duration</Table.Head>
+                </Table.Row>
+            </Table.Header>
+            <Table.Body>
+                {jobs.map(job => (
+                    <Table.Row key={job.rid}>
+                        <Table.Cell className='pl-4'>
+                            <Link to='.' search={{ job: job.rid }} className='text-primary hover:underline'>
+                                <JobName recipe={recipes[job.recipeRid]} />
+                            </Link>
+                        </Table.Cell>
+                        <Table.Cell><JobStatus status={job.status} /></Table.Cell>
+                        <Table.Cell className='whitespace-nowrap'><DateTime value={job.startedAt} /></Table.Cell>
+                        <Table.Cell>{job.startedAt ? <JobDuration job={job} /> : '—'}</Table.Cell>
+                    </Table.Row>
+                ))}
+            </Table.Body>
+        </Table.Root>
+    )
+}
+
+/** From a start: to its end, or to now, every second, while it's going. */
+function Duration({ from, to }: { from: Date; to: Date | null }) {
+    const now = useNow(!to)
+    const end = to?.getTime() ?? now
+
+    return duration(end - from.getTime())
 }
 
 interface JobPageProps {
@@ -229,10 +409,7 @@ function JobName({ recipe }: { recipe: Forge.Recipe | undefined }) {
 
 /** From its start: to its end, or to now, every second, while it runs. */
 function JobDuration({ job }: { job: Forge.Job }) {
-    const now = useNow(!job.finishedAt)
-    const end = job.finishedAt?.getTime() ?? now
-
-    return duration(end - job.startedAt!.getTime())
+    return <Duration from={job.startedAt!} to={job.finishedAt} />
 }
 
 /** The first resource's name, and how many more. */
