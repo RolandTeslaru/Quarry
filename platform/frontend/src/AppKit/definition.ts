@@ -25,6 +25,11 @@ export interface Definition {
     /** The resource types this app opens, and the route each one opens at. */
     opens:        Partial<Record<Library.Resource.Type, (rid: Library.Resource.Rid) => ToOptions>>
     /**
+     * The resource types it opens in a dialog, over whatever page they're opened from (the Library), instead of
+     * at a route. Each imports the app's SDK only when it's called, as `creates` does.
+     */
+    opensDialog?: Partial<Record<Library.Resource.Type, (rid: Library.Resource.Rid) => Promise<void>>>
+    /**
      * The resource types it creates, from the Library's New menu. `open` imports the app's SDK only once
      * it's chosen: definitions import no app code, so the main bundle doesn't grow with the apps.
      */

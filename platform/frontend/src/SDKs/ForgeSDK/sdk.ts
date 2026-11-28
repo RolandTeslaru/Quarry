@@ -5,6 +5,7 @@ import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
 import { BaseSDK } from '../core/BaseSDK'
 import { ForgeActions } from './actions'
+import { _createForgeDialogs_, type _ForgeSDKDialogs } from './dialogs'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 
 /** How often a dataset's builds are checked while they're on screen: a build's own events are per build. */
@@ -24,6 +25,8 @@ export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
 
     public readonly actions: ForgeSDK.Actions = new ForgeActions(this)
 
+    public readonly dialogs: ForgeSDK.Dialogs = _createForgeDialogs_()
+
     public override readonly query = {
         builds: {
             queryKey: ['forge', 'builds'] as const,
@@ -34,6 +37,18 @@ export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
             queryKey: ['forge', 'builds', datasetRid] as const,
             queryFn: () => this.actions.build.listForDataset(datasetRid),
             refetchInterval: DATASET_BUILDS_REFRESH_MS,
+        }),
+
+        /** Every schedule the caller can see, by name. */
+        schedules: {
+            queryKey: ['forge', 'schedules'] as const,
+            queryFn: () => this.actions.schedule.list(),
+        },
+
+        /** One schedule; under the list's key, so a change to any refreshes it. */
+        schedule: (rid: Forge.Schedule.Rid) => ({
+            queryKey: ['forge', 'schedules', 'one', rid] as const,
+            queryFn: () => this.actions.schedule.get(rid),
         }),
 
         build: (rid: Forge.Build.Rid) => ({
@@ -79,4 +94,6 @@ export namespace ForgeSDK {
     }
 
     export type Actions = ForgeActions
+
+    export type Dialogs = _ForgeSDKDialogs
 }

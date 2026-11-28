@@ -74,6 +74,18 @@ export function resourceGlyph(type: Library.Resource.Type): App.Glyph | undefine
     return TYPE_GLYPHS[type] ?? APP_FOR_TYPE[type]?.glyph
 }
 
+/** The dialog a resource type opens in, if an app opens it in one (`opensDialog`) rather than at a route. */
+export function resourceDialog(type: Library.Resource.Type): ((rid: Library.Resource.Rid) => Promise<void>) | undefined {
+    for (const app of APPS) {
+        const open = app.opensDialog?.[type]
+
+        if (open)
+            return open
+    }
+
+    return undefined
+}
+
 /** Where a resource opens: its owning app's route, else the Library Explorer's (which redirects to the owner). */
 export function resourceRoute(type: Library.Resource.Type, rid: Library.Resource.Rid): ToOptions {
     return APP_FOR_TYPE[type]?.opens[type]?.(rid) ?? { to: '/library/$rid', params: { rid } }

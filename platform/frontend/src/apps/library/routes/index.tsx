@@ -3,7 +3,7 @@ import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import type { Library } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { LibraryExplorer } from '@/SDKs/LibrarySDK/ui/LibraryExplorer'
-import { resourceRoute } from '@/routes/shell.layout/components/apps'
+import { resourceDialog, resourceRoute } from '@/routes/shell.layout/components/apps'
 import { LibraryExplorerApp, type LibraryTab } from '../components/LibraryExplorerApp'
 import { ProjectCards } from '../components/ProjectCards'
 
@@ -51,8 +51,14 @@ function LibraryHome({ view }: LibraryHomeProps) {
             void navigate({ to: '/library/$rid', params: { rid } })
     }
 
+    // In its app's dialog, over the Library, if it opens in one; else at its app's route.
     function openItem(resource: Library.Resource.Base) {
-        void navigate(resourceRoute(resource.type, resource.rid))
+        const openDialog = resourceDialog(resource.type)
+
+        if (openDialog)
+            void openDialog(resource.rid)
+        else
+            void navigate(resourceRoute(resource.type, resource.rid))
     }
 
     function openView(next: string) {
