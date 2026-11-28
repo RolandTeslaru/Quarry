@@ -16,19 +16,18 @@ that holds its detail; tick it off here when it lands.
 - [x] Job retries, and the silent-jobs sweep for dead ForgeAgents ([forge.md](design/forge.md) §4)
 - [x] Audit records stored in the server; the system worker removed
 - [x] `generations.test.ts` on the new `applyEdits`; docs for all of the above
+- [x] The job status `scheduled` renamed `queued` (`queued_at`)
+- [x] Generations as Holocron's own records (`holocron.generation`, `GenerationService`), with leases: an open replaces a
+  generation given up on and cuts its load off, and a late commit or abort is refused ([holocron.md](design/holocron.md) §5)
 
 ## Next
 
-- [ ] **Holocron cleans up a failed generation job.** Its `JobFailed` listener aborts the type's open generation (and
-  its loader login), so a dead runtime, failed by the silent-jobs sweep, no longer blocks the next indexation.
 - [ ] **Holocron's 6-hour indexation.** Decide how it fires: the drain as a Forge job, so an indexation is a plain
   build and a schedule can start it (recommended); a schedule that notifies Holocron; or Holocron's own timer. Owned
   by Holocron's account, in its folder; skips a run when the edit queue is empty ([schedules.md](design/schedules.md) §9).
 - [ ] **Syncs onto schedules.** The sync dialog's Schedule step creates a Forge schedule (forced, on the sync's
   dataset); drop `data_connection.sync.schedule` (not additive: needs a word for the shared dev database) and
   `SyncRepository.listScheduled` ([schedules.md](design/schedules.md) §8).
-- [ ] **Rename the job status `scheduled` → `queued`** (and `scheduled_at` → `queued_at`), so "schedule" only means
-  schedules. Not additive on the dev database.
 - [ ] **Link indexing in Holocron.** Index link types; lookup indexes on foreign-key columns
   ([ontology-indexer.md](design/ontology-indexer.md)).
 

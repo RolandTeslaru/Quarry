@@ -9,7 +9,7 @@ import { MIGRATIONS_FOLDER } from '../../../../migrations-folder';
 import type { TabularDB } from './tabular-index.db';
 
 /** The schemas this service migrates on its tabular index server, in order. */
-const SCHEMAS = ['bookkeeping'] as const;
+const SCHEMAS = ['tabular_index'] as const;
 
 // Its own pool, apart from the main database's. Created on first use, like the kernel's: tests point the URL at
 // their database before then.

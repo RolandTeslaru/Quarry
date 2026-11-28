@@ -39,7 +39,7 @@ export class HolocronRuntimeController {
         @Body(new ZodPipe(API.Commit.Request)) body: API.Commit.Request,
     ): Promise<void> {
 
-        await this.holocron.objectType.commitGeneration(principal, rid, body.source);
+        await this.holocron.objectType.commitGeneration(principal, rid, body);
     }
 
 
@@ -49,8 +49,9 @@ export class HolocronRuntimeController {
     public async abortGeneration(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
+        @Body(new ZodPipe(API.Abort.Request)) body: API.Abort.Request,
     ): Promise<void> {
 
-        await this.holocron.objectType.abortGeneration(principal, rid);
+        await this.holocron.objectType.abortGeneration(principal, rid, body.lease);
     }
 }

@@ -3,6 +3,7 @@ import { InternalUser } from "../Identity/InternalUser"
 import { Project } from "../Library/Project"
 import * as CacheMod         from "./Cache"
 import * as PipelineMod      from "./Pipeline"
+import * as GenerationMod    from "./Generation"
 import * as FSMod            from "./FS"
 import * as EventListenerMod from "./EventListener"
 import * as EventMod         from "./Event"
@@ -32,6 +33,7 @@ export namespace Holocron {
 
     export import Cache         = CacheMod.Cache
     export import Pipeline      = PipelineMod.Pipeline
+    export import Generation    = GenerationMod.Generation
     export import FS            = FSMod.FS
     export import EventListener = EventListenerMod.EventListener
     export import Event         = EventMod.Event

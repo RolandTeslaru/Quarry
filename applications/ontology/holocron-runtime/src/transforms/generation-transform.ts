@@ -32,8 +32,9 @@ export namespace GenerationTransform {
         const instance = await DuckDBInstance.create(':memory:');
         const duckdb   = await instance.connect();
 
-        // The generation's table, and a login that may only INSERT into it.
+        // The generation's table, a login that may only INSERT into it, and the lease its commit or abort brings back.
         const connection = await Generation.open(api, objectTypeRid);
+        const lease      = connection.lease;
         const dsn        = getDsn(connection);
         const table      = `holocron.${identifier(connection.schema)}.${identifier(connection.table)}`;
 
@@ -53,10 +54,10 @@ export namespace GenerationTransform {
                 line:   `Indexed ${row!.Count} objects`,
             });
 
-            await Generation.commit(api, objectTypeRid, { source: { datasetRid, sequence } });
+            await Generation.commit(api, objectTypeRid, { lease, source: { datasetRid, sequence } });
         }
         catch (error) {
-            await Generation.abort(api, objectTypeRid);
+            await Generation.abort(api, objectTypeRid, { lease });
 
             throw error;
         }

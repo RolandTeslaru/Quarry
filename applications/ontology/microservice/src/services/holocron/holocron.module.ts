@@ -13,6 +13,8 @@ import { HolocronController } from './controllers/http.controller';
 import { HolocronRuntimeController } from './controllers/runtime-http.controller';
 import { EditQueueRepository } from './edit-queue/edit-queue.repository';
 import { ObjectDatabaseService } from './object-database/object-database.service';
+import { GenerationRepository } from './generation/generation.repository';
+import { GenerationService } from './generation/generation.service';
 import { BackingDatasetUpdatedProcessor } from './listeners/backing-dataset-updated.processor';
 import { BuildCanceledProcessor } from './listeners/build-canceled.processor';
 import { JobFailedProcessor } from './listeners/job-failed.processor';
@@ -46,7 +48,7 @@ import { TabularIndexRepository } from './object-database/tabular/tabular-index.
         // a running generation job's runtime: its login to the object database
         HolocronRuntimeController,
     ],
-    providers:   [TabularIndexDatabase, TabularIndexRepository, EditQueueRepository, ObjectDatabaseService, PipelineRepository, PipelineService, ObjectTypeMethods, HolocronService, RecipeChangedProcessor, BackingDatasetUpdatedProcessor, JobFailedProcessor, BuildCanceledProcessor],
+    providers:   [TabularIndexDatabase, TabularIndexRepository, GenerationRepository, GenerationService, EditQueueRepository, ObjectDatabaseService, PipelineRepository, PipelineService, ObjectTypeMethods, HolocronService, RecipeChangedProcessor, BackingDatasetUpdatedProcessor, JobFailedProcessor, BuildCanceledProcessor],
     exports:     [HolocronService],
 })
 export class HolocronModule {}

@@ -9,7 +9,6 @@ import { ObjectTypeService } from '../../object-type/object-type.service';
 import { EditQueueRepository } from '../edit-queue/edit-queue.repository';
 import { type LiveIndexGeneration, ObjectDatabaseService } from '../object-database/object-database.service';
 import { PipelineService } from '../pipeline/pipeline.service';
-import type { JobConnection } from '../object-database/tabular/tabular-index.repository';
 
 import ObjectType = Ontology.ObjectType;
 
@@ -85,49 +84,52 @@ export class ObjectTypeMethods {
 
 
 
-    // The next generation's empty table, and a login that may only INSERT into it.
+    // The next generation's empty table, a login that may only INSERT into it, and its lease: what its commit or abort
+    // brings back.
     @SecurityGate('write')
-    public async openGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<JobConnection> {
+    public async openGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<Holocron.API.Generation.Open.Response> {
 
-        this.requireJob(principal);
+        const jobRid = this.requireJob(principal);
 
         const { objectType } = await this.objectTypes.get(principal, objectTypeRid);
 
-        return this.objectDatabase.openGeneration(objectType);
+        return this.objectDatabase.openGeneration(objectType, jobRid);
     }
 
 
 
-    // The generation goes live, built by the token's job from its source dataset, with the edits made while it was
-    // built: its pipeline indexed.
+    // The lease's generation goes live, built from its source dataset, with the edits made while it was built: its
+    // pipeline indexed.
     @SecurityGate('write')
     public async commitGeneration(
         principal:     Principal.User,
         objectTypeRid: ObjectType.Rid,
-        source:        Holocron.API.Generation.Commit.Request['source'],
+        request:       Holocron.API.Generation.Commit.Request,
     ): Promise<void> {
 
-        const jobRid = this.requireJob(principal);
+        const { lease, source } = request;
+
+        this.requireJob(principal);
 
         const { objectType } = await this.objectTypes.get(principal, objectTypeRid, { includeMappingHealth: false });
 
         // The catch-up edits: still queued, made while the run built this generation, after it drained the queue, so
-        // missing from it. Read by the commit, under the generation's lock.
-        const getCatchUpEdits = () => this.editQueue.list(Holocron.ACCOUNT, objectTypeRid);
+        // missing from it. Read by the commit, under the family's lock, in its transaction: as the service.
+        const getCatchUpEdits = () => this.editQueue.list(HOLOCRON, objectTypeRid);
 
-        await this.objectDatabase.commitGeneration(objectType, jobRid, source, getCatchUpEdits);
+        await this.objectDatabase.commitGeneration(objectType, lease, source, getCatchUpEdits);
         await this.pipeline.setIndexed(objectTypeRid);
     }
 
 
 
-    // The open generation dropped, and its login. Cleanup works on a type trashed meanwhile.
+    // The lease's generation dropped, and its login. Cleanup works on a type trashed meanwhile.
     @SecurityGate('write', { allowTrashed: true })
-    public async abortGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<void> {
+    public async abortGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid, lease: Holocron.Generation.Lease): Promise<void> {
 
         this.requireJob(principal);
 
-        await this.objectDatabase.abortGeneration(objectTypeRid);
+        await this.objectDatabase.abortGeneration(objectTypeRid, lease);
     }
 
 

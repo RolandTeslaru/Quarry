@@ -19,9 +19,10 @@ export const HOLOCRON = Principal.SELF('holocron');
 //                         replacement, if the save changed what the pipeline reads.
 //   startIndexation       its queued edits into its edits dataset, then its pipeline's build started. Also when its
 //                         latest merge recipe is published (listeners/recipe-changed.processor.ts).
-//   openGeneration      for a generation job's runtime: the next generation's empty table, and a login to load it.
-//   commitGeneration    the generation goes live, with the edits made while it was built: its pipeline indexed.
-//   abortGeneration     the open generation dropped, and its login.
+//   openGeneration      for a generation job's runtime: the next generation's empty table, a login to load it, and its
+//                         lease. One left open by a job given up on is replaced.
+//   commitGeneration    the lease's generation goes live, with the edits made while it was built: its pipeline indexed.
+//   abortGeneration     the lease's generation dropped, and its login.
 //   getLiveGenerations  each one's live generation, and the job that built it.
 //
 // And for the actions Kinetics runs:

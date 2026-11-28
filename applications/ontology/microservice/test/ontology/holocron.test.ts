@@ -1,11 +1,10 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Dataset, Forge, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { HOLOCRON, HolocronService } from '@quarry/ontology-microservice/services/holocron/holocron.service';
-import { TabularIndexRepository } from '@quarry/ontology-microservice/services/holocron/object-database/tabular/tabular-index.repository';
+import { HolocronService } from '@quarry/ontology-microservice/services/holocron/holocron.service';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 const MAIN = Foundations.MAIN_BRANCH;
@@ -15,7 +14,6 @@ describe('Holocron, for index jobs', () => {
 
     let harness: OntologyHarness;
     let holocron: HolocronService;
-    let tabular: TabularIndexRepository;
     let owner: Kysely<unknown>;
     let user: Principal.User;
     let projectRid: Library.Project.Rid;
@@ -24,7 +22,6 @@ describe('Holocron, for index jobs', () => {
     beforeAll(async () => {
         harness = await OntologyHarness.start();
         holocron = harness.get(HolocronService);
-        tabular = harness.get(TabularIndexRepository);
         owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: process.env.HOLOCRON_TABULAR_INDEX_MIGRATION_URL, max: 1 }) }) });
         user = await harness.createUser();
         projectRid = await harness.createProject(user);
@@ -67,27 +64,21 @@ describe('Holocron, for index jobs', () => {
         };
     }
 
-    function getIndex(objectType: Ontology.ObjectType) {
-        return { resourceRid: objectType.rid, branch: MAIN, prefix: 'ot' as const };
-    }
-
-
-
-    it("opens the next generation as a table of its properties, keyed by its primary key, and hands the job a login to it", async () => {
+    it("opens the next generation as a table of its properties, keyed by its primary key, and hands the job a login to it and a lease", async () => {
         const objectType = await createObjectType();
         const job = asJob();
 
         const connection = await holocron.objectType.openGeneration(job, objectType.rid);
-        const open = await tabular.getNextGeneration(HOLOCRON, getIndex(objectType));
 
         const { rows: columns } = await sql<{ column_name: string; data_type: string }>`
             select column_name, data_type from information_schema.columns
-            where table_schema = 'objects' and table_name = ${open.tableName} order by ordinal_position`.execute(owner);
+            where table_schema = 'objects' and table_name = ${connection.table} order by ordinal_position`.execute(owner);
         const { rows: key } = await sql<{ column_name: string }>`
             select column_name from information_schema.key_column_usage
-            where table_schema = 'objects' and table_name = ${open.tableName}`.execute(owner);
+            where table_schema = 'objects' and table_name = ${connection.table}`.execute(owner);
 
-        expect(connection.table).toBe(open.tableName);
+        expect(connection.table).toMatch(/^ot_[0-9a-f]{32}_g1$/);
+        expect(connection.lease).toMatch(/^[0-9a-f-]{36}$/);
         expect(columns).toEqual([
             { column_name: 'nodeId', data_type: 'text' },
             { column_name: 'name', data_type: 'text' },
@@ -97,35 +88,36 @@ describe('Holocron, for index jobs', () => {
         expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
     });
 
-    it("commits: the generation is live, built by the token's job — the next open is the generation after it", async () => {
+    it("commits with its lease: the generation is live, built by the token's job — the next open is the generation after it", async () => {
         const objectType = await createObjectType();
         const jobRid = Forge.Job.createRid();
         const job = asJob(jobRid);
 
-        await holocron.objectType.openGeneration(job, objectType.rid);
-        await holocron.objectType.commitGeneration(job, objectType.rid, { datasetRid: entities, sequence: 1 as Dataset.Sequence });
+        const { lease } = await holocron.objectType.openGeneration(job, objectType.rid);
+        await holocron.objectType.commitGeneration(job, objectType.rid, { lease, source: { datasetRid: entities, sequence: 1 as Dataset.Sequence } });
 
         expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: { generation: 1, jobRid } });
 
         const next = await holocron.objectType.openGeneration(job, objectType.rid);
 
-        expect(next.table).toBe((await tabular.getNextGeneration(HOLOCRON, getIndex(objectType))).tableName);
         expect(next.table).toMatch(/_g2$/);
     });
 
-    it('aborts: the open generation is dropped, so the same generation opens again', async () => {
+    it('aborts with its lease: the open generation is dropped, its number never used again, and a second abort is refused', async () => {
         const objectType = await createObjectType();
         const job = asJob();
 
         const first = await holocron.objectType.openGeneration(job, objectType.rid);
 
-        await holocron.objectType.abortGeneration(job, objectType.rid);
+        await holocron.objectType.abortGeneration(job, objectType.rid, first.lease);
 
         expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
+        await expect(holocron.objectType.abortGeneration(job, objectType.rid, first.lease)).rejects.toBeInstanceOf(ConflictException);
 
         const again = await holocron.objectType.openGeneration(job, objectType.rid);
 
-        expect(again.table).toBe(first.table);
+        expect(first.table).toMatch(/_g1$/);
+        expect(again.table).toMatch(/_g2$/);
     });
 
     it("refuses anyone but a running job: a person's own session can't open a generation", async () => {

@@ -147,6 +147,11 @@ export class ForgeService {
         return { build, jobs, recipes };
     }
 
+    // A job as it is now: for another application tracking one (Holocron, a generation's opener). 404 if not visible.
+    public async getJob(principal: Principal, rid: Job.Rid): Promise<Job> {
+        return this.jobs.getJob(principal, rid);
+    }
+
     /** A producer publishing its recipes on a branch: a workspace's passing check run as its pusher, a source's syncs. */
     public async publishRecipes(principal: Principal, producerRid: Resource.Rid, branch: Foundations.Branch, recipes: PublishedRecipe[]): Promise<Recipe[]> {
         return this.recipes.publish(principal, producerRid, branch, recipes);
