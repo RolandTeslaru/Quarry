@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { type OnGatewayConnection, type OnGatewayDisconnect, WebSocketGateway } from '@nestjs/websockets';
 import { WebSocket } from 'ws';
-import { CodeWorkspace, Forge, Identity, Realtime } from '@quarry/shared/domain';
+import { CodeWorkspace, Forge, Holocron, Identity, Realtime } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
@@ -20,8 +20,9 @@ const log = System.log.withContext('Realtime');
  *
  * Unlike PretzelGraph, every subscribe is authorized: a channel names what it's
  * about, and the user must be able to see that — discover on a resource's
- * channel, see a build (discover on one of its targets), or be the owner of a
- * personal channel. Unknown channels are refused.
+ * channel, see a build (discover on one of its targets), read an object type
+ * for its indexation, or be the owner of a personal channel. Unknown channels
+ * are refused.
  */
 @WebSocketGateway({ path: '/socket' })
 export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
@@ -147,6 +148,11 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
         if (buildRid)
             return this.maySeeBuild(principal, buildRid);
+
+        const objectTypeRid = Holocron.Event.objectTypeOf(channel);
+
+        if (objectTypeRid)
+            return this.gatekeeper.can(principal, 'read', objectTypeRid);
 
         const userRid = Identity.Event.userOf(channel);
 

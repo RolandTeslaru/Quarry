@@ -42,6 +42,9 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         @InjectDurableEvent(Forge.DurableEvent.JobFailed)
         private readonly jobFailedEvent: DurableEventHandle<typeof Forge.DurableEvent.JobFailed>,
+
+        @InjectDurableEvent(Forge.DurableEvent.BuildCanceled)
+        private readonly buildCanceledEvent: DurableEventHandle<typeof Forge.DurableEvent.BuildCanceled>,
     ) {
         super();
 
@@ -107,6 +110,9 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         await this.withdrawJobs(canceled);
         await this.outputLocks.release(principal, canceled);
+
+        // Its canceled jobs neither fail nor succeed: this says it ended, to whoever waits on it (Holocron).
+        await this.buildCanceledEvent.publish([{ payload: { buildRid: rid }, eventId: rid }]);
 
         return canceled;
     }

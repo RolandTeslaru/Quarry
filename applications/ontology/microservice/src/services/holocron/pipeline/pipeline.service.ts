@@ -4,6 +4,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { CodeWorkspace, type Dataset, Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { CodeWorkspaceService, RepositoryTemplate } from '@quarry/code-workspace-microservice';
 import { ForgeService } from '@quarry/forge-microservice';
@@ -50,6 +51,7 @@ export class PipelineService {
         private readonly catalog:        CatalogService,
         private readonly codeWorkspaces: CodeWorkspaceService,
         private readonly library:        LibraryService,
+        private readonly realtime:       RealtimeService,
     ) {}
 
 
@@ -108,25 +110,62 @@ export class PipelineService {
 
         const { build } = await this.forge.initializeBuild(Holocron.ACCOUNT, request);
 
-        await this.repository.setStatus(Holocron.ACCOUNT, objectType.rid, {
+        const indexing = await this.repository.setStatus(Holocron.ACCOUNT, objectType.rid, {
             status:   'indexing',
             buildRid: build.rid,
             error:    null,
         });
+
+        this.announce(indexing);
+    }
+
+
+
+    // Null if the object type has none yet.
+    public async get(objectTypeRid: ObjectType.Rid): Promise<Holocron.Pipeline | null> {
+        return this.repository.get(Holocron.ACCOUNT, objectTypeRid);
     }
 
 
 
     // Its latest version went live: the generation job committed it (HolocronService.objectType.commitGeneration).
     public async setIndexed(objectTypeRid: ObjectType.Rid): Promise<void> {
-        await this.repository.setIndexed(Holocron.ACCOUNT, objectTypeRid);
+        const indexed = await this.repository.setIndexed(Holocron.ACCOUNT, objectTypeRid);
+
+        this.announce(indexed);
     }
 
 
 
     // A job of a run failed (Forge's JobFailed): its pipeline failed, with the job's message, if that run is its latest.
     public async setFailed(job: Forge.Job): Promise<void> {
-        await this.repository.setFailed(Holocron.ACCOUNT, job.buildRid, job.failure?.message ?? null);
+        const failed = await this.repository.setFailed(Holocron.ACCOUNT, job.buildRid, job.failure?.message ?? null);
+
+        this.announce(failed);
+    }
+
+
+
+    // A run's build was canceled (Forge's BuildCanceled): its pipeline failed, if that run is its latest. Its jobs
+    // were canceled, not failed, so no JobFailed says so.
+    public async setCanceled(buildRid: Forge.Build.Rid): Promise<void> {
+        const canceled = await this.repository.setFailed(Holocron.ACCOUNT, buildRid, 'Its build was canceled');
+
+        this.announce(canceled);
+    }
+
+
+
+    // Its status as it is now, to whoever watches the object type: null, a build no pipeline runs any more.
+    private announce(pipeline: Holocron.Pipeline | null): void {
+
+        if (!pipeline)
+            return;
+
+        this.realtime.emitEvent({
+            ...Holocron.Event.create('holocron:pipeline:updated', { pipeline }),
+            channel: Holocron.Event.getChannel(pipeline.objectTypeRid),
+        });
     }
 
 

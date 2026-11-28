@@ -37,7 +37,7 @@ import { ScheduleJobSucceededProcessor } from '../schedule/listeners/schedule-jo
         LibraryModule,
         CatalogModule,
         DurableModule.registerQueue(Forge.DurableQueue.RunJob),
-        DurableModule.registerEvent(Forge.DurableEvent.RecipeChanged, Forge.DurableEvent.JobSucceeded, Forge.DurableEvent.JobFailed),
+        DurableModule.registerEvent(Forge.DurableEvent.RecipeChanged, Forge.DurableEvent.JobSucceeded, Forge.DurableEvent.JobFailed, Forge.DurableEvent.BuildCanceled),
         // the durable events event-triggered schedules fire on: their queues, relayed and swept, and consumed here
         DurableModule.registerQueue(
             Forge.EventListener.ScheduleDatasetUpdated,

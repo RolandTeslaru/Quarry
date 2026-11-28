@@ -23,4 +23,10 @@ export namespace EventListener {
         event: ForgeDurableEvent.JobFailed,
         queue: "holocron.job-failed",
     })
+
+    // A build was canceled: the pipeline whose latest run it was, failed, as canceled.
+    export const BuildCanceled = DurableEventListener.define({
+        event: ForgeDurableEvent.BuildCanceled,
+        queue: "holocron.build-canceled",
+    })
 }
