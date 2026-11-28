@@ -260,6 +260,15 @@ stateDiagram-v2
 The runtime aborts by itself when its load or commit throws: the `catch` around them calls `abort` with its lease,
 then fails the job.
 
+**Lookup indexes follow link types.** A generation's lookup indexes are named after their column,
+`ot_…_g<n>_k<hash>` (the column's SHA-1, 8 characters), so the indexes a table has say which keys they cover. A link
+type's create or replace syncs the live generation of each object type it names (on a replace, the ones it named before too):
+the keys `getKeyProperties` gives now are compared with the table's indexes, and the missing ones built with
+`CREATE INDEX CONCURRENTLY`, the stale ones dropped with `DROP INDEX CONCURRENTLY`, outside any transaction and without
+the family lock, so reads and actions on the type go on meanwhile. An index a failed build left invalid is built again.
+A type never indexed has nothing to sync. A failed sync is logged, not thrown: the save stands, and the type's next
+commit builds its indexes whole.
+
 **Reading what's live:** `getLiveGenerations` gives each type's live generation and the job that built it; `null` for
 a type never indexed on the branch.
 
@@ -279,7 +288,9 @@ a type never indexed on the branch.
 
 - **Join-dataset link types aren't indexed:** their pairs are a dataset of their own. The index reserves a prefix for
   them (`lt_`), but which index serves link reads is undecided (the graph index loads join datasets directly).
-- **A link type created after a generation** gets its lookup index at the type's next rebuild, not at once.
+- **Lookup indexes a save misses:** trashing a link type syncs nothing (Library doesn't tell Ontology). A commit reads its keys before it takes the lock,
+  so a link type saved while a generation commits can leave that generation without the new index. Each is settled
+  by the type's next commit.
 - **Which edits a generation holds** isn't recorded: only the `edits-<N>.parquet` file name says where its drain ended.
 - **A dead runtime's generation lingers** until the type's next open: nothing ends it sooner. Its login stops working
   after 6 hours.

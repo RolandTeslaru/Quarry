@@ -42,6 +42,11 @@ export class TabularIndexDatabase implements OnModuleInit, OnModuleDestroy {
         asService: (_reason, fn) => getDb().transaction().execute(fn),
     };
 
+    /** For what Postgres refuses inside a transaction (CREATE INDEX CONCURRENTLY): the pool's connection, autocommitting. */
+    public static outsideTransaction<T>(work: (db: Kysely<TabularDB.Tables>) => Promise<T>): Promise<T> {
+        return work(getDb());
+    }
+
     /** At boot, before the server listens. */
     public async onModuleInit(): Promise<void> {
         await TabularIndexDatabase.migrate();

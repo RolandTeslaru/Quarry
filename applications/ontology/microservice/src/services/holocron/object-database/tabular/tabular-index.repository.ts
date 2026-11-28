@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { sql, type CreateTableBuilder, type RawBuilder } from 'kysely';
+import { sql, type CreateTableBuilder, type Kysely, type RawBuilder } from 'kysely';
 import type { Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
@@ -49,6 +49,8 @@ export interface FamilyEdits {
 //   prepareGeneration  before it goes live: the catch-up edits applied, its lookup indexes built, analyzed, its
 //                      loader's login dropped.
 //   applyEdits         an action's edits on its types' live generations, in one transaction.
+//   syncLookupIndexes  a live generation's lookup indexes made the keys its link types hold now, built beside its reads
+//                      and writes: when a link type changes.
 //   dropOthers         every generation of the family but one, after a commit: the old live one, and leftovers.
 @Injectable()
 export class TabularIndexRepository extends Repository(TabularIndexDatabase.database) {
@@ -176,6 +178,45 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
+    // Outside any transaction: Postgres builds and drops an index CONCURRENTLY only there, and then neither blocks the
+    // table's readers or writers. An index a failed build left invalid is built again.
+    public async syncLookupIndexes(
+        principal:  Principal.Service,
+        family:     TableFamily,
+        generation: number,
+        columns:    Ontology.Property.ApiName[],
+    ): Promise<void> {
+
+        const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
+
+        await TabularIndexDatabase.outsideTransaction(async db => {
+
+            const existing = await this.getLookupIndexes(db, tableName);
+            const wanted   = new Set<string>();
+
+            for (const column of columns) {
+                const name = TabularDB.getLookupIndexName(tableName, column);
+
+                wanted.add(name);
+
+                if (existing[name] === true)
+                    continue;
+
+                if (existing[name] === false)
+                    await sql`drop index concurrently if exists ${sql.id(OBJECTS, name)}`.execute(db);
+
+                await sql`create index concurrently ${sql.id(name)} on ${sql.id(OBJECTS, tableName)} (${sql.id(column)})`.execute(db);
+            }
+
+            for (const name of Object.keys(existing))
+                if (!wanted.has(name))
+                    await sql`drop index concurrently if exists ${sql.id(OBJECTS, name)}`.execute(db);
+        });
+    }
+
+
+
+
     // Every generation table of the family but `keep`, and their logins: the one a commit retired, and any a crash
     // left behind.
     @Transactional('service')
@@ -270,13 +311,36 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
     // Postgres indexes on the link keys, built after the load: cheaper than keeping them up while the rows pour in.
     private async createPgLookupIndexes(tableName: string, columns: Ontology.Property.ApiName[]): Promise<void> {
 
-        for (const [position, column] of columns.entries())
+        for (const column of columns)
             await this.trx.schema
                 .withSchema(OBJECTS)
-                .createIndex(`${tableName}_i${position}`)
+                .createIndex(TabularDB.getLookupIndexName(tableName, column))
                 .on(tableName)
                 .column(column)
                 .execute();
+    }
+
+
+
+
+    // The table's lookup indexes by name, and whether each is valid: one whose concurrent build failed isn't.
+    private async getLookupIndexes(db: Kysely<TabularDB.Tables>, tableName: string): Promise<Record<string, boolean>> {
+
+        const { rows } = await sql<{ name: string; valid: boolean }>`
+            select c.relname as name, i.indisvalid as valid
+            from pg_index i
+            join pg_class c on c.oid = i.indexrelid
+            join pg_class t on t.oid = i.indrelid
+            join pg_namespace n on n.oid = t.relnamespace
+            where n.nspname = ${OBJECTS} and t.relname = ${tableName} and starts_with(c.relname, ${`${tableName}_k`})
+        `.execute(db);
+
+        const indexes: Record<string, boolean> = {};
+
+        for (const { name, valid } of rows)
+            indexes[name] = valid;
+
+        return indexes;
     }
 
 

@@ -1,5 +1,6 @@
 import { ForbiddenException, Inject, Injectable, forwardRef } from '@nestjs/common';
 import { type Dataset, type Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
+import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
@@ -16,6 +17,8 @@ import ObjectType = Ontology.ObjectType;
 // Holocron works as the service: whoever asked was checked first, by its own routes or by Kinetics. Its own, not
 // holocron.service.ts's HOLOCRON: that file imports this one.
 const HOLOCRON = Principal.SELF('holocron');
+
+const log = System.log.withContext('Holocron');
 
 
 // An object type's life in Holocron: its pipeline, its indexation, and its generations, which a generation job's
@@ -136,6 +139,25 @@ export class ObjectTypeMethods {
         this.requireJob(principal);
 
         await this.objectDatabase.abortGeneration(objectTypeRid, lease);
+    }
+
+
+
+    // After a link type's save, for the object types it names now or did before: each one's live generation indexed on
+    // the keys its link types hold now. One that fails is logged, not thrown: the save stands, and the type's next
+    // generation builds them anyway.
+    public async syncLookupIndexes(objectTypeRids: Iterable<ObjectType.Rid>): Promise<void> {
+
+        for (const objectTypeRid of objectTypeRids) {
+            try {
+                const columns = await this.linkTypes.getKeyProperties(HOLOCRON, objectTypeRid);
+
+                await this.objectDatabase.syncLookupIndexes(objectTypeRid, columns);
+            }
+            catch (error) {
+                log.warning(`Couldn't sync the lookup indexes of ${objectTypeRid}: ${(error as Error).message}`);
+            }
+        }
     }
 
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Ontology } from '@quarry/shared/domain';
 
@@ -29,6 +30,13 @@ export namespace TabularDB {
     /** A generation table: what it holds, its type's RID locator without dashes, and its generation — `ot_<uuid>_g3`. */
     export const getTableName = (prefix: TablePrefix, resourceRid: Ontology.ObjectType.Rid | Ontology.LinkType.Rid, generation: number) =>
         `${prefix}_${resourceRid.slice(resourceRid.lastIndexOf('.') + 1).replaceAll('-', '')}_g${generation}`;
+
+    /**
+     * A lookup index on one of a generation's columns: named after the column, so the indexes a table has say which
+     * keys they cover. Hashed, so the name stays within Postgres's 63 characters.
+     */
+    export const getLookupIndexName = (tableName: string, column: Ontology.Property.ApiName) =>
+        `${tableName}_k${createHash('sha1').update(column).digest('hex').slice(0, 8)}`;
 
     /** The role an open generation is loaded with — `load_ot_<uuid>_g3`: the generation's, whichever job asks, so commit and abort drop it. */
     export const getLoaderRoleName = (tableName: string) => `load_${tableName}`;

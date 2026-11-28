@@ -38,6 +38,7 @@ export interface LiveIndexGeneration {
 //   commitGeneration    the lease's generation goes live, with the edits made while it was built; the old one dropped.
 //   abortGeneration     the lease's generation dropped, and its login.
 //   applyEdits          an action's edits on each object type's live generation, at once, in one transaction.
+//   syncLookupIndexes   the live generation's lookup indexes made these columns, when a link type changes.
 //   getLiveGenerations  each object type's live generation, and the job that built it.
 //
 // A commit or an abort whose lease isn't the open generation's (replaced since, or ended) is a 409 and changes nothing:
@@ -148,6 +149,20 @@ export class ObjectDatabaseService {
 
             await this.tabular.applyEdits(OBJECT_DATABASE, families);
         });
+    }
+
+
+
+    // Without the family lock: the indexes build beside the table's reads and actions, which the lock would hold up. A
+    // type never indexed has nothing to sync: its first commit builds them.
+    public async syncLookupIndexes(objectTypeRid: ObjectType.Rid, columns: Property.ApiName[]): Promise<void> {
+
+        const [live] = await this.generations.getLive([objectTypeRid], BRANCH);
+
+        if (!live)
+            return;
+
+        await this.tabular.syncLookupIndexes(OBJECT_DATABASE, this.getFamily(objectTypeRid), live.generation, columns);
     }
 
 

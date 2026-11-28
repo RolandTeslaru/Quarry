@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Foundations, type Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { TabularIndexDatabase } from '@quarry/ontology-microservice/services/holocron/object-database/tabular/tabular-index.database';
+import { TabularDB } from '@quarry/ontology-microservice/services/holocron/object-database/tabular/tabular-index.db';
 import type { JobConnection, TableFamily } from '@quarry/ontology-microservice/services/holocron/object-database/tabular/tabular-index.repository';
 import { TabularIndexRepository } from '@quarry/ontology-microservice/services/holocron/object-database/tabular/tabular-index.repository';
 import { OntologyHarness } from '../support/ontology-fixtures';
@@ -139,7 +140,7 @@ describe('the tabular index', () => {
         const { rows: indexes } = await sql<{ indexname: string }>`
             select indexname from pg_indexes where schemaname = 'objects' and tablename = ${tableName} order by indexname`.execute(owner);
 
-        expect(indexes.map((index) => index.indexname)).toEqual([`${tableName}_i0`, `${tableName}_pkey`]);
+        expect(indexes.map((index) => index.indexname)).toEqual([TabularDB.getLookupIndexName(tableName, 'manager' as Ontology.Property.ApiName), `${tableName}_pkey`]);
         expect(await roleExists(`load_${tableName}`)).toBe(false);
     });
 

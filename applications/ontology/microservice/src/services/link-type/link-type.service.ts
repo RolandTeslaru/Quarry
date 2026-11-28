@@ -3,6 +3,7 @@ import { Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { LinkTypeRepository, type LinkTypeDefinition } from './link-type.repository';
 
@@ -21,6 +22,8 @@ export class LinkTypeService {
         @Inject(forwardRef(() => ObjectTypeService))
         private readonly objectTypes: ObjectTypeService,
         private readonly catalog:     CatalogService,
+        @Inject(forwardRef(() => HolocronService))
+        private readonly holocron:    HolocronService,
     ) {}
 
     /**
@@ -52,6 +55,9 @@ export class LinkTypeService {
             name:        request.name ?? `${a.name} ↔ ${b.name}`,
             ontologyRid: Ontology.DEFAULT_RID,
         });
+
+        // Its keys indexed in its object types' live generations.
+        await this.holocron.objectType.syncLookupIndexes(Ontology.LinkType.getObjectTypeRids(linkType));
 
         return { linkType, mappingHealth: Ontology.Validation.LinkType.getMappingHealth(linkType, context) };
     }
@@ -87,7 +93,20 @@ export class LinkTypeService {
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
 
+        const before = (await this.repository.get(principal, rid))!;
+
         await this.repository.replace(principal, rid, request);
+
+        // Its keys indexed where it names them now, and no longer where it named them before.
+        const objectTypeRids = new Set(Ontology.LinkType.getObjectTypeRids(request));
+
+        objectTypeRids.add(before.sides.a.objectTypeRid);
+        objectTypeRids.add(before.sides.b.objectTypeRid);
+
+        if (before.backing.kind === 'object')
+            objectTypeRids.add(before.backing.objectTypeRid);
+
+        await this.holocron.objectType.syncLookupIndexes(objectTypeRids);
 
         return this.get(principal, rid);
     }
