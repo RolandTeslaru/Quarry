@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { type Dataset, Holocron, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { HolocronDB } from '../holocron.db';
 
 import Pipeline = Holocron.Pipeline;
@@ -34,9 +34,10 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
 
 
 
-    // The pipeline whose latest version writes this dataset: null if none does, an older version or another's.
+    // The pipeline whose latest version writes this dataset: null if none does, an older version or another's. A dataset
+    // trashed or purged since its event was published writes no pipeline's: null, not a 404.
     @Transactional()
-    public async getByMergedDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Pipeline | null> {
+    public async getByMergedDataset(principal: Principal, @AllowTrashed() datasetRid: Dataset.Rid): Promise<Pipeline | null> {
 
         const row = await this.trx
             .selectFrom('holocron.pipeline')

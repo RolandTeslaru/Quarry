@@ -9,7 +9,7 @@ import { MIGRATIONS_FOLDER } from '../../../../migrations-folder';
 import type { TabularDB } from './tabular-index.db';
 
 /** The schemas this service migrates on its tabular index server, in order. */
-const SCHEMAS = ['bookkeeping'] as const;
+const SCHEMAS = ['tabular_index'] as const;
 
 // Its own pool, apart from the main database's. Created on first use, like the kernel's: tests point the URL at
 // their database before then.
@@ -41,6 +41,11 @@ export class TabularIndexDatabase implements OnModuleInit, OnModuleDestroy {
         },
         asService: (_reason, fn) => getDb().transaction().execute(fn),
     };
+
+    /** For what Postgres refuses inside a transaction (CREATE INDEX CONCURRENTLY): the pool's connection, autocommitting. */
+    public static outsideTransaction<T>(work: (db: Kysely<TabularDB.Tables>) => Promise<T>): Promise<T> {
+        return work(getDb());
+    }
 
     /** At boot, before the server listens. */
     public async onModuleInit(): Promise<void> {

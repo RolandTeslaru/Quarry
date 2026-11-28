@@ -42,7 +42,7 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
     }
 
     /**
-     * Keeps the build's jobs live (scheduled, started, finished) until the returned function is called. A job that
+     * Keeps the build's jobs live (queued, started, finished) until the returned function is called. A job that
      * finishes refetches the build: its own status changes then, and it has no event of its own.
      */
     public follow(rid: Forge.Build.Rid): () => void {

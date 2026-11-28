@@ -1,21 +1,24 @@
 import { ForbiddenException, Inject, Injectable, forwardRef } from '@nestjs/common';
 import { type Dataset, type Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
+import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { CacheService, Cached } from '@quarry/platform-kernel/infra/cache';
 import { ObjectTypeService } from '../../object-type/object-type.service';
+import { LinkTypeService } from '../../link-type/link-type.service';
 import { EditQueueRepository } from '../edit-queue/edit-queue.repository';
 import { type LiveIndexGeneration, ObjectDatabaseService } from '../object-database/object-database.service';
 import { PipelineService } from '../pipeline/pipeline.service';
-import type { JobConnection } from '../object-database/tabular/tabular-index.repository';
 
 import ObjectType = Ontology.ObjectType;
 
 // Holocron works as the service: whoever asked was checked first, by its own routes or by Kinetics. Its own, not
 // holocron.service.ts's HOLOCRON: that file imports this one.
 const HOLOCRON = Principal.SELF('holocron');
+
+const log = System.log.withContext('Holocron');
 
 
 // An object type's life in Holocron: its pipeline, its indexation, and its generations, which a generation job's
@@ -29,6 +32,8 @@ export class ObjectTypeMethods {
         private readonly editQueue:      EditQueueRepository,
         @Inject(forwardRef(() => ObjectTypeService))                    // it injects Holocron back, for its pipelines
         private readonly objectTypes:    ObjectTypeService,
+        @Inject(forwardRef(() => LinkTypeService))                      // through ObjectTypeService, the same way
+        private readonly linkTypes:      LinkTypeService,
         private readonly catalog:        CatalogService,
         private readonly pipeline:       PipelineService,
         private readonly objectDatabase: ObjectDatabaseService,
@@ -80,54 +85,79 @@ export class ObjectTypeMethods {
         const { objectType } = await this.objectTypes.get(Holocron.ACCOUNT, objectTypeRid, { includeMappingHealth: false });
 
         await this.drainEditQueue(objectType);
-        await this.pipeline.run(objectType);
+        await this.pipeline.start(objectType);
     }
 
 
 
-    // The next generation's empty table, and a login that may only INSERT into it.
+    // The next generation's empty table, a login that may only INSERT into it, and its lease: what its commit or abort
+    // brings back.
     @SecurityGate('write')
-    public async openGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<JobConnection> {
+    public async openGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<Holocron.API.Generation.Open.Response> {
 
-        this.requireJob(principal);
+        const jobRid = this.requireJob(principal);
 
         const { objectType } = await this.objectTypes.get(principal, objectTypeRid);
 
-        return this.objectDatabase.openGeneration(objectType);
+        return this.objectDatabase.openGeneration(objectType, jobRid);
     }
 
 
 
-    // The generation goes live, built by the token's job from its source dataset, with the edits made while it was
-    // built: its pipeline indexed.
+    // The lease's generation goes live, built from its source dataset, with the edits made while it was built: its
+    // pipeline indexed.
     @SecurityGate('write')
     public async commitGeneration(
         principal:     Principal.User,
         objectTypeRid: ObjectType.Rid,
-        source:        Holocron.API.Generation.Commit.Request['source'],
+        request:       Holocron.API.Generation.Commit.Request,
     ): Promise<void> {
 
-        const jobRid = this.requireJob(principal);
+        const { lease, source } = request;
+
+        this.requireJob(principal);
 
         const { objectType } = await this.objectTypes.get(principal, objectTypeRid, { includeMappingHealth: false });
 
-        // The catch-up edits: still queued, made while the run built this generation, after it drained the queue, so
-        // missing from it. Read by the commit, under the generation's lock.
-        const getCatchUpEdits = () => this.editQueue.list(Holocron.ACCOUNT, objectTypeRid);
+        // The keys its link types keep in its objects: what following a link backwards looks up.
+        const lookupColumns = await this.linkTypes.getKeyProperties(HOLOCRON, objectTypeRid);
 
-        await this.objectDatabase.commitGeneration(objectType, jobRid, source, getCatchUpEdits);
+        // The catch-up edits: still queued, made while the run built this generation, after it drained the queue, so
+        // missing from it. Read by the commit, under the family's lock, in its transaction: as the service.
+        const getCatchUpEdits = () => this.editQueue.list(HOLOCRON, objectTypeRid);
+
+        await this.objectDatabase.commitGeneration(objectType, lease, source, lookupColumns, getCatchUpEdits);
         await this.pipeline.setIndexed(objectTypeRid);
     }
 
 
 
-    // The open generation dropped, and its login. Cleanup works on a type trashed meanwhile.
+    // The lease's generation dropped, and its login. Cleanup works on a type trashed meanwhile.
     @SecurityGate('write', { allowTrashed: true })
-    public async abortGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<void> {
+    public async abortGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid, lease: Holocron.Generation.Lease): Promise<void> {
 
         this.requireJob(principal);
 
-        await this.objectDatabase.abortGeneration(objectTypeRid);
+        await this.objectDatabase.abortGeneration(objectTypeRid, lease);
+    }
+
+
+
+    // After a link type's save, for the object types it names now or did before: each one's live generation indexed on
+    // the keys its link types hold now. One that fails is logged, not thrown: the save stands, and the type's next
+    // generation builds them anyway.
+    public async syncLookupIndexes(objectTypeRids: Iterable<ObjectType.Rid>): Promise<void> {
+
+        for (const objectTypeRid of objectTypeRids) {
+            try {
+                const columns = await this.linkTypes.getKeyProperties(HOLOCRON, objectTypeRid);
+
+                await this.objectDatabase.syncLookupIndexes(objectTypeRid, columns);
+            }
+            catch (error) {
+                log.warning(`Couldn't sync the lookup indexes of ${objectTypeRid}: ${(error as Error).message}`);
+            }
+        }
     }
 
 

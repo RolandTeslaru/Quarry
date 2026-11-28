@@ -73,6 +73,21 @@ export class EditQueueRepository extends Repository(HolocronDB.database) {
 
 
 
+    // The object types with edits still queued: those an indexation would drain.
+    @Transactional('service')
+    public async listQueuedObjectTypes(principal: Principal.Service): Promise<ObjectType.Rid[]> {
+
+        const rows = await this.trx
+            .selectFrom('holocron.edit_queue')
+            .select('object_type_rid')
+            .distinct()
+            .execute();
+
+        return rows.map(row => row.object_type_rid);
+    }
+
+
+
     // Deletes an object type's edits up to a place in its queue: a pipeline run took them into its edits dataset.
     @Transactional()
     public async drain(principal: Principal, objectTypeRid: ObjectType.Rid, upTo: Edit.Sequence): Promise<void> {

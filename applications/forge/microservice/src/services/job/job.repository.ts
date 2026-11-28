@@ -15,14 +15,14 @@ export type PlannedJob = Pick<Forge.Job, 'rid' | 'recipeRid'>;
 @Injectable()
 export class JobRepository extends Repository(ForgeDB.database) {
 
-    /** The build's planned jobs, inserted: roots `scheduled` (may run at once), the rest `waiting` for their parents. Returns them as created. */
+    /** The build's planned jobs, inserted: roots `queued` (may run at once), the rest `waiting` for their parents. Returns them as created. */
     @Transactional()
     public async insert(
         principal:   Principal,
         build:       Pick<Forge.Build, 'rid' | 'plan'>,
         plannedJobs: Record<Forge.Job.Rid, PlannedJob>,
     ): Promise<Record<Forge.Job.Rid, Forge.Job>> {
-        const scheduledAt = new Date();
+        const queuedAt = new Date();
         const roots = new Set(build.plan.roots);
 
         const rows = await this.trx
@@ -34,8 +34,8 @@ export class JobRepository extends Repository(ForgeDB.database) {
                     rid:          plannedJob.rid,
                     build_rid:    build.rid,
                     recipe_rid:   plannedJob.recipeRid,
-                    status:       isRoot ? 'scheduled' as const : 'waiting' as const,
-                    scheduled_at: isRoot ? scheduledAt : null,
+                    status:       isRoot ? 'queued' as const : 'waiting' as const,
+                    queued_at:    isRoot ? queuedAt : null,
                 };
             }))
             .returningAll()
@@ -91,15 +91,15 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return rows.map(ForgeDB.Job.toDomain);
     }
 
-    /** The build's `waiting` jobs for these recipes → `scheduled` (once, whoever gets there first). */
+    /** The build's `waiting` jobs for these recipes → `queued` (once, whoever gets there first). */
     @Transactional()
-    public async schedule(principal: Principal, buildRid: Forge.Build.Rid, recipeRids: Forge.Recipe.Rid[]): Promise<Forge.Job[]> {
+    public async queueReady(principal: Principal, buildRid: Forge.Build.Rid, recipeRids: Forge.Recipe.Rid[]): Promise<Forge.Job[]> {
         if (recipeRids.length === 0)
             return [];
 
         const rows = await this.trx
             .updateTable('forge.job')
-            .set({ status: 'scheduled', scheduled_at: new Date() })
+            .set({ status: 'queued', queued_at: new Date() })
             .where('build_rid', '=', buildRid)
             .where('recipe_rid', 'in', recipeRids)
             .where('status', '=', 'waiting')
@@ -109,7 +109,7 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return rows.map(ForgeDB.Job.toDomain);
     }
 
-    /** The claim: `scheduled` → `running`, once per attempt, with its inputs pinned. Null if this attempt isn't waiting to be claimed. */
+    /** The claim: `queued` → `running`, once per attempt, with its inputs pinned. Null if this attempt isn't waiting to be claimed. */
     @Transactional()
     public async claim(
         principal: Principal,
@@ -129,7 +129,7 @@ export class JobRepository extends Repository(ForgeDB.database) {
             })
             .where('rid', '=', rid)
             .where('attempt', '=', attempt)
-            .where('status', '=', 'scheduled')
+            .where('status', '=', 'queued')
             .returningAll()
             .executeTakeFirst();
 
@@ -152,7 +152,7 @@ export class JobRepository extends Repository(ForgeDB.database) {
     }
 
     /**
-     * The running attempt failed, and its build allows another: back to `scheduled` as `attempt + 1`, its failure kept
+     * The running attempt failed, and its build allows another: back to `queued` as `attempt + 1`, its failure kept
      * as the last one, its inputs pinned again when it's claimed. Null if this attempt wasn't running.
      */
     @Transactional()
@@ -160,11 +160,11 @@ export class JobRepository extends Repository(ForgeDB.database) {
         const row = await this.trx
             .updateTable('forge.job')
             .set({
-                status:       'scheduled',
+                status:       'queued',
                 attempt:      outcome.attempt + 1,
                 failure:      outcome.failure ? json(outcome.failure) : null,
                 inputs:       null,
-                scheduled_at: new Date(),
+                queued_at:    new Date(),
                 started_at:   null,
                 heartbeat_at: null,
             })

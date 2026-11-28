@@ -155,13 +155,8 @@ Trashing, restoring and moving are the Library's, like any resource.
 
 ## 8. Syncs
 
-A sync's `schedule` column goes. Nothing has read it since syncs moved onto Forge, so a cron set there never runs today.
-
-- The sync dialog's **Schedule** step creates a Forge schedule: a time trigger, target `manual` on the sync's dataset,
-  `forceBuild: true`. It's created in the sync's folder and named after the sync.
-- The sync panel shows the schedules targeting its dataset, and its run history is that dataset's builds, as now.
-- Dropping the column isn't additive, and the dev database is shared, so it needs a word before it's run.
-- `SyncRepository.listScheduled` and the stale "sync schedule reconcile" in the system worker's descriptions go with it.
+Data Connection's syncs use schedules: a sync's schedule is an ordinary one, targeting the sync's dataset. How its
+dialog and panel create and edit them: [data-connection.md](data-connection.md) §4.
 
 ## 9. Later
 

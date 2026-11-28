@@ -1,0 +1,296 @@
+# Holocron
+
+_As built, 2026-11-28. Supersedes [kinetics.md](kinetics.md) §5 (indexation) and the deleted `edit-store.md`._
+
+**Holocron** is the ontology's object storage. It keeps each object type's objects in an **index** that reads serve
+from, and keeps that index up to date from two sources of truth:
+
+- the **backing dataset**, which a pipeline (a sync, a transform) owns;
+- the **edits** users make through actions (Kinetics), which can't be written into the backing dataset, since the
+  next run of its pipeline would overwrite them.
+
+An object is its row in the backing dataset with its edits applied, in order. Holocron is part of the Ontology
+application (`applications/ontology/microservice/src/services/holocron`), reached as `HolocronService`.
+
+How an object reaches a read: edits go to the queue and straight onto the live generation, and each indexation
+folds the queue into the merged dataset and loads a new generation.
+
+```mermaid
+flowchart LR
+    subgraph sources["Two sources of truth"]
+        backing["Backing dataset"]
+        action["An action<br/>(Kinetics)"]
+    end
+
+    subgraph main["Main database"]
+        queue[("holocron.edit_queue<br/>numbered per type, per action")]
+    end
+
+    subgraph holocronProject["Holocron's project (only its account sees it)"]
+        edits[("edits dataset<br/>edits-N.parquet")]
+        merge["merge job<br/>backing + every edit"]
+        merged[("v#lt;N#gt;/merged<br/>one row per object")]
+        generation["generation job<br/>open · load · commit"]
+    end
+
+    subgraph index["Index database"]
+        live[("live generation<br/>objects.ot_…_g#lt;n#gt;")]
+        next[("next generation<br/>g#lt;n+1#gt;")]
+    end
+
+    action -- "appendEdits: queued first" --> queue
+    action -- "then applied at once, one transaction" --> live
+    queue -- "drain (indexation step 1)" --> edits
+    backing --> merge
+    edits --> merge
+    merge --> merged
+    merged --> generation
+    generation -- "INSERT … SELECT" --> next
+    queue -. "catch-up edits at commit" .-> next
+    next -- "commit: becomes live, old dropped" --> live
+```
+
+## 1. A worked example
+
+`Operative`, backed by `operatives_clean` (primary key `id`). Its live generation is `ot_…_g3`, built from
+`operatives_clean` at version 12.
+
+1. **An action edits two objects.** "Suspend operative" modifies `o-7` (`status: SUSPENDED`). Kinetics hands the edit
+   to `HolocronService.appendEdits`, which appends it to the **edit queue** as sequence 41 of `Operative`, then
+   applies it to `g3` at once. A read now sees `o-7` suspended.
+2. **The backing dataset gets a new version.** A sync commits `operatives_clean` version 13. Catalog's
+   `DatasetUpdated` reaches Holocron, which starts an **indexation**:
+   1. **Drain:** the queued edits, sequence 41 included, are appended to the type's `edits` dataset as one version
+      (`edits-41.parquet`), then deleted from the queue.
+   2. **Build:** one Forge build of the pipeline's two recipes. The **merge** job reads `operatives_clean` (v13) and
+      every edit in `edits`, and writes `v1/merged`: one row per object, with the edits applied. The **generation**
+      job then opens `g4`, loads `v1/merged` into it, and commits it.
+3. **Meanwhile, another action** suspends `o-9` (sequence 42). It's queued and applied to `g3`, the live generation.
+   It isn't in `v1/merged`, which was built from a drain that ended at 41.
+4. **The commit catches up.** Under the type's lock, the commit reads the edits still queued (42), applies them to
+   `g4`, points `holocron.generation` at `g4`, and drops `g3`. Reads switch from `g3` to `g4`
+   with `o-9` suspended in both: nothing is lost in the swap.
+
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant K as Kinetics
+    participant H as Holocron
+    participant Q as edit queue
+    participant F as Forge (merge, generation)
+    participant I as index database
+
+    Note over I: g3 live, built from operatives_clean v12
+    K->>H: suspend o-7
+    H->>Q: append edit, sequence 41
+    H->>I: apply to g3 (one transaction)
+    Note over H: operatives_clean v13 committed, DatasetUpdated
+    H->>Q: drain up to 41 into edits-41.parquet
+    H->>F: forced build of merge, then generation
+    F->>F: merge v13 + every edit into v1/merged
+    F->>I: open g4, load v1/merged
+    K->>H: suspend o-9
+    H->>Q: append edit, sequence 42
+    H->>I: apply to g3, the live one
+    F->>H: commit g4
+    H->>I: under the type's lock: apply 42 to g4, point at g4, drop g3
+    Note over I: g4 live with o-7 and o-9 suspended
+```
+
+## 2. The parts
+
+| Part | What | Where |
+|---|---|---|
+| **Edit queue** | `holocron.edit_queue`: every edit not yet drained, in order. `holocron.edit_counter`: each type's last sequence (§3) | main database, `holocron` schema |
+| **Pipeline** | per object type: a Code Workspace (`Pipeline`) with one file per pipeline version, its `edits` dataset, and a merged dataset per version (`v<N>/merged`). `holocron.pipeline` holds its latest version, the version the index serves, and the latest run's status | Holocron's project, `/Holocron/<ontology>/Object types/<object type>/`, which only Holocron's account can see ([lineage.md](lineage.md) §3) |
+| **Recipes** | **merge** (Python, `holocron-pipelines`): backing dataset + `edits` → `v<N>/merged`, published by the workspace's check run. **generation** (Holocron's runtime): `v<N>/merged` → the object type, published by `PipelineService` | Forge |
+| **Object database** | `ObjectDatabaseService`: each object type's index. Tabular only, for now: a Postgres table per generation | the index database (`postgres-ontology-index`), apart from the main one |
+| **Generations** | `Holocron.Generation`, in `holocron.generation`: each build of a type, numbered per type and never reused, its status (`open`, `live`, `retired`, `aborted`), the open one's lease, the job that opened it and the dataset version it was built from. `GenerationService` | main database, `holocron` schema |
+| **Generation tables** | `objects.ot_<uuid>_g<n>`: generation *n*'s objects in the tabular index. The index server holds nothing else: its `tabular_index` schema keeps only its migrations' history | the index database |
+
+Holocron's account (`Holocron.ACCOUNT`) owns the project, commits the pipelines and runs their builds. When a type is
+created or saved, `ensureGrants` gives it read on the backing dataset and write on the object type, which the creator
+may not be able to grant themselves.
+
+## 3. Edits
+
+An **edit** (`Ontology.Edit`) is one change to one object: `create` (the object, replacing a backing row), `modify`
+(only the properties it names; `null` empties one), or `delete`.
+
+- **Appended per action, all or nothing.** `EditQueueRepository.append` writes an action's edits in one transaction,
+  type by type in RID order.
+- **Numbered per object type, per action.** For each type it edits, the action takes the type's next sequence: an
+  upsert on `holocron.edit_counter`, which locks the row until the action commits. All of that action's edits to that
+  type share the number. The type's next action waits, so a type's sequences commit in order with no gaps, and a
+  rollback gives its number back. `UNIQUE (object_type_rid, sequence, primary_key)`: one edit per object per action.
+- **Applied at once, in one transaction.** `ObjectDatabaseService.applyEdits` applies an action's edits to each type's
+  live generation together: a read sees the whole action or none of it. Every type's family is locked first, in RID
+  order, so two actions on the same types wait instead of deadlocking, and none lands on a generation a commit is
+  replacing. A type never indexed has no live generation: its first build takes the edits in.
+- **Kept until drained.** The queue holds every edit until an indexation drains it into the `edits` dataset, so the
+  next merge includes it.
+
+```mermaid
+sequenceDiagram
+    participant A as action (Kinetics)
+    participant H as HolocronService
+    participant Q as edit queue (main database)
+    participant I as live generations (index database)
+
+    A->>H: appendEdits(object types, drafts)
+    rect rgba(110, 140, 200, 0.15)
+        Note over H,Q: one transaction, all or nothing
+        H->>Q: per type in RID order, take the next sequence (edit_counter row locked until commit)
+        H->>Q: insert the edits, one per object
+    end
+    rect rgba(90, 170, 120, 0.15)
+        Note over H,I: one transaction, every type's family locked in RID order
+        H->>I: apply each type's edits to its live generation
+    end
+    Note over Q: the edits stay queued until an indexation drains them
+```
+
+An action has no row or RID of its own, so a type's edits aren't linked to another type's edits from the same action:
+no action log, no undo yet.
+
+## 4. Indexation
+
+`ObjectTypeMethods.startIndexation`, as Holocron's account:
+
+1. **Drain** (`drainEditQueue`): the queued edits, oldest first, appended to `edits` as one Parquet file named after
+   the newest sequence, `N` (`edits-<N>.parquet`), committed; then the queue's edits up to `N` deleted. Appends to a
+   type commit in sequence order, so every edit up to `N` is in. A crash between the two appends them again next run,
+   and the merge drops duplicate edit RIDs. Nothing queued: nothing appended.
+2. **Start** (`PipelineService.start`): one **forced** Forge build of the latest version's merged dataset and the object
+   type. Forced, because only datasets go stale: an unforced build would drop the generation job. The pipeline goes
+   `indexing`, with the build's RID.
+3. **Merge job:** the backing dataset as it is now, plus every edit ever drained, gives `v<N>/merged`. It runs in full
+   each time (`holocron_pipelines.merge`).
+4. **Generation job:** §5.
+
+### What starts one
+
+| Trigger | Listener |
+|---|---|
+| A new version of a backing dataset on main | `BackingDatasetUpdatedProcessor`, on Catalog's `DatasetUpdated`: every type it backs (`listBackedBy`, cached) |
+| The latest version's merge recipe published (a new type, a schema change) | `RecipeChangedProcessor`, on Forge's `RecipeChanged` |
+| By hand | `POST /api/ontology/object-types/:rid/indexation` (write on the type) |
+
+```mermaid
+flowchart TB
+    updated["Catalog DatasetUpdated<br/>a backing dataset's new version"] --> start
+    published["Forge RecipeChanged<br/>the latest merge recipe published"] --> start
+    manual["POST …/:rid/indexation<br/>by hand"] --> start
+
+    start["startIndexation<br/>as Holocron's account"] --> drain["drain the edit queue<br/>into the edits dataset"]
+    drain --> run["one forced Forge build<br/>pipeline: indexing"]
+    run --> mergeJob["merge job"] --> genJob["generation job"]
+
+    genJob -- "committed" --> indexed["pipeline: indexed"]
+    genJob -- "a job failed (JobFailed)" --> failed["pipeline: failed"]
+    run -- "build canceled (BuildCanceled)" --> canceled["pipeline: failed, as canceled"]
+```
+
+A save that changes what the pipeline reads (the backing dataset, the primary key, the properties) makes a **new
+pipeline version**, `v<N+1>`: its file committed to the workspace, its merged dataset, its generation recipe
+republished. Its check run publishes its merge recipe, which starts its first indexation; that generation is its
+takeover. A save of a name or an icon makes none.
+
+**Every 6 hours**, the sweep `holocron.sweep.edit-queues` (`HolocronService.sweepEditQueues`, [jobs.md](jobs.md) §4) starts
+an indexation for each object type with edits still queued, so they reach its merged dataset even when nothing else
+triggers one. A type with none is left alone. One that can't start (being built, trashed) is logged and tried again on
+the next sweep; the others go on.
+
+### How a run ends
+
+| Outcome | Pipeline |
+|---|---|
+| The generation committed | `indexed` (`commitGeneration` → `setIndexed`) |
+| A job of its latest run failed | `failed`, with the job's message (`JobFailedProcessor`, on Forge's `JobFailed`) |
+| Its build canceled | `failed`, as canceled (`BuildCanceledProcessor`, on Forge's `BuildCanceled`) |
+
+A job of an older run, or of a build no pipeline runs, changes nothing.
+
+## 5. Generations
+
+A generation job's runtime (`holocron-runtime`, `generation-transform.ts`) calls the server with the job's token. Each
+call needs write on the object type, and refuses a person's session: only a running job builds an index.
+
+`ObjectDatabaseService` runs each step, `GenerationService` keeps the records and the **family lock**: an advisory lock
+on (type, branch) in the main database, taken first by an open, a commit, an abort and an action's apply, so they
+never cross. The index server's work runs in its own transactions inside the lock's: what it changes in the main
+database lands when the lock's transaction commits.
+
+| Step | Route | What happens |
+|---|---|---|
+| **Open** | `POST …/:rid/generations/open` | An open generation still there was given up on (next paragraph): ended first. Then the type's next number (never reused, so it can skip one aborted), recorded as `open` with the job and a new **lease**; its empty table `ot_…_g<n>`, a column per property, keyed by the primary key; a login that may only `INSERT` into it, valid for 6 hours. Returns the connection and the lease |
+| **Load** | — | DuckDB attaches the index database with that login and runs one `INSERT … SELECT` from the merged dataset's Parquet (signed URLs) |
+| **Commit** | `POST …/:rid/generations/commit` `{ lease, source }` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), a Postgres lookup index on each key its link types keep in its objects (a foreign key on its side, an intermediary's two: `LinkTypeService.getKeyProperties`), so following a link backwards is an index lookup, `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Once that's committed, every other table of the type dropped: the old one, and any a crash left |
+| **Abort** | `POST …/:rid/generations/abort` `{ lease }` | 409 unless the lease is the open generation's. The record `aborted`, its loader cut off, its table and login dropped. The live generation stays live. Works on a type trashed meanwhile |
+
+**An open generation an open finds** can only be left by a job Forge has given up on: the generation job's build
+holds the object type's output lock, so two builds of a type never run at once. The newcomer takes over:
+
+1. If the opener is another job Forge still runs, that broke: the open is refused, loudly. The same job on a later
+   attempt is a retry of itself.
+2. The old record goes `aborted`: its lease no longer answers, so the old runtime's late `commit` or `abort` is a 409.
+3. Its login is refused (`NOLOGIN`, committed first, so it can't reconnect), then its sessions are ended
+   (`pg_terminate_backend`, which needs `pg_signal_backend`): a load still running rolls back and lets go of the
+   table's lock.
+4. Its table and login are dropped, and the newcomer opens its own, under the next number.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: open, next number, table and loader login (6 h), lease
+    Open --> Loading: DuckDB attaches with the login
+    Loading --> Live: commit with the lease, catch-up edits applied under the lock
+    Live --> Retired: a newer generation goes live, its table dropped
+    Loading --> Aborted: load or commit throws, the runtime aborts with its lease
+    Open --> Aborted: the runtime died, the next open replaces it
+    Loading --> Aborted: the runtime died, the next open replaces it, its sessions ended
+    note right of Aborted
+        Its lease no longer answers,
+        so a late commit or abort is a 409.
+    end note
+    Aborted --> [*]
+    Retired --> [*]
+```
+
+The runtime aborts by itself when its load or commit throws: the `catch` around them calls `abort` with its lease,
+then fails the job.
+
+**Lookup indexes follow link types.** A generation's lookup indexes are named after their column,
+`ot_…_g<n>_k<hash>` (the column's SHA-1, 8 characters), so the indexes a table has say which keys they cover. A link
+type's create or replace syncs the live generation of each object type it names (on a replace, the ones it named before too):
+the keys `getKeyProperties` gives now are compared with the table's indexes, and the missing ones built with
+`CREATE INDEX CONCURRENTLY`, the stale ones dropped with `DROP INDEX CONCURRENTLY`, outside any transaction and without
+the family lock, so reads and actions on the type go on meanwhile. An index a failed build left invalid is built again.
+A type never indexed has nothing to sync. A failed sync is logged, not thrown: the save stands, and the type's next
+commit builds its indexes whole.
+
+**Reading what's live:** `getLiveGenerations` gives each type's live generation and the job that built it; `null` for
+a type never indexed on the branch.
+
+## 6. Failure cases
+
+| What fails | What's left | What happens |
+|---|---|---|
+| An action's apply on the index | the action's edits queued (the append commits first), none applied: the apply is one transaction | the action's call fails, but its edits stay queued, and the next indexation takes them in |
+| The drain, between committing `edits` and deleting from the queue | the edits in both | appended again next run; the merge drops duplicate RIDs |
+| The merge job | no generation opened | the pipeline `failed`; the live generation keeps serving |
+| The load or the commit, runtime alive | the runtime aborts the open generation | the pipeline `failed`; the live generation keeps serving |
+| The generation runtime dies (agent crash, a machine asleep) | the open generation and its login, until the type's next open | the silent-jobs sweep fails the job ([forge.md](forge.md) §4) and the pipeline goes `failed`. The next open replaces the generation (§5); a runtime that comes back gets a 409 for its commit or abort |
+| A generation job retried (`jobRetryCount > 0`) | the failed attempt's open generation | the next attempt's open replaces it |
+| The commit, after the main database's records moved | the old table | dropped by the type's next commit, which drops every table but the live one |
+
+## 7. Known gaps
+
+- **Join-dataset link types aren't indexed:** their pairs are a dataset of their own. The index reserves a prefix for
+  them (`lt_`), but which index serves link reads is undecided (the graph index loads join datasets directly).
+- **Lookup indexes a save misses:** trashing a link type syncs nothing (Library doesn't tell Ontology). A commit reads its keys before it takes the lock,
+  so a link type saved while a generation commits can leave that generation without the new index. Each is settled
+  by the type's next commit.
+- **Which edits a generation holds** isn't recorded: only the `edits-<N>.parquet` file name says where its drain ended.
+- **A dead runtime's generation lingers** until the type's next open: nothing ends it sooner. Its login stops working
+  after 6 hours.

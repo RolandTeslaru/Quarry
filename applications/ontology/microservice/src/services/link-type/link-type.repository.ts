@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import { Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
@@ -125,6 +126,25 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
             linkTypes.push(OntologyDB.LinkType.fromJoined(row));
 
         return linkTypes;
+    }
+
+    /** The live link types using the object type: from either side, or as their intermediary. Unordered. */
+    @Transactional()
+    async listUsing(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
+        const rows = await this.trx
+            .selectFrom('ontology.link_type as l')
+            .innerJoin('library.resource as r', 'r.rid', 'l.rid')
+            .selectAll('r')
+            .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
+            .where((eb) => eb.or([
+                eb('l.a_object_type_rid', '=', objectTypeRid),
+                eb('l.b_object_type_rid', '=', objectTypeRid),
+                sql<boolean>`l.backing ->> 'objectTypeRid' = ${objectTypeRid}`,
+            ]))
+            .where(isLive('r.rid'))
+            .execute();
+
+        return rows.map(OntologyDB.LinkType.fromJoined);
     }
 
     /**

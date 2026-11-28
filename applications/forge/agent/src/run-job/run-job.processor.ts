@@ -15,7 +15,7 @@ const HEARTBEAT_INTERVAL_MS = 10_000;
 /**
  * One attempt of one job, as Forge hands it out:
  *
- *   claim (scheduled → running)  →  its runtime's container: ready, run  →  finish (succeeded | failed)
+ *   claim (queued → running)  →  its runtime's container: ready, run  →  finish (succeeded | failed)
  *
  * The runtime does the work (docs/design/forge-runtimes.md). Meanwhile the lease is
  * renewed, and the container killed once the reply says stop.

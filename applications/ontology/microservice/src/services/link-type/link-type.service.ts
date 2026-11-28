@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { LinkTypeRepository, type LinkTypeDefinition } from './link-type.repository';
 
@@ -18,8 +19,11 @@ export class LinkTypeService {
     constructor(
         private readonly gatekeeper:  GatekeeperService,
         private readonly repository:  LinkTypeRepository,
+        @Inject(forwardRef(() => ObjectTypeService))
         private readonly objectTypes: ObjectTypeService,
         private readonly catalog:     CatalogService,
+        @Inject(forwardRef(() => HolocronService))
+        private readonly holocron:    HolocronService,
     ) {}
 
     /**
@@ -51,6 +55,9 @@ export class LinkTypeService {
             name:        request.name ?? `${a.name} ↔ ${b.name}`,
             ontologyRid: Ontology.DEFAULT_RID,
         });
+
+        // Its keys indexed in its object types' live generations.
+        await this.holocron.objectType.syncLookupIndexes(Ontology.LinkType.getObjectTypeRids(linkType));
 
         return { linkType, mappingHealth: Ontology.Validation.LinkType.getMappingHealth(linkType, context) };
     }
@@ -86,7 +93,20 @@ export class LinkTypeService {
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
 
+        const before = (await this.repository.get(principal, rid))!;
+
         await this.repository.replace(principal, rid, request);
+
+        // Its keys indexed where it names them now, and no longer where it named them before.
+        const objectTypeRids = new Set(Ontology.LinkType.getObjectTypeRids(request));
+
+        objectTypeRids.add(before.sides.a.objectTypeRid);
+        objectTypeRids.add(before.sides.b.objectTypeRid);
+
+        if (before.backing.kind === 'object')
+            objectTypeRids.add(before.backing.objectTypeRid);
+
+        await this.holocron.objectType.syncLookupIndexes(objectTypeRids);
 
         return this.get(principal, rid);
     }
@@ -107,6 +127,20 @@ export class LinkTypeService {
         const linkTypes = await this.repository.listForObjectType(principal, objectTypeRid);
 
         return { linkTypes };
+    }
+
+    // The keys this object type's objects hold for its link types: a foreign key on its side, or an intermediary's two.
+    // As the system sees them, whoever's link types they are: what its index keeps Postgres indexes on.
+    async getKeyProperties(principal: Principal.Service, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.Property.ApiName[]> {
+
+        const linkTypes = await this.repository.listUsing(principal, objectTypeRid);
+        const keys      = new Set<Ontology.Property.ApiName>();
+
+        for (const linkType of linkTypes)
+            for (const property of Ontology.LinkType.getKeyProperties(linkType, objectTypeRid))
+                keys.add(property);
+
+        return [...keys];
     }
 
     /** What a definition is checked against: the object types it names that the principal can read, and its join dataset's schema. */

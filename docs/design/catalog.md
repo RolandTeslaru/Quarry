@@ -102,7 +102,7 @@ A `.csv` or `.parquet` file, **stored as uploaded** (Foundry's model — a CSV i
 3. Infer the schema with DuckDB: `sniff_csv` for a CSV's dialect and columns; the footer for Parquet's columns and row count. Zero-byte files are rejected.
 4. Register the file and commit. A snapshot (or the first file) brings its inferred schema; an append keeps the dataset's and must match it — same format, same column names in order, same CSV delimiter and header — else 400. A logical path already in the view is 409.
 
-Any failure aborts the transaction (Lake GC removes the bytes); a failed `createFromFile` also trashes the dataset it just created. Fields must come before the file in the multipart body.
+Any failure aborts the transaction (the transaction sweep removes the bytes); a failed `createFromFile` also trashes the dataset it just created. Fields must come before the file in the multipart body.
 
 **Preview** reads the latest view's first rows with its schema (`read_parquet` / `read_csv` with the reader's options and the schema's types). **Schema edits** commit an `update` transaction with no file changes, after checking that the files read with the new schema and that the reader's format matches the files.
 
@@ -127,7 +127,7 @@ sequenceDiagram
         T-->>W: sequence
     else failure
         W->>T: abort(datasetRid, transactionRid)
-        Note over T,S3: Lake GC deletes the files later
+        Note over T,S3: the transaction sweep deletes the files later
     end
 ```
 
@@ -206,11 +206,13 @@ Nothing readable depends on listing the bucket — the catalog's file list is th
 
 ## 6. Housekeeping
 
-Scheduled by the **system worker** (`platform/system-worker`), which has no database: the Postgres part of each job is a server endpoint (`Catalog.API.Internal`: `POST /internal/lake-gc`). Queue definitions in `Catalog.Queue` ([jobs.md](jobs.md)).
+A sweep in the server ([jobs.md](jobs.md) §4): `CatalogService.sweepTransactions`, marked `@Sweep(Catalog.Sweep.Transactions.Definition)`.
 
-| Job | Cadence | Does |
+| Sweep | Cadence | Does |
 |---|---|---|
-| `catalog.lake-gc` | hourly (singleton) | Aborts transactions open > 24 h; deletes the storage prefix of every transaction aborted in the last 7 days (idempotent) |
+| `catalog.sweep.transactions` | hourly | Aborts transactions open > 24 h (`STALE_OPEN_HOURS`); deletes from the Lake the storage prefix of every transaction aborted in the last 7 days (`SWEEP_ABORTED_DAYS`, idempotent) |
+
+A leased transaction its writer stopped renewing is also aborted when the dataset's next transaction opens (`abortLapsed`).
 
 No events on commit. A `dataset.updated` event (a `catalog.outbox` table, a relay in the system worker, a `catalog.dataset-updated` queue) was removed on 2026-10-29: nothing consumed it, and a work queue is the wrong shape for an event that several unrelated parties react to.
 

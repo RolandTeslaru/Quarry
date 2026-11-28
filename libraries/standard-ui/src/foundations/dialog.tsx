@@ -137,10 +137,14 @@ const Header: DialogComponents.Header = ({ className, ...props }) => (
     />
 )
 
+// Content scrolling under the header or footer fades out over 16px instead of being cut. Inside the padding, so nothing
+// fades while it isn't scrolled.
+const BODY_EDGE_FADE = '[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-16px),transparent)]'
+
 const Body: DialogComponents.Body = ({ className, ...props }) => (
     <div
         data-slot='dialog-body'
-        className={cn('min-h-0 overflow-y-auto p-4', className)}
+        className={cn('min-h-0 overflow-y-auto p-4', BODY_EDGE_FADE, className)}
         {...props}
     />
 )

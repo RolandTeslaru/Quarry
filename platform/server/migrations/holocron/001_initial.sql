@@ -59,10 +59,40 @@ CREATE TABLE holocron.pipeline (
     error            text                                               -- the last failed run's message
 );
 
+-- ── generations ──────────────────────────────────────────────────────────
+--
+-- Each indexed type's generations (docs/design/holocron.md §5): one build of it, from one version of its merged
+-- dataset, held by each index kind (the tabular index's table `ot_<uuid>_g<n>`). Which one is live, which one is
+-- open and whose lease it is, and what each was built from. The index servers hold the tables, never these.
+-- A type's family lock is an advisory lock on (resource, branch), taken first by an open, a commit, an abort and an
+-- action's apply. Kept after they end, as the type's history; numbers are never reused, so one can skip (aborted).
+CREATE TABLE holocron.generation (
+    resource_rid       foundations.rid NOT NULL REFERENCES library.resource (rid) ON DELETE CASCADE
+                       CHECK (resource_rid LIKE 'ri.ontology.main.object-type.%' OR resource_rid LIKE 'ri.ontology.main.link-type.%'),
+    branch             text NOT NULL,
+    generation         integer NOT NULL CHECK (generation >= 1),
+    status             text NOT NULL CHECK (status IN ('open', 'live', 'retired', 'aborted')),
+    lease              uuid,                                        -- the open generation's: its commit and abort must bring it back
+    job_rid            text NOT NULL CHECK (job_rid LIKE 'ri.forge.main.job.%'),   -- the job that opened it
+    source_dataset_rid foundations.rid CHECK (source_dataset_rid LIKE 'ri.catalog.main.dataset.%'),   -- what it was loaded from
+    source_sequence    integer CHECK (source_sequence >= 1),                                       -- at this version
+    opened_at          timestamptz NOT NULL DEFAULT now(),
+    committed_at       timestamptz,
+    ended_at           timestamptz,                                 -- retired or aborted
+    PRIMARY KEY (resource_rid, branch, generation),
+    CHECK ((status = 'open') = (lease IS NOT NULL)),
+    CHECK ((status IN ('live', 'retired')) = (committed_at IS NOT NULL AND source_dataset_rid IS NOT NULL AND source_sequence IS NOT NULL)),
+    CHECK ((status IN ('retired', 'aborted')) = (ended_at IS NOT NULL))
+);
+
+CREATE UNIQUE INDEX generation_one_open ON holocron.generation (resource_rid, branch) WHERE status = 'open';
+CREATE UNIQUE INDEX generation_one_live ON holocron.generation (resource_rid, branch) WHERE status = 'live';
+
 -- ── row-level security (gatekeeper/001_initial.sql explains the setup) ─────
 --
--- An edit, and a pipeline, are read by whoever may read their object type. Only Holocron writes its schema: the
--- service, and its account (Identity.InternalUser.Holocron), which keeps the pipelines.
+-- An edit, a pipeline and a generation are read by whoever may read their type. Only Holocron writes its schema: the
+-- service, and its account (Identity.InternalUser.Holocron), which keeps the pipelines. Generations are the service's
+-- alone.
 
 -- Is the current user Holocron's account itself, not a job's token scoped to it?
 CREATE FUNCTION holocron.i_am_holocron() RETURNS boolean
@@ -74,8 +104,10 @@ $$;
 ALTER TABLE holocron.edit_queue ENABLE ROW LEVEL SECURITY;
 ALTER TABLE holocron.edit_counter ENABLE ROW LEVEL SECURITY;
 ALTER TABLE holocron.pipeline ENABLE ROW LEVEL SECURITY;
+ALTER TABLE holocron.generation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY read ON holocron.edit_queue FOR SELECT TO quarry_user USING (gatekeeper.can(object_type_rid, 'read'));
 CREATE POLICY read ON holocron.pipeline FOR SELECT TO quarry_user USING (gatekeeper.can(object_type_rid, 'read'));
+CREATE POLICY read ON holocron.generation FOR SELECT TO quarry_user USING (gatekeeper.can(resource_rid, 'read'));
 CREATE POLICY holocron_account ON holocron.edit_queue   FOR ALL TO quarry_user USING (holocron.i_am_holocron()) WITH CHECK (holocron.i_am_holocron());
 CREATE POLICY holocron_account ON holocron.edit_counter FOR ALL TO quarry_user USING (holocron.i_am_holocron()) WITH CHECK (holocron.i_am_holocron());
 CREATE POLICY holocron_account ON holocron.pipeline     FOR ALL TO quarry_user USING (holocron.i_am_holocron()) WITH CHECK (holocron.i_am_holocron());

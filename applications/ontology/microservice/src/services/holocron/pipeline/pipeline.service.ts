@@ -29,9 +29,10 @@ const GENERATION_COMPUTE: Forge.Recipe.Compute = { cpuCores: 1, memoryGb: 4 };
 //   initialize         the object type's first version, v1, for one just created: its workspace created first, and its
 //                      pipeline kept (holocron.pipeline), never run yet.
 //   createReplacement  its next version, beside the live one, when a save changed what the pipeline reads.
-//   run                the latest version run, as one Forge build of two jobs: merge (the Code Workspace
-//                      runtime) writes v<N>/merged, then generation (Holocron's runtime) copies it into the object
-//                      type's next generation in the object database. A replacement's first generation is its takeover.
+//   start              the latest version's build started, and nothing waited for: one Forge build of two jobs, merge
+//                      (the Code Workspace runtime) writes v<N>/merged, then generation (Holocron's runtime) copies it
+//                      into the object type's next generation in the object database. A replacement's first
+//                      generation is its takeover.
 //
 // Each version is two recipes: merge, published by the workspace's check run, and generation, published here with the
 // object type as its producer, so the check run's next publish doesn't drop it. Both run as Holocron's account, which
@@ -90,13 +91,14 @@ export class PipelineService {
 
 
 
-    // The latest version run: its merge, then its generation job, as one Forge build. 409 if the object type has no pipeline.
-    public async run(objectType: ObjectType): Promise<void> {
+    // The latest version's build started: its merge, then its generation job. Returns once Forge has it; the agents run
+    // its jobs. 409 if the object type has no pipeline.
+    public async start(objectType: ObjectType): Promise<void> {
 
         const pipeline = await this.repository.get(Holocron.ACCOUNT, objectType.rid);
 
         if (!pipeline)
-            throw new ConflictException(`${objectType.apiName} has no pipeline to run`);
+            throw new ConflictException(`${objectType.apiName} has no pipeline to start`);
 
         // Forced: only datasets go stale, so an unforced build would drop the generation job, whose output is the object
         // type.

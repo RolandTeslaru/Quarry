@@ -1,11 +1,10 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { Dataset, Forge, Foundations, Ontology } from '@quarry/shared/domain';
-import type { Table } from '@quarry/platform-kernel/db/table';
+import type { Ontology } from '@quarry/shared/domain';
 
 /**
- * The tabular index server's tables (postgres-ontology-index): the generation tables in `objects`, and in
- * `bookkeeping` which one is live per type and global branch. Beside the tables it points at, so a swap is one
- * local transaction.
+ * The tabular index server (postgres-ontology-index): the generation tables in `objects`, and nothing else. Which one
+ * is live, and which one is open, are Holocron's, in the main database (holocron.generation).
  */
 export namespace TabularDB {
 
@@ -32,25 +31,16 @@ export namespace TabularDB {
     export const getTableName = (prefix: TablePrefix, resourceRid: Ontology.ObjectType.Rid | Ontology.LinkType.Rid, generation: number) =>
         `${prefix}_${resourceRid.slice(resourceRid.lastIndexOf('.') + 1).replaceAll('-', '')}_g${generation}`;
 
+    /**
+     * A lookup index on one of a generation's columns: named after the column, so the indexes a table has say which
+     * keys they cover. Hashed, so the name stays within Postgres's 63 characters.
+     */
+    export const getLookupIndexName = (tableName: string, column: Ontology.Property.ApiName) =>
+        `${tableName}_k${createHash('sha1').update(column).digest('hex').slice(0, 8)}`;
+
     /** The role an open generation is loaded with — `load_ot_<uuid>_g3`: the generation's, whichever job asks, so commit and abort drop it. */
     export const getLoaderRoleName = (tableName: string) => `load_${tableName}`;
 
-    export namespace Generation {
-        export const Row = z.object({
-            resource_rid:       z.union([Ontology.ObjectType.Rid, Ontology.LinkType.Rid]),
-            branch:             Foundations.Branch,
-            kind:               z.literal('tabular'),
-            table_name:         z.string(),
-            generation:         z.number().int().positive(),
-            source_dataset_rid: Dataset.Rid,
-            source_sequence:    Dataset.Sequence,
-            job_rid:            Forge.Job.Rid,
-            committed_at:       z.date(),
-        });
-        export type Row = z.infer<typeof Row>;
-    }
-
-    export interface Tables {
-        'bookkeeping.index': Table<typeof Generation.Row, 'committed_at'>;
-    }
+    /** None it reads through the query builder: the generation tables are made at run time, and reached by name. */
+    export type Tables = Record<never, never>;
 }

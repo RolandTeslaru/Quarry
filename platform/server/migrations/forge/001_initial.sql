@@ -105,11 +105,11 @@ CREATE TABLE forge.job (
     build_rid     forge.build_rid NOT NULL REFERENCES forge.build(rid) ON DELETE CASCADE,
     recipe_rid    forge.recipe_rid NOT NULL REFERENCES forge.recipe(rid) ON DELETE RESTRICT,
     status        text NOT NULL DEFAULT 'waiting'
-                  CHECK (status IN ('waiting', 'scheduled', 'running', 'succeeded', 'failed', 'canceled')),
+                  CHECK (status IN ('waiting', 'queued', 'running', 'succeeded', 'failed', 'canceled')),
     attempt       integer NOT NULL DEFAULT 1 CHECK (attempt >= 1),
     failure       jsonb,                          -- { message }
     inputs        jsonb,                          -- { <dataset rid>: <sequence> }: the versions it reads, pinned when it's claimed
-    scheduled_at  timestamptz,                    -- may run from here: a root at initialization, a child when its last parent finished — its message added to durable.outbox
+    queued_at     timestamptz,                    -- may run from here: a root at initialization, a child when its last parent finished, a retried attempt — its message added to durable.outbox
     started_at    timestamptz,                    -- a ForgeAgent took it
     heartbeat_at  timestamptz,                    -- not indexed, so heartbeats stay HOT updates
     finished_at   timestamptz,

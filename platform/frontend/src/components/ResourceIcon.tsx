@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Library } from '@quarry/shared/domain'
-import { BoxFlatIllustration, BoxFrontIllustration, BoxIllustration, CodeWorkspaceFrontIllustration, CodeWorkspaceIllustration, FolderFlatIllustration, FolderFrontIllustration, FolderIllustration, Icon } from '@quarry/standard-ui/icons'
+import { BoxFlatIllustration, BoxFrontIllustration, BoxIllustration, CodeWorkspaceFrontIllustration, CodeWorkspaceIllustration, DataConnectionFlatIllustration, DataConnectionFrontIllustration, DataConnectionIllustration, FolderFlatIllustration, FolderFrontIllustration, FolderIllustration, Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { App } from '@/AppKit'
 import { resourceGlyph } from '@/routes/shell.layout/components/apps'
@@ -23,6 +23,12 @@ const MARKS: Partial<Record<Library.Resource.Type, Partial<Record<ResourceIconSi
         xs: (pixels, className) => <CodeWorkspaceFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
         sm: (pixels, className) => <CodeWorkspaceFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
         lg: (pixels, className) => <CodeWorkspaceIllustration className={className} style={{ width: pixels, height: pixels }} />,
+    },
+    // The disc stack: flat inline, simpler small, shaded on cards (also the app's own glyph).
+    source: {
+        xs: (pixels, className) => <DataConnectionFlatIllustration className={className} style={{ width: pixels, height: pixels }} />,
+        sm: (pixels, className) => <DataConnectionFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
+        lg: (pixels, className) => <DataConnectionIllustration className={className} style={{ width: pixels, height: pixels }} />,
     },
 }
 
@@ -50,7 +56,7 @@ interface Props {
  * A resource's mark, the same everywhere it's shown (rows, links, recents, the
  * tree, pickers, cards): a project is the box and a folder the folder, by size; a type
  * with its own mark at this size shows it (Code Workspaces: the brick from
- * the front, then isometric); anything else is the glyph of the app
+ * the front, then isometric; sources: the disc stack, flat, simpler, then shaded); anything else is the glyph of the app
  * that opens it — same icon, same colours as the app.
  */
 export function ResourceIcon({ type, size = 'xs', className }: Props) {

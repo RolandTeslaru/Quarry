@@ -7,12 +7,15 @@ import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { ObjectTypeModule } from '../object-type/object-type.module';
+import { LinkTypeModule } from '../link-type/link-type.module';
 import { HolocronService } from './holocron.service';
 import { ObjectTypeMethods } from './methods/holocron-object-type.methods.service';
 import { HolocronController } from './controllers/http.controller';
 import { HolocronRuntimeController } from './controllers/runtime-http.controller';
 import { EditQueueRepository } from './edit-queue/edit-queue.repository';
 import { ObjectDatabaseService } from './object-database/object-database.service';
+import { GenerationRepository } from './generation/generation.repository';
+import { GenerationService } from './generation/generation.service';
 import { BackingDatasetUpdatedProcessor } from './listeners/backing-dataset-updated.processor';
 import { BuildCanceledProcessor } from './listeners/build-canceled.processor';
 import { JobFailedProcessor } from './listeners/job-failed.processor';
@@ -25,7 +28,7 @@ import { TabularIndexRepository } from './object-database/tabular/tabular-index.
 /** Holocron: the ontology's object storage — where its objects are indexed, and later read from. Indexes object types' definitions. */
 @Module({
     imports:     [
-        forwardRef(() => ObjectTypeModule), CatalogModule, CodeWorkspaceModule, ForgeModule, LibraryModule,
+        forwardRef(() => ObjectTypeModule), forwardRef(() => LinkTypeModule), CatalogModule, CodeWorkspaceModule, ForgeModule, LibraryModule,
         // the durable events it listens to: their queues, relayed and swept, and consumed here (listeners/)
         DurableModule.registerQueue(
             Holocron.EventListener.RecipeChanged,
@@ -46,7 +49,7 @@ import { TabularIndexRepository } from './object-database/tabular/tabular-index.
         // a running generation job's runtime: its login to the object database
         HolocronRuntimeController,
     ],
-    providers:   [TabularIndexDatabase, TabularIndexRepository, EditQueueRepository, ObjectDatabaseService, PipelineRepository, PipelineService, ObjectTypeMethods, HolocronService, RecipeChangedProcessor, BackingDatasetUpdatedProcessor, JobFailedProcessor, BuildCanceledProcessor],
+    providers:   [TabularIndexDatabase, TabularIndexRepository, GenerationRepository, GenerationService, EditQueueRepository, ObjectDatabaseService, PipelineRepository, PipelineService, ObjectTypeMethods, HolocronService, RecipeChangedProcessor, BackingDatasetUpdatedProcessor, JobFailedProcessor, BuildCanceledProcessor],
     exports:     [HolocronService],
 })
 export class HolocronModule {}

@@ -61,9 +61,9 @@ describe('job events', () => {
         const events = await eventsOf(build.rid, names, 7);
 
         // Initializing announces every job (in no particular order); delivery to Redis isn't a job change.
-        expect(new Set(events.slice(0, 2))).toEqual(new Set(['A:scheduled', 'B:waiting']));
+        expect(new Set(events.slice(0, 2))).toEqual(new Set(['A:queued', 'B:waiting']));
         expect(events.slice(2)).toEqual([
-            'A:running', 'A:succeeded', 'B:scheduled', 'B:running', 'B:succeeded',
+            'A:running', 'A:succeeded', 'B:queued', 'B:running', 'B:succeeded',
         ]);
     });
 
@@ -97,7 +97,7 @@ describe('job events', () => {
 
         await harness.forge.cancelBuild(user, build.rid);
 
-        expect(await eventsOf(build.rid, names, 2)).toEqual(['A:scheduled', 'A:canceled']);
+        expect(await eventsOf(build.rid, names, 2)).toEqual(['A:queued', 'A:canceled']);
     });
 
     it("publishes each build on its own channel — another build's subscriber hears nothing", async () => {

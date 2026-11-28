@@ -23,8 +23,8 @@ describe('the ForgeAgent API', () => {
         await harness.stop();
     });
 
-    /** One job, scheduled, its message sent — ready to be claimed. */
-    async function scheduledJob() {
+    /** One job, queued, its message sent — ready to be claimed. */
+    async function queuedJob() {
         const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'out'], ['raw']);
 
         await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }]);
@@ -35,7 +35,7 @@ describe('the ForgeAgent API', () => {
     }
 
     it('grants a claim once per attempt: a second claim is refused', async () => {
-        const job = await scheduledJob();
+        const job = await queuedJob();
 
         const claimed = await harness.forge.claimJob(job.rid, 1);
 
@@ -58,7 +58,7 @@ describe('the ForgeAgent API', () => {
     });
 
     it('acks its message when it is claimed — the sweep stops sending it', async () => {
-        const job = await scheduledJob();
+        const job = await queuedJob();
 
         expect(await harness.getOutboxMessage(job)).not.toBeNull();
 
@@ -68,14 +68,14 @@ describe('the ForgeAgent API', () => {
     });
 
     it('keeps its message when the claim is refused', async () => {
-        const job = await scheduledJob();
+        const job = await queuedJob();
 
         await expect(harness.forge.claimJob(job.rid, 2)).rejects.toBeInstanceOf(ConflictException);    // not this attempt
         expect(await harness.getOutboxMessage(job)).not.toBeNull();
     });
 
     it("refuses another attempt's claim, heartbeat and finish — the attempt is the fencing token", async () => {
-        const job = await scheduledJob();
+        const job = await queuedJob();
 
         await expect(harness.forge.claimJob(job.rid, 2)).rejects.toBeInstanceOf(ConflictException);
 
@@ -88,7 +88,7 @@ describe('the ForgeAgent API', () => {
     });
 
     it("opens nothing when it's claimed: the runtime opens the job's outputs with its token, as the job's, and commits them before it finishes", async () => {
-        const job = await scheduledJob();
+        const job = await queuedJob();
         const { recipe, token } = await harness.forge.claimJob(job.rid, job.attempt);
         const [datasetRid] = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
 

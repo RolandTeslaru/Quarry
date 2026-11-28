@@ -1,17 +1,27 @@
 # Jobs & Queues
 
-_Draft, 2026-10-13. BullMQ on Redis, consumed by the workers described in [architecture.md](architecture.md#1-shape). Tables referenced here are in [database.md](database.md)._
+_Updated 2026-11-28. BullMQ on Redis. Everything that consumes a queue runs in the server, except the ForgeAgent and the
+Code Workspace worker, which run work apart ([architecture.md](architecture.md#1-shape)). Tables referenced here are in
+[database.md](database.md)._
 
 ---
 
 ## 1. Principles
 
-- **Postgres is the source of truth; BullMQ only executes.** Run state lives in `data_connection.sync_run`, `catalog.transaction`, `foundations.outbox`. Losing Redis loses no state — schedulers are rebuilt from Postgres on boot.
-- **One queue per kind of job**, named `<service>.<job>` (dots, never colons — BullMQ uses colons in Redis keys). Moving a job to another worker = moving its processor to another worker module.
-- **Each service owns its queues** like it owns its tables: a `queue/` folder in its shared domain, exported as `<Service>.Queue` next to `<Service>.API`, declaring each queue with `Foundations.Queue.define` (name, job schema, result schema, options). Contracts live in `@quarry/shared`; the BullMQ runtime and scheduling policy in the server.
-- **Jobs are validated on both ends.** The producer builds a typed payload; the processor parses `job.data` with the same zod schema — Redis data is untyped, and a deploy can leave old-shaped jobs in a queue.
+- **Postgres is the source of truth; BullMQ only delivers and times.** What a job is, and how it went, lives in its
+  domain's tables (`forge.job`, `code_workspace.check_run`, `forge.schedule`, `durable.outbox`). Losing Redis loses no
+  state: timers are reloaded from Postgres, and the outbox sends again what was lost.
+- **One queue per kind of job**, named `<service>.<job>` (dots, never colons: BullMQ uses colons in Redis keys). A
+  sweep's queue is `<service>.sweep.<name>` (§4).
+- **Each service owns its queues** like it owns its tables: declared in its shared domain, exported as
+  `<Service>.Queue` (and `<Service>.Sweep`) next to `<Service>.API`, with `Foundations.Queue.define` (name, job
+  schema, result schema, options). Contracts live in `@quarry/shared`; the BullMQ runtime is the kernel's.
+- **Jobs are validated on both ends.** The producer builds a typed payload; the processor parses `job.data` with the
+  same zod schema, since Redis data is untyped and a deploy can leave old-shaped jobs in a queue.
 - **Jobs are idempotent and deduplicated**; delivery is at-least-once.
-- **Work crosses from Postgres to Redis only through a durable queue's outbox** ([durable-queues.md](durable-queues.md)) — never enqueue inside a database transaction and hope both commit.
+- **Work crosses from Postgres to Redis only through a durable queue's outbox** ([durable-queues.md](durable-queues.md)),
+  never enqueued inside a database transaction in the hope that both commit. Timers are the exception: a tick isn't
+  written in any transaction, so there's nothing to hold in the outbox.
 
 ---
 
@@ -39,155 +49,133 @@ export namespace Queue {
 }
 ```
 
-`Name` is validated and branded because a mismatched name is a silent failure: jobs land on a queue no processor listens to. `<service>.<job>`, kebab-case, exactly one dot, no colons (BullMQ uses colons in Redis keys).
+`Name` is validated and branded because a mismatched name is a silent failure: jobs land on a queue no processor
+listens to. `<service>.<job>`, kebab-case, exactly one dot. A sweep's name has its own pattern (§4).
 
 ### The runtime — `platform/kernel/infra/queue.ts`
 
 ```ts
-/** The only way the server enqueues (platform/kernel/infra/queue.ts). The workers consume with @nestjs/bullmq processors on a typed JobProcessor base. */
+/** The only way the server enqueues. */
 @Injectable()
 export class QueueManager {
-    add<Q extends Foundations.Queue.Definition>(queue: Q, job: InputOf<Q>, options?: JobsOptions): Promise<Job>;
+    add<Q>(queue: Q, job: InputOf<Q>, options?: JobsOptions): Promise<Job>;
     request<Q>(queue: Q, job: InputOf<Q>, timeoutMs: number): Promise<ResultOf<Q>>;     // request/reply
     upsertScheduler<Q>(queue: Q, schedulerId: string, repeat, job: InputOf<Q>): Promise<void>;
     removeScheduler(queue, schedulerId): Promise<void>;
     schedulerIds(queue): Promise<string[]>;
+    onReady(listener): void;                     // the queues' Redis connection ready: on connecting, and after a reconnect
 }
 ```
 
-```ts
-// applications/data-connection/worker/src/infra.ts, platform/system-worker/src/infra.ts — the consumer side
-/** Base for @Processor classes: parses job.data before `handle` sees it, and the result before BullMQ stores it. */
-export abstract class JobProcessor<Q extends Foundations.Queue.Definition> extends WorkerHost { … }
-```
+Consumers are `@Processor` classes on `JobProcessor` (`libraries/shared/server/queue.ts`), which parses `job.data`
+before `handle` sees it and the result before BullMQ stores it. The server's processors connect through `KernelModule`'s
+`BullModule.forRoot`; the ForgeAgent and the Code Workspace worker have their own.
 
-### A service's queues — `shared/domain/DataConnection/queue/index.ts`
+### A service's queues — `shared/domain/Forge/queue.ts`
 
-Each service's job contracts sit in `@quarry/shared` next to its `API` namespace, exported as `<Service>.Queue` — `API` is the contract between browser and server, `Queue` between processes. Each queue is a namespace with `Job`, `Result` and its `Definition`:
+Each queue is a namespace with `Job`, `Result` and its `Definition`:
 
 ```ts
-export namespace Queue {                                    // → DataConnection.Queue
+export namespace Queue {                                    // → Forge.Queue
 
-    export namespace Sync {
-        export const Job = z.object({
-            syncRid:     SyncD.Rid,
-            trigger:     SyncRunD.Trigger,                  // 'manual' | 'schedule'
-            triggeredBy: User.Rid.nullable(),
-        })
-        export const Result = z.object({ syncRunRid: SyncRunD.Rid, transactionRid: Transaction.Rid.nullable(), rowCount: z.number().int(), skipped: z.boolean() })
+    /** Run one attempt of one job. The BullMQ job id is `<rid>_<attempt>`, so a repeated send is ignored. */
+    export namespace RunJob {
+        export const Job    = z.object({ jobRid: JobD.Rid, attempt: z.number().int().positive() })
+        export const Result = z.object({ status: z.enum(["succeeded", "failed", "skipped"]) })
 
         export const Definition = Foundations.Queue.define({
-            name:    "data-connection.sync",
+            name:    "forge.run-job",
             job:     Job,
             result:  Result,
-            options: { attempts: 3, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: 1_000, removeOnFail: 1_000 },
+            options: { removeOnComplete: 1000, removeOnFail: 1000 },
         })
-
-        /** At most one waiting or active job per sync — every producer must pass this. */
-        export const deduplication = (syncRid: SyncD.Rid) => ({ id: `sync:${syncRid}` })
     }
 
-    export namespace SourceProbe { Job, Result, Definition }   // request/reply: test, explore
-    export namespace SyncReaper  { Result, Definition }        // housekeeping singleton
+    export namespace FireSchedule { Job, Result, Definition }   // a time schedule's tick
 }
 ```
 
-**Contract vs policy.** `shared` holds what both sides must agree on: name, payload, result, default options, the dedup key. Operational tuning stays in the server next to the code that uses it — `OUTBOX_RELAY_EVERY_MS`, `LAKE_GC_EVERY_MS`, `SYNC_REAPER_EVERY_MS`, `STALE_HEARTBEAT_MINUTES` in their processors, `PROBE_TIMEOUT_MS` in `SourceService`.
+**Contract vs policy.** `shared` holds what both sides must agree on: name, payload, result, default options, the
+dedup key. Tuning that only the consumer cares about stays next to the code that uses it: `SILENT_MINUTES` in
+`ForgeService`, `STALE_OPEN_HOURS` in `CatalogService`. A sweep's interval is part of its definition (§4), since the
+sweep is produced and consumed by the same server.
 
-### Using them
+---
+
+## 3. All queues
+
+| Queue | Owner namespace | Consumer | Producer | Job id / dedup |
+|---|---|---|---|---|
+| `forge.run-job` | `Forge.Queue.RunJob` (durable: `Forge.DurableQueue.RunJob`) | **ForgeAgent** | Forge, through the outbox: added with the commit that schedules a job (a root, a ready child, a retry) | `<jobRid>_<attempt>` |
+| `forge.fire-schedule` | `Forge.Queue.FireSchedule` | server (`FireScheduleProcessor`) | one BullMQ job scheduler per active time schedule, id = its RID ([schedules.md](schedules.md) §5) | — |
+| `code-workspace.run-check` | `CodeWorkspace.CI.Queue.RunCheck` (durable: `CodeWorkspace.CI.DurableQueue.RunCheck`) | **Code Workspace worker**, concurrency = its slots | the server, through the outbox: added when a check run is scheduled | the check run's RID |
+| `audit.record` | `Audit.Queue.Record` (durable: `Audit.DurableQueue.Record`) | server (`AuditRecordProcessor`, concurrency 4) | `AuditRepository.record` / `recordOpen`, in the access's transaction | the record's: stored once |
+| `holocron.recipe-changed`, `holocron.backing-dataset-updated`, `holocron.job-failed`, `holocron.build-canceled` | `Holocron.EventListener.*` | server (Holocron) | Forge's and Catalog's durable events ([durable-queues.md](durable-queues.md)) | the event's id |
+| `forge.schedule-dataset-updated`, `forge.schedule-job-succeeded` | `Forge.EventListener.*` | server (`ScheduleService`) | Catalog's `DatasetUpdated`, Forge's `JobSucceeded` | the event's id |
+| `forge.sweep.silent-jobs`, `catalog.sweep.transactions`, `code-workspace.sweep.check-runs`, `durable.sweep.outbox`, `holocron.sweep.edit-queues` | `<Service>.Sweep.*` | server (`SweepService`) | each sweep's job scheduler (§4) | — |
+
+Library has no queue yet. Its first will be `library.purge`: when trashed resources pass their retention, ask each
+owning service to purge its subtype rows and storage, then delete the library row.
+
+---
+
+## 4. Sweeps
+
+A **sweep** is periodic housekeeping over a domain's own tables: work that nothing triggers, such as jobs whose agent
+went silent or transactions left open. It's declared like a queue, plus how often it runs, and runs in the server.
 
 ```ts
-// producer — SyncService (server)
-await this.queueManager.add(DataConnection.Queue.Sync.Definition,
-    { syncRid, trigger: 'manual', triggeredBy: principal.userRid },
-    { deduplication: DataConnection.Queue.Sync.deduplication(syncRid) });
+// shared domain: Forge.Sweep
+export namespace SilentJobs {
+    export const Result = z.object({ retried: z.number().int(), failed: z.number().int() })
 
-// request/reply — SourceService.test (server)
-const result = await this.queueManager.request(DataConnection.Queue.SourceProbe.Definition, { op: 'test', source }, PROBE_TIMEOUT_MS);
-
-// consumer — applications/data-connection/worker/src/processors.ts (its own package)
-@Processor(DataConnection.Queue.Sync.Definition.name, { concurrency: 1 })
-export class SyncProcessor extends JobProcessor<typeof DataConnection.Queue.Sync.Definition> {
-    protected readonly definition = DataConnection.Queue.Sync.Definition;
-
-    protected async handle(job: DataConnection.Queue.Sync.Job) { … }   // server start → copy → server complete / fail
+    export const Definition = Foundations.Sweep.define({
+        service: "forge",
+        name:    "silent-jobs",                 // → "forge.sweep.silent-jobs"
+        result:  Result,
+        every:   60_000,
+    })
 }
+
+// the server: the method that sweeps
+@Sweep(Forge.Sweep.SilentJobs.Definition)
+public async sweepSilentJobs(): Promise<Forge.Sweep.SilentJobs.Result> { … }
 ```
 
----
+- **`Foundations.Sweep`** is a queue definition with `every` and no input: every tick does the same thing. Its name is
+  built as `<service>.sweep.<name>` and checked against its own pattern; it carries the queue name's brand, so
+  everything else treats it as any queue.
+- **`@Sweep(definition)`** (`platform/kernel/infra/sweep`) only marks the method. It takes no arguments and returns the
+  definition's result, checked at compile time. A sweep uses its own service principal.
+- **`SweepService`**, once per server in `KernelModule`, finds every `@Sweep` method among the providers on boot
+  (Nest's `DiscoveryService`). For each it upserts a BullMQ job scheduler (id `singleton`) adding a tick every
+  `every`, and starts a worker of its own at concurrency 1: sweeps run beside each other, and none runs twice at once.
+  A failing run is logged and marked failed; the next tick runs anyway. Each run's result stays on its BullMQ job
+  (the last 50).
+- **Tests** set `QUARRY_SWEEPS=off`, and call the sweep's method themselves.
+- **One server.** Concurrency 1 holds within a process. A second server would need a lock per sweep (a Postgres
+  advisory lock); until then, sweeps keep their updates conditional so an overlap would be harmless.
+- A sweep deleted from the code leaves its scheduler in Redis until it's removed by hand.
 
-## 3. All queues (layer 1)
-
-| Queue | Owner namespace | Consumer | Producer | Dedup | Retries | Schedule |
-|---|---|---|---|---|---|---|
-| `data-connection.sync` | `DataConnection.Queue.Sync` | **data-connection-worker** | API (run now), job schedulers (cron) | `syncRid` | 3, exponential | per-sync cron |
-| `data-connection.source-probe` | `DataConnection.Queue.SourceProbe` | **data-connection-worker** | API (test / explore), request-reply | — | 1 | — |
-| `data-connection.sync-reaper` | `DataConnection.Queue.SyncReaper` | **system-worker** | repeatable | singleton | — | every 2 min |
-| `catalog.lake-gc` | `Catalog.Queue.LakeGc` | **system-worker** | repeatable | singleton | — | hourly |
-| `forge.run-job` | `Forge.Queue.RunJob` (durable: `Forge.DurableQueue.RunJob`) | **forge-agent** | the Forge service, through the durable queue: added with the commit that schedules a job, relayed after it and by the durable-queue sweep (Forge's own) | `<jobRid>_<attempt>` | — (a retry is a new attempt) | — |
-| `durable-queue.sweep` | `Foundations.DurableQueue.Sweep` | **system-worker** → `POST /api/internal/durable-queues/sweep`, on the main server and on Forge (each sweeps the queues it registers) | repeatable | singleton | — | every minute: every durable queue's unsent and stale messages ([durable-queues.md](durable-queues.md)) |
-| `code-workspace.run-check` | `CodeWorkspace.CI.Queue.RunCheck` (durable: `CodeWorkspace.CI.DurableQueue.RunCheck`) | **code-workspace-worker** | the server, through the durable queue: added when a check run is scheduled | check run RID | — | per scheduled check run; concurrency = `CODE_WORKSPACE_CHECK_SLOTS` |
-| `code-workspace.check-sweep` | `CodeWorkspace.CI.Queue.CheckSweep` | **system-worker** → `POST /api/internal/code-workspaces/check-runs/sweep` | repeatable | singleton | — | every minute: fails silent runs, schedules waiting ones |
-
-Library has no queue in layer 1. Its first will be `library.purge` — when trashed resources pass their retention, ask each owning service to purge its subtype rows and storage, then delete the library row.
-
----
-
-## 4. Flows
-
-### Sync run
-
-```mermaid
-sequenceDiagram
-    participant S as server
-    participant Q as data-connection.sync
-    participant W as data-connection-worker
-    participant S3
-
-    S->>Q: add(job, dedup syncRid)
-    Q->>W: deliver
-    W->>S: POST /internal/sync-runs
-    Note over S: insert sync_run, open the dataset transaction
-    S-->>W: source config, sync config, state, destination
-    W->>S3: open → read (DuckDB COPY) → close
-    Note over W,S: heartbeat every 30 s
-    W->>S: POST /internal/sync-runs/:rid/complete (row counts, schema)
-    Note over S: list the prefix, register files, commit, finish the run
-    opt on error
-        W->>S: POST /internal/sync-runs/:rid/fail
-        Note over S: abort the transaction, fail the run
-        Note over Q,W: BullMQ retries — a new run per attempt
-    end
-```
-
-The server creates the `sync_run` row when the worker starts the run, so manual and scheduled runs share one path, and each retry is its own visible run. The Data Connection worker never touches Postgres.
-
-### Schedules
-
-Cron schedules are **BullMQ job schedulers** on `data-connection.sync` — not a separate queue:
-
-- **server** — on sync create / update / delete: `upsertJobScheduler(syncRid, { pattern: cron }, { data: { syncRid, trigger: 'schedule', triggeredBy: null } })` or `removeJobScheduler(syncId)`.
-- **system-worker on boot** — reconcile (`GET /internal/syncs/scheduled`): upsert a scheduler for every enabled sync with a schedule, remove schedulers with no matching sync. A wiped Redis heals on the next boot.
-
-### Reaper
-
-Every 2 minutes the system worker calls `POST /internal/sync-runs/reap`. A run is **stuck** when `status = 'running'` and `heartbeat_at < now() - 5 min`. The reaper marks it `failed` (`error = { reason: 'worker lost' }`) and aborts its open dataset transaction; Lake GC later removes the orphaned files. BullMQ's own stalled-job detection may also re-deliver the job — then the retry starts a fresh run, since the old one is no longer `running`.
-
-### Lake GC
-
-Hourly, the system worker calls `POST /internal/lake-gc`; the server, in order:
-1. Abort catalog transactions left `open` longer than 24 h.
-2. Delete objects of `aborted` transactions.
-3. Delete files under `datasets/` with no `transaction_change` row, older than a 24 h grace period (uploads that never registered).
-4. Apply history retention (a global policy, [catalog.md §7](catalog.md#7-not-built-yet)): mark files referenced only by views older than the window, sweep them after a grace period.
+| Sweep | Every | What |
+|---|---|---|
+| `forge.sweep.silent-jobs` | minute | running jobs with no heartbeat for 2 minutes: tried again while their build's `failureStrategy.jobRetryCount` allows, failed otherwise ([forge.md](forge.md)). None in the server's first 2 minutes, since heartbeats can't land while it's down |
+| `catalog.sweep.transactions` | hour | transactions left open over 24 hours aborted; the files of those aborted in the last 7 days deleted from the Lake |
+| `code-workspace.sweep.check-runs` | minute | check runs whose worker went silent for 35 minutes failed, and each workspace's next scheduled |
+| `durable.sweep.outbox` | minute | every durable queue's unsent and stale messages sent again ([durable-queues.md](durable-queues.md)) |
+| `holocron.sweep.edit-queues` | 6 hours | each object type with edits still queued indexed again, so they reach its merged dataset ([holocron.md](holocron.md) §4) |
 
 ---
 
 ## 5. Conventions
 
-- **Names** — `<service>.<job>`, kebab-case segments, defined once in the owning service's `<Service>.Queue` (shared domain).
-- **Payloads** — IDs and small values only; never rows or file contents. The processor reads current state from Postgres.
-- **Singletons** — repeatable housekeeping jobs run with concurrency 1 and a fixed scheduler id, so replicas don't double-run them.
+- **Names** — `<service>.<job>`, kebab-case segments, defined once in the owning service's `<Service>.Queue`; sweeps
+  `<service>.sweep.<name>` in `<Service>.Sweep`.
+- **Payloads** — IDs and small values only; never rows or file contents. The processor reads current state from
+  Postgres.
+- **Timers** — BullMQ job schedulers with a fixed id: a sweep's `singleton`, a schedule's RID. Redis runs without
+  persistence, so whoever owns them sets them again from Postgres (schedules on boot and on reconnect, sweeps on boot).
 - **Redis prefix** — `quarry`, so a shared Redis can't collide with other apps.
 - **Retention** — `removeOnComplete` / `removeOnFail` on every queue; history lives in Postgres, not Redis.
-- **Graceful shutdown** — workers call `enableShutdownHooks()`; BullMQ's `close()` waits for the active job or lets it be re-delivered.
+- **Graceful shutdown** — processes call `enableShutdownHooks()`; BullMQ's `close()` waits for the active job or lets
+  it be re-delivered.

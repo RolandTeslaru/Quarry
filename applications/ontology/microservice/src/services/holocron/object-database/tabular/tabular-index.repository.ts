@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { ConflictException, Injectable } from '@nestjs/common';
-import { sql, type CreateTableBuilder, type RawBuilder } from 'kysely';
-import type { Dataset, Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
+import { Injectable } from '@nestjs/common';
+import { sql, type CreateTableBuilder, type Kysely, type RawBuilder } from 'kysely';
+import type { Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
@@ -13,125 +13,87 @@ const OBJECTS = TabularDB.OBJECTS_SCHEMA;
 // A loader's login works this long: a load that takes longer has to ask again.
 const LOADER_TTL_MS = 6 * 60 * 60 * 1000;
 
+// How long ending a loader's session may take before its table is dropped anyway.
+const TERMINATE_TIMEOUT_MS = 5_000;
 
-// One type's tables on one branch: every generation of them, `ot_<uuid>_g<n>`, and their bookkeeping row. One object,
-// not loose arguments: @Transactional checks top-level resource RIDs for liveness against library.resource, which
-// lives on the main server, not this one.
+
+// One type's tables on one branch: every generation of them, `ot_<uuid>_g<n>`. One object, not loose arguments:
+// @Transactional checks top-level resource RIDs for liveness against library.resource, which lives on the main
+// server, not this one.
 export interface TableFamily {
     readonly resourceRid: Ontology.ObjectType.Rid | Ontology.LinkType.Rid;
     readonly branch:      Foundations.Branch;
     readonly prefix:      TabularDB.TablePrefix;
 }
 
-export interface GenerationTable {
-    readonly tableName:  string;
-    readonly generation: number;
-}
+export type JobConnection = Omit<Holocron.API.Generation.Open.Response, 'lease'>;
 
-export interface LiveGeneration extends GenerationTable {
-    readonly jobRid: Forge.Job.Rid;
-}
-
-export type JobConnection = Holocron.API.Generation.Open.Response;
-
-// One type's share of an action: its family, the column holding its primary key, and its edits.
+// One type's share of an action: its family, its live generation, the column holding its primary key, its edits.
 export interface FamilyEdits {
     readonly family:           TableFamily;
+    readonly generation:       number;
     readonly primaryKeyColumn: Ontology.Property.ApiName;
     readonly edits:            Ontology.Edit[];
 }
 
 
-// Holocron's tabular index: each indexed type's objects in one table in `objects`, and in bookkeeping.index which
-// generation of it is live. A rebuild writes the next generation beside the live one:
+// Holocron's tabular index: each indexed type's generations, one table each in `objects`. It holds the tables and
+// nothing else: which generation is live or open is Holocron's (holocron.generation, in the main database), and so is
+// the family lock that keeps these calls from crossing, taken there first (GenerationRepository.withLock).
 //
-//   openGeneration    creates the next generation's empty table. It existing is the lock: a second open is a 409.
-//   createLoaderRole  a login that may only INSERT into it, for the job loading it.
-//   commitGeneration  the edits made while it was built applied to it, then its Postgres lookup indexes built and
-//                     it analyzed, bookkeeping pointed at it, the old table and the login dropped.
-//   abortGeneration   drops it and the login, whichever exist.
-//   applyEdits        an action's edits on its types' live generations, at once and together: what a read sees until
-//                     the next rebuild.
+//   createGeneration   generation n's empty table, a column per property, keyed by the primary key. A table already
+//                      there under that number was never recorded: dropped first.
+//   createLoaderRole   a login that may only INSERT into it, for the job loading it.
+//   refuseLoader       a generation's login refused from now on: the first step of cutting a load off.
+//   dropGeneration     its loader's sessions ended, then its table and its login dropped.
+//   prepareGeneration  before it goes live: the catch-up edits applied, its lookup indexes built, analyzed, its
+//                      loader's login dropped.
+//   applyEdits         an action's edits on its types' live generations, in one transaction.
+//   syncLookupIndexes  a live generation's lookup indexes made the keys its link types hold now, built beside its reads
+//                      and writes: when a link type changes.
+//   dropOthers         every generation of the family but one, after a commit: the old live one, and leftovers.
 @Injectable()
 export class TabularIndexRepository extends Repository(TabularIndexDatabase.database) {
 
 
 
 
-    // Null if the type was never indexed on the branch.
     @Transactional('service')
-    public async getLiveGeneration(_principal: Principal.Service, resource: TableFamily): Promise<LiveGeneration | null> {
-
-        const live = await this.trx
-            .selectFrom('bookkeeping.index')
-            .select(['table_name', 'generation', 'job_rid'])
-            .where('resource_rid', '=', resource.resourceRid)
-            .where('branch', '=', resource.branch)
-            .where('kind', '=', 'tabular')
-            .executeTakeFirst();
-
-        if (!live)
-            return null;
-
-        return { tableName: live.table_name, generation: live.generation, jobRid: live.job_rid };
-    }
-
-
-
-
-    // The generation after the live one: the open one, if its table exists.
-    @Transactional('service')
-    public async getNextGeneration(principal: Principal.Service, resource: TableFamily): Promise<GenerationTable> {
-
-        const live       = await this.getLiveGeneration(principal, resource);
-        const generation = (live?.generation ?? 0) + 1;
-        const tableName  = TabularDB.getTableName(resource.prefix, resource.resourceRid, generation);
-
-        return { tableName, generation };
-    }
-
-
-
-
-    // A column per property, keyed by the primary key. 409 if it's already open.
-    @Transactional('service')
-    public async openGeneration(
+    public async createGeneration(
         principal:        Principal.Service,
-        resource:         TableFamily,
+        family:           TableFamily,
+        generation:       number,
         primaryKeyColumn: Ontology.Property.ApiName,
         columns:          Record<Ontology.Property.ApiName, Ontology.Property.Type>,
-    ): Promise<GenerationTable> {
+    ): Promise<string> {
 
-        const next = await this.getNextGeneration(principal, resource);
+        const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
+
+        await this.dropTableAndLogin(tableName);
 
         let table: CreateTableBuilder<string, string> = this.trx.schema
             .withSchema(OBJECTS)
-            .createTable(next.tableName);
+            .createTable(tableName);
 
         for (const [name, type] of Object.entries(columns))
             table = table.addColumn(name, TabularDB.COLUMN_TYPES[type]);
 
         await table
-            .addPrimaryKeyConstraint(`${next.tableName}_pkey`, [primaryKeyColumn])
+            .addPrimaryKeyConstraint(`${tableName}_pkey`, [primaryKeyColumn])
             .execute();
 
-        return next;
+        return tableName;
     }
 
 
 
 
-    // A login that may only INSERT into the open generation's table, until it expires. 409 if none is open.
+    // A login that may only INSERT into the generation's table, until it expires.
     @Transactional('service')
-    public async createLoaderRole(principal: Principal.Service, resource: TableFamily): Promise<JobConnection> {
+    public async createLoaderRole(principal: Principal.Service, family: TableFamily, generation: number): Promise<JobConnection> {
 
-        const open   = await this.getNextGeneration(principal, resource);
-        const isOpen = await this.tableExists(open.tableName);
-
-        if (!isOpen)
-            throw new ConflictException(`No index generation of ${resource.resourceRid} is open`);
-
-        const role       = TabularDB.getLoaderRoleName(open.tableName);
+        const tableName  = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
+        const role       = TabularDB.getLoaderRoleName(tableName);
         const password   = randomBytes(24).toString('hex');
         const validUntil = new Date(Date.now() + LOADER_TTL_MS).toISOString();
 
@@ -140,63 +102,62 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
             valid until ${sql.lit(validUntil)} in role holocron_job
         `.execute(this.trx);
 
-        await sql`grant insert on ${sql.id(OBJECTS, open.tableName)} to ${sql.id(role)}`.execute(this.trx);
+        await sql`grant insert on ${sql.id(OBJECTS, tableName)} to ${sql.id(role)}`.execute(this.trx);
 
-        return this.getDBConnection(role, password, open.tableName);
+        return this.getDBConnection(role, password, tableName);
     }
 
 
 
 
-    // Readers see the old generation or the new one, never between: the edits made while it was built first, so it goes
-    // live with them, then Postgres lookup indexes and statistics, then the pointer moves, and the old table and the
-    // loader's login go. Under the family's lock, the catch-up edits read only once it's taken: an action's edit is
-    // either among them, or its applyEdits waits and lands on this generation.
+    // Committed before its sessions are ended (dropGeneration): a loader that reconnects in between is refused.
     @Transactional('service')
-    public async commitGeneration(
+    public async refuseLoader(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
+
+        const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
+        const role      = TabularDB.getLoaderRoleName(tableName);
+
+        if (await this.roleExists(role))
+            await sql`alter role ${sql.id(role)} nologin`.execute(this.trx);
+    }
+
+
+
+
+    // Whatever of it exists. A load still running is cut off: its session ends, its transaction rolls back, and the
+    // table's lock is free to drop it.
+    @Transactional('service')
+    public async dropGeneration(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
+
+        const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
+
+        await this.dropTableAndLogin(tableName);
+    }
+
+
+
+
+    // Readers see the old generation or this one, never between: the edits made while it was built applied first, then
+    // its lookup indexes and statistics, and its loader's login dropped: it's loaded. Holocron points at it once this
+    // has committed.
+    @Transactional('service')
+    public async prepareGeneration(
         principal:        Principal.Service,
-        resource:         TableFamily,
-        jobRid:           Forge.Job.Rid,
-        source:           Holocron.API.Generation.Commit.Request['source'],
-        lookupColumns:    Ontology.Property.ApiName[],
+        family:           TableFamily,
+        generation:       number,
         primaryKeyColumn: Ontology.Property.ApiName,
-        getCatchUpEdits:  () => Promise<Ontology.Edit[]>,
-    ): Promise<GenerationTable> {
+        catchUpEdits:     Ontology.Edit[],
+        lookupColumns:    Ontology.Property.ApiName[],
+    ): Promise<void> {
 
-        await this.lockFamily(resource);
+        const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
 
-        const live         = await this.getLiveGeneration(principal, resource);
-        const open         = await this.getNextGeneration(principal, resource);
-        const catchUpEdits = await getCatchUpEdits();
+        await this.applyEditsTo(tableName, primaryKeyColumn, catchUpEdits);
+        await this.createPgLookupIndexes(tableName, lookupColumns);
 
-        await this.applyEditsTo(open.tableName, primaryKeyColumn, catchUpEdits);
-        await this.createPgLookupIndexes(open.tableName, lookupColumns);
+        await sql`analyze ${sql.id(OBJECTS, tableName)}`.execute(this.trx);
 
-        await sql`analyze ${sql.id(OBJECTS, open.tableName)}`.execute(this.trx);
-
-        await this.setLive(resource, open, jobRid, source);
-
-        if (live)
-            await this.trx.schema.withSchema(OBJECTS).dropTable(live.tableName).execute();
-
-        await this.dropLoaderRole(open.tableName);
-
-        return open;
-    }
-
-
-
-
-    // Safe to repeat; the live generation stays live. Dropping the table takes the login's one grant with it.
-    @Transactional('service')
-    public async abortGeneration(principal: Principal.Service, resource: TableFamily): Promise<void> {
-
-        const open = await this.getNextGeneration(principal, resource);
-        const role = TabularDB.getLoaderRoleName(open.tableName);
-
-        await this.trx.schema.withSchema(OBJECTS).dropTable(open.tableName).ifExists().execute();
-
-        await sql`drop role if exists ${sql.id(role)}`.execute(this.trx);
+        await this.dropLoaderRole(tableName);
     }
 
 
@@ -204,37 +165,73 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
     // One action's edits on each of its types' live generations, in one transaction: a read sees the whole action or
     // none of it. In order: a create replaces the object, a modify sets the properties it names, a delete removes it.
-    // Every family is locked first, in RID order, so two actions on the same types wait for each other instead of
-    // deadlocking, and none lands on a generation a commit is replacing. A type never indexed has no live
-    // generation: its first build takes its edits in.
     @Transactional('service')
     public async applyEdits(principal: Principal.Service, families: FamilyEdits[]): Promise<void> {
 
-        const ordered = [...families].sort(byResourceRid);
+        for (const { family, generation, primaryKeyColumn, edits } of families) {
+            const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
 
-        for (const { family } of ordered)
-            await this.lockFamily(family);
-
-        for (const { family, primaryKeyColumn, edits } of ordered) {
-            const live = await this.getLiveGeneration(principal, family);
-
-            if (!live)
-                continue;
-
-            await this.applyEditsTo(live.tableName, primaryKeyColumn, edits);
+            await this.applyEditsTo(tableName, primaryKeyColumn, edits);
         }
     }
 
 
 
 
-    // The family's advisory lock, held until this transaction ends. Commits and actions' applies take it first, so
-    // they run one after the other per type.
-    private async lockFamily(family: TableFamily): Promise<void> {
+    // Outside any transaction: Postgres builds and drops an index CONCURRENTLY only there, and then neither blocks the
+    // table's readers or writers. An index a failed build left invalid is built again.
+    public async syncLookupIndexes(
+        principal:  Principal.Service,
+        family:     TableFamily,
+        generation: number,
+        columns:    Ontology.Property.ApiName[],
+    ): Promise<void> {
 
-        const key = `${family.prefix}:${family.resourceRid}:${family.branch}`;
+        const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
 
-        await sql`select pg_advisory_xact_lock(hashtext(${key}))`.execute(this.trx);
+        await TabularIndexDatabase.outsideTransaction(async db => {
+
+            const existing = await this.getLookupIndexes(db, tableName);
+            const wanted   = new Set<string>();
+
+            for (const column of columns) {
+                const name = TabularDB.getLookupIndexName(tableName, column);
+
+                wanted.add(name);
+
+                if (existing[name] === true)
+                    continue;
+
+                if (existing[name] === false)
+                    await sql`drop index concurrently if exists ${sql.id(OBJECTS, name)}`.execute(db);
+
+                await sql`create index concurrently ${sql.id(name)} on ${sql.id(OBJECTS, tableName)} (${sql.id(column)})`.execute(db);
+            }
+
+            for (const name of Object.keys(existing))
+                if (!wanted.has(name))
+                    await sql`drop index concurrently if exists ${sql.id(OBJECTS, name)}`.execute(db);
+        });
+    }
+
+
+
+
+    // Every generation table of the family but `keep`, and their logins: the one a commit retired, and any a crash
+    // left behind.
+    @Transactional('service')
+    public async dropOthers(principal: Principal.Service, family: TableFamily, keep: number): Promise<void> {
+
+        const kept     = TabularDB.getTableName(family.prefix, family.resourceRid, keep);
+        const anyOf    = TabularDB.getTableName(family.prefix, family.resourceRid, 0).replace(/0$/, '[0-9]+');
+
+        const { rows } = await sql<{ name: string }>`
+            select tablename as name from pg_tables
+            where schemaname = ${OBJECTS} and tablename ~ ${`^${anyOf}$`} and tablename <> ${kept}
+        `.execute(this.trx);
+
+        for (const { name } of rows)
+            await this.dropTableAndLogin(name);
     }
 
 
@@ -290,17 +287,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-    private async tableExists(tableName: string): Promise<boolean> {
-
-        const qualified = `${OBJECTS}.${tableName}`;
-        const { rows }  = await sql<{ table: string | null }>`select to_regclass(${qualified}) as table`.execute(this.trx);
-
-        return rows[0].table !== null;
-    }
-
-
-
-
     // Where a job's container reaches the server, which isn't where this service does.
     private getDBConnection(user: string, password: string, table: string): JobConnection {
 
@@ -325,10 +311,10 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
     // Postgres indexes on the link keys, built after the load: cheaper than keeping them up while the rows pour in.
     private async createPgLookupIndexes(tableName: string, columns: Ontology.Property.ApiName[]): Promise<void> {
 
-        for (const [position, column] of columns.entries())
+        for (const column of columns)
             await this.trx.schema
                 .withSchema(OBJECTS)
-                .createIndex(`${tableName}_i${position}`)
+                .createIndex(TabularDB.getLookupIndexName(tableName, column))
                 .on(tableName)
                 .column(column)
                 .execute();
@@ -337,34 +323,41 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-    // Points bookkeeping at this generation: built by this job, from this source dataset version.
-    private async setLive(
-        resource:   TableFamily,
-        generation: GenerationTable,
-        jobRid:     Forge.Job.Rid,
-        source:     Holocron.API.Generation.Commit.Request['source'],
-    ): Promise<void> {
+    // The table's lookup indexes by name, and whether each is valid: one whose concurrent build failed isn't.
+    private async getLookupIndexes(db: Kysely<TabularDB.Tables>, tableName: string): Promise<Record<string, boolean>> {
 
-        const live = {
-            table_name:         generation.tableName,
-            generation:         generation.generation,
-            source_dataset_rid: source.datasetRid,
-            source_sequence:    source.sequence,
-            job_rid:            jobRid,
-        };
+        const { rows } = await sql<{ name: string; valid: boolean }>`
+            select c.relname as name, i.indisvalid as valid
+            from pg_index i
+            join pg_class c on c.oid = i.indexrelid
+            join pg_class t on t.oid = i.indrelid
+            join pg_namespace n on n.oid = t.relnamespace
+            where n.nspname = ${OBJECTS} and t.relname = ${tableName} and starts_with(c.relname, ${`${tableName}_k`})
+        `.execute(db);
 
-        await this.trx
-            .insertInto('bookkeeping.index')
-            .values({
-                resource_rid: resource.resourceRid,
-                branch:       resource.branch,
-                kind:         'tabular',
-                ...live,
-            })
-            .onConflict((conflict) => conflict
-                .columns(['resource_rid', 'branch', 'kind'])
-                .doUpdateSet({ ...live, committed_at: new Date() }))
-            .execute();
+        const indexes: Record<string, boolean> = {};
+
+        for (const { name, valid } of rows)
+            indexes[name] = valid;
+
+        return indexes;
+    }
+
+
+
+    // Its loader's sessions ended first: their transactions roll back, and the table's lock is free. Then the table,
+    // whose one grant goes with it, and the login.
+    private async dropTableAndLogin(tableName: string): Promise<void> {
+
+        const role = TabularDB.getLoaderRoleName(tableName);
+
+        await sql`
+            select pg_terminate_backend(pid, ${TERMINATE_TIMEOUT_MS}) from pg_stat_activity where usename = ${role}
+        `.execute(this.trx);
+
+        await this.trx.schema.withSchema(OBJECTS).dropTable(tableName).ifExists().execute();
+
+        await sql`drop role if exists ${sql.id(role)}`.execute(this.trx);
     }
 
 
@@ -373,16 +366,21 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
     // Its one grant goes first: a role can't be dropped while it holds a grant on a table that still stands.
     private async dropLoaderRole(tableName: string): Promise<void> {
 
-        const role = sql.id(TabularDB.getLoaderRoleName(tableName));
+        const role = TabularDB.getLoaderRoleName(tableName);
 
-        await sql`revoke insert on ${sql.id(OBJECTS, tableName)} from ${role}`.execute(this.trx);
-        await sql`drop role ${role}`.execute(this.trx);
+        await sql`revoke insert on ${sql.id(OBJECTS, tableName)} from ${sql.id(role)}`.execute(this.trx);
+        await sql`drop role ${sql.id(role)}`.execute(this.trx);
     }
-}
 
 
 
-// The order families are locked in, the same for every action.
-function byResourceRid(a: FamilyEdits, b: FamilyEdits): number {
-    return a.family.resourceRid.localeCompare(b.family.resourceRid);
+
+    private async roleExists(role: string): Promise<boolean> {
+
+        const { rows } = await sql<{ exists: boolean }>`
+            select exists (select 1 from pg_roles where rolname = ${role}) as exists
+        `.execute(this.trx);
+
+        return rows[0].exists;
+    }
 }

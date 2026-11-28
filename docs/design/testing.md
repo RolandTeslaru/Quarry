@@ -8,7 +8,7 @@ _Started 2026-10-27 with Forge. Before this, only `transforms-python` had tests 
 |---|---|---|---|
 | **Unit** | pure logic — plan helpers, schemas, small functions | none | next to the file: `src/**/*.test.ts` |
 | **Integration** | a service and its repository against a **real Postgres and Redis**: flows, conditional updates, constraints, row-level security | the test database | the package's `test/`, by service: `platform/server/test/forge/` |
-| **End to end** | several processes — server, ForgeAgent, system worker — over HTTP, Redis and the socket | everything running | the repo root, `tests/e2e/` (not yet) |
+| **End to end** | several processes — server, ForgeAgent, Code Workspace worker — over HTTP, Redis and the socket | everything running | the repo root, `tests/e2e/` (not yet) |
 
 Most of the value is in integration tests: Forge's correctness lives in SQL — `WHERE status IN (…) AND attempt = …`, unique keys, RLS policies — which a mocked repository wouldn't exercise. Mock only real external boundaries; Postgres and Redis aren't mocked.
 

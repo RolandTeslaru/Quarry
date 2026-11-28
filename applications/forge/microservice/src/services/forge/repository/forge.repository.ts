@@ -79,7 +79,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         const roots: Job[] = [];
 
         for (const job of Object.values(jobs))
-            if (job.status === 'scheduled')
+            if (job.status === 'queued')
                 roots.push(job);
 
         await this.enqueueJobs(roots);
@@ -169,15 +169,15 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
 
     // Records how the running attempt ended, releases its outputs, and advances its build: on success, each child
-    // whose parents have all succeeded is scheduled. A failure its build's strategy allows another attempt for is
-    // scheduled again instead (`scheduled`, `attempt + 1`), its outputs still its own. Null if this attempt wasn't
+    // whose parents have all succeeded is queued. A failure its build's strategy allows another attempt for is
+    // queued again instead (`queued`, `attempt + 1`), its outputs still its own. Null if this attempt wasn't
     // running.
     @Transactional()
     public async finishJob(
         principal: Principal,
         rid:       Job.Rid,
         outcome:   Forge.API.Agent.Finish.Request,
-    ): Promise<{ job: Job; scheduled: Job[] } | null> {
+    ): Promise<{ job: Job; queued: Job[] } | null> {
 
         const build = await this.builds.lockForJob(principal, rid);
 
@@ -193,12 +193,12 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         const event = { payload: { job }, eventId: job.rid };
 
-        let scheduled: Job[] = [];
+        let queued: Job[] = [];
 
         // Its runtime committed what it wrote before reporting, so a child, pinning its inputs when it's claimed,
         // reads the new versions.
         if (outcome.status === 'succeeded') {
-            scheduled = await this.scheduleReadyChildren(principal, build, job);
+            queued = await this.queueReadyChildren(principal, build, job);
 
             await this.jobSucceededEvent.publish([event]);
         }
@@ -206,10 +206,10 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
             await this.jobFailedEvent.publish([event]);
         }
 
-        await this.enqueueJobs(scheduled);
+        await this.enqueueJobs(queued);
         await this.endBuildIfDone(principal, job.buildRid);
 
-        return { job, scheduled };
+        return { job, queued };
     }
 
 
@@ -219,7 +219,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         principal: Principal,
         rid:       Job.Rid,
         outcome:   Forge.API.Agent.Finish.Request,
-    ): Promise<{ job: Job; scheduled: Job[] } | null> {
+    ): Promise<{ job: Job; queued: Job[] } | null> {
 
         const job = await this.jobs.retry(principal, rid, outcome);
 
@@ -228,12 +228,12 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         await this.enqueueJobs([job]);
 
-        return { job, scheduled: [] };
+        return { job, queued: [] };
     }
 
 
 
-    // Their run-job messages, into the outbox, in the transaction that scheduled them.
+    // Their run-job messages, into the outbox, in the transaction that queued them.
     private async enqueueJobs(jobs: Job[]): Promise<void> {
 
         const entries: { message: RunJob.Job; jobId: string }[] = [];
@@ -268,8 +268,8 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
 
 
-    // The finished job's children whose parents have all succeeded: `waiting → scheduled`.
-    private async scheduleReadyChildren(principal: Principal, build: Build, finished: Job): Promise<Job[]> {
+    // The finished job's children whose parents have all succeeded: `waiting → queued`.
+    private async queueReadyChildren(principal: Principal, build: Build, finished: Job): Promise<Job[]> {
 
         const jobs = await this.jobs.listByBuild(principal, finished.buildRid);
 
@@ -281,7 +281,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         const ready = Build.Plan.getReadyChildren(build.plan, finished.recipeRid, succeeded);
 
-        return this.jobs.schedule(principal, finished.buildRid, ready);
+        return this.jobs.queueReady(principal, finished.buildRid, ready);
     }
 
 

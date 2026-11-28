@@ -97,7 +97,7 @@ export function JobTimeline({ job, start }: Props) {
 
 // Each phase it has begun, up to the next one's start, or `to` for the one it's in.
 function getSegments(job: Forge.Job, from: number, to: number): Segment[] {
-    const starts = [from, job.scheduledAt?.getTime(), job.startedAt?.getTime()]
+    const starts = [from, job.queuedAt?.getTime(), job.startedAt?.getTime()]
     const segments: Segment[] = []
 
     for (let index = 0; index < PHASES.length; index++) {

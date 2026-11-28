@@ -148,7 +148,7 @@ The **token** is minted by `SessionTokens.mint(pusher, 'check')` — the pusher'
 
 ### The sweep
 
-`POST /api/internal/code-workspaces/check-runs/sweep` — the system worker's timer, every minute (`code-workspace.check-sweep`):
+`CiService.sweep`, a sweep in the server (`@Sweep(CodeWorkspace.CI.Sweep.CheckRuns.Definition)`, `code-workspace.sweep.check-runs`), every minute:
 
 | Found | Means | Becomes |
 |---|---|---|

@@ -58,8 +58,8 @@ describe('Forge\'s durable events', () => {
         return events.filter((event) => datasetRids.includes(event.payload.datasetRid)).map((event) => event.payload);
     }
 
-    /** One job on a fresh dataset, scheduled — ready for the test to play its agent. */
-    async function scheduledJob(): Promise<{ job: Forge.Job; out: Dataset.Rid }> {
+    /** One job on a fresh dataset, queued — ready for the test to play its agent. */
+    async function queuedJob(): Promise<{ job: Forge.Job; out: Dataset.Rid }> {
         const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'out'], ['raw']);
 
         await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }]);
@@ -72,7 +72,7 @@ describe('Forge\'s durable events', () => {
     describe('a job finishing', () => {
 
         it('succeeded: forge:job:succeeded once, with the job as it finished — and catalog:dataset:updated for its output', async () => {
-            const { job, out } = await scheduledJob();
+            const { job, out } = await queuedJob();
             await harness.run(job);
 
             const succeeded = await getJobEvents(LISTENERS.jobSucceeded, job);
@@ -87,7 +87,7 @@ describe('Forge\'s durable events', () => {
         });
 
         it('failed: forge:job:failed once, with its failure — and no new version', async () => {
-            const { job, out } = await scheduledJob();
+            const { job, out } = await queuedJob();
 
             await harness.run(job, 'failed');
 
@@ -100,7 +100,7 @@ describe('Forge\'s durable events', () => {
         });
 
         it('a repeated finish publishes nothing more', async () => {
-            const { job } = await scheduledJob();
+            const { job } = await queuedJob();
 
             await harness.run(job);
             await expect(harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null }))
