@@ -1,6 +1,6 @@
 import { useMemo, type ComponentType, type CSSProperties } from 'react'
 import svgpath from 'svgpath'
-import { AnvilIllustration, CodeWorkspaceIllustration, DataConnectionIllustration, DatasetIllustration, FolderIllustration, KeychainIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
+import { AnvilIllustration, AnvilSmallIllustration, CodeWorkspaceIllustration, DataConnectionIllustration, DatasetIllustration, FolderIllustration, KeychainIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
 /**
@@ -27,14 +27,17 @@ export type GlyphDefinition =
         tile:         string
         /** How much of the tile it fills (default 0.6, as icons) — more for a mark drawn edge to edge. */
         share?:       number
+        /** A plainer drawing for marks of `SMALL_MARK` px or less (sidebar, header). */
+        small?:       keyof typeof ILLUSTRATIONS
     }
 
-const ILLUSTRATIONS: Record<'folder' | 'codeWorkspace' | 'dataConnection' | 'dataset' | 'anvil' | 'keychain', ComponentType<{ className?: string, style?: CSSProperties }>> = {
+const ILLUSTRATIONS: Record<'folder' | 'codeWorkspace' | 'dataConnection' | 'dataset' | 'anvil' | 'anvilSmall' | 'keychain', ComponentType<{ className?: string, style?: CSSProperties }>> = {
     folder:         FolderIllustration,
     codeWorkspace:  CodeWorkspaceIllustration,
     dataConnection: DataConnectionIllustration,
     dataset:        DatasetIllustration,
     anvil:          AnvilIllustration,
+    anvilSmall:     AnvilSmallIllustration,
     keychain:       KeychainIllustration,
 }
 
@@ -48,6 +51,8 @@ interface Props {
 }
 
 const ICON_SHARE = 0.6
+
+const SMALL_MARK = 28
 
 export function Glyph({ glyph, size = 28, bare = false, className }: Props) {
     const share = 'illustration' in glyph ? glyph.share ?? ICON_SHARE : ICON_SHARE
@@ -80,7 +85,12 @@ interface GlyphIllustrationProps {
 }
 
 function GlyphIllustration({ glyph, size }: GlyphIllustrationProps) {
-    const Illustration = ILLUSTRATIONS[glyph.illustration]
+    let name = glyph.illustration
+
+    if (glyph.small && size <= SMALL_MARK)
+        name = glyph.small
+
+    const Illustration = ILLUSTRATIONS[name]
 
     return <Illustration style={{ width: size, height: size }} />
 }
