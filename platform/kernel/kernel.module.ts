@@ -6,6 +6,7 @@ import { HealthController } from '@quarry/platform-kernel/http/health.controller
 import { DurableModule, DurableQueueInternalController } from '@quarry/platform-kernel/infra/durable';
 import { InfraModule } from '@quarry/platform-kernel/infra/infra.module';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/platform-kernel/infra/redis';
+import { SweepModule } from '@quarry/platform-kernel/infra/sweep';
 import { AuditModule } from '@quarry/platform-kernel/services/Audit/audit.module';
 import { AuditRelayMiddleware } from '@quarry/platform-kernel/services/Audit/audit-relay';
 import { GatekeeperModule } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.module';
@@ -16,8 +17,8 @@ import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.
 import { RealtimeModule } from '@quarry/platform-kernel/services/Realtime/realtime.module';
 
 /**
- * The platform under every application, once per server: queues and storage, the durable outbox, the kernel's
- * services, the auth guard on every route and the request middleware. Queues an application consumes in the server
+ * The platform under every application, once per server: queues and storage, the durable outbox, the sweeps, the
+ * kernel's services, the auth guard on every route and the request middleware. Queues an application consumes in the server
  * (a @Processor: Holocron's durable event listeners) connect through BullModule's root here. The main server imports it beside the
  * applications; an application's tests import it beside that application.
  */
@@ -26,6 +27,7 @@ import { RealtimeModule } from '@quarry/platform-kernel/services/Realtime/realti
         InfraModule,
         BullModule.forRootAsync({ useFactory: () => ({ connection: redisConnection(), prefix: QUEUE_PREFIX }) }),
         DurableModule.forRoot(),
+        SweepModule,
         RealtimeModule,
         AuditModule,
         IdentityModule,
@@ -35,7 +37,7 @@ import { RealtimeModule } from '@quarry/platform-kernel/services/Realtime/realti
     ],
     controllers: [
         HealthController,
-        // /api/internal/… — service token only: the system worker's sweep of every durable queue's outbox
+        // /api/internal/… — service token only: acks from consumers without a take step of their own
         DurableQueueInternalController,
     ],
     providers: [

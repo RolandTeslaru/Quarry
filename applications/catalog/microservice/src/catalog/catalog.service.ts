@@ -6,6 +6,7 @@ import { Catalog, Dataset, Foundations, Library, type Platform } from '@quarry/s
 import { identifier, literal, scan } from '@quarry/integrations/core/duckdb';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
+import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { Audit } from '@quarry/platform-kernel/services/Audit/audit.decorator';
@@ -20,6 +21,10 @@ import ColumnSchema = Catalog.ColumnSchema;
 
 // Datasets have no other branches yet.
 const BRANCH = Foundations.MAIN_BRANCH;
+
+// The transaction sweep: an open transaction this old is abandoned; an aborted one's files are deleted this long after.
+const STALE_OPEN_HOURS   = 24;
+const SWEEP_ABORTED_DAYS = 7;
 
 // A sample written for one response: where it is, and which version it came from.
 export interface DatasetSample {
@@ -377,17 +382,18 @@ export class CatalogService {
 
 
 
-    // ── housekeeping — called by the system worker through /internal ───
+    // ── housekeeping ───
 
     /**
-     * Aborts transactions left open longer than `staleOpenHours`, then deletes the
-     * storage prefix of every transaction aborted in the last `sweepAbortedDays`
+     * Aborts transactions left open longer than STALE_OPEN_HOURS, then deletes the
+     * storage prefix of every transaction aborted in the last SWEEP_ABORTED_DAYS
      * (idempotent — an already-swept prefix lists empty).
      */
-    async lakeGc(staleOpenHours: number, sweepAbortedDays: number): Promise<{ aborted: number; filesDeleted: number }> {
-        const self = Principal.SELF('catalog.lakeGc');
-        const aborted = await this.transaction.abortStale(self, staleOpenHours);
-        const sweep = await this.transaction.getRecentlyAborted(self, sweepAbortedDays);
+    @Sweep(Catalog.Sweep.Transactions.Definition)
+    public async sweepTransactions(): Promise<Catalog.Sweep.Transactions.Result> {
+        const self = Principal.SELF('catalog.sweep.transactions');
+        const aborted = await this.transaction.abortStale(self, STALE_OPEN_HOURS);
+        const sweep = await this.transaction.getRecentlyAborted(self, SWEEP_ABORTED_DAYS);
 
         let filesDeleted = 0;
 

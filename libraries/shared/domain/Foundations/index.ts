@@ -1,5 +1,6 @@
 import * as RidMod   from "./Rid"
 import * as QueueMod from "./Queue"
+import * as SweepMod from "./Sweep"
 import * as BranchMod from "./Branch"
 import * as ApiNameMod from "./ApiName"
 import * as RecordsMod from "./Records"
@@ -11,6 +12,8 @@ export namespace Foundations {
 
     /** Queue contracts: `Foundations.Queue.define({ name, job, result, options })`. */
     export import Queue = QueueMod.Queue
+    /** A queue of ticks the server sweeps on: `Foundations.Sweep.define({ name, result, every })`, run by `@Sweep`. */
+    export import Sweep = SweepMod.Sweep
 
     /** One service asking another (architecture-split.md §8): contracts, the message, its failures. */
 

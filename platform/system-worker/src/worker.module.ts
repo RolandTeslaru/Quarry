@@ -1,21 +1,15 @@
 import { BullModule, InjectQueue } from '@nestjs/bullmq';
 import { Controller, Get, Module, ServiceUnavailableException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { Catalog, CodeWorkspace, Durable } from '@quarry/shared/domain';
+import { Audit } from '@quarry/shared/domain';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { AuditRecordProcessor } from './processors/audit-record.processor';
-import { CodeWorkspaceCheckSweepProcessor } from './processors/code-workspace-check-sweep.processor';
-import { DurableQueueSweepProcessor } from './processors/durable-queue-sweep.processor';
-import { LakeGcProcessor } from './processors/lake-gc.processor';
-import { Schedules } from './schedules';
 
-import CI = CodeWorkspace.CI;
-
-/** For container probes: up, and able to reach Redis (where its schedules and jobs live). */
+/** For container probes: up, and able to reach Redis (where its jobs live). */
 @Controller('health')
 export class HealthController {
 
-    constructor(@InjectQueue(Catalog.Queue.LakeGc.Definition.name) private readonly queue: Queue) {}
+    constructor(@InjectQueue(Audit.Queue.Record.Definition.name) private readonly queue: Queue) {}
 
     @Get()
     async health() {
@@ -35,22 +29,15 @@ export class HealthController {
 }
 
 /**
- * The system worker: housekeeping on a schedule — Lake GC,
- * stuck-run reaper, sync schedule reconcile, Code Workspaces'
- * check sweep, the durable queues' sweep — and storing audit records
- * (audit.record, from every server's outbox). No database: each job's
- * Postgres part is a server /internal endpoint.
+ * The system worker: storing audit records (audit.record, from every server's outbox). No database: the Postgres
+ * part is a server /internal endpoint. Housekeeping isn't here: the server's sweeps run themselves (@Sweep).
  */
 @Module({
     imports: [
         BullModule.forRootAsync({ useFactory: () => ({ connection: redisConnection(), prefix: QUEUE_PREFIX }) }),
-        BullModule.registerQueue(
-            { name: Catalog.Queue.LakeGc.Definition.name },
-            { name: CI.Queue.CheckSweep.Definition.name },
-            { name: Durable.Queue.Sweep.Definition.name },
-        ),
+        BullModule.registerQueue({ name: Audit.Queue.Record.Definition.name }),
     ],
     controllers: [HealthController],
-    providers:   [AuditRecordProcessor, LakeGcProcessor, CodeWorkspaceCheckSweepProcessor, DurableQueueSweepProcessor, Schedules],
+    providers:   [AuditRecordProcessor],
 })
 export class WorkerModule {}

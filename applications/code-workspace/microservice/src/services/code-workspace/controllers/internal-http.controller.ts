@@ -32,12 +32,6 @@ export class CodeWorkspaceInternalController {
         return this.service.getSessionCredentials(principal, body.workspaceRid);
     }
 
-    @Post('code-workspaces/check-runs/sweep')
-    @HttpCode(200)
-    public sweepCheckRuns(): Promise<CI.API.Internal.CheckRun.Sweep.Response> {
-        return this.service.ci.sweep();
-    }
-
     @Post('code-workspaces/check-runs/:rid/start')
     @HttpCode(200)
     public startCheckRun(@Param('rid', CheckRunRidParam) rid: CI.CheckRun.Rid): Promise<CI.API.Internal.CheckRun.Start.Response> {
