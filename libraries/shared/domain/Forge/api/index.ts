@@ -25,8 +25,7 @@ export namespace API {
             fallbackBranches: Branch.array().default([]),
             target:           BuildD.Target,
             forceBuild:       z.boolean().default(false),
-            onJobFailure:     BuildD.OnJobFailure.default("cancel-descendants"),
-            retryCount:       z.number().int().nonnegative().default(0),
+            failureStrategy:  BuildD.FailureStrategy.Schema.prefault({}),      // {} parsed: each field its default
         })
         export type  Request = z.infer<typeof Request>
 

@@ -70,8 +70,7 @@ export namespace ForgeDB {
             target:            Forge.Build.Target,
             plan:              Forge.Build.Plan.Schema,
             force_build:       z.boolean(),
-            on_job_failure:    Forge.Build.OnJobFailure,
-            retry_count:       z.number().int(),
+            failure_strategy:  Forge.Build.FailureStrategy.Schema,
             status:            Forge.Build.Status,
             created_by:        Identity.User.Rid.nullable(),
             created_at:        z.date(),
@@ -86,8 +85,7 @@ export namespace ForgeDB {
             target:           row.target,
             plan:             row.plan,
             forceBuild:       row.force_build,
-            onJobFailure:     row.on_job_failure,
-            retryCount:       row.retry_count,
+            failureStrategy:  row.failure_strategy,
             status:           row.status,
             createdBy:        row.created_by,
             createdAt:        row.created_at,
@@ -141,7 +139,7 @@ export namespace ForgeDB {
         'forge.recipe_input_dataset':  Table<typeof RecipeInputDataset.Row>;
         'forge.recipe_output':         Table<typeof RecipeOutput.Row>;
         'forge.current_recipe':        Table<typeof CurrentRecipe.Row>;
-        'forge.build':                   Table<typeof Build.Row, 'fallback_branches' | 'force_build' | 'on_job_failure' | 'retry_count' | 'status' | 'created_at' | 'finished_at'>;
+        'forge.build':                   Table<typeof Build.Row, 'fallback_branches' | 'force_build' | 'status' | 'created_at' | 'finished_at'>;
         'forge.job':                     Table<typeof Job.Row, 'status' | 'attempt' | 'failure' | 'inputs' | 'scheduled_at' | 'started_at' | 'heartbeat_at' | 'finished_at'>;
         'forge.output_lock':             Table<typeof OutputLock.Row>;
     }

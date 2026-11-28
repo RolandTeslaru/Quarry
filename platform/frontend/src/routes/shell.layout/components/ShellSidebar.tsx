@@ -59,13 +59,12 @@ export function ShellSidebar({ expanded, onToggle }: ShellSidebarProps) {
             data-expanded={expanded}
             aria-label='Workspace'
             className={cn(
-                // The opposite of the page: `.dark` or `.light` here switches the palette for the sidebar only.
+                // Always dark: on a light page, `.dark` here switches the palette for the sidebar only.
                 theme === 'light' && 'dark',
-                theme === 'dark' && 'light',
                 // Opaque, so the page behind doesn't tint it.
                 'surface-elevated-sidebar [--material-opacity:100%]',
-                // Light on a dark page: the light palette's pale grey, not pure white.
-                '[.dark_&]:bg-(--surface-content)',
+                // On a dark page, pure black: darker than any page.
+                '[.dark_&]:bg-black',
                 'group flex h-full w-(--shell-sidebar-width) shrink-0 flex-col overflow-hidden',
                 'border-r border-r-separator px-2 pb-3 text-foreground',
                 'transition-[width] duration-200 ease-out motion-reduce:transition-none',
@@ -91,7 +90,7 @@ export function ShellSidebar({ expanded, onToggle }: ShellSidebarProps) {
                     <SidebarLink
                         key={app.id}
                         to={app.to}
-                        icon={<App.Glyph glyph={app.glyph} size={28} />}
+                        icon={<App.Glyph glyph={app.glyph} size={28} className='rounded-sm' />}
                         label={app.label}
                         expanded={expanded}
                     />

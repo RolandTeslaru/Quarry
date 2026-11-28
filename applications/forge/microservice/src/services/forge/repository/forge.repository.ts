@@ -113,7 +113,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
 
 
-    // As the build's `onJobFailure` says: the failed job's descendants are canceled, or every unfinished job is.
+    // As the build's failure strategy says: the failed job's descendants are canceled, or every unfinished job is.
     // The build ends, failed, once nothing is left unfinished.
     @Transactional()
     public async cancelForFailure(principal: Principal, failed: Job): Promise<Job[]> {
@@ -123,7 +123,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         let canceled: Job[];
 
-        if (build.onJobFailure === 'cancel-build') {
+        if (build.failureStrategy.onJobFailure === 'cancel-build') {
             canceled = await this.jobs.cancelUnfinished(principal, build.rid, finishedAt);
         }
         else {

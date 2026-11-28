@@ -186,7 +186,7 @@ export class ForgeHarness {
     public async build(
         principal:    Principal.User,
         datasetRids:  Dataset.Rid[],
-        onJobFailure: Forge.Build.OnJobFailure = 'cancel-descendants',
+        onJobFailure: Forge.Build.FailureStrategy.OnJobFailure = 'cancel-descendants',
     ): Promise<Forge.API.CreateBuild.Response> {
         return this.buildTarget(principal, { type: 'manual', resourceRids: datasetRids }, onJobFailure);
     }
@@ -195,7 +195,7 @@ export class ForgeHarness {
     public async buildTarget(
         principal:    Principal.User,
         target:       Forge.Build.Target,
-        onJobFailure: Forge.Build.OnJobFailure = 'cancel-descendants',
+        onJobFailure: Forge.Build.FailureStrategy.OnJobFailure = 'cancel-descendants',
         forceBuild = false,
     ): Promise<Forge.API.CreateBuild.Response> {
         return this.forge.initializeBuild(principal, {
@@ -203,8 +203,7 @@ export class ForgeHarness {
             fallbackBranches: [],
             target,
             forceBuild,
-            onJobFailure,
-            retryCount:       0,
+            failureStrategy:  { onJobFailure, jobRetryCount: 0 },
         });
     }
 
