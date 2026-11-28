@@ -36,7 +36,6 @@ Quarry's CRUD backend is **one server process**. Each application's backend (`ap
 |---|---|
 | `platform/server` (`@quarry/platform-server`) | **The server** (NestJS), on `PORT` (4000): every application's module, plus the platform's own routes — identity, Library, grants, Keychain, audit's store — the realtime gateway and **all migrations** |
 | `platform/kernel` (`@quarry/platform-kernel`) | The platform layer every application imports: auth, the database layer (one pool, roles per transaction), queues and storage, Identity / Library / Gatekeeper / Keychain / Audit / Realtime, and `KernelModule` |
-| `platform/system-worker` | Housekeeping: storage GC, sweeps, storing audit records |
 | `platform/frontend` | The web app (React/Vite): every application's UI on one shell, typed SDK stores, file-based routes |
 | `applications/catalog/microservice` | Datasets, their storage and DuckDB — `CatalogService` for other applications |
 | `applications/forge/microservice` | Recipes, builds and jobs, and the ForgeAgents' API — `ForgeService` for other applications |

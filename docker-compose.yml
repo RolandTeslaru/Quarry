@@ -152,28 +152,6 @@ services:
     ports:
       - "${API_PORT:-4000}:4000"
 
-  # platform/system-worker — housekeeping on a schedule. No DATABASE_URL either.
-  system-worker:
-    profiles: [app]
-    image: quarry:latest
-    restart: unless-stopped
-    command: ["node", "platform/system-worker/dist/platform/system-worker/src/main.js"]
-    depends_on:
-      server: { condition: service_started }
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4102/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-    environment:
-      WORKER_PORT: 4102
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      LOG_TIMESTAMPS: ${LOG_TIMESTAMPS:-true}
-      LOG_APP_NAME: ${LOG_APP_NAME:-}
-      REDIS_URL: redis://redis:6379
-      QUARRY_SERVER_URL: http://server:4000
-      QUARRY_INTERNAL_TOKEN: ${QUARRY_INTERNAL_TOKEN:-dev-internal-token-change-me}
-
 volumes:
   postgres-data:
   postgres-ontology-index-data:
