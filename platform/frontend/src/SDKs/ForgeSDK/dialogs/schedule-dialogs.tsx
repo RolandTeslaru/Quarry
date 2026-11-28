@@ -16,6 +16,7 @@ import { ResourceListInput } from '@/SDKs/LibrarySDK/ui/ResourceListInput'
 import { ChoiceList, type Choice } from '@/SDKs/OntologySDK/ui/ChoiceList'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ForgeSDK } from '../sdk'
+import { getRetriesLabel, ON_JOB_FAILURE_LABELS } from '../ui/buildOptions'
 import { getPreset, SCHEDULE_EVENTS, SCHEDULE_PRESETS, type SchedulePreset } from '../ui/scheduleTriggers'
 
 import Schedule = Forge.Schedule
@@ -64,10 +65,6 @@ const TARGET_CHOICES: Record<TargetType, Choice> = {
     },
 }
 
-const FAILURES: Record<Forge.Build.FailureStrategy.OnJobFailure, string> = {
-    'cancel-descendants': 'Cancel only what depends on it',
-    'cancel-build':       'Cancel the whole build',
-}
 
 // Every field the wizard asks for; the trigger's fields are checked by its kind when Next leaves the step.
 const Schema = z.object({
@@ -531,7 +528,7 @@ function TargetStep({ form }: StepProps) {
                                 </Select.Trigger>
                             </Form.Control>
                             <Select.Content>
-                                {Object.entries(FAILURES).map(([failure, label]) => (
+                                {Object.entries(ON_JOB_FAILURE_LABELS).map(([failure, label]) => (
                                     <Select.Item key={failure} value={failure}>{label}</Select.Item>
                                 ))}
                             </Select.Content>
@@ -551,7 +548,7 @@ function TargetStep({ form }: StepProps) {
                             </Form.Control>
                             <Select.Content>
                                 {RETRIES.map(count => (
-                                    <Select.Item key={count} value={count}>{getRetriesLabel(count)}</Select.Item>
+                                    <Select.Item key={count} value={count}>{getRetriesLabel(Number(count))}</Select.Item>
                                 ))}
                             </Select.Content>
                         </Select.Root>
@@ -612,11 +609,4 @@ function LocationStep({ form }: StepProps) {
             )} />
         </>
     )
-}
-
-function getRetriesLabel(count: (typeof RETRIES)[number]): string {
-    if (count === '0')
-        return 'No retries'
-
-    return count === '1' ? '1 retry' : `${count} retries`
 }
