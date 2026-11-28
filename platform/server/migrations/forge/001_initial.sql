@@ -1,7 +1,8 @@
 -- 001_initial — the `forge` schema.
 --
 -- Forge: recipes (how to compute resources, published by producers), builds and
--- their jobs (docs/design/forge.md). None of them is a library resource.
+-- their jobs (docs/design/forge.md), none of them a library resource; and schedules,
+-- which are (docs/design/schedules.md).
 --
 -- Living document until launch: schema changes are edits to this file, not new
 -- numbered migrations. Source of truth for the design: docs/design/forge.md.
@@ -13,6 +14,7 @@ CREATE SCHEMA IF NOT EXISTS forge;
 CREATE DOMAIN forge.recipe_rid AS foundations.rid CHECK (VALUE LIKE 'ri.forge.main.recipe.%');
 CREATE DOMAIN forge.build_rid    AS foundations.rid CHECK (VALUE LIKE 'ri.forge.main.build.%');
 CREATE DOMAIN forge.job_rid      AS foundations.rid CHECK (VALUE LIKE 'ri.forge.main.job.%');
+CREATE DOMAIN forge.schedule_rid AS foundations.rid CHECK (VALUE LIKE 'ri.forge.main.schedule.%');
 
 -- ── recipes ────────────────────────────────────────────────────────────
 
@@ -57,6 +59,25 @@ CREATE TABLE forge.current_recipe (
 
 CREATE INDEX current_recipe_by_recipe ON forge.current_recipe (recipe_rid);
 
+-- ── schedules ────────────────────────────────────────────────────────────
+
+-- A library resource: name, description and folder are its library row's.
+CREATE TABLE forge.schedule (
+    rid               forge.schedule_rid PRIMARY KEY,
+    type              text NOT NULL DEFAULT 'schedule' CHECK (type = 'schedule'),
+    trigger           jsonb NOT NULL,             -- Forge.Schedule.Trigger: { type: 'time', cron, timeZone } | { type: 'event', event, datasetRids }
+    target            jsonb NOT NULL,             -- Forge.Build.Target, as a build's
+    force_build       boolean NOT NULL,
+    failure_strategy  jsonb NOT NULL,             -- Forge.Build.FailureStrategy
+    owner_rid         identity.user_rid NOT NULL REFERENCES identity.user(rid),   -- its builds run as them
+    paused            boolean NOT NULL DEFAULT false,
+    last_firing       jsonb,                      -- Forge.Schedule.Firing; NULL: it never fired
+    FOREIGN KEY (rid, type) REFERENCES library.resource (rid, type) ON DELETE RESTRICT
+);
+
+CREATE INDEX schedule_trigger_datasets ON forge.schedule USING gin ((trigger -> 'datasetRids'));   -- what fires on this dataset
+CREATE INDEX schedule_target           ON forge.schedule USING gin ((target -> 'resourceRids'));   -- what builds this resource
+
 -- ── builds and jobs ──────────────────────────────────────────────────────
 
 CREATE TABLE forge.build (
@@ -66,10 +87,10 @@ CREATE TABLE forge.build (
     target            jsonb NOT NULL,             -- Forge.Build.Target: { type, resourceRids, inputRids? }
     plan              jsonb NOT NULL,             -- Forge.Build.Plan: { roots, children } — fixed at creation
     force_build       boolean NOT NULL DEFAULT false,
-    on_job_failure    text NOT NULL DEFAULT 'cancel-descendants' CHECK (on_job_failure IN ('cancel-descendants', 'cancel-build')),
-    retry_count       integer NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
+    failure_strategy  jsonb NOT NULL,             -- Forge.Build.FailureStrategy: { onJobFailure, jobRetryCount }
     status            text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'succeeded', 'failed', 'canceled')),
     created_by        identity.user_rid REFERENCES identity.user(rid),   -- NULL = the system
+    schedule_rid      forge.schedule_rid REFERENCES forge.schedule(rid) ON DELETE SET NULL,   -- NULL: started by hand
     created_at        timestamptz NOT NULL DEFAULT now(),
     finished_at       timestamptz,
     CHECK ((status = 'running') = (finished_at IS NULL))
@@ -77,6 +98,7 @@ CREATE TABLE forge.build (
 
 CREATE INDEX build_target  ON forge.build USING gin ((target -> 'resourceRids'));  -- builds of this resource
 CREATE INDEX build_latest  ON forge.build (created_at DESC);
+CREATE INDEX build_by_schedule ON forge.build (schedule_rid, created_at DESC) WHERE schedule_rid IS NOT NULL;
 
 CREATE TABLE forge.job (
     rid           forge.job_rid PRIMARY KEY,
@@ -174,12 +196,26 @@ CREATE POLICY create_  ON forge.job FOR INSERT TO quarry_user WITH CHECK (forge.
 CREATE POLICY change   ON forge.job FOR UPDATE TO quarry_user
     USING (forge.writes(forge.targets_of(build_rid))) WITH CHECK (forge.writes(forge.targets_of(build_rid)));
 
+-- A schedule is read with read on it, and made or changed with write on it, as a resource is.
+ALTER TABLE forge.schedule ENABLE ROW LEVEL SECURITY;
+CREATE POLICY read    ON forge.schedule FOR SELECT TO quarry_user USING (gatekeeper.can(rid, 'read'));
+CREATE POLICY create_ ON forge.schedule FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(rid, 'write'));
+CREATE POLICY change  ON forge.schedule FOR UPDATE TO quarry_user
+    USING (gatekeeper.can(rid, 'write')) WITH CHECK (gatekeeper.can(rid, 'write'));
+
 -- Taken with write on the resource, as a build is; released by whoever may change the build.
 ALTER TABLE forge.output_lock ENABLE ROW LEVEL SECURITY;
 CREATE POLICY discover ON forge.output_lock FOR SELECT TO quarry_user USING (gatekeeper.can(resource_rid, 'discover'));
 CREATE POLICY take     ON forge.output_lock FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(resource_rid, 'write'));
 CREATE POLICY release  ON forge.output_lock FOR DELETE TO quarry_user USING (forge.writes(forge.targets_of(build_rid)));
 
+-- ── durable events Forge listens to (Forge.EventListener) ──
+--
+-- Catalog's dataset updates and its own succeeded jobs: what event-triggered schedules fire on.
+
+INSERT INTO durable.event_listener (topic, queue_name) VALUES ('catalog:dataset:updated', 'forge.schedule-dataset-updated');
+INSERT INTO durable.event_listener (topic, queue_name) VALUES ('forge:job:succeeded', 'forge.schedule-job-succeeded');
+
 -- ── the service's roles: forge_service, forge_user (foundations.create_service_roles) ──
--- No resource types of its own: recipes, builds and jobs aren't Library resources.
-SELECT foundations.create_service_roles('forge', ARRAY[]::text[]);
+-- Its one resource type: schedules. Recipes, builds and jobs aren't Library resources.
+SELECT foundations.create_service_roles('forge', ARRAY['schedule']);

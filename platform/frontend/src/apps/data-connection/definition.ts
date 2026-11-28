@@ -20,4 +20,14 @@ export const dataConnectionApp: App.Definition = {
     opens: {
         source: rid => ({ to: '/data-connection/sources/$rid', params: { rid } }),
     },
+    creates: {
+        source: {
+            label: 'Source',
+            open:  async parentRid => {
+                const { DataConnectionSDK } = await import('@/SDKs/DataConnectionSDK/sdk')
+
+                DataConnectionSDK.dialogs.source.openCreate({ parentRid })
+            },
+        },
+    },
 }

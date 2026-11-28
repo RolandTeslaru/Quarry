@@ -3,6 +3,7 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
+import { IndexationStatus } from '@/SDKs/OntologySDK/ui/IndexationStatus'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { useTask } from '@/hooks/useTask'
@@ -105,10 +106,8 @@ function Sidebar({ objectType, page }: SidebarProps) {
     const header = (
         <div className='flex items-center gap-2.5'>
             <TypeIcon ui={objectType.ui} size={32} />
-            <div className='flex min-w-0 flex-col'>
-                <h2 className='truncate type-label font-semibold'>{objectType.name}</h2>
-                <span className='type-secondary'>Object type</span>
-            </div>
+            <h2 className='min-w-0 flex-1 truncate type-label font-semibold'>{objectType.name}</h2>
+            <IndexationStatus objectTypeRid={objectType.rid} />
         </div>
     )
 

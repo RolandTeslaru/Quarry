@@ -7,7 +7,9 @@ import { Resource as ResourceD } from "../../Library/Resource"
 import { Build as BuildD } from "../Build"
 import { Job as JobD } from "../Job"
 import { Recipe as RecipeD } from "../Recipe"
+import { Schedule as ScheduleD } from "../Schedule"
 import * as AgentMod from "./agent"
+import * as ScheduleMod from "./schedule"
 
 /** Forge's HTTP surface for users — mirrors the forge and job http controllers. The agent's is `Agent`; a job's runtime asks its data's owners, not Forge. */
 export namespace API {
@@ -25,8 +27,7 @@ export namespace API {
             fallbackBranches: Branch.array().default([]),
             target:           BuildD.Target,
             forceBuild:       z.boolean().default(false),
-            onJobFailure:     BuildD.OnJobFailure.default("cancel-descendants"),
-            retryCount:       z.number().int().nonnegative().default(0),
+            failureStrategy:  BuildD.FailureStrategy.Schema.prefault({}),      // {} parsed: each field its default
         })
         export type  Request = z.infer<typeof Request>
 
@@ -34,10 +35,11 @@ export namespace API {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Builds the caller can see, newest first — all of them, or one resource's. */
+    /** Builds the caller can see, newest first — all of them, one resource's, or one schedule's. */
     export namespace ListBuilds {
         export const Query = z.object({
             resourceRid: ResourceD.Rid.optional(),
+            scheduleRid: ScheduleD.Rid.optional(),
             limit:      z.coerce.number().int().min(1).max(200).default(50),
         })
         export type  Query = z.infer<typeof Query>
@@ -126,4 +128,6 @@ export namespace API {
 
     /** ForgeAgents' own endpoints (`/api/forge-agent/…`). */
     export import Agent = AgentMod.Agent
+
+    export import Schedule = ScheduleMod.Schedule
 }

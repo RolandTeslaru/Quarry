@@ -24,7 +24,8 @@ INSERT INTO library.resource_type VALUES
     ('lineage-exploration', false, true),                -- a saved graph in Lineage Explorer
     ('object-type', false, true),                        -- the Ontology's: a kind of thing, backed by a dataset
     ('link-type',   false, true),                        -- the Ontology's: a relationship between two object types
-    ('action-type', false, true);                        -- the Ontology's: a way to change one object type's objects
+    ('action-type', false, true),                        -- the Ontology's: a way to change one object type's objects
+    ('schedule',    false, true);                        -- Forge's: builds started on their own, at times or on events
 
 CREATE TABLE library.resource (
     rid         foundations.rid PRIMARY KEY,

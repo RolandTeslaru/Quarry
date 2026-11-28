@@ -3,6 +3,7 @@ import { Durable, Foundations } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { QueueManager } from '../../queue';
+import { Sweep } from '../../sweep';
 import { EventListenerRepository } from '../event-listener/event-listener.repository';
 import { OutboxRepository } from '../outbox/outbox.repository';
 import type { OutboxDB } from '../outbox/outbox.db';
@@ -79,8 +80,9 @@ export class DurableQueues {
         return sent;
     }
 
-    /** Every registered queue, stale messages included; the system worker's minute. */
-    public async sweep(): Promise<number> {
+    /** Every registered queue, stale messages included; the outbox's minute. */
+    @Sweep(Durable.Sweep.Outbox.Definition)
+    public async sweep(): Promise<Durable.Sweep.Outbox.Result> {
         let sent = 0;
 
         for (const definition of this.definitions.values())
@@ -89,7 +91,7 @@ export class DurableQueues {
         for (const unknown of await this.outbox.listUnknownQueues(RELAY, [...this.definitions.keys()]))
             this.log.error(`${unknown.messages} outbox message(s) for ${unknown.queueName}, which no durable queue registers — left in place`);
 
-        return sent;
+        return { relayed: sent };
     }
 
     private async send(definition: Definition, message: OutboxDB.Message.Row): Promise<void> {

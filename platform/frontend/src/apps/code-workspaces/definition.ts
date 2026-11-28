@@ -20,4 +20,14 @@ export const codeWorkspacesApp: App.Definition = {
     opens: {
         workspace: rid => ({ to: '/code-workspaces/$rid', params: { rid } }),
     },
+    creates: {
+        workspace: {
+            label: 'Code workspace',
+            open:  async parentRid => {
+                const { CodeWorkspaceSDK } = await import('@/SDKs/CodeWorkspaceSDK/sdk')
+
+                CodeWorkspaceSDK.dialogs.workspace.openCreate({ parentRid })
+            },
+        },
+    },
 }

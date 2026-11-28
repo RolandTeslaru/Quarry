@@ -42,6 +42,9 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         @InjectDurableEvent(Forge.DurableEvent.JobFailed)
         private readonly jobFailedEvent: DurableEventHandle<typeof Forge.DurableEvent.JobFailed>,
+
+        @InjectDurableEvent(Forge.DurableEvent.BuildCanceled)
+        private readonly buildCanceledEvent: DurableEventHandle<typeof Forge.DurableEvent.BuildCanceled>,
     ) {
         super();
 
@@ -108,12 +111,15 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         await this.withdrawJobs(canceled);
         await this.outputLocks.release(principal, canceled);
 
+        // Its canceled jobs neither fail nor succeed: this says it ended, to whoever waits on it (Holocron).
+        await this.buildCanceledEvent.publish([{ payload: { buildRid: rid }, eventId: rid }]);
+
         return canceled;
     }
 
 
 
-    // As the build's `onJobFailure` says: the failed job's descendants are canceled, or every unfinished job is.
+    // As the build's failure strategy says: the failed job's descendants are canceled, or every unfinished job is.
     // The build ends, failed, once nothing is left unfinished.
     @Transactional()
     public async cancelForFailure(principal: Principal, failed: Job): Promise<Job[]> {
@@ -123,7 +129,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         let canceled: Job[];
 
-        if (build.onJobFailure === 'cancel-build') {
+        if (build.failureStrategy.onJobFailure === 'cancel-build') {
             canceled = await this.jobs.cancelUnfinished(principal, build.rid, finishedAt);
         }
         else {
@@ -163,7 +169,9 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
 
     // Records how the running attempt ended, releases its outputs, and advances its build: on success, each child
-    // whose parents have all succeeded is scheduled. Null if this attempt wasn't running.
+    // whose parents have all succeeded is scheduled. A failure its build's strategy allows another attempt for is
+    // scheduled again instead (`scheduled`, `attempt + 1`), its outputs still its own. Null if this attempt wasn't
+    // running.
     @Transactional()
     public async finishJob(
         principal: Principal,
@@ -172,7 +180,11 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
     ): Promise<{ job: Job; scheduled: Job[] } | null> {
 
         const build = await this.builds.lockForJob(principal, rid);
-        const job   = await this.jobs.finish(principal, rid, outcome);
+
+        if (outcome.status === 'failed' && outcome.attempt <= build.failureStrategy.jobRetryCount)
+            return this.retryJob(principal, rid, outcome);
+
+        const job = await this.jobs.finish(principal, rid, outcome);
 
         if (!job)
             return null;
@@ -198,6 +210,25 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         await this.endBuildIfDone(principal, job.buildRid);
 
         return { job, scheduled };
+    }
+
+
+
+    // The failed attempt's next, queued: its message added beside it.
+    private async retryJob(
+        principal: Principal,
+        rid:       Job.Rid,
+        outcome:   Forge.API.Agent.Finish.Request,
+    ): Promise<{ job: Job; scheduled: Job[] } | null> {
+
+        const job = await this.jobs.retry(principal, rid, outcome);
+
+        if (!job)
+            return null;
+
+        await this.enqueueJobs([job]);
+
+        return { job, scheduled: [] };
     }
 
 

@@ -34,6 +34,7 @@ const NOUNS: Record<Library.Resource.Type, string> = {
     'object-type':    'an object type',
     'link-type':      'a link type',
     'action-type':    'an action type',
+    'schedule':       'a schedule',
 }
 
 const titleOf = (accept: readonly LibrarySelector.Accept[]) =>

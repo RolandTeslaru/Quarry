@@ -3,6 +3,7 @@ import { Durable } from "../Durable"
 import { Foundations } from "../Foundations"
 import { Dataset } from "../Dataset/Dataset"
 import { Resource } from "../Library/Resource"
+import { Build } from "./Build"
 import { Job } from "./Job"
 import { Recipe } from "./Recipe"
 
@@ -33,5 +34,11 @@ export namespace DurableEvent {
     export const JobFailed = Durable.Event.define({
         topic:   "forge:job:failed",
         payload: z.object({ job: Job.Schema }),
+    })
+
+    /** A build was canceled, its unfinished jobs with it: no job of it fails or succeeds after. Once per build; its id: the build's RID. */
+    export const BuildCanceled = Durable.Event.define({
+        topic:   "forge:build:canceled",
+        payload: z.object({ buildRid: Build.Rid }),
     })
 }

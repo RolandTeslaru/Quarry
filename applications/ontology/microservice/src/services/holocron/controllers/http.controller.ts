@@ -1,5 +1,5 @@
-import { Controller, HttpCode, Param, Post } from '@nestjs/common';
-import { Ontology } from '@quarry/shared/domain';
+import { Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { type Holocron, Ontology } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
@@ -13,6 +13,19 @@ const ObjectTypeRidParam = new ZodPipe(Ontology.ObjectType.Rid);
 export class HolocronController {
 
     constructor(private readonly holocron: HolocronService) {}
+
+
+
+    @Get(':rid/indexation')
+    public async getIndexation(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
+    ): Promise<Holocron.API.Indexation.Get.Response> {
+
+        const pipeline = await this.holocron.objectType.getPipeline(principal, rid);
+
+        return { pipeline };
+    }
 
 
 

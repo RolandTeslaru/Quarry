@@ -130,6 +130,11 @@ export class QueueManager implements OnModuleDestroy {
         return schedulers.map((scheduler) => scheduler.key);
     }
 
+    /** Calls `listener` each time the queues' Redis connection is ready: on connecting, and again after a reconnect. */
+    onReady(listener: () => void): void {
+        sharedRedis().on('ready', listener);
+    }
+
     async onModuleDestroy(): Promise<void> {
         await Promise.all([...this.events.values()].map((events) => events.close()));
         await Promise.all([...this.queues.values()].map((queue) => queue.close()));

@@ -53,7 +53,7 @@ interface TargetResourceProps {
 }
 
 /** A target by name, linking to it — its library path is fetched once and cached. */
-function TargetResource({ rid }: TargetResourceProps) {
+export function TargetResource({ rid }: TargetResourceProps) {
     const [resource] = LibrarySDK.useWith(
         state => state.resources[rid],
         query => [query.path(rid)],

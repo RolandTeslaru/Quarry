@@ -37,7 +37,13 @@ export const Route = createFileRoute('/_shell/data-connection/sources/$rid')({
         else if (cause === 'preload')
             await DataConnectionSDK.prefetch(DataConnectionSDK.query.source(params.rid))
     },
-    onLeave: match => DataConnectionSDK.actions.source.close(match.params.rid),
+    // Its SDK imported here, not at the top: onLeave stays in the main bundle with the route tree. The loader
+    // loaded it already.
+    onLeave: async match => {
+        const { DataConnectionSDK } = await import('@/SDKs/DataConnectionSDK/sdk')
+
+        DataConnectionSDK.actions.source.close(match.params.rid)
+    },
     // A preload is only a read: a click after a hover must still run the loader, to open.
     preloadStaleTime: 0,
     component: SourceRoute,

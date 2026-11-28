@@ -79,7 +79,7 @@ describe('initializing a build', () => {
 
         await expect(harness.forge.initializeBuild(user, {
             branch: Foundations.Branch.parse('testing'), fallbackBranches: [], target: { type: 'manual', resourceRids: [datasets.a] },
-            forceBuild: false, onJobFailure: 'cancel-descendants', retryCount: 0,
+            forceBuild: false, failureStrategy: { onJobFailure: 'cancel-descendants', jobRetryCount: 0 },
         })).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -90,7 +90,7 @@ describe('initializing a build', () => {
 
         const created = await harness.forge.initializeBuild(user, {
             branch: MAIN, fallbackBranches: [testing], target: { type: 'manual', resourceRids: [datasets.out] },
-            forceBuild: false, onJobFailure: 'cancel-descendants', retryCount: 0,
+            forceBuild: false, failureStrategy: { onJobFailure: 'cancel-descendants', jobRetryCount: 0 },
         });
 
         expect(Object.values(created.jobs)[0].recipeRid).toBe(recipes.A.rid);

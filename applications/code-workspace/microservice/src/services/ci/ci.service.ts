@@ -6,6 +6,7 @@ import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realt
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
+import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { CheckRunRepository, type NewCheckRun, type QueuedCheckRuns } from './check-run.repository';
 import { GitRepos } from '../git/git-repos';
@@ -17,7 +18,7 @@ import CheckRun = CI.CheckRun;
 import Internal = CI.API.Internal;
 
 const WORKER = Principal.SELF('code-workspace.check-worker');
-const SWEEP = Principal.SELF('code-workspace.check-sweep');
+const SWEEP = Principal.SELF('code-workspace.sweep.check-runs');
 
 /** The longest step is 30 minutes: silent longer than this, the worker died. */
 const SILENT_MINUTES = 35;
@@ -223,7 +224,8 @@ export class CIService {
     }
 
     /** Fails runs whose worker went silent, scheduling each workspace's next. */
-    public async sweep(): Promise<Internal.CheckRun.Sweep.Response> {
+    @Sweep(CI.Sweep.CheckRuns.Definition)
+    public async sweep(): Promise<CI.Sweep.CheckRuns.Result> {
         const { failed, scheduled } = await this.repository.failSilent(SWEEP, SILENT_MINUTES, {
             step:    'Worker',
             message: `The worker stopped reporting for ${SILENT_MINUTES} minutes`,

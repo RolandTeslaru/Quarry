@@ -26,23 +26,4 @@ export namespace Queue {
 
         export const getQueueJobId = (run: Pick<CheckRunD, "rid">): string => run.rid
     }
-
-    /**
-     * Every minute, from the system worker: the server fails runs whose worker went silent, and
-     * schedules what's waiting. (Resending lost messages is the durable-queue sweep's.)
-     */
-    export namespace CheckSweep {
-        export const Result = z.object({
-            failed:    z.number().int(),
-            scheduled: z.number().int(),
-        })
-        export type  Result = z.infer<typeof Result>
-
-        export const Definition = Foundations.Queue.define({
-            name:    "code-workspace.check-sweep",
-            job:     z.object({}),
-            result:  Result,
-            options: { removeOnComplete: 50, removeOnFail: 50 },
-        })
-    }
 }

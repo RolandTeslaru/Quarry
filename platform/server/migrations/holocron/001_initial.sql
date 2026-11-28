@@ -88,6 +88,7 @@ CREATE POLICY holocron_account ON holocron.pipeline     FOR ALL TO quarry_user U
 
 INSERT INTO durable.event_listener (topic, queue_name) VALUES ('forge:recipe:changed', 'holocron.recipe-changed');
 INSERT INTO durable.event_listener (topic, queue_name) VALUES ('forge:job:failed', 'holocron.job-failed');
+INSERT INTO durable.event_listener (topic, queue_name) VALUES ('forge:build:canceled', 'holocron.build-canceled');
 INSERT INTO durable.event_listener (topic, queue_name) VALUES ('catalog:dataset:updated', 'holocron.backing-dataset-updated');
 
 -- ── the service's roles: holocron_service, holocron_user (foundations.create_service_roles) ──

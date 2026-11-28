@@ -19,4 +19,14 @@ export const lineageExplorerApp: App.Definition = {
     opens: {
         'lineage-exploration': rid => ({ to: '/lineage-explorer/$rid', params: { rid } }),
     },
+    creates: {
+        'lineage-exploration': {
+            label: 'Lineage exploration',
+            open:  async parentRid => {
+                const { LineageExplorerSDK } = await import('@/SDKs/LineageExplorerSDK/sdk')
+
+                LineageExplorerSDK.dialogs.exploration.openCreate({ parentRid })
+            },
+        },
+    },
 }

@@ -42,7 +42,7 @@ flowchart LR
 |---|---|---|---|
 | `server` | `platform/server` | **yes — the only one** | HTTP API (runs migrations on boot); the run lifecycle and housekeeping behind `/api/internal/…`; never talks to source systems |
 | `data-connection-worker` | `applications/data-connection/worker` | no | Sync runs, connection tests, table exploration — the only container with network routes to sources and DuckDB; decrypts source credentials |
-| `system-worker` | `platform/system-worker` | no | Housekeeping on a schedule: outbox relay, storage GC, reaper, schedule reconcile |
+| `system-worker` | `platform/system-worker` | no | Housekeeping on a schedule: outbox relay, Lake GC, reaper, schedule reconcile |
 | `postgres` | — | | All service schemas + GoTrue's `auth` |
 | `redis` | — | | BullMQ only; disposable (rebuilt from Postgres on boot) |
 | `gotrue` | — | | Authentication, JWTs |
@@ -125,7 +125,7 @@ libraries/shared/
     │   ├── Transaction.ts        Transaction.Rid, Type, Status, Schema, File
     │   ├── ColumnSchema.ts       the dataset type system (string, long, decimal(p,s), …)
     │   ├── api/                  Catalog.API: dataset.ts (create, get, getView)
-    │   ├── queue/                Catalog.Queue: StorageGc
+    │   ├── queue/                Catalog.Queue: LakeGc
     │   └── index.ts
     └── DataConnection/
         ├── Source.ts             Source.Rid, DefinitionId, Config, Schema (+ credentialRid), Definition (wire shape), Table
@@ -204,7 +204,7 @@ platform/system-worker/src/                      NestJS app — GET /health on p
 ├── worker.module.ts  BullModule, its queues (+ sync, which it produces), HealthController
 ├── schedules.ts      Schedules — on boot: the repeating schedules, reconcile sync schedulers
 ├── processors/       one per job — each a server /internal call + the Redis part
-│   ├── storage-gc.processor.ts · sync-reaper.processor.ts
+│   ├── lake-gc.processor.ts · sync-reaper.processor.ts
 └── infra.ts          env, server client, JobProcessor base
 ```
 
@@ -288,9 +288,9 @@ Sub-concepts get their own folder — `transaction/`, `outbox/` — so a service
 services/Catalog/
 ├── catalog.module.ts
 ├── catalog.db.ts                 CatalogDB: Dataset/Branch/Transaction/TransactionChange/Outbox rows, Tables
-├── catalog.service.ts            Catalog's entry point: create, get, view; outbox + storage GC for /internal
+├── catalog.service.ts            Catalog's entry point: create, get, view; outbox + Lake GC for /internal
 ├── controllers/http.controller.ts            /api/datasets, /:rid, /:rid/view
-├── controllers/internal-http.controller.ts    system worker only: /api/internal/outbox, /storage-gc
+├── controllers/internal-http.controller.ts    system worker only: /api/internal/outbox, /lake-gc
 ├── dataset.repository.ts         create (library row + dataset + branch main), get
 ```
 
@@ -306,7 +306,7 @@ transaction/
 | Tables | `catalog.dataset` · `catalog.branch` · `catalog.transaction` · `catalog.transaction_change` |
 |---|---|
 | File storage | `s3://datasets/{datasetRid}/{transactionRid}/data_N.parquet` (bucket `S3_BUCKET`) |
-| Queues | `Catalog.Queue`: `StorageGc` (shared domain) |
+| Queues | `Catalog.Queue`: `LakeGc` (shared domain) |
 
 ### DataConnection — schema `data_connection`
 
@@ -583,7 +583,7 @@ No cycles: a service never depends on one to its right.
 | `POST …/:runRid/complete`: list the prefix, register files + schema, commit | server: `SyncRunService.complete` → `TransactionService.registerChanges` / `commit` | delegate |
 | Mark run succeeded with its `state_to` | `repository.run.succeed` | delegate |
 
-On failure the Data Connection worker calls `POST …/:runRid/fail`: the server aborts the transaction and marks the run failed — as `SELF`, so cleanup succeeds even if the user lost access mid-run; storage GC later removes the orphaned files. If the Data Connection worker dies mid-run, the system worker's reaper (`POST /internal/sync-runs/reap`) does the same for runs stuck in `running`.
+On failure the Data Connection worker calls `POST …/:runRid/fail`: the server aborts the transaction and marks the run failed — as `SELF`, so cleanup succeeds even if the user lost access mid-run; Lake GC later removes the orphaned files. If the Data Connection worker dies mid-run, the system worker's reaper (`POST /internal/sync-runs/reap`) does the same for runs stuck in `running`.
 
 ---
 

@@ -1,6 +1,6 @@
 import * as TransactionMod  from "./Transaction"
 import * as ColumnSchemaMod from "./ColumnSchema"
-import * as QueueMod        from "./queue"
+import * as SweepMod        from "./sweep"
 import * as ApiMod          from "./api"
 import * as SignedUrlMod    from "./SignedUrl"
 import * as DurableEventMod from "./durable-event"
@@ -12,6 +12,6 @@ export namespace Catalog {
     export import SignedUrl    = SignedUrlMod.SignedUrl
 
     export import API   = ApiMod.API
-    export import Queue = QueueMod.Queue
+    export import Sweep = SweepMod.Sweep
     export import DurableEvent = DurableEventMod.DurableEvent
 }

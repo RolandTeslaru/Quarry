@@ -92,7 +92,7 @@ export namespace Queue {                                    // → DataConnectio
 }
 ```
 
-**Contract vs policy.** `shared` holds what both sides must agree on: name, payload, result, default options, the dedup key. Operational tuning stays in the server next to the code that uses it — `OUTBOX_RELAY_EVERY_MS`, `STORAGE_GC_EVERY_MS`, `SYNC_REAPER_EVERY_MS`, `STALE_HEARTBEAT_MINUTES` in their processors, `PROBE_TIMEOUT_MS` in `SourceService`.
+**Contract vs policy.** `shared` holds what both sides must agree on: name, payload, result, default options, the dedup key. Operational tuning stays in the server next to the code that uses it — `OUTBOX_RELAY_EVERY_MS`, `LAKE_GC_EVERY_MS`, `SYNC_REAPER_EVERY_MS`, `STALE_HEARTBEAT_MINUTES` in their processors, `PROBE_TIMEOUT_MS` in `SourceService`.
 
 ### Using them
 
@@ -123,7 +123,7 @@ export class SyncProcessor extends JobProcessor<typeof DataConnection.Queue.Sync
 | `data-connection.sync` | `DataConnection.Queue.Sync` | **data-connection-worker** | API (run now), job schedulers (cron) | `syncRid` | 3, exponential | per-sync cron |
 | `data-connection.source-probe` | `DataConnection.Queue.SourceProbe` | **data-connection-worker** | API (test / explore), request-reply | — | 1 | — |
 | `data-connection.sync-reaper` | `DataConnection.Queue.SyncReaper` | **system-worker** | repeatable | singleton | — | every 2 min |
-| `catalog.storage-gc` | `Catalog.Queue.StorageGc` | **system-worker** | repeatable | singleton | — | hourly |
+| `catalog.lake-gc` | `Catalog.Queue.LakeGc` | **system-worker** | repeatable | singleton | — | hourly |
 | `forge.run-job` | `Forge.Queue.RunJob` (durable: `Forge.DurableQueue.RunJob`) | **forge-agent** | the Forge service, through the durable queue: added with the commit that schedules a job, relayed after it and by the durable-queue sweep (Forge's own) | `<jobRid>_<attempt>` | — (a retry is a new attempt) | — |
 | `durable-queue.sweep` | `Foundations.DurableQueue.Sweep` | **system-worker** → `POST /api/internal/durable-queues/sweep`, on the main server and on Forge (each sweeps the queues it registers) | repeatable | singleton | — | every minute: every durable queue's unsent and stale messages ([durable-queues.md](durable-queues.md)) |
 | `code-workspace.run-check` | `CodeWorkspace.CI.Queue.RunCheck` (durable: `CodeWorkspace.CI.DurableQueue.RunCheck`) | **code-workspace-worker** | the server, through the durable queue: added when a check run is scheduled | check run RID | — | per scheduled check run; concurrency = `CODE_WORKSPACE_CHECK_SLOTS` |
@@ -171,11 +171,11 @@ Cron schedules are **BullMQ job schedulers** on `data-connection.sync` — not a
 
 ### Reaper
 
-Every 2 minutes the system worker calls `POST /internal/sync-runs/reap`. A run is **stuck** when `status = 'running'` and `heartbeat_at < now() - 5 min`. The reaper marks it `failed` (`error = { reason: 'worker lost' }`) and aborts its open dataset transaction; storage GC later removes the orphaned files. BullMQ's own stalled-job detection may also re-deliver the job — then the retry starts a fresh run, since the old one is no longer `running`.
+Every 2 minutes the system worker calls `POST /internal/sync-runs/reap`. A run is **stuck** when `status = 'running'` and `heartbeat_at < now() - 5 min`. The reaper marks it `failed` (`error = { reason: 'worker lost' }`) and aborts its open dataset transaction; Lake GC later removes the orphaned files. BullMQ's own stalled-job detection may also re-deliver the job — then the retry starts a fresh run, since the old one is no longer `running`.
 
-### Storage GC
+### Lake GC
 
-Hourly, the system worker calls `POST /internal/storage-gc`; the server, in order:
+Hourly, the system worker calls `POST /internal/lake-gc`; the server, in order:
 1. Abort catalog transactions left `open` longer than 24 h.
 2. Delete objects of `aborted` transactions.
 3. Delete files under `datasets/` with no `transaction_change` row, older than a 24 h grace period (uploads that never registered).

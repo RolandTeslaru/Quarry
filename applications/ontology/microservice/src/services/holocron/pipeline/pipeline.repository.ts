@@ -74,13 +74,13 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
 
 
     // The latest run's status, and what comes with it: its build when it starts, the live version and when once it
-    // succeeds, why once it fails. A field left out keeps its value.
+    // succeeds, why once it fails. A field left out keeps its value. The pipeline as it is after.
     @Transactional()
-    public async setStatus(principal: Principal, objectTypeRid: ObjectType.Rid, update: StatusUpdate): Promise<void> {
+    public async setStatus(principal: Principal, objectTypeRid: ObjectType.Rid, update: StatusUpdate): Promise<Pipeline | null> {
 
         const { status, buildRid, liveVersion, indexedAt, error } = update;
 
-        await this.trx
+        const row = await this.trx
             .updateTable('holocron.pipeline')
             .set({
                 status,
@@ -90,16 +90,19 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
                 error,
             })
             .where('object_type_rid', '=', objectTypeRid)
-            .execute();
+            .returningAll()
+            .executeTakeFirst();
+
+        return row ? HolocronDB.Pipeline.toDomain(row) : null;
     }
 
 
 
-    // Its latest version live: the generation job committed it.
+    // Its latest version live: the generation job committed it. The pipeline as it is after.
     @Transactional()
-    public async setIndexed(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<void> {
+    public async setIndexed(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<Pipeline | null> {
 
-        await this.trx
+        const row = await this.trx
             .updateTable('holocron.pipeline')
             .set(eb => ({
                 status:       'indexed',
@@ -108,23 +111,29 @@ export class PipelineRepository extends Repository(HolocronDB.database) {
                 error:        null,
             }))
             .where('object_type_rid', '=', objectTypeRid)
-            .execute();
+            .returningAll()
+            .executeTakeFirst();
+
+        return row ? HolocronDB.Pipeline.toDomain(row) : null;
     }
 
 
 
-    // The pipeline whose latest run is this build failed, with why. A build no pipeline runs now: nothing.
+    // The pipeline whose latest run is this build failed, with why: as it is after. A build no pipeline runs now: null.
     @Transactional()
-    public async setFailed(principal: Principal, buildRid: BuildRid, error: string | null): Promise<void> {
+    public async setFailed(principal: Principal, buildRid: BuildRid, error: string | null): Promise<Pipeline | null> {
 
-        await this.trx
+        const row = await this.trx
             .updateTable('holocron.pipeline')
             .set({
                 status: 'failed',
                 error,
             })
             .where('build_rid', '=', buildRid)
-            .execute();
+            .returningAll()
+            .executeTakeFirst();
+
+        return row ? HolocronDB.Pipeline.toDomain(row) : null;
     }
 
 

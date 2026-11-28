@@ -5,7 +5,7 @@ import { App } from '@/AppKit'
 import { LibraryExplorer, type Cwd } from '@/SDKs/LibrarySDK/ui/LibraryExplorer'
 import { Empty } from '@/components/Empty'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
-import { resourceRoute } from '@/routes/shell.layout/components/apps'
+import { resourceDialog, resourceRoute } from '@/routes/shell.layout/components/apps'
 import { libraryApp } from '../definition'
 import { ProjectCards } from './ProjectCards'
 import { TrashTab } from './TrashTab'
@@ -37,8 +37,14 @@ export function LibraryExplorerApp({ cwd, tab }: Props) {
         void navigate({ to: '/library/$rid', params: { rid: next } })
     }
 
+    // In its app's dialog, over the Library, if it opens in one; else at its app's route.
     function openItem(resource: Library.Resource.Base) {
-        void navigate(resourceRoute(resource.type, resource.rid))
+        const openDialog = resourceDialog(resource.type)
+
+        if (openDialog)
+            void openDialog(resource.rid)
+        else
+            void navigate(resourceRoute(resource.type, resource.rid))
     }
 
     function openTab(next: LibraryTab) {
@@ -134,9 +140,9 @@ interface FilesTabProps {
 /** The projects as cards; inside a project, the open folder's items. */
 function FilesTab({ cwd }: FilesTabProps) {
     if (cwd === null)
-        return <ProjectCards className='px-6 pb-6' />
+        return <ProjectCards className='px-6 pt-4 pb-6' />
 
-    return <LibraryExplorer.View className='px-6 pb-6' />
+    return <LibraryExplorer.View className='px-6 pt-4 pb-6' />
 }
 
 interface PlaceholderTabProps {
@@ -147,7 +153,7 @@ interface PlaceholderTabProps {
 /** A section that isn't built yet. */
 function PlaceholderTab({ icon, title }: PlaceholderTabProps) {
     return (
-        <div className='px-6 pb-6'>
+        <div className='px-6 pt-4 pb-6'>
             <Empty icon={icon} title={title} description='Files from cloud storage will show up here.' />
         </div>
     )
