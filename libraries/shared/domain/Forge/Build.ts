@@ -115,12 +115,21 @@ export namespace Build {
     }
     export type Plan = z.infer<typeof Plan.Schema>
 
-    /**
-     * What a job's failure cancels: only its descendants — the jobs that need its outputs, directly or
-     * further down; independent branches run on, and the build fails once they've finished — or the whole build, at once.
-     */
-    export const OnJobFailure = z.enum(["cancel-descendants", "cancel-build"])
-    export type  OnJobFailure = z.infer<typeof OnJobFailure>
+    /** What a build does when one of its jobs fails: how often the job is tried again, then what its failure cancels. */
+    export namespace FailureStrategy {
+
+        /**
+         * What a job's failure cancels: only its descendants — the jobs that need its outputs, directly or
+         * further down; independent branches run on, and the build fails once they've finished — or the whole build, at once.
+         */
+        export const OnJobFailure = z.enum(["cancel-descendants", "cancel-build"])
+        export type  OnJobFailure = z.infer<typeof OnJobFailure>
+
+        export const Schema = z.object({
+            onJobFailure:  OnJobFailure.default("cancel-descendants"),
+            jobRetryCount: z.number().int().nonnegative().default(0),    // attempts after the first, for each job
+        })
+    }
 
     export const Status = z.enum(["running", "succeeded", "failed", "canceled"])
     export type  Status = z.infer<typeof Status>
@@ -132,8 +141,7 @@ export namespace Build {
         target:           Target,
         plan:             Plan.Schema,
         forceBuild:       z.boolean(),                  // build fresh outputs too
-        onJobFailure:     OnJobFailure,
-        retryCount:       z.number().int().nonnegative(),
+        failureStrategy:  FailureStrategy.Schema,
         status:           Status,
         createdBy:        User.Rid.nullable(),          // null = the system
         createdAt:        z.coerce.date(),

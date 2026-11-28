@@ -66,8 +66,7 @@ CREATE TABLE forge.build (
     target            jsonb NOT NULL,             -- Forge.Build.Target: { type, resourceRids, inputRids? }
     plan              jsonb NOT NULL,             -- Forge.Build.Plan: { roots, children } — fixed at creation
     force_build       boolean NOT NULL DEFAULT false,
-    on_job_failure    text NOT NULL DEFAULT 'cancel-descendants' CHECK (on_job_failure IN ('cancel-descendants', 'cancel-build')),
-    retry_count       integer NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
+    failure_strategy  jsonb NOT NULL,             -- Forge.Build.FailureStrategy: { onJobFailure, jobRetryCount }
     status            text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'succeeded', 'failed', 'canceled')),
     created_by        identity.user_rid REFERENCES identity.user(rid),   -- NULL = the system
     created_at        timestamptz NOT NULL DEFAULT now(),

@@ -24,8 +24,7 @@ export class BuildRepository extends Repository(ForgeDB.database) {
                 target:            json(build.target),
                 plan:              json(build.plan),
                 force_build:       build.forceBuild,
-                on_job_failure:    build.onJobFailure,
-                retry_count:       build.retryCount,
+                failure_strategy:  json(build.failureStrategy),
                 created_by:        Principal.actorOf(principal),
             })
             .execute();

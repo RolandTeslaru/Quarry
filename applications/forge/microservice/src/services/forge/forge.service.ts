@@ -63,7 +63,7 @@ export class ForgeService {
     // Needs write on every output and read on every input.
     public async initializeBuild(principal: Principal, request: API.CreateBuild.Request): Promise<API.CreateBuild.Response> {
 
-        const { branch, fallbackBranches, target, forceBuild, onJobFailure, retryCount } = request;
+        const { branch, fallbackBranches, target, forceBuild, failureStrategy } = request;
         const branches = [branch, ...fallbackBranches];
 
         if (branch !== Foundations.MAIN_BRANCH)
@@ -87,7 +87,7 @@ export class ForgeService {
 
         const created = await this.repository.initializeBuild(
             principal,
-            { rid: buildRid, branch, fallbackBranches, target, plan, forceBuild, onJobFailure, retryCount },
+            { rid: buildRid, branch, fallbackBranches, target, plan, forceBuild, failureStrategy },
             jobs,
             writers,
         );
