@@ -17,14 +17,12 @@ that holds its detail; tick it off here when it lands.
 - [x] Audit records stored in the server; the system worker removed
 - [x] `generations.test.ts` on the new `applyEdits`; docs for all of the above
 - [x] The job status `scheduled` renamed `queued` (`queued_at`)
+- [x] Holocron's 6-hour indexation: the `holocron.sweep.edit-queues` sweep, for types with queued edits ([holocron.md](design/holocron.md) §4)
 - [x] Generations as Holocron's own records (`holocron.generation`, `GenerationService`), with leases: an open replaces a
   generation given up on and cuts its load off, and a late commit or abort is refused ([holocron.md](design/holocron.md) §5)
 
 ## Next
 
-- [ ] **Holocron's 6-hour indexation.** Decide how it fires: the drain as a Forge job, so an indexation is a plain
-  build and a schedule can start it (recommended); a schedule that notifies Holocron; or Holocron's own timer. Owned
-  by Holocron's account, in its folder; skips a run when the edit queue is empty ([schedules.md](design/schedules.md) §9).
 - [ ] **Syncs onto schedules.** The sync dialog's Schedule step creates a Forge schedule (forced, on the sync's
   dataset); drop `data_connection.sync.schedule` (not additive: needs a word for the shared dev database) and
   `SyncRepository.listScheduled` ([schedules.md](design/schedules.md) §8).

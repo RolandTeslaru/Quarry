@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { Button } from '@quarry/standard-ui/foundations/button'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { ago, dateTime } from '@/utils/format'
@@ -19,14 +20,13 @@ interface Props {
 export function TypeSidebar({ back, header, updatedAt, children }: Props) {
     return (
         <div className='flex min-h-full flex-col'>
-            <Link
-                to='/ontology-studio'
-                search={back.view ? { view: back.view } : {}}
-                className='flex items-center gap-1.5 px-3 pt-3 pb-2 type-secondary hover:text-foreground'
-            >
-                <Icon name='arrow-left' size={12} />
-                {back.label}
-            </Link>
+            <div className='px-2 pt-2 pb-1'>
+                <Button asChild variant='minimal' icon='arrow-left' className='w-full justify-start px-2 [--button-fg:var(--muted-foreground)]'>
+                    <Link to='/ontology-studio' search={back.view ? { view: back.view } : {}}>
+                        {back.label}
+                    </Link>
+                </Button>
+            </div>
 
             <div className='px-3 pb-3'>{header}</div>
 

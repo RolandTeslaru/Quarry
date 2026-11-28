@@ -162,7 +162,7 @@ no action log, no undo yet.
    the newest sequence, `N` (`edits-<N>.parquet`), committed; then the queue's edits up to `N` deleted. Appends to a
    type commit in sequence order, so every edit up to `N` is in. A crash between the two appends them again next run,
    and the merge drops duplicate edit RIDs. Nothing queued: nothing appended.
-2. **Run** (`PipelineService.run`): one **forced** Forge build of the latest version's merged dataset and the object
+2. **Start** (`PipelineService.start`): one **forced** Forge build of the latest version's merged dataset and the object
    type. Forced, because only datasets go stale: an unforced build would drop the generation job. The pipeline goes
    `indexing`, with the build's RID.
 3. **Merge job:** the backing dataset as it is now, plus every edit ever drained, gives `v<N>/merged`. It runs in full
@@ -197,7 +197,10 @@ pipeline version**, `v<N+1>`: its file committed to the workspace, its merged da
 republished. Its check run publishes its merge recipe, which starts its first indexation; that generation is its
 takeover. A save of a name or an icon makes none.
 
-A **6-hour indexation** (to drain the queue when nothing else does) isn't built: [roadmap.md](../roadmap.md).
+**Every 6 hours**, the sweep `holocron.sweep.edit-queues` (`HolocronService.sweepEditQueues`, [jobs.md](jobs.md) §4) starts
+an indexation for each object type with edits still queued, so they reach its merged dataset even when nothing else
+triggers one. A type with none is left alone. One that can't start (being built, trashed) is logged and tried again on
+the next sweep; the others go on.
 
 ### How a run ends
 
@@ -274,7 +277,6 @@ a type never indexed on the branch.
 
 ## 7. Known gaps
 
-- **The 6-hour indexation:** not built; see the roadmap for how it should fire.
 - **Link types aren't indexed.** The index has a prefix for a join dataset's pairs, but nothing builds it, and no Postgres
   lookup indexes are built for link keys yet.
 - **Which edits a generation holds** isn't recorded: only the `edits-<N>.parquet` file name says where its drain ended.

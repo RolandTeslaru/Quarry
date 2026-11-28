@@ -112,7 +112,7 @@ sweep is produced and consumed by the same server.
 | `audit.record` | `Audit.Queue.Record` (durable: `Audit.DurableQueue.Record`) | server (`AuditRecordProcessor`, concurrency 4) | `AuditRepository.record` / `recordOpen`, in the access's transaction | the record's: stored once |
 | `holocron.recipe-changed`, `holocron.backing-dataset-updated`, `holocron.job-failed`, `holocron.build-canceled` | `Holocron.EventListener.*` | server (Holocron) | Forge's and Catalog's durable events ([durable-queues.md](durable-queues.md)) | the event's id |
 | `forge.schedule-dataset-updated`, `forge.schedule-job-succeeded` | `Forge.EventListener.*` | server (`ScheduleService`) | Catalog's `DatasetUpdated`, Forge's `JobSucceeded` | the event's id |
-| `forge.sweep.silent-jobs`, `catalog.sweep.transactions`, `code-workspace.sweep.check-runs`, `durable.sweep.outbox` | `<Service>.Sweep.*` | server (`SweepService`) | each sweep's job scheduler (§4) | — |
+| `forge.sweep.silent-jobs`, `catalog.sweep.transactions`, `code-workspace.sweep.check-runs`, `durable.sweep.outbox`, `holocron.sweep.edit-queues` | `<Service>.Sweep.*` | server (`SweepService`) | each sweep's job scheduler (§4) | — |
 
 Library has no queue yet. Its first will be `library.purge`: when trashed resources pass their retention, ask each
 owning service to purge its subtype rows and storage, then delete the library row.
@@ -163,6 +163,7 @@ public async sweepSilentJobs(): Promise<Forge.Sweep.SilentJobs.Result> { … }
 | `catalog.sweep.transactions` | hour | transactions left open over 24 hours aborted; the files of those aborted in the last 7 days deleted from the Lake |
 | `code-workspace.sweep.check-runs` | minute | check runs whose worker went silent for 35 minutes failed, and each workspace's next scheduled |
 | `durable.sweep.outbox` | minute | every durable queue's unsent and stale messages sent again ([durable-queues.md](durable-queues.md)) |
+| `holocron.sweep.edit-queues` | 6 hours | each object type with edits still queued indexed again, so they reach its merged dataset ([holocron.md](holocron.md) §4) |
 
 ---
 

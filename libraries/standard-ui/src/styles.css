@@ -57,8 +57,17 @@
     @apply backdrop-blur-lg;
 }
 
+/* The reading weight: Geist at 400 draws too thin with antialiasing on. Every regular text takes it — the text roles,
+   `font-normal`, and whatever just inherits from body. */
+:root {
+    --font-weight-reading: 450;
+}
+
 body {
     margin: 0;
+    font-weight: var(--font-weight-reading);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 code {
@@ -283,21 +292,21 @@ code {
 @utility type-body {
     font-size: 0.875rem;
     line-height: 1.25rem;
-    font-weight: 400;
+    font-weight: var(--font-weight-reading);
     color: var(--foreground);
 }
 
 @utility type-label {
     font-size: 0.875rem;
     line-height: 1.25rem;
-    font-weight: 400;
+    font-weight: var(--font-weight-reading);
     color: var(--foreground);
 }
 
 @utility type-secondary {
     font-size: 0.75rem;
     line-height: 1rem;
-    font-weight: 400;
+    font-weight: var(--font-weight-reading);
     color: var(--muted-foreground);
 }
 
@@ -323,6 +332,7 @@ code {
     --font-sans: 'Geist Variable', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
     --font-title: 'Spaceman', 'Geist Variable', system-ui, sans-serif;
+    --font-weight-normal: var(--font-weight-reading);
 }
 
 /* Braille pulse spinner */

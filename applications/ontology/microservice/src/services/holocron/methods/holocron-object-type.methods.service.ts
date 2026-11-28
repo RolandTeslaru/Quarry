@@ -79,7 +79,7 @@ export class ObjectTypeMethods {
         const { objectType } = await this.objectTypes.get(Holocron.ACCOUNT, objectTypeRid, { includeMappingHealth: false });
 
         await this.drainEditQueue(objectType);
-        await this.pipeline.run(objectType);
+        await this.pipeline.start(objectType);
     }
 
 
