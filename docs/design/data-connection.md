@@ -169,8 +169,37 @@ Next source types: MySQL, S3/file drops, a generic REST source, Snowflake/BigQue
 ### Triggering
 
 - **Manual:** `POST /sources/:rid/syncs/:syncRid/run` → `runSync` checks write on the source (gate) **and** on the output dataset, checks the dataset is live, rejects a disabled sync, then enqueues `data-connection.sync` with `triggeredBy` = the user.
-- **Scheduled:** BullMQ job schedulers, one per sync with a schedule (id = sync RID), `triggeredBy: null`. The server upserts the scheduler when a sync is created; the system worker reconciles them with `GET /internal/syncs/scheduled` on boot, healing a wiped Redis.
+- **Scheduled:** through Forge's schedules (below).
 - **One run per sync at a time:** every producer passes `deduplication: { id: 'sync:<syncRid>' }`, and the unique index `sync_run_one_running` backs it in Postgres.
+
+### Schedules
+
+_Design, 2026-11-28. Not built: the sync dialog's Schedule step still writes a cron into `data_connection.sync.schedule`,
+which nothing has read since syncs moved onto Forge._
+
+A sync is scheduled with a Forge schedule ([schedules.md](schedules.md)) on its dataset: Forge owns the schedule and
+its timer, Data Connection's dialog and panel create and edit it. The `schedule` column goes.
+
+- **The sync first, then its schedule.** Creating a sync creates its output dataset at once, empty, and publishes its
+  recipe (`SyncService.create`), so the schedule has a dataset to target before the sync has ever run.
+- **The sync dialog's Schedule step is Forge's Trigger step**, with a third choice, "Only when I run it". Its fields
+  move out of `ForgeSDK/dialogs/schedule-dialogs.tsx` into a component in `ForgeSDK/ui/`, which both wizards render.
+  The rest of Forge's wizard doesn't apply: the sync decides the target, and its output the location.
+- **On Create** the dialog creates the sync, then, unless "Only when I run it" was chosen, a Forge schedule with that
+  trigger: target `manual` on the sync's `outputDatasetRid`, `forceBuild: true` (a sync's recipe reads no dataset, so
+  it would never be out of date), named after the sync, in its output's folder. Two saves: a failure between them
+  leaves the sync without a schedule, which its panel can add.
+- **Not a button opening Forge's dialog:** inside the Create Sync dialog there's no dataset yet to prefill it with, and
+  most of that wizard would be locked or hidden.
+- **The sync panel** lists the schedules on its dataset (`Forge.API.Schedule.list({ resourceRid })`), and adds,
+  edits, pauses, resumes and runs them through Forge's API; Data Connection stores nothing about them. An edit there
+  shows the Trigger step only: Forge's edit dialog also shows Target, which would let it point away from the sync's
+  dataset. Its run history is that dataset's builds, as now.
+- **The schedule knows the dataset, not the sync.** That holds while a sync keeps its dataset, which it does today: the
+  dataset is created with the sync, and nothing edits a sync. An edit that points a sync at another dataset will have
+  to move its schedules' targets with it; left alone, they fire a recipe the source no longer publishes there.
+- Dropping the column isn't additive, and the dev database is shared, so it needs a word before it's run.
+- `SyncRepository.listScheduled` goes with it. (The system worker it was written for is gone.)
 
 ### Who a run acts as
 
