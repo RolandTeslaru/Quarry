@@ -181,7 +181,7 @@ describe('durable queues', () => {
         it('sends what was never sent', async () => {
             await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
 
-            expect(await durableQueues.sweep()).toBeGreaterThanOrEqual(1);
+            expect((await durableQueues.sweep()).relayed).toBeGreaterThanOrEqual(1);
             expect(await getWaiting()).toEqual(['a']);
         });
 

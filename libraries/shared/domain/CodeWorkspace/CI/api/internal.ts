@@ -49,15 +49,6 @@ export namespace Internal {
             export type Request = z.infer<typeof Request>
             export type Input   = z.input<typeof Request>
         }
-
-        /** The system worker's timer: fail silent runs, schedule what's waiting. */
-        export namespace Sweep {
-            export const Response = z.object({
-                failed:    z.number().int(),
-                scheduled: z.number().int(),
-            })
-            export type Response = z.infer<typeof Response>
-        }
     }
 
     export async function startCheckRun(api: AxiosInstance, rid: CheckRunD.Rid): Promise<CheckRun.Start.Response> {
@@ -73,10 +64,5 @@ export namespace Internal {
     export async function finishCheckRun(api: AxiosInstance, rid: CheckRunD.Rid, req: CheckRun.Finish.Input): Promise<CheckRun.Response> {
         const { data } = await api.post(`/api/internal/code-workspaces/check-runs/${rid}/finish`, req)
         return CheckRun.Response.parse(data)
-    }
-
-    export async function sweepCheckRuns(api: AxiosInstance): Promise<CheckRun.Sweep.Response> {
-        const { data } = await api.post("/api/internal/code-workspaces/check-runs/sweep")
-        return CheckRun.Sweep.Response.parse(data)
     }
 }

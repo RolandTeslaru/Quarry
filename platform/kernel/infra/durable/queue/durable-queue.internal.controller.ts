@@ -8,7 +8,7 @@ import { OutboxRepository } from '../outbox/outbox.repository';
 
 import API = Durable.Queue.API;
 
-/** Workers only (`/api/internal/durable-queues/…`, service token): the sweep's minute, and acks from consumers without a take step. */
+/** Workers only (`/api/internal/durable-queues/…`, service token): acks from consumers without a take step. */
 @Internal()
 @Controller('internal/durable-queues')
 export class DurableQueueInternalController {
@@ -17,12 +17,6 @@ export class DurableQueueInternalController {
         private readonly durableQueues: DurableQueues,
         private readonly outbox:        OutboxRepository,
     ) {}
-
-    @Post('sweep')
-    @HttpCode(200)
-    public async sweep(): Promise<API.Sweep.Response> {
-        return { relayed: await this.durableQueues.sweep() };
-    }
 
     @Post(':name/ack')
     @HttpCode(204)

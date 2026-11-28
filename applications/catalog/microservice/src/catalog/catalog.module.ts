@@ -4,7 +4,6 @@ import { TransactionModule } from '../transaction/transaction.module';
 import { CatalogService } from './catalog.service';
 import { DatasetRepository } from './dataset.repository';
 import { CatalogController } from './controllers/http.controller';
-import { CatalogInternalController } from './controllers/internal-http.controller';
 
 /**
  * The Catalog application: datasets, their storage and DuckDB. Other applications import this module and
@@ -12,11 +11,7 @@ import { CatalogInternalController } from './controllers/internal-http.controlle
  */
 @Module({
     imports:     [LibraryModule, TransactionModule],
-    controllers: [
-        CatalogController,
-        // /api/internal/… — service token only, for the system worker
-        CatalogInternalController,
-    ],
+    controllers: [CatalogController],
     providers:   [CatalogService, DatasetRepository],
     exports:     [CatalogService],
 })
