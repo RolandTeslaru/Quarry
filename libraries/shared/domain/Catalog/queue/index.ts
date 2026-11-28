@@ -8,13 +8,13 @@ import { Foundations } from "../../Foundations"
  */
 export namespace Queue {
 
-    /** Aborts stale open transactions and deletes the files of aborted ones. Singleton, system worker. */
-    export namespace StorageGc {
+    /** Aborts stale open transactions and deletes the files of aborted ones from the Lake. Singleton, system worker. */
+    export namespace LakeGc {
         export const Result = z.object({ aborted: z.number().int(), filesDeleted: z.number().int() })
         export type  Result = z.infer<typeof Result>
 
         export const Definition = Foundations.Queue.define({
-            name:    "catalog.storage-gc",
+            name:    "catalog.lake-gc",
             job:     z.object({}),
             result:  Result, 
             options: { removeOnComplete: 50, removeOnFail: 50 },

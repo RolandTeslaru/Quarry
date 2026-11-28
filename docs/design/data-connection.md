@@ -89,7 +89,7 @@ Three packages, three processes, and a strict split:
 |---|---|---|---|
 | **server** | `SourceService`, `SyncService`, `SyncRunService` + their controllers: sources, syncs, enqueue runs, ask for probes — and the **run lifecycle** behind `/api/internal/…` (start, heartbeat, complete, fail, reap, scheduled syncs) | **yes — the only one** | stores them encrypted (Keychain); decrypts only to reveal |
 | **data-connection-worker** | `src/processors.ts`: `SyncProcessor` (one run), `SourceProbeProcessor`; `src/infra.ts` (DuckDB, `SourceRuntimes` — decrypts the credential, the server client) | no | **decrypts them for runs and probes** |
-| **system-worker** | `src/processors.ts`: `SyncReaperProcessor`, `Schedules` (reconcile on boot) — plus Catalog's outbox relay and storage GC | no | no |
+| **system-worker** | `src/processors.ts`: `SyncReaperProcessor`, `Schedules` (reconcile on boot) — plus Catalog's outbox relay and Lake GC | no | no |
 
 The **Data Connection worker is the only process that reaches source systems**, and it **never touches Postgres**: everything about a run's rows, its dataset transaction and its permissions is a call to the server (`DataConnection.API.Internal`, service token `QUARRY_INTERNAL_TOKEN`).
 
@@ -187,7 +187,7 @@ The server decides, at every step: it loads the sync as `SELF`, then acts as a *
 | 5 | `POST …/:runRid/complete` `{ rowCount, state, schema, rowCounts }` | **List the prefix itself** (so nothing outside it can be registered), `registerChanges`, `commit(schema)`, mark the run succeeded |
 | ✗ | Any failure: `POST …/:runRid/fail` `{ message }`, rethrow | Abort the transaction, fail the run (as `SELF`) |
 
-BullMQ retries a failed job (3 attempts, exponential from 30 s); each attempt is a new run. The previous view stays current; storage GC deletes the aborted files.
+BullMQ retries a failed job (3 attempts, exponential from 30 s); each attempt is a new run. The previous view stays current; Lake GC deletes the aborted files.
 
 If the output dataset (or its folder) is trashed mid-run, `registerChanges`/`commit` return 404 and the run fails and aborts ([catalog.md §3](catalog.md#3-the-write-protocol)).
 

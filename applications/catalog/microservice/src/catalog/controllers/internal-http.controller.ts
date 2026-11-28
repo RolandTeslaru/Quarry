@@ -13,9 +13,9 @@ export class CatalogInternalController {
 
     constructor(private readonly catalog: CatalogService) {}
 
-    @Post('storage-gc')
+    @Post('lake-gc')
     @HttpCode(200)
-    storageGc(@Body(new ZodPipe(API.Internal.StorageGc.Request)) body: API.Internal.StorageGc.Request): Promise<API.Internal.StorageGc.Response> {
-        return this.catalog.storageGc(body.staleOpenHours, body.sweepAbortedDays);
+    lakeGc(@Body(new ZodPipe(API.Internal.LakeGc.Request)) body: API.Internal.LakeGc.Request): Promise<API.Internal.LakeGc.Response> {
+        return this.catalog.lakeGc(body.staleOpenHours, body.sweepAbortedDays);
     }
 }

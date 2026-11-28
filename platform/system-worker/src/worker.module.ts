@@ -6,7 +6,7 @@ import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { AuditRecordProcessor } from './processors/audit-record.processor';
 import { CodeWorkspaceCheckSweepProcessor } from './processors/code-workspace-check-sweep.processor';
 import { DurableQueueSweepProcessor } from './processors/durable-queue-sweep.processor';
-import { StorageGcProcessor } from './processors/storage-gc.processor';
+import { LakeGcProcessor } from './processors/lake-gc.processor';
 import { Schedules } from './schedules';
 
 import CI = CodeWorkspace.CI;
@@ -15,7 +15,7 @@ import CI = CodeWorkspace.CI;
 @Controller('health')
 export class HealthController {
 
-    constructor(@InjectQueue(Catalog.Queue.StorageGc.Definition.name) private readonly queue: Queue) {}
+    constructor(@InjectQueue(Catalog.Queue.LakeGc.Definition.name) private readonly queue: Queue) {}
 
     @Get()
     async health() {
@@ -35,7 +35,7 @@ export class HealthController {
 }
 
 /**
- * The system worker: housekeeping on a schedule — storage GC,
+ * The system worker: housekeeping on a schedule — Lake GC,
  * stuck-run reaper, sync schedule reconcile, Code Workspaces'
  * check sweep, the durable queues' sweep — and storing audit records
  * (audit.record, from every server's outbox). No database: each job's
@@ -45,12 +45,12 @@ export class HealthController {
     imports: [
         BullModule.forRootAsync({ useFactory: () => ({ connection: redisConnection(), prefix: QUEUE_PREFIX }) }),
         BullModule.registerQueue(
-            { name: Catalog.Queue.StorageGc.Definition.name },
+            { name: Catalog.Queue.LakeGc.Definition.name },
             { name: CI.Queue.CheckSweep.Definition.name },
             { name: Durable.Queue.Sweep.Definition.name },
         ),
     ],
     controllers: [HealthController],
-    providers:   [AuditRecordProcessor, StorageGcProcessor, CodeWorkspaceCheckSweepProcessor, DurableQueueSweepProcessor, Schedules],
+    providers:   [AuditRecordProcessor, LakeGcProcessor, CodeWorkspaceCheckSweepProcessor, DurableQueueSweepProcessor, Schedules],
 })
 export class WorkerModule {}

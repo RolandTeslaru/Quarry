@@ -48,7 +48,7 @@ interface StoredUpload {
  * is CatalogService's.
  *
  * Writers only ever add files. Nothing here deletes bytes: a `remove` only
- * drops a logical path from the view, and storage GC alone deletes objects.
+ * drops a logical path from the view, and Lake GC alone deletes objects.
  *
  * A transaction is always addressed through its dataset (datasetRid, then
  * transactionRid): RLS needs write on that dataset for every step, and

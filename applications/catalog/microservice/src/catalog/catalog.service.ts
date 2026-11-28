@@ -384,8 +384,8 @@ export class CatalogService {
      * storage prefix of every transaction aborted in the last `sweepAbortedDays`
      * (idempotent — an already-swept prefix lists empty).
      */
-    async storageGc(staleOpenHours: number, sweepAbortedDays: number): Promise<{ aborted: number; filesDeleted: number }> {
-        const self = Principal.SELF('catalog.storageGc');
+    async lakeGc(staleOpenHours: number, sweepAbortedDays: number): Promise<{ aborted: number; filesDeleted: number }> {
+        const self = Principal.SELF('catalog.lakeGc');
         const aborted = await this.transaction.abortStale(self, staleOpenHours);
         const sweep = await this.transaction.getRecentlyAborted(self, sweepAbortedDays);
 
