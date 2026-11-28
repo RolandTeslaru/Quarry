@@ -49,7 +49,7 @@ points to. Written 2026-10-18.
 |---|---|
 | Tenancy | Silo: one deployment = one workspace. No tenant columns. An `identity.user` row = workspace member. |
 | Shape | Five packages: `shared` (domain, zod namespaces, API + queue contracts) · `integrations` (per external system: definition.ts + runtime.ts) · `server` (the CRUD backend — the **only** package with database access) · `data-connection-worker` · `system-worker` (both own packages, never import the server; they call `/api/internal/…` with a service token). One image. |
-| Processes | `server` (HTTP, runs migrations on boot, `/api/internal/…` for workers) · `data-connection-worker` (only process with source-system access + DuckDB; decrypts Keychain credentials it receives encrypted; no DB; runs syncs and `source-probe` test/explore) · `system-worker` (no DB; outbox relay, storage GC, reaper, schedule reconcile via `/internal`). |
+| Processes | `server` (HTTP, runs migrations on boot, `/api/internal/…` for workers) · `data-connection-worker` (only process with source-system access + DuckDB; decrypts Keychain credentials it receives encrypted; no DB; runs syncs and `source-probe` test/explore) · `system-worker` (no DB; outbox relay, Lake GC, reaper, schedule reconcile via `/internal`). |
 | Database | One Postgres DB, **one schema per service**: `foundations` (the `rid` domain type; migrated first), `identity`, `library`, `gatekeeper`, `keychain`, `catalog`, `data_connection`. Cross-schema FKs only to foundation tables (`identity.*`, `library.resource`). |
 | Migrations | `.sql` files, `migrations/<schema>/001_initial.sql`, one Kysely Migrator per schema. `docs/design/database.md` is the DDL source of truth. |
 | Auth | GoTrue (own `gotrue` database) for authentication; API verifies JWTs locally with jose. First verified login matching `QUARRY_BOOTSTRAP_ADMIN_EMAIL` becomes admin. |
@@ -168,7 +168,7 @@ export class DatasetRepository extends Repository(CatalogDB.database) {
             ├── Identity/        users, groups, /me
             ├── Library/         resource.repository (insert: every library row) · ensure-resource · library.service — liveness in db/liveness.ts
             ├── Gatekeeper/      gatekeeper.service · grant.repository (effective_ranks SQL fn) · security-gate · request-memo
-            ├── Catalog/         dataset.repository · transaction/ · outbox/ · internal.controller (outbox, storage-gc)
+            ├── Catalog/         dataset.repository · transaction/ · outbox/ · internal.controller (outbox, lake-gc)
             └── DataConnection/  controller · internal.controller · service · module · repository (.source · .sync · .run)
 ```
 

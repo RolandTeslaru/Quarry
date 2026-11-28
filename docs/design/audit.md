@@ -24,7 +24,7 @@ Recents are not a table of their own: they are a query over the events (§5).
 
 Not recorded:
 
-- **Service principals** (`Principal.SELF`) — the system's own housekeeping: outbox relay, storage GC, reaper. No user, no access.
+- **Service principals** (`Principal.SELF`) — the system's own housekeeping: outbox relay, Lake GC, reaper. No user, no access.
 - **Discover** — listings (`children`, Keychain's credential list, Data Connection's home). A folder listing checks every child; recording each would bury the events that matter. Opening one of them is recorded.
 
 ---

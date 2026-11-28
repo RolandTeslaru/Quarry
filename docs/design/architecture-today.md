@@ -211,9 +211,9 @@ Two roles, one connection pool (`db/pool.ts`):
 | `data-connection.sync-reaper` | system worker, every 2 min | system worker → `/internal` reap |
 | `code-workspace.check-sweep` | system worker, every minute | system worker → `/internal` sweep (fail silent check runs) |
 | `durable-queue.sweep` | system worker, every minute | system worker → `/internal` (re-send unacknowledged outbox messages) |
-| `catalog.storage-gc` | system worker, hourly | system worker → `/internal` storage GC |
+| `catalog.lake-gc` | system worker, hourly | system worker → `/internal` Lake GC |
 
-**What each worker asks the server** (`/api/internal/…` unless noted): Code Workspace worker — session credentials, check run start / report step / finish · Data Connection worker — run start / heartbeat / complete / fail · System worker — reap runs, sweep check runs, durable-queue sweep, storage GC · ForgeAgent — `/api/forge-agent/jobs/:rid/claim`, `heartbeat`, `finish`.
+**What each worker asks the server** (`/api/internal/…` unless noted): Code Workspace worker — session credentials, check run start / report step / finish · Data Connection worker — run start / heartbeat / complete / fail · System worker — reap runs, sweep check runs, durable-queue sweep, Lake GC · ForgeAgent — `/api/forge-agent/jobs/:rid/claim`, `heartbeat`, `finish`.
 
 ## 10. Realtime
 

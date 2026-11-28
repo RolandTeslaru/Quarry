@@ -5,15 +5,15 @@ import type { AxiosInstance } from "axios"
 export namespace Internal {
 
     /** Abort transactions open longer than `staleOpenHours`; delete the files of those aborted in the last `sweepAbortedDays`. */
-    export namespace StorageGc {
+    export namespace LakeGc {
         export const Request  = z.object({ staleOpenHours: z.number().int().positive(), sweepAbortedDays: z.number().int().positive() })
         export type  Request  = z.infer<typeof Request>
         export const Response = z.object({ aborted: z.number().int(), filesDeleted: z.number().int() })
         export type  Response = z.infer<typeof Response>
     }
 
-    export async function storageGc(api: AxiosInstance, req: StorageGc.Request): Promise<StorageGc.Response> {
-        const { data } = await api.post("/api/internal/storage-gc", req)
-        return StorageGc.Response.parse(data)
+    export async function lakeGc(api: AxiosInstance, req: LakeGc.Request): Promise<LakeGc.Response> {
+        const { data } = await api.post("/api/internal/lake-gc", req)
+        return LakeGc.Response.parse(data)
     }
 }
