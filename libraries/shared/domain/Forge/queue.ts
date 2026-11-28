@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { Job as JobD } from "./Job"
+import { Schedule as ScheduleD } from "./Schedule"
 
 /**
  * Forge's background-job contracts. The server produces (through the durable
@@ -27,5 +28,20 @@ export namespace Queue {
         })
 
         export const getQueueJobId = (job: Job): string => `${job.jobRid}_${job.attempt}`
+    }
+
+    /** A time schedule's firing, added by its BullMQ job scheduler (id: the schedule's RID). Produced and consumed by the server. */
+    export namespace FireSchedule {
+        export const Job = z.object({ scheduleRid: ScheduleD.Rid })
+        export type  Job = z.infer<typeof Job>
+
+        export const Result = z.object({})
+
+        export const Definition = Foundations.Queue.define({
+            name:    "forge.fire-schedule",
+            job:     Job,
+            result:  Result,
+            options: { removeOnComplete: 1000, removeOnFail: 1000 },
+        })
     }
 }

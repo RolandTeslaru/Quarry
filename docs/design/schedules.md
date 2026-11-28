@@ -1,6 +1,6 @@
 # Schedules
 
-**Status:** designed 2026-11-28, not built. Supersedes the "schedule model" open question in [transforms.md](transforms.md) §9 and
+**Status:** designed and built 2026-11-28: the model, the API, both triggers and the reload. Not built: any UI, and syncs' move (§8). Supersedes the "schedule model" open question in [transforms.md](transforms.md) §9 and
 the sync cron in [data-connection.md](data-connection.md).
 
 A **schedule** starts a Forge build on its own: at set times, or when a dataset is updated or built. It's a **resource**,
@@ -28,7 +28,7 @@ builds whatever is stale between the raw datasets and `weekly_report`; if nothin
 | **Schedule** | The resource: a trigger, a target, build options and an owner. |
 | **Trigger** | When it fires: a **time trigger** (cron) or an **event trigger** (datasets updated or built). |
 | **Target** | What it builds: a Forge build target, as `POST /api/forge/builds` takes it. |
-| **Firing** | One time the trigger matched. A firing starts a build, or is skipped and says why. |
+| **Firing** | One time the trigger matched. A firing starts a build, or fails and says why. |
 | **Owner** | Who the builds run as. The creator, to start with. |
 
 ## 3. The model
@@ -42,7 +42,7 @@ Forge.Schedule = {
     failureStrategy: Forge.Build.FailureStrategy     // { onJobFailure, jobRetryCount }, as a build's
     ownerRid:     User.Rid                           // its builds run as them
     paused:       boolean
-    lastFiring:   { at, outcome: 'started' | 'skipped' | 'failed', buildRid | null, message | null } | null
+    lastFiring:   { at, outcome: 'started' | 'failed', buildRid | null, message | null } | null
 }
 
 Trigger =
@@ -93,31 +93,36 @@ With several datasets it fires when **any** of them matches. "All of them since 
 ## 5. Firing
 
 **Time.** One BullMQ job scheduler per schedule that isn't paused: id = the schedule's RID, its cron and time zone, on a
-plain queue, `forge.schedule-fire`. Timers don't need a durable queue ([durable-queues.md](durable-queues.md)). Saving,
-pausing, resuming and trashing a schedule upsert or remove its scheduler after the commit. On boot the server
-reconciles: it upserts every active time schedule and removes every scheduler id it doesn't know, which heals a wiped
-Redis.
+plain queue, `forge.fire-schedule`. Timers don't need a durable queue ([durable-queues.md](durable-queues.md)). Saving,
+pausing, resuming and trashing a schedule upsert or remove its scheduler after the commit.
 
-**Events.** A durable event listener in Forge, `Forge.EventListener.ScheduleTriggers`, takes both `DatasetUpdated` and
-`JobSucceeded`. For each it looks up the active schedules with that event on that dataset, through
-`forge.schedule_trigger_dataset`, and fires each one. It acks once handled, like Holocron's listeners.
+Postgres is the truth; Redis only holds the timers, and it runs without persistence. So the server **reloads** them from
+`forge.schedule`: it upserts every active time schedule (the same id again changes nothing) and removes every scheduler
+id it doesn't know. It reloads **on boot** and **whenever its Redis connection comes back** (ioredis's `ready` after a
+reconnect), so a Redis restart under a running server loses its schedules only until the reconnect. A firing due while
+Redis was down isn't run afterwards.
+
+**Events.** Two durable event listeners in Forge: `Forge.EventListener.ScheduleDatasetUpdated` takes Catalog's
+`DatasetUpdated`, and `ScheduleJobSucceeded` Forge's own `JobSucceeded`, whose job's recipe names the datasets it wrote.
+Each looks up the active schedules with that event on those datasets (a GIN index on the trigger's `datasetRids`) and
+fires each one once. It acks once handled, like Holocron's listeners.
 
 **A firing**, for either kind:
 
-1. Load the schedule; a paused or trashed one does nothing.
-2. Start a build as its owner: `initializeBuild` with its target and options, and `scheduleRid` set.
+1. Load the schedule. A paused one has no timer and isn't looked up for events.
+2. Start a build as its owner (`Principal.delegate(owner, 'schedule:<rid>')`): `initializeBuild` with its target and
+   options, and `scheduleRid` set. **Run now** starts it as the caller instead.
 3. Record the outcome on `lastFiring`:
 
 | Outcome | When |
 | --- | --- |
-| `started` | the build was created; `buildRid` points at it |
-| `skipped` | a build of the same outputs is still running (Forge's output lock refuses it), or nothing is stale |
-| `failed` | anything else, with the message: a lost permission, a target with no recipe |
+| `started` | the build was created; `buildRid` points at it. With nothing stale it has no jobs and succeeds at once |
+| `failed` | the build wasn't started, with Forge's message: "Already being built: …" while a build holds its outputs, a lost permission, a target with no recipe |
 
-A skipped firing isn't queued: the next one tries again.
+A failed firing isn't queued: the next one tries again.
 
-"Nothing is stale" depends on a Forge fix: an unforced build whose plan ends up empty returns a 500 today
-([test-repair.md](test-repair.md), the `build-targets` skip). Firing needs it to come back as "nothing to build".
+A trashed schedule's timer stays in Redis until the next reload; its firings fail with a 404, logged, and record
+nothing.
 
 **Loops.** A schedule triggered by `tools` that also builds `tools` would fire itself forever. Saving refuses an event
 trigger on a dataset the target names. When firing, an event caused by a build the schedule itself started (the
@@ -129,11 +134,10 @@ In `forge/` (new migration):
 
 | Table | Columns |
 | --- | --- |
-| `forge.schedule` | `rid` (→ `library.resource`), `trigger` jsonb, `target` jsonb, `force_build`, `failure_strategy` jsonb, `owner_rid` (→ `identity.user`), `paused`, `last_fired_at`, `last_outcome`, `last_build_rid`, `last_message` |
-| `forge.schedule_trigger_dataset` | `schedule_rid`, `dataset_rid`, `event`: the event triggers' datasets, for the listener's lookup; replaced on every save |
+| `forge.schedule` | `rid` (→ `library.resource`), `trigger` jsonb, `target` jsonb, `force_build`, `failure_strategy` jsonb, `owner_rid` (→ `identity.user`), `paused`, `last_firing` jsonb. GIN indexes on `trigger -> 'datasetRids'` and `target -> 'resourceRids'`, for the listeners and the list by resource |
 | `forge.build.schedule_rid` | new, nullable: the schedule that started the build |
 
-A schedule's history is its builds (`forge.build where schedule_rid = …`), plus its last firing for one that was skipped.
+A schedule's history is its builds (`forge.build where schedule_rid = …`), plus its last firing for one that failed.
 
 ## 7. API
 

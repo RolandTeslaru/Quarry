@@ -134,6 +134,9 @@ export namespace Build {
     export const Status = z.enum(["running", "succeeded", "failed", "canceled"])
     export type  Status = z.infer<typeof Status>
 
+    // Schedule.Rid, generated here: Schedule imports Build.
+    const ScheduleRid = Foundations.Rid.generateSchema("forge", "schedule")
+
     export const Schema = z.object({
         rid:              Rid,
         branch:           Foundations.Branch,
@@ -144,6 +147,7 @@ export namespace Build {
         failureStrategy:  FailureStrategy.Schema,
         status:           Status,
         createdBy:        User.Rid.nullable(),          // null = the system
+        scheduleRid:      ScheduleRid.nullable(),       // the schedule that started it; null: started by hand
         createdAt:        z.coerce.date(),
         finishedAt:       z.coerce.date().nullable(),
     })

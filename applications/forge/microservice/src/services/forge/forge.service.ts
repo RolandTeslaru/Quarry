@@ -60,8 +60,12 @@ export class ForgeService {
 
 
 
-    // Needs write on every output and read on every input.
-    public async initializeBuild(principal: Principal, request: API.CreateBuild.Request): Promise<API.CreateBuild.Response> {
+    // Needs write on every output and read on every input. A schedule's firing names it: its build says which started it.
+    public async initializeBuild(
+        principal:   Principal,
+        request:     API.CreateBuild.Request,
+        scheduleRid: Forge.Schedule.Rid | null = null,
+    ): Promise<API.CreateBuild.Response> {
 
         const { branch, fallbackBranches, target, forceBuild, failureStrategy } = request;
         const branches = [branch, ...fallbackBranches];
@@ -87,7 +91,7 @@ export class ForgeService {
 
         const created = await this.repository.initializeBuild(
             principal,
-            { rid: buildRid, branch, fallbackBranches, target, plan, forceBuild, failureStrategy },
+            { rid: buildRid, branch, fallbackBranches, target, plan, forceBuild, failureStrategy, scheduleRid },
             jobs,
             writers,
         );

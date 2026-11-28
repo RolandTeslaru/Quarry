@@ -15,6 +15,7 @@ const RESOURCE_ICONS: Record<Library.Resource.Type, IconName> = {
     'object-type': 'cube',
     'link-type': 'link',
     'action-type': 'send-message',
+    schedule: 'time',
 }
 
 export function resourceIcon(type: Library.Resource.Type): IconName {

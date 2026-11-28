@@ -3,7 +3,7 @@ import { Dataset, Forge, Foundations, Gatekeeper, Identity, Library } from '@qua
 import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
-import type { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
+import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 
 /** The `forge` schema: recipes, builds, jobs, and the locks on what builds write. */
 export namespace ForgeDB {
@@ -73,6 +73,7 @@ export namespace ForgeDB {
             failure_strategy:  Forge.Build.FailureStrategy.Schema,
             status:            Forge.Build.Status,
             created_by:        Identity.User.Rid.nullable(),
+            schedule_rid:      Forge.Schedule.Rid.nullable(),
             created_at:        z.date(),
             finished_at:       z.date().nullable(),
         });
@@ -88,6 +89,7 @@ export namespace ForgeDB {
             failureStrategy:  row.failure_strategy,
             status:           row.status,
             createdBy:        row.created_by,
+            scheduleRid:      row.schedule_rid,
             createdAt:        row.created_at,
             finishedAt:       row.finished_at,
         });
@@ -124,6 +126,45 @@ export namespace ForgeDB {
         });
     }
 
+    export namespace Schedule {
+        export const Row = z.object({
+            rid:              Forge.Schedule.Rid,
+            type:             z.literal('schedule'),
+            trigger:          Forge.Schedule.Trigger.Schema,
+            target:           Forge.Build.Target,
+            force_build:      z.boolean(),
+            failure_strategy: Forge.Build.FailureStrategy.Schema,
+            owner_rid:        Identity.User.Rid,
+            paused:           z.boolean(),
+            last_firing:      Forge.Schedule.Firing.Schema.nullable(),
+        });
+        export type Row = z.infer<typeof Row>;
+
+        export const toDomain = (row: Row, resource: LibraryDB.Resource.Row) => Forge.Schedule.Schema.parse({
+            ...LibraryDB.Resource.toBase(resource),
+            trigger:         row.trigger,
+            target:          row.target,
+            forceBuild:      row.force_build,
+            failureStrategy: row.failure_strategy,
+            ownerRid:        row.owner_rid,
+            paused:          row.paused,
+            lastFiring:      row.last_firing,
+        });
+
+        /** A schedule as reads select it: joined with its library row. */
+        export type Joined = LibraryDB.Resource.Row & Omit<Row, 'rid' | 'type'>;
+
+        export const fromJoined = (joined: Joined) => {
+            const { trigger, target, force_build, failure_strategy, owner_rid, paused, last_firing, ...resource } = joined;
+
+            return toDomain({
+                rid:  resource.rid as Forge.Schedule.Rid,
+                type: 'schedule',
+                trigger, target, force_build, failure_strategy, owner_rid, paused, last_firing,
+            }, resource);
+        };
+    }
+
     export namespace OutputLock {
         export const Row = z.object({
             resource_rid: Library.Resource.Rid,
@@ -139,7 +180,8 @@ export namespace ForgeDB {
         'forge.recipe_input_dataset':  Table<typeof RecipeInputDataset.Row>;
         'forge.recipe_output':         Table<typeof RecipeOutput.Row>;
         'forge.current_recipe':        Table<typeof CurrentRecipe.Row>;
-        'forge.build':                   Table<typeof Build.Row, 'fallback_branches' | 'force_build' | 'status' | 'created_at' | 'finished_at'>;
+        'forge.schedule':                Table<typeof Schedule.Row, 'type' | 'paused' | 'last_firing'>;
+        'forge.build':                   Table<typeof Build.Row, 'fallback_branches' | 'force_build' | 'status' | 'schedule_rid' | 'created_at' | 'finished_at'>;
         'forge.job':                     Table<typeof Job.Row, 'status' | 'attempt' | 'failure' | 'inputs' | 'scheduled_at' | 'started_at' | 'heartbeat_at' | 'finished_at'>;
         'forge.output_lock':             Table<typeof OutputLock.Row>;
     }

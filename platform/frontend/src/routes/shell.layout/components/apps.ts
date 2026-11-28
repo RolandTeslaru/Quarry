@@ -50,6 +50,7 @@ export const RESOURCE_TYPE_LABELS: Record<Library.Resource.Type, string> = {
     'object-type':         'Object type',
     'link-type':           'Link type',
     'action-type':         'Action type',
+    'schedule':            'Schedule',
 }
 
 type Tint = `--color-${string}`

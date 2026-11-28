@@ -26,6 +26,7 @@ export class BuildRepository extends Repository(ForgeDB.database) {
                 force_build:       build.forceBuild,
                 failure_strategy:  json(build.failureStrategy),
                 created_by:        Principal.actorOf(principal),
+                schedule_rid:      build.scheduleRid,
             })
             .execute();
     }
@@ -41,9 +42,9 @@ export class BuildRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Build.toDomain(row) : null;
     }
 
-    /** Newest first; with a resource, only builds targeting it. */
+    /** Newest first; with a resource, only builds targeting it; with a schedule, only those it started. */
     @Transactional()
-    public async list(principal: Principal, filter: { resourceRid?: Library.Resource.Rid; limit: number }): Promise<Forge.Build[]> {
+    public async list(principal: Principal, filter: Forge.API.ListBuilds.Query): Promise<Forge.Build[]> {
         let query = this.trx
             .selectFrom('forge.build')
             .selectAll()
@@ -52,6 +53,9 @@ export class BuildRepository extends Repository(ForgeDB.database) {
 
         if (filter.resourceRid)
             query = query.where(sql<boolean>`target -> 'resourceRids' ? ${filter.resourceRid}`);
+
+        if (filter.scheduleRid)
+            query = query.where('schedule_rid', '=', filter.scheduleRid);
 
         const rows = await query.execute();
 
