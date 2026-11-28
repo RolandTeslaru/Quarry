@@ -64,10 +64,13 @@ createSDKDecorator.list = function (): string[] {
     return [...registry.keys()]
 }
 
-/** Calls `cleanup()` on every resolved SDK. */
-createSDKDecorator.cleanup = function (): void {
-    for (const instance of instances.values())
-        (instance as Cleanable).cleanup?.()
+/** Calls `cleanup()` on every resolved SDK but those named in `except`: one never resolved has nothing to clean. */
+createSDKDecorator.cleanup = function (options: { except?: string[] } = {}): void {
+    const except = new Set(options.except)
+
+    for (const [name, instance] of instances)
+        if (!except.has(name))
+            (instance as Cleanable).cleanup?.()
 }
 
 export const SDK = createSDKDecorator

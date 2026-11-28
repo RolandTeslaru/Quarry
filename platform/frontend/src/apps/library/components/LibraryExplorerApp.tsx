@@ -134,9 +134,9 @@ interface FilesTabProps {
 /** The projects as cards; inside a project, the open folder's items. */
 function FilesTab({ cwd }: FilesTabProps) {
     if (cwd === null)
-        return <ProjectCards className='px-6 pb-6' />
+        return <ProjectCards className='px-6 pt-4 pb-6' />
 
-    return <LibraryExplorer.View className='px-6 pb-6' />
+    return <LibraryExplorer.View className='px-6 pt-4 pb-6' />
 }
 
 interface PlaceholderTabProps {
@@ -147,7 +147,7 @@ interface PlaceholderTabProps {
 /** A section that isn't built yet. */
 function PlaceholderTab({ icon, title }: PlaceholderTabProps) {
     return (
-        <div className='px-6 pb-6'>
+        <div className='px-6 pt-4 pb-6'>
             <Empty icon={icon} title={title} description='Files from cloud storage will show up here.' />
         </div>
     )
