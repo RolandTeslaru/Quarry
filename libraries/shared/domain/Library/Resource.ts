@@ -7,7 +7,7 @@ import { User } from "../Identity/User"
 export namespace Resource {
 
     /** Mirrors library.resource_type. */
-    export const Type = z.enum(["project", "folder", "dataset", "source", "credential", "workspace", "lineage-exploration", "object-type", "link-type", "action-type"])
+    export const Type = z.enum(["project", "folder", "dataset", "source", "credential", "workspace", "lineage-exploration", "object-type", "link-type", "action-type", "schedule"])
     export type  Type = z.infer<typeof Type>
 
     export const CONTAINERS: readonly Type[] = ["project", "folder"]
