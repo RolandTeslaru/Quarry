@@ -7,6 +7,7 @@ import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { ObjectTypeModule } from '../object-type/object-type.module';
+import { LinkTypeModule } from '../link-type/link-type.module';
 import { HolocronService } from './holocron.service';
 import { ObjectTypeMethods } from './methods/holocron-object-type.methods.service';
 import { HolocronController } from './controllers/http.controller';
@@ -27,7 +28,7 @@ import { TabularIndexRepository } from './object-database/tabular/tabular-index.
 /** Holocron: the ontology's object storage — where its objects are indexed, and later read from. Indexes object types' definitions. */
 @Module({
     imports:     [
-        forwardRef(() => ObjectTypeModule), CatalogModule, CodeWorkspaceModule, ForgeModule, LibraryModule,
+        forwardRef(() => ObjectTypeModule), forwardRef(() => LinkTypeModule), CatalogModule, CodeWorkspaceModule, ForgeModule, LibraryModule,
         // the durable events it listens to: their queues, relayed and swept, and consumed here (listeners/)
         DurableModule.registerQueue(
             Holocron.EventListener.RecipeChanged,

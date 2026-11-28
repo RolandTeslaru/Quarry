@@ -92,7 +92,7 @@ describe('generations and their edits', () => {
         for (const { id, name, status, age } of rows)
             await sql`insert into ${sql.id('objects', opened.table)} (id, name, status, age) values (${id}, ${name}, ${status}, ${age})`.execute(index);
 
-        await objectDatabase.commitGeneration(objectType, opened.lease, { datasetRid: people, sequence: 1 as Dataset.Sequence }, getCatchUpEdits);
+        await objectDatabase.commitGeneration(objectType, opened.lease, { datasetRid: people, sequence: 1 as Dataset.Sequence }, [], getCatchUpEdits);
 
         return opened;
     };

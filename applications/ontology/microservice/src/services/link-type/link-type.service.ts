@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
@@ -18,6 +18,7 @@ export class LinkTypeService {
     constructor(
         private readonly gatekeeper:  GatekeeperService,
         private readonly repository:  LinkTypeRepository,
+        @Inject(forwardRef(() => ObjectTypeService))
         private readonly objectTypes: ObjectTypeService,
         private readonly catalog:     CatalogService,
     ) {}
@@ -107,6 +108,20 @@ export class LinkTypeService {
         const linkTypes = await this.repository.listForObjectType(principal, objectTypeRid);
 
         return { linkTypes };
+    }
+
+    // The keys this object type's objects hold for its link types: a foreign key on its side, or an intermediary's two.
+    // As the system sees them, whoever's link types they are: what its index keeps Postgres indexes on.
+    async getKeyProperties(principal: Principal.Service, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.Property.ApiName[]> {
+
+        const linkTypes = await this.repository.listUsing(principal, objectTypeRid);
+        const keys      = new Set<Ontology.Property.ApiName>();
+
+        for (const linkType of linkTypes)
+            for (const property of Ontology.LinkType.getKeyProperties(linkType, objectTypeRid))
+                keys.add(property);
+
+        return [...keys];
     }
 
     /** What a definition is checked against: the object types it names that the principal can read, and its join dataset's schema. */

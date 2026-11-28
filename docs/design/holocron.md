@@ -226,7 +226,7 @@ database lands when the lock's transaction commits.
 |---|---|---|
 | **Open** | `POST …/:rid/generations/open` | An open generation still there was given up on (next paragraph): ended first. Then the type's next number (never reused, so it can skip one aborted), recorded as `open` with the job and a new **lease**; its empty table `ot_…_g<n>`, a column per property, keyed by the primary key; a login that may only `INSERT` into it, valid for 6 hours. Returns the connection and the lease |
 | **Load** | — | DuckDB attaches the index database with that login and runs one `INSERT … SELECT` from the merged dataset's Parquet (signed URLs) |
-| **Commit** | `POST …/:rid/generations/commit` `{ lease, source }` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), lookup indexes built (none yet: they come with link types' indexing), `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Once that's committed, every other table of the type dropped: the old one, and any a crash left |
+| **Commit** | `POST …/:rid/generations/commit` `{ lease, source }` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), a Postgres lookup index on each key its link types keep in its objects (a foreign key on its side, an intermediary's two: `LinkTypeService.getKeyProperties`), so following a link backwards is an index lookup, `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Once that's committed, every other table of the type dropped: the old one, and any a crash left |
 | **Abort** | `POST …/:rid/generations/abort` `{ lease }` | 409 unless the lease is the open generation's. The record `aborted`, its loader cut off, its table and login dropped. The live generation stays live. Works on a type trashed meanwhile |
 
 **An open generation an open finds** can only be left by a job Forge has given up on: the generation job's build
@@ -277,8 +277,9 @@ a type never indexed on the branch.
 
 ## 7. Known gaps
 
-- **Link types aren't indexed.** The index has a prefix for a join dataset's pairs, but nothing builds it, and no Postgres
-  lookup indexes are built for link keys yet.
+- **Join-dataset link types aren't indexed:** their pairs are a dataset of their own. The index reserves a prefix for
+  them (`lt_`), but which index serves link reads is undecided (the graph index loads join datasets directly).
+- **A link type created after a generation** gets its lookup index at the type's next rebuild, not at once.
 - **Which edits a generation holds** isn't recorded: only the `edits-<N>.parquet` file name says where its drain ended.
 - **A dead runtime's generation lingers** until the type's next open: nothing ends it sooner. Its login stops working
   after 6 hours.

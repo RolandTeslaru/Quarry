@@ -79,11 +79,13 @@ export class ObjectDatabaseService {
 
 
     // The catch-up edits are those its merged dataset lacks: made after its run drained the queue. Read under the
-    // family's lock, so none slips in between the read and the swap.
+    // family's lock, so none slips in between the read and the swap. The lookup columns get a Postgres index each: the
+    // keys its link types keep in its objects.
     public async commitGeneration(
         objectType:      ObjectType,
         lease:           Lease,
         source:          Generation.Source,
+        lookupColumns:   Property.ApiName[],
         getCatchUpEdits: () => Promise<Edit[]>,
     ): Promise<void> {
 
@@ -95,8 +97,7 @@ export class ObjectDatabaseService {
             const open         = await this.requireOpen(key, lease);
             const catchUpEdits = await getCatchUpEdits();
 
-            // No Postgres lookup indexes yet: the link keys' come with link types' indexing.
-            await this.tabular.prepareGeneration(OBJECT_DATABASE, family, open.generation, objectType.primaryKey, catchUpEdits, []);
+            await this.tabular.prepareGeneration(OBJECT_DATABASE, family, open.generation, objectType.primaryKey, catchUpEdits, lookupColumns);
             await this.generations.goLive(key, open.generation, source);
 
             return open.generation;

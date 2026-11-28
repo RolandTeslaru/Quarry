@@ -6,6 +6,7 @@ import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/g
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { CacheService, Cached } from '@quarry/platform-kernel/infra/cache';
 import { ObjectTypeService } from '../../object-type/object-type.service';
+import { LinkTypeService } from '../../link-type/link-type.service';
 import { EditQueueRepository } from '../edit-queue/edit-queue.repository';
 import { type LiveIndexGeneration, ObjectDatabaseService } from '../object-database/object-database.service';
 import { PipelineService } from '../pipeline/pipeline.service';
@@ -28,6 +29,8 @@ export class ObjectTypeMethods {
         private readonly editQueue:      EditQueueRepository,
         @Inject(forwardRef(() => ObjectTypeService))                    // it injects Holocron back, for its pipelines
         private readonly objectTypes:    ObjectTypeService,
+        @Inject(forwardRef(() => LinkTypeService))                      // through ObjectTypeService, the same way
+        private readonly linkTypes:      LinkTypeService,
         private readonly catalog:        CatalogService,
         private readonly pipeline:       PipelineService,
         private readonly objectDatabase: ObjectDatabaseService,
@@ -113,11 +116,14 @@ export class ObjectTypeMethods {
 
         const { objectType } = await this.objectTypes.get(principal, objectTypeRid, { includeMappingHealth: false });
 
+        // The keys its link types keep in its objects: what following a link backwards looks up.
+        const lookupColumns = await this.linkTypes.getKeyProperties(HOLOCRON, objectTypeRid);
+
         // The catch-up edits: still queued, made while the run built this generation, after it drained the queue, so
         // missing from it. Read by the commit, under the family's lock, in its transaction: as the service.
         const getCatchUpEdits = () => this.editQueue.list(HOLOCRON, objectTypeRid);
 
-        await this.objectDatabase.commitGeneration(objectType, lease, source, getCatchUpEdits);
+        await this.objectDatabase.commitGeneration(objectType, lease, source, lookupColumns, getCatchUpEdits);
         await this.pipeline.setIndexed(objectTypeRid);
     }
 

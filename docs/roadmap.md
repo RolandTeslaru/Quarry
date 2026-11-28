@@ -17,6 +17,7 @@ that holds its detail; tick it off here when it lands.
 - [x] Audit records stored in the server; the system worker removed
 - [x] `generations.test.ts` on the new `applyEdits`; docs for all of the above
 - [x] The job status `scheduled` renamed `queued` (`queued_at`)
+- [x] Postgres lookup indexes on link keys (a foreign key, an intermediary's two), built at each commit ([holocron.md](design/holocron.md) §5)
 - [x] Holocron's 6-hour indexation: the `holocron.sweep.edit-queues` sweep, for types with queued edits ([holocron.md](design/holocron.md) §4)
 - [x] Generations as Holocron's own records (`holocron.generation`, `GenerationService`), with leases: an open replaces a
   generation given up on and cuts its load off, and a late commit or abort is refused ([holocron.md](design/holocron.md) §5)
@@ -26,8 +27,8 @@ that holds its detail; tick it off here when it lands.
 - [ ] **Syncs onto schedules.** The sync dialog's Schedule step creates a Forge schedule (forced, on the sync's
   dataset); drop `data_connection.sync.schedule` (not additive: needs a word for the shared dev database) and
   `SyncRepository.listScheduled` ([schedules.md](design/schedules.md) §8).
-- [ ] **Link indexing in Holocron.** Index link types; lookup indexes on foreign-key columns
-  ([ontology-indexer.md](design/ontology-indexer.md)).
+- [ ] **Which index serves link reads.** Decide with the read API for links (linked objects, Search Around): the graph
+  index for walks, Postgres lookup indexes for one hop. Join-dataset link types aren't indexed until then.
 
 ## Open bugs and gaps
 
@@ -41,6 +42,8 @@ that holds its detail; tick it off here when it lands.
 
 ## Later
 
+- [ ] **Purge**: deleting trashed resources for good. Designed and shelved: [purge.md](design/purge.md). Decide first:
+  refuse or detach a resource live ones still reference, and what happens to Forge's build history (§4, §6).
 - [ ] Dev restarts: ts-node type-checks ~26k lines on every save; transpile-only (SWC) in dev.
 - [ ] Schedules: several triggers with AND / OR, more events, project-scoped schedules, ownership transfer, the
   Scheduler app ([schedules.md](design/schedules.md) §9).

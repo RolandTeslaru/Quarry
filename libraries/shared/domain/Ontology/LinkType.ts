@@ -92,5 +92,21 @@ export namespace LinkType {
 
         return [...rids]
     }
+
+    /**
+     * The properties of this object type the link type keeps its keys in: a foreign key on its side, or an
+     * intermediary's two. What following the link backwards looks up, so what the type's index keeps a Postgres index on.
+     */
+    export function getKeyProperties(linkType: Pick<LinkType, "sides" | "backing">, objectTypeRid: ObjectType.Rid): Property.ApiName[] {
+        const { sides, backing } = linkType
+
+        if (backing.kind === "foreign-key" && sides[backing.foreignKey.side].objectTypeRid === objectTypeRid)
+            return [backing.foreignKey.property]
+
+        if (backing.kind === "object" && backing.objectTypeRid === objectTypeRid)
+            return [backing.foreignKeys.a, backing.foreignKeys.b]
+
+        return []
+    }
 }
 export type LinkType = z.infer<typeof LinkType.Schema>
