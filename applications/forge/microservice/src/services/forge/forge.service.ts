@@ -6,6 +6,7 @@ import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/g
 import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
+import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeRepository } from './repository/forge.repository';
 import { RecipeService, type PublishedRecipe } from '../recipe/recipe.service';
@@ -20,6 +21,14 @@ import Recipe = Forge.Recipe;
 import Resource = Library.Resource;
 
 const log = System.log.withContext('Forge');
+
+const SWEEP = Principal.SELF('forge.sweep.silent-jobs');
+
+// A ForgeAgent heartbeats every 10 s: this many minutes without one, its job's agent is gone.
+const SILENT_MINUTES = 2;
+
+// When this server started: heartbeats sent before it couldn't be recorded.
+const STARTED_AT = new Date();
 
 
 // Forge's one way in, for other applications and the main server: builds here; recipes and staleness are RecipeService's and
@@ -213,28 +222,48 @@ export class ForgeService {
     // 409 unless this attempt is the one running: another attempt's, or its build was canceled meanwhile.
     public async finishJob(rid: Job.Rid, outcome: API.Agent.Finish.Request): Promise<API.Agent.Finish.Response> {
 
-        const finished = await this.repository.finishJob(AGENT, rid, outcome);
+        const job = await this.updateJobOutcome(rid, outcome);
 
-        if (!finished)
+        if (!job)
             throw new ConflictException(`Job ${rid} attempt ${outcome.attempt} isn't running`);
 
-        // In the order they were committed: this job and the children it scheduled, then what failing cancels.
-        this.announce([finished.job, ...finished.scheduled]);
+        return { job };
+    }
 
-        // Its runtime committed or aborted what it wrote already.
-        if (outcome.status === 'failed')
-            await this.cancelForFailure(finished.job);
 
-        log.info(`Finished ${rid}: ${outcome.status}, ${finished.scheduled.length} job(s) scheduled`);
 
-        await this.runJobQueue.relay();
 
-        if (outcome.status === 'succeeded')
-            await this.durableJobSucceededEvent.relay();
-        else
-            await this.durableJobFailedEvent.relay();
+    // Running attempts whose ForgeAgent stopped heartbeating, each finished as failed: tried again while its build
+    // allows, failed otherwise. One that finished meanwhile is left as it is.
+    @Sweep(Forge.Sweep.SilentJobs.Definition)
+    public async sweepSilentJobs(): Promise<Forge.Sweep.SilentJobs.Result> {
 
-        return { job: finished.job };
+        const silentSince = new Date(Date.now() - SILENT_MINUTES * 60_000);
+
+        // A heartbeat can't land while the server is down: none counts as missed until it has been up that long.
+        if (STARTED_AT > silentSince)
+            return { retried: 0, failed: 0 };
+
+        const silent = await this.jobs.listSilent(SWEEP, silentSince);
+
+        let retried = 0;
+        let failed  = 0;
+
+        for (const job of silent) {
+            const finished = await this.updateJobOutcome(job.rid, {
+                attempt: job.attempt,
+                status:  'failed',
+                failure: { message: `Its ForgeAgent stopped reporting for ${SILENT_MINUTES} minutes` },
+            });
+
+            if (finished?.status === 'scheduled')
+                retried += 1;
+
+            if (finished?.status === 'failed')
+                failed += 1;
+        }
+
+        return { retried, failed };
     }
 
 
@@ -373,6 +402,43 @@ export class ForgeService {
         const [built] = Object.values(builtWith);
 
         return built?.job ?? null;
+    }
+
+
+
+
+    // The attempt's outcome recorded and its build advanced: the children it scheduled, or, failed, what that cancels;
+    // a retried attempt just goes back to the queue. Null if this attempt wasn't running.
+    private async updateJobOutcome(rid: Job.Rid, outcome: API.Agent.Finish.Request): Promise<Job | null> {
+
+        const finished = await this.repository.finishJob(AGENT, rid, outcome);
+
+        if (!finished)
+            return null;
+
+        const { job, scheduled } = finished;
+
+        // In the order they were committed: this job and the children it scheduled, then what failing cancels.
+        this.announce([job, ...scheduled]);
+
+        // Its runtime committed or aborted what it wrote already.
+        if (job.status === 'failed')
+            await this.cancelForFailure(job);
+
+        if (job.status === 'scheduled')
+            log.info(`Retrying ${rid} as attempt ${job.attempt}: ${outcome.failure?.message}`);
+        else
+            log.info(`Finished ${rid}: ${job.status}, ${scheduled.length} job(s) scheduled`);
+
+        await this.runJobQueue.relay();
+
+        if (job.status === 'succeeded')
+            await this.durableJobSucceededEvent.relay();
+
+        if (job.status === 'failed')
+            await this.durableJobFailedEvent.relay();
+
+        return job;
     }
 
 

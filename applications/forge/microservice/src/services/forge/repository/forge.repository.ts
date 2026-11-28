@@ -169,7 +169,9 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
 
     // Records how the running attempt ended, releases its outputs, and advances its build: on success, each child
-    // whose parents have all succeeded is scheduled. Null if this attempt wasn't running.
+    // whose parents have all succeeded is scheduled. A failure its build's strategy allows another attempt for is
+    // scheduled again instead (`scheduled`, `attempt + 1`), its outputs still its own. Null if this attempt wasn't
+    // running.
     @Transactional()
     public async finishJob(
         principal: Principal,
@@ -178,7 +180,11 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
     ): Promise<{ job: Job; scheduled: Job[] } | null> {
 
         const build = await this.builds.lockForJob(principal, rid);
-        const job   = await this.jobs.finish(principal, rid, outcome);
+
+        if (outcome.status === 'failed' && outcome.attempt <= build.failureStrategy.jobRetryCount)
+            return this.retryJob(principal, rid, outcome);
+
+        const job = await this.jobs.finish(principal, rid, outcome);
 
         if (!job)
             return null;
@@ -204,6 +210,25 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         await this.endBuildIfDone(principal, job.buildRid);
 
         return { job, scheduled };
+    }
+
+
+
+    // The failed attempt's next, queued: its message added beside it.
+    private async retryJob(
+        principal: Principal,
+        rid:       Job.Rid,
+        outcome:   Forge.API.Agent.Finish.Request,
+    ): Promise<{ job: Job; scheduled: Job[] } | null> {
+
+        const job = await this.jobs.retry(principal, rid, outcome);
+
+        if (!job)
+            return null;
+
+        await this.enqueueJobs([job]);
+
+        return { job, scheduled: [] };
     }
 
 
