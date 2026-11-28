@@ -2,6 +2,8 @@ import { Holocron, Ontology } from '@quarry/shared/domain'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { api, describeError, errorMessage } from '@/SDKs/api'
+import { RealtimeSDK } from '@/SDKs/RealtimeSDK/sdk'
+import { AsyncEventQueueHandler } from '@/SDKs/RealtimeSDK/EventQueue'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import type { OntologySDKImpl } from '../sdk'
 
@@ -87,10 +89,40 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         }
     }
 
+    /** Its indexation pipeline as it is now: null before it has one. */
+    public async getIndexation(rid: Ontology.ObjectType.Rid): Promise<Holocron.Pipeline | null> {
+        const { pipeline } = await Holocron.API.Indexation.get(api, rid)
+
+        return pipeline
+    }
+
+    /**
+     * Keeps its indexation live — a run started, went live, failed or was canceled — until the returned function is
+     * called: each status Holocron announces replaces the one in the query.
+     */
+    public followIndexation(rid: Ontology.ObjectType.Rid): () => void {
+        // Events apply in arrival order, through the same queue an async handler would need.
+        const events = new AsyncEventQueueHandler<Holocron.Event.Pipeline.Updated>(event => {
+            this.sdk.seedQuery(query => query.indexation(rid), event.pipeline)
+        })
+
+        const unsubscribe = RealtimeSDK.subscribeToChannel(
+            Holocron.Event.getChannel(rid),
+            Holocron.Event.Pipeline.Updated.Schema,
+            event => events.add(event),
+        )
+
+        return () => {
+            unsubscribe()
+            events.clear()
+        }
+    }
+
     /** Its queued edits written, then its pipeline's build started in Forge: resolves once Forge has the build. */
     public async startIndexation(objectType: Ontology.ObjectType): Promise<void> {
         try {
             await Holocron.API.Indexation.start(api, objectType.rid)
+            await this.sdk.invalidate(this.sdk.query.indexation(objectType.rid))
 
             NotificationSDK.toast.success(`Indexing ${objectType.name}`, { description: 'Forge is building its pipeline.' })
         }

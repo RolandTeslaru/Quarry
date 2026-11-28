@@ -43,6 +43,15 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
             staleTime: TYPES_STALE_TIME,
         }),
         /** One object type, whole: its properties included. */
+        /**
+         * Its indexation pipeline, as Holocron keeps it; under the object type's key. Kept live by
+         * `actions.objectType.followIndexation` while it's on screen.
+         */
+        indexation: (rid: Ontology.ObjectType.Rid) => ({
+            queryKey: ['ontology', 'objectTypes', 'one', rid, 'indexation'] as const,
+            queryFn:  () => this.actions.objectType.getIndexation(rid),
+        }),
+
         objectType: (rid: Ontology.ObjectType.Rid | null) => ({
             queryKey:  ['ontology', 'objectTypes', 'one', rid] as const,
             queryFn:   () => this.actions.objectType.get(rid!),

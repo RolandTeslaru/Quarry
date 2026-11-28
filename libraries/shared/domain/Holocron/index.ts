@@ -5,6 +5,7 @@ import * as CacheMod         from "./Cache"
 import * as PipelineMod      from "./Pipeline"
 import * as FSMod            from "./FS"
 import * as EventListenerMod from "./EventListener"
+import * as EventMod         from "./Event"
 import * as ApiMod           from "./api"
 
 /** Holocron: the ontology's object storage, and what it owns in the Library. */
@@ -33,5 +34,6 @@ export namespace Holocron {
     export import Pipeline      = PipelineMod.Pipeline
     export import FS            = FSMod.FS
     export import EventListener = EventListenerMod.EventListener
+    export import Event         = EventMod.Event
     export import API           = ApiMod.API
 }

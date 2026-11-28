@@ -55,6 +55,8 @@ export class ForgeService {
         private readonly durableJobSucceededEvent: DurableEventHandle<typeof Forge.DurableEvent.JobSucceeded>,
         @InjectDurableEvent(Forge.DurableEvent.JobFailed)
         private readonly durableJobFailedEvent: DurableEventHandle<typeof Forge.DurableEvent.JobFailed>,
+        @InjectDurableEvent(Forge.DurableEvent.BuildCanceled)
+        private readonly durableBuildCanceledEvent: DurableEventHandle<typeof Forge.DurableEvent.BuildCanceled>,
     ) {}
 
 
@@ -160,6 +162,8 @@ export class ForgeService {
             throw new ConflictException('Build finished meanwhile');
 
         this.announce(canceled);
+
+        await this.durableBuildCanceledEvent.relay();
 
         log.info(`Canceled ${rid}`);
 

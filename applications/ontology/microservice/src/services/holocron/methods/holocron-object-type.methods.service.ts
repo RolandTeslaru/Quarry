@@ -63,6 +63,14 @@ export class ObjectTypeMethods {
 
 
 
+    // Its pipeline as it is now, for whoever can read the object type: null before it has one.
+    @SecurityGate('read')
+    public async getPipeline(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<Holocron.Pipeline | null> {
+        return this.pipeline.get(objectTypeRid);
+    }
+
+
+
     // Its queued edits into its edits dataset, then its pipeline's latest version started: merge, then generation. Returns
     // once Forge has the build; its jobs run on the agent. A user needs write on the object type; the listeners and the
     // schedule start it as Holocron's account, which does the work either way.
