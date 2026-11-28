@@ -9,9 +9,8 @@ export namespace Queue {
 
     /**
      * One access, to be stored — added to the outbox in the transaction of the access it records
-     * (an open, a read, a refusal), by whichever server it happened in; consumed by the system worker,
-     * which hands it to the main server to store. The job id is the record's: stored once, however
-     * often it's delivered.
+     * (an open, a read, a refusal); consumed in the server, by AuditRecordProcessor, which stores it.
+     * The job id is the record's: stored once, however often it's delivered.
      */
     export namespace Record {
         export const Job = z.object({

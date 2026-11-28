@@ -7,7 +7,6 @@ import { ExplorationModule } from '@quarry/lineage-explorer-microservice';
 import { OntologyModule } from '@quarry/ontology-microservice';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { AuditController } from '@/services/Audit/controllers/http.controller';
-import { AuditInternalController } from '@/services/Audit/controllers/internal-http.controller';
 import { GrantsController } from '@/services/Gatekeeper/controllers/http.controller';
 import { IdentityController } from '@/services/Identity/controllers/http.controller';
 import { KeychainController } from '@/services/Keychain/controllers/http.controller';
@@ -36,8 +35,6 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         GrantsController,
         KeychainController,
         AuditController,
-        // /api/internal/… — service token only, for the workers
-        AuditInternalController,
     ],
 })
 export class MainServerModule {}

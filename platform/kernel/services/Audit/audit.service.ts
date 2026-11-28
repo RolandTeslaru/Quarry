@@ -5,6 +5,8 @@ import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { AuditRepository, type NewEvent } from './audit.repository';
 
+const STORE = Principal.SELF('audit.store');
+
 /**
  * Who accessed what, how and when. See docs/design/audit.md.
  *
@@ -13,7 +15,8 @@ import { AuditRepository, type NewEvent } from './audit.repository';
  *   denied                  GatekeeperService.assert → recordDenied()
  *   open                    each resource's open (POST …/:rid/open) → AuditRepository.recordOpen, joining that read's transaction
  *
- * The system acting on its own (a service principal) records nothing.
+ * The system acting on its own (a service principal) records nothing. Each record is queued in the outbox and
+ * stored here, by AuditRecordProcessor, once it's delivered.
  */
 @Injectable()
 export class AuditService {
@@ -21,6 +24,11 @@ export class AuditService {
     private readonly log = System.log.withContext('Audit');
 
     constructor(private readonly repository: AuditRepository) {}
+
+    /** A delivered audit.record message, stored and acked in one transaction; again with the same job id: nothing. */
+    async store(jobId: string, record: Audit.Queue.Record.Job): Promise<void> {
+        await this.repository.store(STORE, jobId, record);
+    }
 
     async record(principal: Principal, event: NewEvent): Promise<void> {
         if (principal.type === 'service')
