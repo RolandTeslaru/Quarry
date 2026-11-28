@@ -14,7 +14,7 @@ interface JobStatusLook {
 /** How each job status shows: its badge, or its icon alone. */
 const JOB_STATUSES: Record<Forge.Job.Status, JobStatusLook> = {
     waiting:   { label: 'Waiting',   icon: 'time',    variant: 'secondary',   tone: 'text-muted-foreground' },
-    scheduled: { label: 'Queued',    icon: 'time',    variant: 'secondary',   tone: 'text-amber-600' },
+    queued:    { label: 'Queued',    icon: 'time',    variant: 'secondary',   tone: 'text-amber-600' },
     running:   { label: 'Running',   icon: 'refresh', variant: 'active',      tone: 'text-sky-600' },
     succeeded: { label: 'Succeeded', icon: 'tick',    variant: 'success',     tone: 'text-emerald-600' },
     failed:    { label: 'Failed',    icon: 'error',   variant: 'destructive', tone: 'text-destructive' },

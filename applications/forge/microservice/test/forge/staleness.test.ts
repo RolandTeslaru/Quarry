@@ -37,7 +37,7 @@ describe('staleness', () => {
 
         while (current.build.status === 'running') {
             for (const job of Object.values(current.jobs))
-                if (job.status === 'scheduled')
+                if (job.status === 'queued')
                     await harness.run(job);
 
             current = await harness.forge.getBuild(user, build.rid);

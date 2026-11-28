@@ -36,7 +36,7 @@ describe('delivering jobs', () => {
     it('sends a root at once (the fast path): in Redis, its outbox message marked sent', async () => {
         const { jobs } = await chain();
 
-        expect(jobs.A.status).toBe('scheduled');
+        expect(jobs.A.status).toBe('queued');
         expect(await harness.runJobQueue.getJob(`${jobs.A.rid}_1`)).toBeDefined();
         expect(await harness.getOutboxMessage(jobs.A)).toMatchObject({ sends: 1 });
         expect((await harness.getOutboxMessage(jobs.A))?.sentAt).not.toBeNull();
@@ -57,7 +57,7 @@ describe('delivering jobs', () => {
 
         const { jobs: after } = await harness.jobsByRecipe(user, build.rid, recipes);
 
-        expect(after.B.status).toBe('scheduled');
+        expect(after.B.status).toBe('queued');
         expect(await harness.runJobQueue.getJob(`${after.B.rid}_1`)).toBeDefined();
         expect(await harness.getOutboxMessage(after.B)).toMatchObject({ sends: 1 });
     });

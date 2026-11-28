@@ -27,23 +27,26 @@ None is a library resource. Shared types: `Forge.Recipe`, `Forge.Build` (with `F
 ```
 build   running ──▶ succeeded | failed | canceled
 
-job     waiting ──▶ scheduled ──▶ running ──▶ succeeded | failed
-           └────────────┴────────────┴─────▶ canceled
+job     waiting ──▶ queued ──▶ running ──▶ succeeded | failed
+           │           ▲            │
+           │           └── retry ───┘            (a failed attempt with retries left: attempt + 1)
+           └───────────┴────────────┴──▶ canceled
 
         waiting     parents not finished (the default)
-        scheduled   may run now: its message is on its way to an agent (the outbox, then Redis)
+        queued      may run now: its message is on its way to an agent with a free slot (the outbox, then Redis)
         running     an agent took it; its container runs
         canceled    stopped before finishing: the build was canceled, or a job it needed failed (any job, with cancel-build)
 
-        Airflow's names for the same steps. Whether a scheduled job's message is in Redis yet is the
-        durable queue's business (docs/design/durable-queues.md), not a job status.
+        Whether a queued job's message is in Redis yet is the durable queue's business
+        (docs/design/durable-queues.md), not a job status. Named `scheduled` until 2026-11-28, when "schedule"
+        came to mean schedules (schedules.md).
 ```
 
 ## 2. Components
 
 The **server orchestrates** — it decides what runs when. **ForgeAgents execute** — one per machine, starting and watching that machine's containers. **Each job runs in its own container**, which does the compute. In between, the **job table** in Postgres and a **queue** in Redis carry "run this job".
 
-**Delivery is a durable queue** ([durable-queues.md](durable-queues.md); moved onto it 2026-10-28). The server decides a job may run by setting it `scheduled`, and **in the same transaction adds its message** (`run job X, attempt N`) to the platform's outbox, `foundations.outbox` — the dual write between Postgres and Redis can't split: a commit has its message, a rollback has none. After the commit `relay()` sends it to BullMQ (`forge.run-job`, job id `<rid>_<attempt>`) — the fast path, best effort. Every minute the server's **outbox sweep** (`durable.sweep.outbox`) sends again what wasn't sent, or was sent over 2 minutes ago and never acked — Redis runs without persistence, so a restart loses its messages; a message still there has the same job id and is ignored. The message is **acked** (deleted from the outbox) in the transaction that **starts** the job — `claim` moves it `scheduled → running` once per attempt, so a duplicate message gets a 409 — or that **cancels** it (a canceled or failed build). Postgres stays the source of truth; Redis only delivers.
+**Delivery is a durable queue** ([durable-queues.md](durable-queues.md); moved onto it 2026-10-28). The server decides a job may run by setting it `queued`, and **in the same transaction adds its message** (`run job X, attempt N`) to the platform's outbox, `foundations.outbox` — the dual write between Postgres and Redis can't split: a commit has its message, a rollback has none. After the commit `relay()` sends it to BullMQ (`forge.run-job`, job id `<rid>_<attempt>`) — the fast path, best effort. Every minute the server's **outbox sweep** (`durable.sweep.outbox`) sends again what wasn't sent, or was sent over 2 minutes ago and never acked — Redis runs without persistence, so a restart loses its messages; a message still there has the same job id and is ignored. The message is **acked** (deleted from the outbox) in the transaction that **starts** the job — `claim` moves it `queued → running` once per attempt, so a duplicate message gets a 409 — or that **cancels** it (a canceled or failed build). Postgres stays the source of truth; Redis only delivers.
 
 
 ```mermaid
@@ -56,7 +59,7 @@ flowchart TB
         api --> pg
     end
 
-    pg -- "scheduled jobs' messages<br/>(foundations.outbox)" --> relay["durable queue relay<br/>after each commit · durable.sweep.outbox every 60 s"]
+    pg -- "queued jobs' messages<br/>(foundations.outbox)" --> relay["durable queue relay<br/>after each commit · durable.sweep.outbox every 60 s"]
     relay -- "run job X" --> redis[("Redis · BullMQ<br/>forge.run-job")]
     redis --> agent
 
@@ -74,7 +77,7 @@ flowchart TB
 | Component | Does | How many |
 |---|---|---|
 | **Server** — `ForgeService`, `JobService` | `ForgeService`: creates builds (collect the plan, validate, open the outputs' transactions, persist), lists and cancels them, and finishes jobs — which advances the build (commit the job's outputs, schedule the children now ready, relay them; on a failure, schedule another attempt while its failure strategy allows, else cancel what it says). `JobService`: a job's claim and heartbeats (ForgeAgents) and what its runtime asks for while it runs (signed URLs, registering files). and the silent-jobs sweep: running jobs with no heartbeat for 2 minutes, finished as failed | the Forge service |
-| **Delivery** — the durable queue `Forge.DurableQueue.RunJob` | A scheduled job's message is added to `foundations.outbox` with the change that schedules it, relayed to BullMQ (job id `<rid>_<attempt>`) after the commit and by the platform's every-minute sweep, and acked when the job starts or its build ends — [durable-queues.md](durable-queues.md) | — |
+| **Delivery** — the durable queue `Forge.DurableQueue.RunJob` | A queued job's message is added to `foundations.outbox` with the change that queues it, relayed to BullMQ (job id `<rid>_<attempt>`) after the commit and by the platform's every-minute sweep, and acked when the job starts or its build ends — [durable-queues.md](durable-queues.md) | — |
 | **Queue** — BullMQ on Redis | Delivers "run job X" to one agent: one queue, `forge.run-job` | — |
 | **ForgeAgent** | Takes a job when it has a free slot, calls `claim`, starts the image of the runtime its recipe names (`recipe.runtime.type`) with the recipe's compute, sends it the job, heartbeats, streams logs, waits for the exit, calls `finish`; kills the container on cancel. Never moves data | one per machine |
 | **Job container** | The runtime, as its main process — for `code-workspace`: fetches the code at the commit, reads the inputs, runs the function, uploads and registers the output files, exits 0 or 1 | one per job, removed after |
@@ -86,7 +89,7 @@ flowchart TB
 
 | Endpoint | What |
 |---|---|
-| `POST /api/forge-agent/jobs/:rid/claim` | claim the job (`scheduled` → `running`, once per attempt; its message acked), pin its inputs; returns the job, its recipe and the job's token |
+| `POST /api/forge-agent/jobs/:rid/claim` | claim the job (`queued` → `running`, once per attempt; its message acked), pin its inputs; returns the job, its recipe and the job's token |
 | `POST /api/forge-agent/jobs/:rid/heartbeat` | still running; the reply says carry on or stop |
 | `POST /api/forge-agent/jobs/:rid/finish` | succeeded or failed (with a message); 409 unless this attempt is the one running |
 
@@ -149,12 +152,12 @@ forge.job                            -- (P) = planned
   rid           job_rid  PRIMARY KEY
   build_rid     → forge.build
   recipe_rid  → forge.recipe
-  status        text                    -- waiting | scheduled | running | succeeded | failed | canceled
+  status        text                    -- waiting | queued | running | succeeded | failed | canceled
   attempt       integer                 -- 1, then each retry
   failure       jsonb                   -- { message }
   inputs        jsonb                   -- { <dataset rid>: <transaction rid> }: the version of each input it read, pinned when it starts
   outputs       jsonb                   -- { <dataset rid>: <transaction rid> }: each output's transaction, opened when the build is created
-  scheduled_at  timestamptz             -- may run from here: roots at initialization, children when their last parent finishes
+  queued_at     timestamptz             -- may run from here: roots at initialization, children when their last parent finishes, a retried attempt
   started_at    timestamptz
   heartbeat_at  timestamptz             -- not indexed, so heartbeats stay HOT updates
   log_key       text                (P) -- the job's log in object storage
@@ -177,7 +180,7 @@ forge.job                            -- (P) = planned
 1. **Collect the plan.** Each target is read through Catalog first (`get`): one the caller can't see is a 404 — RLS would hide its recipe, and it would read as nothing building it. Then `RecipeService.getCurrentForEach`: each target's current recipe — on the build's branch, then its fallbacks — by RID; a target nothing produces is a 409. A recipe writing several targets is one node. `Forge.Build.Plan.create(recipes)` links a recipe to every recipe in the build reading its outputs (`children`); recipes with no parent are the `roots`. A recipe never reached from the roots is on a cycle or waits on one: `Plan.CycleError`, a 409. Manual only, main only for now (400 otherwise).
 2. **Validate** (`validatePlan`). Write on every output (siblings too), read on every input — `gatekeeper.assertAll` over each set; an input not built in this build must already have data (Catalog's `assertNotEmpty`: a dataset at sequence 0 is a 409).
 3. **Open the outputs' transactions** (`openTransactionsForOutputs`). One planned job per recipe (`PlannedJob`: its RID, recipe and outputs) and a `Catalog.Transaction.Opening` per output — a snapshot, provenance `{ buildRid, jobRid }` — keyed by dataset. Catalog's `openTransactions` opens them all in one Catalog transaction, or none: a dataset already being written is a 409. No other writer gets in until the build finishes.
-4. **Persist** (`ForgeRepository.initializeBuild`). The build (with its plan), one job per node with its output transactions — the roots `scheduled`, their messages added to the outbox, the rest `waiting` — in one database transaction; it returns the jobs by RID. If this fails, the transactions from 3 are aborted.
+4. **Persist** (`ForgeRepository.initializeBuild`). The build (with its plan), one job per node with its output transactions — the roots `queued`, their messages added to the outbox, the rest `waiting` — in one database transaction; it returns the jobs by RID. If this fails, the transactions from 3 are aborted.
 5. **After the commit**, every job is announced and `ForgeService` relays the roots' messages to Redis.
 
 ### Running it — built, with retries and the silent-jobs sweep
@@ -192,7 +195,7 @@ sequenceDiagram
     participant A as ForgeAgent
     participant C as Job container
 
-    S->>PG: build + jobs · roots scheduled · their messages in the outbox (one transaction)
+    S->>PG: build + jobs · roots queued · their messages in the outbox (one transaction)
     S->>R: relay (after the commit)
     R->>Q: run job A (id A_1)
     R->>PG: outbox: A_1 sent
@@ -208,17 +211,17 @@ sequenceDiagram
     C->>S: fetch code · signed input URLs · signed output URLs · register output files
     C-->>A: exit 0
     A->>S: finish A succeeded
-    S->>PG: A succeeded · its outputs committed (Catalog) · ready children scheduled · their messages added
+    S->>PG: A succeeded · its outputs committed (Catalog) · ready children queued · their messages added
     S->>R: relay (after the commit)
     Note over R,Q: B and C are delivered, and so on until every job is done
 ```
 
-**Claiming** (`POST /api/forge-agent/jobs/:rid/claim`, `JobService.claimJob`): first each input is pinned to its dataset's newest committed version (Catalog's `get`, its `lastSequence`) — for an input built in this build, the version its parent just committed. Then `ForgeRepository.claimJob` records the pins in the job's `inputs` and moves it to `running` — accepted once per attempt, from `scheduled` (`UPDATE … SET status = 'running' WHERE rid = … AND attempt = … AND status = 'scheduled'`) — and withdraws its message in the same transaction: `running` is what decides ownership, so a duplicate message gets a 409. The reply is the job, its recipe and the job's token: a user token for the build's starter (`via: 'forge-job'`), minted by the main server (`IdentityClient.mintUserToken`).
+**Claiming** (`POST /api/forge-agent/jobs/:rid/claim`, `JobService.claimJob`): first each input is pinned to its dataset's newest committed version (Catalog's `get`, its `lastSequence`) — for an input built in this build, the version its parent just committed. Then `ForgeRepository.claimJob` records the pins in the job's `inputs` and moves it to `running` — accepted once per attempt, from `queued` (`UPDATE … SET status = 'running' WHERE rid = … AND attempt = … AND status = 'queued'`) — and withdraws its message in the same transaction: `running` is what decides ownership, so a duplicate message gets a 409. The reply is the job, its recipe and the job's token: a user token for the build's starter (`via: 'forge-job'`), minted by the main server (`IdentityClient.mintUserToken`).
 
 **Finishing** (`POST /api/forge-agent/jobs/:rid/finish`, `ForgeService.finishJob`). `ForgeRepository.finishJob`, in one database transaction — Forge's; the outputs' commit is a call to Catalog inside it (§8): the build is locked (`lockForJob`), then the job records its outcome — a 409 unless this attempt is the one running (another attempt's, or its build canceled meanwhile).
 
-- **succeeded** — all the job's output transactions are committed together (Catalog's `commitTransactions`: a job's outputs update together or not at all), then `scheduleReadyChildren`: `Forge.Build.Plan.getReadyChildren(plan, job, succeeded)` → each child whose parents have all succeeded goes `waiting → scheduled` (a conditional update, so two parents finishing at once schedule it once) and its message is added, relayed after the commit; nothing left unfinished → build `succeeded`.
-- **failed, with an attempt left** (`attempt ≤ failureStrategy.jobRetryCount`) — the job goes back to `scheduled` as `attempt + 1`: its failure kept as the last one, its inputs pinned again when it's claimed, its outputs still locked for it, and its message added with a new BullMQ id (`<rid>_<attempt>`). The new attempt's runtime opens its own transactions; the failed one's runtime aborted what it wrote, or its leases lapse. No event: the job hasn't failed.
+- **succeeded** — all the job's output transactions are committed together (Catalog's `commitTransactions`: a job's outputs update together or not at all), then `queueReadyChildren`: `Forge.Build.Plan.getReadyChildren(plan, job, succeeded)` → each child whose parents have all succeeded goes `waiting → queued` (a conditional update, so two parents finishing at once queue it once) and its message is added, relayed after the commit; nothing left unfinished → build `succeeded`.
+- **failed, with an attempt left** (`attempt ≤ failureStrategy.jobRetryCount`) — the job goes back to `queued` as `attempt + 1`: its failure kept as the last one, its inputs pinned again when it's claimed, its outputs still locked for it, and its message added with a new BullMQ id (`<rid>_<attempt>`). The new attempt's runtime opens its own transactions; the failed one's runtime aborted what it wrote, or its leases lapse. No event: the job hasn't failed.
 - **failed, no attempt left** — the job is `failed`. After the commit its transactions are aborted, and `cancelForFailure` cancels what the build's `failureStrategy.onJobFailure` says — `cancel-descendants`: the unfinished jobs among `Plan.getDescendants(plan, job)`; `cancel-build`: every unfinished job — withdrawing their messages; nothing left unfinished → build `failed`. Then the canceled jobs' transactions are aborted.
 
 **Silent jobs** (`@Sweep(Forge.Sweep.SilentJobs.Definition)`, `ForgeService.sweepSilentJobs`, every minute — [jobs.md](jobs.md) §4). A ForgeAgent heartbeats every 10 s; a `running` job with no heartbeat for 2 minutes has lost its agent, and is finished as failed ("Its ForgeAgent stopped reporting for 2 minutes"), through the same path: retried or failed. Nothing is swept in the server's first 2 minutes, since heartbeats can't be recorded while it's down. An attempt that finished meanwhile is left as it is. If its agent was alive after all, its next heartbeat for the old attempt gets `stop`, which kills the container, and its late `finish` a 409.
@@ -238,14 +241,14 @@ stateDiagram-v2
     direction LR
 
     [*] --> waiting: server · initializeBuild (not a root)
-    [*] --> scheduled: server · initializeBuild (a root)
-    waiting --> scheduled: server · last parent's finish
-    scheduled --> running: agent's start (pins inputs) · message acked
+    [*] --> queued: server · initializeBuild (a root)
+    waiting --> queued: server · last parent's finish
+    queued --> running: agent's start (pins inputs) · message acked
     running --> succeeded: agent's finish (commit outputs)
-    running --> scheduled: finish failed or silent · retry left · attempt + 1
+    running --> queued: finish failed or silent · retry left · attempt + 1
     running --> failed: finish failed or silent · no retry left
     waiting --> canceled: cancel or a parent failed
-    scheduled --> canceled: cancel · message acked
+    queued --> canceled: cancel · message acked
     running --> canceled: cancel · heartbeat reply says stop
     succeeded --> [*]
     failed --> [*]
@@ -255,10 +258,10 @@ stateDiagram-v2
 | Crash | Postgres says | Redis has | What repairs it |
 |---|---|---|---|
 | server, before `initializeBuild` commits | nothing | nothing | the request failed; its open transactions are aborted |
-| server, after the commit, before relaying | `scheduled`, its message unsent | nothing | the durable-queue sweep sends it within a minute |
-| server, after sending, before marking the message sent | `scheduled`, its message unsent | `rid_attempt` | an agent starts it; the sweep's resend is ignored (same id) |
-| Redis loses the message — any Redis restart, as it has no persistence | `scheduled`, its message sent, not acked | nothing | the sweep sends again a message unacked for over 2 minutes |
-| agent, after `claim`, while the container runs | `running` | done | heartbeats stop → the silent-jobs sweep: retry (`attempt + 1`, `scheduled`) or `failed` |
+| server, after the commit, before relaying | `queued`, its message unsent | nothing | the outbox sweep sends it within a minute |
+| server, after sending, before marking the message sent | `queued`, its message unsent | `rid_attempt` | an agent starts it; the sweep's resend is ignored (same id) |
+| Redis loses the message — any Redis restart, as it has no persistence | `queued`, its message sent, not acked | nothing | the sweep sends again a message unacked for over 2 minutes |
+| agent, after `claim`, while the container runs | `running` | done | heartbeats stop → the silent-jobs sweep: retry (`attempt + 1`, `queued`) or `failed` |
 | the container (non-zero exit, out of memory) | `running` | done | the agent reports `finish(failed)` → retry or `failed` |
 | agent, after the container exited, before `finish` arrives | `running` | done | the agent retries `finish` when it can; if it died, the silent-jobs sweep fails or retries the job — the outputs stay uncommitted |
 | server, during `finish` | `running` (rolled back) | done | the agent retries `finish`; the rollback left the attempt running, so it's accepted |
@@ -378,7 +381,7 @@ The `/api/forge/…` routes are Forge's controllers, on the server; the runtime'
 
 Publishing has no endpoint: producers in other applications — Code Workspaces' checks, Data Connection's syncs — inject `ForgeService` and call `publishRecipes(principal, producerRid, branch, recipes)`.
 
-**Live updates** (`Forge.Event`, realtime.md). Every change to a job is announced on its build's channel, `forge:build:<buildRid>`, as `forge:job:updated` with the job as it is now (`Forge.Event.Job.Updated`) — emitted by the server, whoever changed the row, right after the commit: initializing (all jobs), `claim`, `finish` (the job and the children it scheduled), failing and canceling (the canceled jobs). Not heartbeats. It's a nudge for the UI, not the record: a lost event only means a later refetch, and nothing acts on these events but pages. ForgeAgents never publish. Subscribing needs to see the build (discover on one of its targets).
+**Live updates** (`Forge.Event`, realtime.md). Every change to a job is announced on its build's channel, `forge:build:<buildRid>`, as `forge:job:updated` with the job as it is now (`Forge.Event.Job.Updated`) — emitted by the server, whoever changed the row, right after the commit: initializing (all jobs), `claim`, `finish` (the job and the children it queued), failing and canceling (the canceled jobs). Not heartbeats. It's a nudge for the UI, not the record: a lost event only means a later refetch, and nothing acts on these events but pages. ForgeAgents never publish. Subscribing needs to see the build (discover on one of its targets).
 
 **Layout** — one service per concept, one controller per audience (AGENTS.md §11). `src/index.ts` is what other packages see: `ForgeModule`, `ForgeService` and the `PublishedRecipe` type. `ForgeModule` (`services/forge/forge.module.ts`) provides every concept's service, registers every controller, imports `CatalogModule`, and exports `ForgeService` alone — the other services are Forge's own. Under `src/services/`:
 

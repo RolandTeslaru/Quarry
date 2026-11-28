@@ -62,15 +62,15 @@ describe('a build of several dependent datasets', () => {
 
         expect(build.plan.roots).toEqual([recipes.A.rid]);
         expect(build.plan.children).toEqual({ [recipes.A.rid]: [recipes.B.rid], [recipes.B.rid]: [recipes.C.rid], [recipes.C.rid]: [] });
-        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'scheduled', B: 'waiting', C: 'waiting' });
+        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'queued', B: 'waiting', C: 'waiting' });
 
         let { jobs } = await harness.jobsByRecipe(user, build.rid, recipes);
         await harness.run(jobs.A);
-        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'scheduled', C: 'waiting' });
+        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'queued', C: 'waiting' });
 
         ({ jobs } = await harness.jobsByRecipe(user, build.rid, recipes));
         await harness.run(jobs.B);
-        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'succeeded', C: 'scheduled' });
+        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'succeeded', C: 'queued' });
 
         ({ jobs } = await harness.jobsByRecipe(user, build.rid, recipes));
         await harness.run(jobs.C);
@@ -98,7 +98,7 @@ describe('a build of several dependent datasets', () => {
 
         let { jobs } = await harness.jobsByRecipe(user, build.rid, recipes);
         await harness.run(jobs.A);
-        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'scheduled', C: 'scheduled', D: 'waiting' });
+        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'queued', C: 'queued', D: 'waiting' });
 
         ({ jobs } = await harness.jobsByRecipe(user, build.rid, recipes));
         await harness.run(jobs.B);
@@ -106,7 +106,7 @@ describe('a build of several dependent datasets', () => {
 
         ({ jobs } = await harness.jobsByRecipe(user, build.rid, recipes));
         await harness.run(jobs.C);
-        expect((await harness.statuses(user, build.rid, recipes)).D).toBe('scheduled');
+        expect((await harness.statuses(user, build.rid, recipes)).D).toBe('queued');
 
         ({ jobs } = await harness.jobsByRecipe(user, build.rid, recipes));
         await harness.run(jobs.D);
@@ -125,7 +125,7 @@ describe('a build of several dependent datasets', () => {
         const { build } = await harness.build(user, [datasets.a, datasets.b, datasets.c, datasets.d]);
 
         expect([...build.plan.roots].sort()).toEqual([recipes.A.rid, recipes.B.rid, recipes.C.rid].sort());
-        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'scheduled', B: 'scheduled', C: 'scheduled', D: 'waiting' });
+        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'queued', B: 'queued', C: 'queued', D: 'waiting' });
 
         // Each root is in the queue for a ForgeAgent.
         const { jobs } = await harness.jobsByRecipe(user, build.rid, recipes);
@@ -158,7 +158,7 @@ describe('a build of several dependent datasets', () => {
 
         const { jobs } = await harness.jobsByRecipe(user, build.rid, recipes);
         await harness.run(jobs.A);
-        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'scheduled', C: 'scheduled' });
+        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'queued', C: 'queued' });
     });
 
     it("cancels only a failed job's descendants by default: the independent branch runs on, then the build fails", async () => {
@@ -181,7 +181,7 @@ describe('a build of several dependent datasets', () => {
         let after = await harness.jobsByRecipe(user, build.rid, recipes);
 
         expect(after.build.status).toBe('running');
-        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'failed', C: 'scheduled', D: 'canceled' });
+        expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'succeeded', B: 'failed', C: 'queued', D: 'canceled' });
 
         await harness.run(after.jobs.C);
 

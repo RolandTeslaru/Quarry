@@ -182,7 +182,7 @@ export class ForgeService {
 
 
 
-    // Once per attempt, from scheduled. Pins each input, and hands its runtime a token for the build's starter:
+    // Once per attempt, from queued. Pins each input, and hands its runtime a token for the build's starter:
     // scoped to the job's own resources, and naming the job as what its writes came from. Also the job that built the
     // outputs last, for a transform that compares its inputs with what that job read.
     public async claimJob(rid: Job.Rid, attempt: number): Promise<API.Agent.Claim.Response> {
@@ -256,7 +256,7 @@ export class ForgeService {
                 failure: { message: `Its ForgeAgent stopped reporting for ${SILENT_MINUTES} minutes` },
             });
 
-            if (finished?.status === 'scheduled')
+            if (finished?.status === 'queued')
                 retried += 1;
 
             if (finished?.status === 'failed')
@@ -407,7 +407,7 @@ export class ForgeService {
 
 
 
-    // The attempt's outcome recorded and its build advanced: the children it scheduled, or, failed, what that cancels;
+    // The attempt's outcome recorded and its build advanced: the children it queued, or, failed, what that cancels;
     // a retried attempt just goes back to the queue. Null if this attempt wasn't running.
     private async updateJobOutcome(rid: Job.Rid, outcome: API.Agent.Finish.Request): Promise<Job | null> {
 
@@ -416,19 +416,19 @@ export class ForgeService {
         if (!finished)
             return null;
 
-        const { job, scheduled } = finished;
+        const { job, queued } = finished;
 
-        // In the order they were committed: this job and the children it scheduled, then what failing cancels.
-        this.announce([job, ...scheduled]);
+        // In the order they were committed: this job and the children it queued, then what failing cancels.
+        this.announce([job, ...queued]);
 
         // Its runtime committed or aborted what it wrote already.
         if (job.status === 'failed')
             await this.cancelForFailure(job);
 
-        if (job.status === 'scheduled')
+        if (job.status === 'queued')
             log.info(`Retrying ${rid} as attempt ${job.attempt}: ${outcome.failure?.message}`);
         else
-            log.info(`Finished ${rid}: ${job.status}, ${scheduled.length} job(s) scheduled`);
+            log.info(`Finished ${rid}: ${job.status}, ${queued.length} job(s) queued`);
 
         await this.runJobQueue.relay();
 

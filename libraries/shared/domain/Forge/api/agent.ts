@@ -6,7 +6,7 @@ import { Recipe as RecipeD } from "../Recipe"
 /** ForgeAgents only (`/api/forge-agent/…`, the ForgeAgent token) — mirrors forge-agent.controller. */
 export namespace Agent {
 
-    /** Claim the job: the server grants it once per attempt (`scheduled` → `running`). */
+    /** Claim the job: the server grants it once per attempt (`queued` → `running`). */
     export namespace Claim {
         export const Request = z.object({ attempt: z.number().int().positive() })
         export type  Request = z.infer<typeof Request>

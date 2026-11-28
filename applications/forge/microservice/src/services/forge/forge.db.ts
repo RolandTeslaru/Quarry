@@ -104,7 +104,7 @@ export namespace ForgeDB {
             attempt:      z.number().int(),
             failure:      z.object({ message: z.string() }).nullable(),
             inputs:       z.record(Dataset.Rid, Dataset.Sequence).nullable(),
-            scheduled_at: z.date().nullable(),
+            queued_at:    z.date().nullable(),
             started_at:   z.date().nullable(),
             heartbeat_at: z.date().nullable(),
             finished_at:  z.date().nullable(),
@@ -119,7 +119,7 @@ export namespace ForgeDB {
             attempt:     row.attempt,
             inputs:      row.inputs,
             failure:     row.failure,
-            scheduledAt: row.scheduled_at,
+            queuedAt:    row.queued_at,
             startedAt:   row.started_at,
             heartbeatAt: row.heartbeat_at,
             finishedAt:  row.finished_at,
@@ -182,7 +182,7 @@ export namespace ForgeDB {
         'forge.current_recipe':        Table<typeof CurrentRecipe.Row>;
         'forge.schedule':                Table<typeof Schedule.Row, 'type' | 'paused' | 'last_firing'>;
         'forge.build':                   Table<typeof Build.Row, 'fallback_branches' | 'force_build' | 'status' | 'schedule_rid' | 'created_at' | 'finished_at'>;
-        'forge.job':                     Table<typeof Job.Row, 'status' | 'attempt' | 'failure' | 'inputs' | 'scheduled_at' | 'started_at' | 'heartbeat_at' | 'finished_at'>;
+        'forge.job':                     Table<typeof Job.Row, 'status' | 'attempt' | 'failure' | 'inputs' | 'queued_at' | 'started_at' | 'heartbeat_at' | 'finished_at'>;
         'forge.output_lock':             Table<typeof OutputLock.Row>;
     }
 

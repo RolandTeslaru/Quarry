@@ -35,7 +35,7 @@ describe('a build\'s target', () => {
 
             expect(build.plan.roots).toEqual([recipes.A.rid]);
             expect(build.plan.children).toEqual({ [recipes.A.rid]: [recipes.B.rid], [recipes.B.rid]: [recipes.C.rid], [recipes.C.rid]: [] });
-            expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'scheduled', B: 'waiting', C: 'waiting' });
+            expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'queued', B: 'waiting', C: 'waiting' });
         });
 
         it('reaches a recipe by two paths once: a diamond above d is four jobs', async () => {
