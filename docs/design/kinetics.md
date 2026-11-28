@@ -172,6 +172,8 @@ Nothing checks that a picked object exists. A `modify` of `99999999` is stored, 
 
 ## 5. After the queue: indexation
 
+> **Superseded** by [holocron.md](holocron.md) §4–§5, which describe indexation and generations as built (2026-11-28). This section uses the older names.
+
 An edit becomes visible once its object type is indexed again (`HolocronService.runObjectTypeIndexation`):
 
 1. **Drain:** the queued edits, up to the newest, are appended to the type's `edits` dataset as one Parquet file, then
