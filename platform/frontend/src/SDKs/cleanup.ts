@@ -1,27 +1,14 @@
-import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
-import { QuerySDK } from './QuerySDK/sdk'
-import { LibrarySDK } from './LibrarySDK/sdk'
-import { KeychainSDK } from './KeychainSDK/sdk'
-import { DataConnectionSDK } from './DataConnectionSDK/sdk'
-import { CatalogSDK } from './CatalogSDK/sdk'
-import { LineageExplorerSDK } from './LineageExplorerSDK/sdk'
-import { RealtimeSDK } from './RealtimeSDK/sdk'
+import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { cancelSessionRequests } from './api'
 
-const sessionSDKs = [
-    LibrarySDK,
-    KeychainSDK,
-    DataConnectionSDK,
-    CatalogSDK,
-    LineageExplorerSDK,
-    RealtimeSDK,
-]
+// Auth ends a session: it calls here, then resets itself.
+const SESSION_OWNER = 'Auth'
 
+/**
+ * A session's end: its requests canceled, then every SDK resolved so far reset, read from SDKManager's
+ * instances. An app's SDK that was never loaded holds nothing, so nothing here imports one.
+ */
 export function cleanupSDKs(): void {
     cancelSessionRequests()
-    QuerySDK.cleanup()
-    DialogSDK.cleanup()
-
-    for (const sdk of sessionSDKs)
-        sdk.cleanup()
+    SDK.cleanup({ except: [SESSION_OWNER] })
 }

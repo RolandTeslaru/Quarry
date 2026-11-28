@@ -22,7 +22,13 @@ export const Route = createFileRoute('/_shell/lineage-explorer/$rid')({
         if (cause === 'enter')
             await orNotFound(LineageExplorerSDK.actions.exploration.open(params.rid, lineageExplorerApp.id))
     },
-    onLeave: match => LineageExplorerSDK.actions.exploration.close(match.params.rid),
+    // Its SDK imported here, not at the top: onLeave stays in the main bundle with the route tree. The loader
+    // loaded it already.
+    onLeave: async match => {
+        const { LineageExplorerSDK } = await import('@/SDKs/LineageExplorerSDK/sdk')
+
+        LineageExplorerSDK.actions.exploration.close(match.params.rid)
+    },
     preloadStaleTime: 0,
     component: ExplorationRoute,
 })

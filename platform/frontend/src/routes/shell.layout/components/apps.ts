@@ -63,9 +63,15 @@ export function resourceTint(type: Library.Resource.Type): Tint {
     return APP_FOR_TYPE[type]?.home?.tint ?? FALLBACK_TINT
 }
 
-/** The glyph of the app that opens a resource type, if one does. */
+/** Each resource type's own mark, where an app gives one in `typeGlyphs`. */
+const TYPE_GLYPHS: Partial<Record<Library.Resource.Type, App.Glyph>> = {}
+
+for (const app of APPS)
+    Object.assign(TYPE_GLYPHS, app.typeGlyphs)
+
+/** A resource type's mark: its own, if an app gives one; else the glyph of the app that opens it, if one does. */
 export function resourceGlyph(type: Library.Resource.Type): App.Glyph | undefined {
-    return APP_FOR_TYPE[type]?.glyph
+    return TYPE_GLYPHS[type] ?? APP_FOR_TYPE[type]?.glyph
 }
 
 /** Where a resource opens: its owning app's route, else the Library Explorer's (which redirects to the owner). */

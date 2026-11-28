@@ -18,4 +18,14 @@ export const datasetsApp: App.Definition = {
     opens: {
         dataset: rid => ({ to: '/datasets/$rid', params: { rid } }),
     },
+    creates: {
+        dataset: {
+            label: 'Dataset',
+            open:  async parentRid => {
+                const { CatalogSDK } = await import('@/SDKs/CatalogSDK/sdk')
+
+                CatalogSDK.dialogs.dataset.openCreateFromFile({ parentRid })
+            },
+        },
+    },
 }

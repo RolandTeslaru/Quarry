@@ -14,7 +14,7 @@ const RESOURCE_ICONS: Record<Library.Resource.Type, IconName> = {
     'lineage-exploration': 'data-lineage',
     'object-type': 'cube',
     'link-type': 'link',
-    'action-type': 'send-message',
+    'action-type': 'take-action',
     schedule: 'time',
 }
 

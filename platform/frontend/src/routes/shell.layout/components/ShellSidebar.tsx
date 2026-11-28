@@ -63,8 +63,9 @@ export function ShellSidebar({ expanded, onToggle }: ShellSidebarProps) {
                 theme === 'light' && 'dark',
                 // Opaque, so the page behind doesn't tint it.
                 'surface-elevated-sidebar [--material-opacity:100%]',
-                // On a dark page, pure black: darker than any page.
-                '[.dark_&]:bg-black',
+                // On a dark page, pure black: darker than any page, edged with the page's own line, as the
+                // separator is near black too.
+                '[.dark_&]:bg-black [.dark_&]:border-r-border',
                 'group flex h-full w-(--shell-sidebar-width) shrink-0 flex-col overflow-hidden',
                 'border-r border-r-separator px-2 pb-3 text-foreground',
                 'transition-[width] duration-200 ease-out motion-reduce:transition-none',

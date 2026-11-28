@@ -33,6 +33,17 @@ export default defineConfig(({ mode }) => {
             tanstackRouter({
                 target:             'react',
                 autoCodeSplitting:  true,
+                // The default groups, plus the loader on its own: a loader reads through its app's SDK
+                // (OntologySDK.fetch), and left in the route tree it would bring every app's SDK, dialogs
+                // and all, into the main bundle.
+                codeSplittingOptions: {
+                    defaultBehavior: [
+                        ['loader'],
+                        ['component'],
+                        ['errorComponent'],
+                        ['notFoundComponent'],
+                    ],
+                },
                 // The shell's routes plus each app's own (src/apps/<app>/routes), mounted at /<app>.
                 virtualRouteConfig: './src/routes.config.ts',
             }),

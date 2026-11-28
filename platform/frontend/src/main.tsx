@@ -9,6 +9,7 @@ import { RealtimeSDK } from '@/SDKs/RealtimeSDK/sdk'
 import { AppStatus } from '@/components/AppStatus'
 import { routeTree } from './routeTree.gen'
 import { isPlaygroundPath } from './routes/root'
+import { applyTheme, readTheme } from './routes/shell.layout/components/preferences'
 
 export const router = createRouter({
     routeTree,
@@ -23,6 +24,10 @@ declare module '@tanstack/react-router' {
         router: typeof router
     }
 }
+
+// The stored theme from the first frame: the screens before the shell (checking the session, the workspace not
+// responding) follow it too, not only the pages the shell's sidebar applies it on.
+applyTheme(readTheme())
 
 AuthSDK.init()
 RealtimeSDK.init()

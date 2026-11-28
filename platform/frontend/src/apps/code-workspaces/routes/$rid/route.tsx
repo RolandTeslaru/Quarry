@@ -33,7 +33,13 @@ export const Route = createFileRoute('/_shell/code-workspaces/$rid')({
         else if (cause === 'preload')
             await CodeWorkspaceSDK.prefetch(CodeWorkspaceSDK.query.workspace(params.rid))
     },
-    onLeave: match => CodeWorkspaceSDK.actions.workspace.close(match.params.rid),
+    // Its SDK imported here, not at the top: onLeave stays in the main bundle with the route tree. The loader
+    // loaded it already.
+    onLeave: async match => {
+        const { CodeWorkspaceSDK } = await import('@/SDKs/CodeWorkspaceSDK/sdk')
+
+        CodeWorkspaceSDK.actions.workspace.close(match.params.rid)
+    },
     // A preload is only a read: a click after a hover must still run the loader, to open.
     preloadStaleTime: 0,
     component: WorkspaceRoute,
