@@ -161,7 +161,7 @@ A sync's `schedule` column goes. Nothing has read it since syncs moved onto Forg
   `forceBuild: true`. It's created in the sync's folder and named after the sync.
 - The sync panel shows the schedules targeting its dataset, and its run history is that dataset's builds, as now.
 - Dropping the column isn't additive, and the dev database is shared, so it needs a word before it's run.
-- `SyncRepository.listScheduled` and the stale "sync schedule reconcile" in the system worker's descriptions go with it.
+- `SyncRepository.listScheduled` goes with it. (The system worker it was written for is gone.)
 
 ## 9. Later
 

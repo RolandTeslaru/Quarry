@@ -106,7 +106,7 @@ Each domain declares its own beside its queue: `<Service>.DurableQueue.<Name>`.
 | `@InjectDurableQueue(def)` | `@InjectQueue(name)` | a handle on one durable queue: `add`, `ack`, `relay` |
 | `DurableQueues` | — | the same three, for any registered queue |
 | `DurableQueueRelay` | — | sends, marks, logs; a send that fails stays unsent |
-| `DurableQueueInternalController` | — | `POST /api/internal/durable-queues/sweep`; `POST …/:name/ack { jobId }` |
+| `DurableQueueInternalController` | — | `POST /api/internal/durable-queues/:name/ack { jobId }`, for consumers outside the server |
 
 ```ts
 interface DurableQueue.Handle<Job> {
@@ -123,9 +123,9 @@ interface DurableQueue.Handle<Job> {
 
 A row whose `queue_name` isn't registered (a removed queue, a typo) is logged as an error when the relay meets it, and left in the outbox — nothing is dropped.
 
-### System worker — one sweep for all
+### One sweep for all
 
-One queue, `durable-queue.sweep`, one processor calling `POST /api/internal/durable-queues/sweep`, one schedule: every minute. The sweep relays every registered queue's stale rows (each by its own `staleSentMinutes`) and logs rows sent over ten times — a missing ack. Adding a durable queue adds nothing here.
+One sweep in the server, `durable.sweep.outbox` (`Durable.Sweep.Outbox`, `@Sweep` on `DurableQueues.sweep`, [jobs.md](jobs.md) §4), every minute. It relays every registered queue's stale rows (each by its own `staleSentMinutes`), returns `{ relayed }`, and logs rows sent over ten times — a missing ack. Adding a durable queue adds nothing here. (Until 2026-11-28 the system worker ran it, through an internal endpoint.)
 
 ### Acks without a take step
 
@@ -304,7 +304,7 @@ No delivery columns, no relay, no "what's undelivered" query, no sweep endpoint,
 | add | where jobs become `scheduled`: `initializeBuild` (roots), `finishJob` (`scheduleReadyChildren`), a retry (`<rid>_<attempt>`) | where a run becomes `scheduled` (its workspace free) | in the commit, as now |
 | ack | `claimJob` (take); `cancelBuild`, `cancelForFailure` (cancel) — `ForgeRepository.withdrawJobs` | `start` (take); superseding a run (cancel) | the consumer, through the generic ack endpoint, once handled |
 | Deleted | `ForgeRelayService`, `listToRelay`, `markQueued`, `forge.relay-sweep` (queue, processor, endpoint, schedule) | `CheckDispatcher`'s sending, `listUntaken`, the resend in the check sweep | all of it, with the event: `catalog.outbox`, its relay endpoints, `catalog.outbox-relay`, `catalog.dataset-updated` (removed 2026-10-29) |
-| Kept (the domain's) | the reaper (planned) | failing runs silent for 35 min | — |
+| Kept (the domain's) | the silent-jobs sweep (built 2026-11-28) | failing runs silent for 35 min | — |
 
 The "one running check per workspace" index becomes `UNIQUE (workspace_rid) WHERE status IN ('scheduled', 'running')`. Builds and checks show `scheduled` where they showed `queued`.
 
@@ -312,7 +312,7 @@ The "one running check per workspace" index becomes `UNIQUE (workspace_rid) WHER
 
 1. `foundations.outbox`; `Foundations.DurableQueue`.
 2. The server's `DurableQueueModule`, `@InjectDurableQueue`, `DurableQueues`, the relay, the internal endpoints (sweep, ack). Tests over a throwaway durable queue: add joins the transaction (rolled back → no row); add outside a transaction throws; relay sends then marks; same job id twice → one message; the sweep's two cases; ack deletes; a rolled-back take leaves the row; an unknown queue is logged, not dropped.
-3. The system worker's `durable-queue.sweep`.
+3. The system worker's `durable-queue.sweep` (since 2026-11-28 the server's `durable.sweep.outbox`).
 4. Forge onto it — its tests (graph, relay, events, agent API, e2e) passing, with `queued` gone.
 5. Checks onto it — states renamed, scheduling in place of dispatch.
 6. ~~Catalog's events onto it.~~ Dropped: the events were removed instead.
@@ -327,6 +327,6 @@ The "one running check per workspace" index becomes `UNIQUE (workspace_rid) WHER
 | The message | stored whole (`payload`), checked against the queue's job schema on add and on send |
 | Order | add in the transaction; send, then mark |
 | Done | **ack** = delete the row, in the transaction that takes (or cancels) the work |
-| Who sweeps | the platform: one endpoint, one processor, one schedule for every durable queue |
+| Who sweeps | the platform: one sweep, `durable.sweep.outbox`, for every durable queue |
 | Consumers | ordinary BullMQ processors; taking the work once is the domain's step, and acks there |
 | Not covered | what happens after the work is taken (heartbeats, retries, timeouts) — the domain's |

@@ -57,7 +57,7 @@ type Principal =
 
 - **User** — a human acting through the API. Every check applies.
 - **Delegate** — background work **on behalf of a user**: a sync run they triggered, or a scheduled run of a sync they created (`Principal.onBehalfOf(userRid, 'sync:<id>')`); a source probe they requested. Gatekeeper checks it **exactly as that user** — it can never do more than they could, and if they lose access the work stops (verified: a scheduled run for a user whose grant was revoked fails with *Not found* before opening a transaction). `via` is for audit only, never an access-control input. Delegates can't create projects (admins only). Mirrors PretzelGraph's `delegate`.
-- **Service** — the system acting on its own: authentication bootstrap, Gatekeeper's own permission lookup, housekeeping (outbox relay, Lake GC, reaper, scheduler), and failure cleanup that must succeed even if a user lost access mid-run. **Bypasses checks.** Each use names a `reason` so it's greppable — same convention as Pretzel's `asService`.
+- **Service** — the system acting on its own: authentication bootstrap, Gatekeeper's own permission lookup, housekeeping (the outbox relay, the sweeps), and failure cleanup that must succeed even if a user lost access mid-run. **Bypasses checks.** Each use names a `reason` so it's greppable — same convention as Pretzel's `asService`.
 - **Workspace admin** (`workspaceRole = 'admin'`) — manages users and groups and is implicitly **owner of every resource**. A break-glass role for a single-workspace silo; see §10 for the alternative.
 
 ---

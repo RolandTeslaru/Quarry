@@ -96,6 +96,10 @@ describe('generations and their edits', () => {
         return rows;
     };
 
+    // One type's edits, applied as an action's: the family's alone.
+    const applyEdits = (family: TableFamily, edits: Ontology.Edit[]) =>
+        tabular.applyEdits(SYSTEM, [{ family, primaryKeyColumn: ID, edits }]);
+
     const ADA: Row = { id: 'a', name: 'Ada', status: 'ACTIVE', age: 36 };
     const BO:  Row = { id: 'b', name: 'Bo',  status: 'ACTIVE', age: 40 };
 
@@ -139,7 +143,7 @@ describe('generations and their edits', () => {
             const family = newFamily();
 
             await commitGeneration(family, [ADA]);
-            await tabular.applyEdits(SYSTEM, family, ID, [newEdit(family, 'modify', 'a', { status: 'SUSPENDED' })]);
+            await applyEdits(family, [newEdit(family, 'modify', 'a', { status: 'SUSPENDED' })]);
 
             expect(await readLive(family)).toEqual([{ id: 'a', name: 'Ada', status: 'SUSPENDED', age: 36 }]);
         });
@@ -148,7 +152,7 @@ describe('generations and their edits', () => {
             const family = newFamily();
 
             await commitGeneration(family, [ADA]);
-            await tabular.applyEdits(SYSTEM, family, ID, [newEdit(family, 'create', 'a', { id: 'a', name: 'Ada II' })]);
+            await applyEdits(family, [newEdit(family, 'create', 'a', { id: 'a', name: 'Ada II' })]);
 
             expect(await readLive(family)).toEqual([{ id: 'a', name: 'Ada II', status: null, age: null }]);
         });
@@ -157,7 +161,7 @@ describe('generations and their edits', () => {
             const family = newFamily();
 
             await commitGeneration(family, [ADA, BO]);
-            await tabular.applyEdits(SYSTEM, family, ID, [
+            await applyEdits(family, [
                 newEdit(family, 'delete', 'b'),
                 newEdit(family, 'modify', 'z', { status: 'GHOST' }),
             ]);
@@ -169,7 +173,7 @@ describe('generations and their edits', () => {
             const family = newFamily();
 
             await commitGeneration(family, []);
-            await tabular.applyEdits(SYSTEM, family, ID, [
+            await applyEdits(family, [
                 newEdit(family, 'create', 'c', { id: 'c', name: 'Cy', status: 'ACTIVE' }),
                 newEdit(family, 'modify', 'c', { age: 7 }),
             ]);
@@ -180,7 +184,7 @@ describe('generations and their edits', () => {
         it('on a type never indexed, applies nothing and throws nothing: its first build takes the edits in', async () => {
             const family = newFamily();
 
-            await tabular.applyEdits(SYSTEM, family, ID, [newEdit(family, 'create', 'a', { id: 'a' })]);
+            await applyEdits(family, [newEdit(family, 'create', 'a', { id: 'a' })]);
 
             expect(await tabular.getLiveGeneration(SYSTEM, family)).toBeNull();
         });
@@ -213,8 +217,7 @@ describe('generations and their edits', () => {
 
             let applied = false;
 
-            const applying = tabular
-                .applyEdits(SYSTEM, family, ID, [newEdit(family, 'modify', 'a', { status: 'LOCKED' })])
+            const applying = applyEdits(family, [newEdit(family, 'modify', 'a', { status: 'LOCKED' })])
                 .then(() => { applied = true; });
 
             await sleep(300);

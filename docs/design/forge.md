@@ -18,7 +18,7 @@ None is a library resource. Shared types: `Forge.Recipe`, `Forge.Build` (with `F
 - **Runtimes run jobs.** One per kind of producer — `code-workspace` (built first), later `data-connection` and `pipeline` — each the application's own, in its own image. A recipe's `runtime` names its runtime (`type`) and holds what that runtime needs (for a workspace: the commit and the transform). The ForgeAgent starts the runtime's image and speaks the same protocol to every runtime; Forge itself only plans, pins, locks, commits and aborts, and knows no runtime's details ([forge-runtimes.md](forge-runtimes.md)).
 - **One producer per dataset per branch.** A dataset has at most one *current* recipe on a branch; many over time (history), different ones on different branches.
 - **The plan** is the build's graph, as an adjacency list over recipes: `{ roots, children }`. A recipe is a child of every recipe in the build whose output it reads; roots wait for nothing. Made by `Forge.Build.Plan.create(recipes)`, which refuses a cycle (`Plan.CycleError`); fixed when the build is created.
-- **What a failure cancels** is the build's `onJobFailure` (`Forge.Build.OnJobFailure`): `cancel-descendants`, the default — only the jobs needing the failed job's outputs, directly or further down; independent branches run on, and the build fails once they've finished — or `cancel-build`, everything still unfinished at once.
+- **What a failure does** is the build's `failureStrategy` (`Forge.Build.FailureStrategy`). `jobRetryCount` (default 0): how many more attempts a failed job gets, as `attempt + 1`, before it fails. `onJobFailure`, once it has failed: `cancel-descendants`, the default — only the jobs needing the failed job's outputs, directly or further down; independent branches run on, and the build fails once they've finished — or `cancel-build`, everything still unfinished at once.
 - **One job per node** of the plan. A recipe writing several datasets is one job that writes them all together — building one of them rebuilds its siblings.
 - **Targets** (`Forge.Build.Target`): `manual` — exactly the targets' recipes, no walking upstream (a Build button; the only one built); `upstream` — the targets and every out-of-date ancestor; `connecting` — only what lies between some inputs and the targets.
 
@@ -43,7 +43,7 @@ job     waiting ──▶ scheduled ──▶ running ──▶ succeeded | fail
 
 The **server orchestrates** — it decides what runs when. **ForgeAgents execute** — one per machine, starting and watching that machine's containers. **Each job runs in its own container**, which does the compute. In between, the **job table** in Postgres and a **queue** in Redis carry "run this job".
 
-**Delivery is a durable queue** ([durable-queues.md](durable-queues.md); moved onto it 2026-10-28). The server decides a job may run by setting it `scheduled`, and **in the same transaction adds its message** (`run job X, attempt N`) to the platform's outbox, `foundations.outbox` — the dual write between Postgres and Redis can't split: a commit has its message, a rollback has none. After the commit `relay()` sends it to BullMQ (`forge.run-job`, job id `<rid>_<attempt>`) — the fast path, best effort. Every minute the system worker's **durable-queue sweep** sends again what wasn't sent, or was sent over 2 minutes ago and never acked — Redis runs without persistence, so a restart loses its messages; a message still there has the same job id and is ignored. The message is **acked** (deleted from the outbox) in the transaction that **starts** the job — `claim` moves it `scheduled → running` once per attempt, so a duplicate message gets a 409 — or that **cancels** it (a canceled or failed build). Postgres stays the source of truth; Redis only delivers.
+**Delivery is a durable queue** ([durable-queues.md](durable-queues.md); moved onto it 2026-10-28). The server decides a job may run by setting it `scheduled`, and **in the same transaction adds its message** (`run job X, attempt N`) to the platform's outbox, `foundations.outbox` — the dual write between Postgres and Redis can't split: a commit has its message, a rollback has none. After the commit `relay()` sends it to BullMQ (`forge.run-job`, job id `<rid>_<attempt>`) — the fast path, best effort. Every minute the server's **outbox sweep** (`durable.sweep.outbox`) sends again what wasn't sent, or was sent over 2 minutes ago and never acked — Redis runs without persistence, so a restart loses its messages; a message still there has the same job id and is ignored. The message is **acked** (deleted from the outbox) in the transaction that **starts** the job — `claim` moves it `scheduled → running` once per attempt, so a duplicate message gets a 409 — or that **cancels** it (a canceled or failed build). Postgres stays the source of truth; Redis only delivers.
 
 
 ```mermaid
@@ -56,7 +56,7 @@ flowchart TB
         api --> pg
     end
 
-    pg -- "scheduled jobs' messages<br/>(foundations.outbox)" --> relay["durable queue relay<br/>after each commit · sweep every 60 s (system worker)"]
+    pg -- "scheduled jobs' messages<br/>(foundations.outbox)" --> relay["durable queue relay<br/>after each commit · durable.sweep.outbox every 60 s"]
     relay -- "run job X" --> redis[("Redis · BullMQ<br/>forge.run-job")]
     redis --> agent
 
@@ -73,7 +73,7 @@ flowchart TB
 
 | Component | Does | How many |
 |---|---|---|
-| **Server** — `ForgeService`, `JobService` | `ForgeService`: creates builds (collect the plan, validate, open the outputs' transactions, persist), lists and cancels them, and finishes jobs — which advances the build (commit the job's outputs, schedule the children now ready, relay them; on a failure, cancel what `onJobFailure` says). `JobService`: a job's claim and heartbeats (ForgeAgents) and what its runtime asks for while it runs (signed URLs, registering files). Later: fails silent jobs (reaper) | the Forge service |
+| **Server** — `ForgeService`, `JobService` | `ForgeService`: creates builds (collect the plan, validate, open the outputs' transactions, persist), lists and cancels them, and finishes jobs — which advances the build (commit the job's outputs, schedule the children now ready, relay them; on a failure, schedule another attempt while its failure strategy allows, else cancel what it says). `JobService`: a job's claim and heartbeats (ForgeAgents) and what its runtime asks for while it runs (signed URLs, registering files). and the silent-jobs sweep: running jobs with no heartbeat for 2 minutes, finished as failed | the Forge service |
 | **Delivery** — the durable queue `Forge.DurableQueue.RunJob` | A scheduled job's message is added to `foundations.outbox` with the change that schedules it, relayed to BullMQ (job id `<rid>_<attempt>`) after the commit and by the platform's every-minute sweep, and acked when the job starts or its build ends — [durable-queues.md](durable-queues.md) | — |
 | **Queue** — BullMQ on Redis | Delivers "run job X" to one agent: one queue, `forge.run-job` | — |
 | **ForgeAgent** | Takes a job when it has a free slot, calls `claim`, starts the image of the runtime its recipe names (`recipe.runtime.type`) with the recipe's compute, sends it the job, heartbeats, streams logs, waits for the exit, calls `finish`; kills the container on cancel. Never moves data | one per machine |
@@ -136,10 +136,10 @@ forge.build
   target            jsonb               -- Forge.Build.Target
   plan              jsonb               -- Forge.Build.Plan: { roots, children }, written once
   force_build       boolean
-  on_job_failure    text                -- Forge.Build.OnJobFailure: cancel-descendants (default) | cancel-build
-  retry_count       integer
+  failure_strategy  jsonb               -- Forge.Build.FailureStrategy: { onJobFailure, jobRetryCount }
   status            text                -- running | succeeded | failed | canceled
   created_by        → identity.user, NULL = the system
+  schedule_rid      → forge.schedule, NULL = started by hand (schedules.md)
   created_at        timestamptz
   finished_at       timestamptz         -- NULL while running
   INDEX GIN (target -> 'datasetRids')   -- builds of this dataset
@@ -180,7 +180,7 @@ forge.job                            -- (P) = planned
 4. **Persist** (`ForgeRepository.initializeBuild`). The build (with its plan), one job per node with its output transactions — the roots `scheduled`, their messages added to the outbox, the rest `waiting` — in one database transaction; it returns the jobs by RID. If this fails, the transactions from 3 are aborted.
 5. **After the commit**, every job is announced and `ForgeService` relays the roots' messages to Redis.
 
-### Running it — built; retries and the reaper planned
+### Running it — built, with retries and the silent-jobs sweep
 
 ```mermaid
 sequenceDiagram
@@ -218,7 +218,10 @@ sequenceDiagram
 **Finishing** (`POST /api/forge-agent/jobs/:rid/finish`, `ForgeService.finishJob`). `ForgeRepository.finishJob`, in one database transaction — Forge's; the outputs' commit is a call to Catalog inside it (§8): the build is locked (`lockForJob`), then the job records its outcome — a 409 unless this attempt is the one running (another attempt's, or its build canceled meanwhile).
 
 - **succeeded** — all the job's output transactions are committed together (Catalog's `commitTransactions`: a job's outputs update together or not at all), then `scheduleReadyChildren`: `Forge.Build.Plan.getReadyChildren(plan, job, succeeded)` → each child whose parents have all succeeded goes `waiting → scheduled` (a conditional update, so two parents finishing at once schedule it once) and its message is added, relayed after the commit; nothing left unfinished → build `succeeded`.
-- **failed** — the job is `failed`. After the commit its transactions are aborted, and `cancelForFailure` cancels what the build's `onJobFailure` says — `cancel-descendants`: the unfinished jobs among `Plan.getDescendants(plan, job)`; `cancel-build`: every unfinished job — withdrawing their messages; nothing left unfinished → build `failed`. Then the canceled jobs' transactions are aborted. Retries (`retryCount`: `attempt + 1`, `scheduled` again, a new BullMQ id `<rid>_<attempt>`, the same open transactions) are planned.
+- **failed, with an attempt left** (`attempt ≤ failureStrategy.jobRetryCount`) — the job goes back to `scheduled` as `attempt + 1`: its failure kept as the last one, its inputs pinned again when it's claimed, its outputs still locked for it, and its message added with a new BullMQ id (`<rid>_<attempt>`). The new attempt's runtime opens its own transactions; the failed one's runtime aborted what it wrote, or its leases lapse. No event: the job hasn't failed.
+- **failed, no attempt left** — the job is `failed`. After the commit its transactions are aborted, and `cancelForFailure` cancels what the build's `failureStrategy.onJobFailure` says — `cancel-descendants`: the unfinished jobs among `Plan.getDescendants(plan, job)`; `cancel-build`: every unfinished job — withdrawing their messages; nothing left unfinished → build `failed`. Then the canceled jobs' transactions are aborted.
+
+**Silent jobs** (`@Sweep(Forge.Sweep.SilentJobs.Definition)`, `ForgeService.sweepSilentJobs`, every minute — [jobs.md](jobs.md) §4). A ForgeAgent heartbeats every 10 s; a `running` job with no heartbeat for 2 minutes has lost its agent, and is finished as failed ("Its ForgeAgent stopped reporting for 2 minutes"), through the same path: retried or failed. Nothing is swept in the server's first 2 minutes, since heartbeats can't be recorded while it's down. An attempt that finished meanwhile is left as it is. If its agent was alive after all, its next heartbeat for the old attempt gets `stop`, which kills the container, and its late `finish` a 409.
 
 **Canceling** (`ForgeService.cancelBuild`): needs write on every target (asserted first — under RLS alone a viewer's cancel would match no rows). **Mark first**: the build and its unfinished jobs go `canceled` (their messages withdrawn), then their transactions are aborted — in that order so a running job can't still finish once its outputs are being released (finish needs the job `running`; a late one gets 409, which the agent takes as "canceled while it ran"). `cancelForFailure` does the same. A running job's next heartbeat reply says stop and the agent kills its container.
 
@@ -239,8 +242,8 @@ stateDiagram-v2
     waiting --> scheduled: server · last parent's finish
     scheduled --> running: agent's start (pins inputs) · message acked
     running --> succeeded: agent's finish (commit outputs)
-    running --> scheduled: finish failed or reaper · retry left · attempt + 1
-    running --> failed: finish failed or reaper · no retry left
+    running --> scheduled: finish failed or silent · retry left · attempt + 1
+    running --> failed: finish failed or silent · no retry left
     waiting --> canceled: cancel or a parent failed
     scheduled --> canceled: cancel · message acked
     running --> canceled: cancel · heartbeat reply says stop
@@ -255,9 +258,9 @@ stateDiagram-v2
 | server, after the commit, before relaying | `scheduled`, its message unsent | nothing | the durable-queue sweep sends it within a minute |
 | server, after sending, before marking the message sent | `scheduled`, its message unsent | `rid_attempt` | an agent starts it; the sweep's resend is ignored (same id) |
 | Redis loses the message — any Redis restart, as it has no persistence | `scheduled`, its message sent, not acked | nothing | the sweep sends again a message unacked for over 2 minutes |
-| agent, after `claim`, while the container runs | `running` | done | heartbeats stop → the reaper: retry (`attempt + 1`, `scheduled`) or `failed` |
+| agent, after `claim`, while the container runs | `running` | done | heartbeats stop → the silent-jobs sweep: retry (`attempt + 1`, `scheduled`) or `failed` |
 | the container (non-zero exit, out of memory) | `running` | done | the agent reports `finish(failed)` → retry or `failed` |
-| agent, after the container exited, before `finish` arrives | `running` | done | the agent retries `finish` when it can; if it died, the reaper fails or retries the job — the outputs stay uncommitted |
+| agent, after the container exited, before `finish` arrives | `running` | done | the agent retries `finish` when it can; if it died, the silent-jobs sweep fails or retries the job — the outputs stay uncommitted |
 | server, during `finish` | `running` (rolled back) | done | the agent retries `finish`; the rollback left the attempt running, so it's accepted |
 | a stale agent's late `finish`, after a retry began | `running`, a newer `attempt` | — | rejected: `claim` and `finish` only count for the current attempt (the fencing token) |
 
@@ -300,7 +303,7 @@ The agent waits on the container (`docker wait`):
 | non-zero | `finish(failed, message)` — from the last log lines; `State.OOMKilled` tells "out of memory" (137) from a crash |
 | past the maximum run time | kills the container, reports a timeout |
 | canceled (the heartbeat reply says stop) | `docker stop` (SIGTERM, then SIGKILL after a grace period), reports it canceled |
-| the agent itself dies | nothing — heartbeats stop and the reaper fails the job |
+| the agent itself dies | nothing — heartbeats stop and the silent-jobs sweep retries or fails the job |
 
 Then it archives the logs, removes the container and frees the slot. What happens next is the server's call.
 
@@ -359,7 +362,7 @@ The Forge service, `applications/forge/server` (architecture-split.md, phase 3).
 
 | Endpoint | Audience | What |
 |---|---|---|
-| `POST /api/forge/builds` | users | A manual build on main — [§4](#creating-it--built); `onJobFailure` defaults to `cancel-descendants` |
+| `POST /api/forge/builds` | users | A manual build on main — [§4](#creating-it--built); `failureStrategy` defaults to `{ onJobFailure: 'cancel-descendants', jobRetryCount: 0 }` |
 | `GET /api/forge/builds?datasetRid=&limit=` | users | Builds the caller can see, newest first; with a dataset, those targeting it |
 | `GET /api/forge/builds/:rid` | users | The build (with its plan) and its jobs, by RID |
 | `POST /api/forge/builds/:rid/cancel` | users | Write on every target; marks the build and its unfinished jobs canceled, then aborts their transactions |
@@ -391,7 +394,7 @@ Publishing has no endpoint: producers in other applications — Code Workspaces'
 
 - **on success, commits the job's outputs** — inside the database transaction that records the job succeeded and schedules its children (Catalog's `commitTransactions` call: Catalog commits in its own transaction, just before Forge's commits), so a child is never claimed before its parent's output is a new version. If Forge's commit fails after Catalog's, the job is stuck `running` — *Unverified* in architecture-split.md, phase 3. The files were uploaded and registered while the job ran ([forge-runtimes.md](forge-runtimes.md), phase 4); each output's schema is the one its files' footers gave;
 - on success, schedules each child whose parents have all succeeded (`Forge.Build.Plan.getReadyChildren`), adding its message, and relays it;
-- on failure, aborts the job's outputs and cancels what `onJobFailure` says (its descendants, or the whole build), then aborts theirs; the finished job's own event goes out first, so events follow the order of the commits;
+- on a failure with no attempt left, aborts the job's outputs and cancels what `failureStrategy.onJobFailure` says (its descendants, or the whole build), then aborts theirs; the finished job's own event goes out first, so events follow the order of the commits;
 - no job left unfinished → the build succeeded (or failed).
 
 Relay sweep verified 2026-10-27 (before the move to the durable queue, which replaced it — its tests now: `test/forge/delivery`): a job set back to `scheduled` with no message in Redis, and a job `queued` 5 minutes ago whose message was deleted — one sweep relayed both (`{ relayed: 2 }`), a ForgeAgent then ran them and the build succeeded; the agent token is refused on the sweep endpoint (401).
@@ -400,4 +403,4 @@ Verified 2026-10-27 with the agent running — events: `A:scheduled → B:waitin
 
 **Sibling jobs finishing at once** (noted 2026-10-27, fixed 2026-10-29): `finishJob` reads the build's jobs, then schedules children and ends the build; under READ COMMITTED with no lock, two siblings finishing together could each still see the other `running`, so neither ended the build and a child of both was never scheduled. Now `finishJob`, `cancelForFailure` and `cancelBuild` lock the build row (`SELECT … FOR UPDATE`) before touching any job row — always build first, so they can't deadlock — and siblings take turns. Not covered by a test: two finishes in the test harness didn't overlap even without the lock, so a test couldn't fail.
 
-**Next:** `log_key` and logs; the reaper; retries; D2 as its own engine; `environment` on code-workspace recipes; scoping the job's token to the job (today a user token for the build's starter). **Later:** upstream and connecting builds (a recursive query collecting the plan), staleness and `forceBuild`, dataset branches other than main, syncs publishing recipes, the Scheduler.
+**Next:** `log_key` and logs; D2 as its own engine; `environment` on code-workspace recipes; scoping the job's token to the job (today a user token for the build's starter). **Later:** upstream and connecting builds (a recursive query collecting the plan), staleness and `forceBuild`, dataset branches other than main, syncs publishing recipes. Schedules are built: [schedules.md](schedules.md).
