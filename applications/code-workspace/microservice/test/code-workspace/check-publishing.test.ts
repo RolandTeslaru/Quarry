@@ -89,7 +89,7 @@ describe('publishing recipes', () => {
                 inputMapping:  { raw: datasets.raw },              // by parameter, as the code names them
                 outputMapping: { out: datasets.clean },
             },
-            inputDatasetRids:  [datasets.raw],
+            inputs:  { [datasets.raw]: { kind: 'dataset', gatekeeperAction: 'read' } },
             outputs: { [datasets.clean]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
             compute:           { cpuCores: 1, memoryGb: 4 },
             publishedBy:       admin.userRid,
@@ -103,7 +103,7 @@ describe('publishing recipes', () => {
         const finished = await finishWith(run, [transform('pkg.a.a', { raw: datasets.raw }, { out: datasets.clean })]);
 
         expect(finished.published).toBe(true);
-        expect((await harness.getCurrentRecipe(admin, datasets.clean))?.inputDatasetRids).toEqual([datasets.raw]);
+        expect((await harness.getCurrentRecipe(admin, datasets.clean))?.inputs).toEqual({ [datasets.raw]: { kind: 'dataset', gatekeeperAction: 'read' } });
     });
 
     it("creates an output dataset that doesn't exist yet, in its folder", async () => {

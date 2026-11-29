@@ -137,7 +137,7 @@ export class StalenessService {
 
         const changed: Dataset.Rid[] = [];
 
-        for (const input of recipe.inputDatasetRids) {
+        for (const input of Forge.Recipe.getDatasetInputs(recipe)) {
             const pinned = built.job.inputs?.[input];
 
             // Its own output read back isn't an input that moved; one it didn't read then is new logic.

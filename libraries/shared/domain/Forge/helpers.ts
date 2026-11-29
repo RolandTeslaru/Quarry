@@ -28,7 +28,7 @@ export function createPlan(recipes: Record<Recipe.Rid, Recipe>): Build.Plan {
 
     // A recipe is the child of whichever recipe writes one of its inputs — not of itself, when it reads its own output.
     for (const recipe of Object.values(recipes)) {
-        for (const datasetRid of recipe.inputDatasetRids) {
+        for (const datasetRid of Recipe.getDatasetInputs(recipe)) {
             const parent = producerOf[datasetRid]?.rid
 
             if (!parent || parent === recipe.rid)
@@ -112,7 +112,7 @@ export function getConnectingRecipes(recipes: Record<Recipe.Rid, Recipe>, inputR
                 if (inputs.has(outputRid))
                     writesInput = true
 
-            for (const datasetRid of recipe.inputDatasetRids)
+            for (const datasetRid of Recipe.getDatasetInputs(recipe))
                 if (reached.has(datasetRid))
                     readsReached = true
 

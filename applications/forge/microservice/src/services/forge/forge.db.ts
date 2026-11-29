@@ -14,21 +14,19 @@ export namespace ForgeDB {
             producer_rid: Library.Resource.Rid,
             branch:       Foundations.Branch,
             runtime_config: Forge.Runtime.Config,
-            dependencies: Gatekeeper.Scope.Schema,
             compute:      Forge.Recipe.Compute,
             published_by: Identity.User.Rid.nullable(),
             published_at: z.date(),
         });
         export type Row = z.infer<typeof Row>;
 
-        export const toDomain = (row: Row, inputDatasetRids: Dataset.Rid[], outputs: Forge.Recipe['outputs']) =>
+        export const toDomain = (row: Row, inputs: Forge.Recipe['inputs'], outputs: Forge.Recipe['outputs']) =>
             Forge.Recipe.Schema.parse({
                 rid:               row.rid,
                 producerRid:       row.producer_rid,
                 branch:            row.branch,
                 runtimeConfig:     row.runtime_config,
-                inputDatasetRids,
-                dependencies:      row.dependencies,
+                inputs,
                 outputs,
                 compute:           row.compute,
                 publishedBy:       row.published_by,
@@ -36,10 +34,12 @@ export namespace ForgeDB {
             });
     }
 
-    export namespace RecipeInputDataset {
+    export namespace RecipeInput {
         export const Row = z.object({
-            recipe_rid: Forge.Recipe.Rid,
-            dataset_rid:  Dataset.Rid,
+            recipe_rid:        Forge.Recipe.Rid,
+            resource_rid:      Library.Resource.Rid,
+            kind:              z.enum(['dataset', 'credential']),
+            gatekeeper_action: Gatekeeper.Action.Name,
         });
         export type Row = z.infer<typeof Row>;
     }
@@ -176,8 +176,8 @@ export namespace ForgeDB {
     }
 
     export interface Tables {
-        'forge.recipe':                Table<typeof Recipe.Row, 'dependencies' | 'published_at'>;
-        'forge.recipe_input_dataset':  Table<typeof RecipeInputDataset.Row>;
+        'forge.recipe':                Table<typeof Recipe.Row, 'published_at'>;
+        'forge.recipe_input':          Table<typeof RecipeInput.Row>;
         'forge.recipe_output':         Table<typeof RecipeOutput.Row>;
         'forge.current_recipe':        Table<typeof CurrentRecipe.Row>;
         'forge.schedule':                Table<typeof Schedule.Row, 'type' | 'paused' | 'last_firing'>;

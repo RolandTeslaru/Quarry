@@ -81,7 +81,7 @@ describe('lineage over HTTP, from publishing recipes', () => {
                 inputMapping:  { [input]: datasets[input] },
                 outputMapping: { [output]: datasets[output] },
             }),
-            inputDatasetRids: [datasets[input]],
+            inputs:           { [datasets[input]]: { kind: 'dataset' as const, gatekeeperAction: 'read' as const } },
             outputs:          { [datasets[output]]: { kind: 'dataset' as const, transaction: { type: 'snapshot' as const } } },
             compute:          { cpuCores: 1, memoryGb: 4 },
         });

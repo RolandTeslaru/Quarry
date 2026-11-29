@@ -39,7 +39,7 @@ describe('syncs', () => {
             expect(await harness.getCurrentRecipe(user, sync.outputDatasetRid)).toMatchObject({
                 producerRid:        source.rid,
                 runtimeConfig:      { type: 'data-connection', sourceRid: source.rid, syncRid: sync.rid, syncConfig: sync.config },
-                inputDatasetRids:   [],
+                inputs:             {},
                 outputs: { [sync.outputDatasetRid]: { kind: 'dataset', transaction: { type: 'append', incrementalColumn: 'updated_at' } } },
             });
         });

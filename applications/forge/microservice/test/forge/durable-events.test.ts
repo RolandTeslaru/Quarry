@@ -150,7 +150,7 @@ describe('Forge\'s durable events', () => {
 
             await harness.recipes.publish(user, projectRid, A.branch, [{
                 runtimeConfig:      A.runtimeConfig,
-                inputDatasetRids:   A.inputDatasetRids,
+                inputs:             A.inputs,
                 outputs: A.outputs,
                 compute:            { cpuCores: 8, memoryGb: 64 },
             }]);

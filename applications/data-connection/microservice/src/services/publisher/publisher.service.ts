@@ -32,8 +32,7 @@ export class PublisherService {
 
             recipes.push({
                 runtimeConfig:      { type: 'data-connection', sourceRid: source.rid, syncRid: sync.rid, syncConfig: sync.config },
-                inputDatasetRids:   [],
-                dependencies:       source.credentialRid ? { [source.credentialRid]: 'read' } : {},     // the job reads the credential to connect
+                inputs:             source.credentialRid ? { [source.credentialRid]: { kind: 'credential', gatekeeperAction: 'read' } } : {},     // its runtime connects with it: Quarry's code, so read
                 outputs:            { [sync.output_dataset_rid]: { kind: 'dataset', transaction: outputTransaction } },
                 compute:            SYNC_COMPUTE,
             });

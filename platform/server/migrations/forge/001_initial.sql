@@ -24,7 +24,6 @@ CREATE TABLE forge.recipe (
     producer_rid  foundations.rid NOT NULL REFERENCES library.resource (rid) ON DELETE RESTRICT,   -- the workspace (later: pipeline)
     branch        text NOT NULL,
     runtime_config jsonb NOT NULL,                -- Forge.Runtime.Config: which runtime runs it, and what that runtime needs
-    dependencies  jsonb NOT NULL DEFAULT '{}',    -- Forge.Recipe.dependencies: { <rid>: <action> } its runtime also needs (a sync's credential: read). In its jobs' token scope; not lineage, not its computation
     compute       jsonb NOT NULL,                 -- Forge.Recipe.Compute: cores and memory per job
     published_by  identity.user_rid REFERENCES identity.user(rid),
     published_at  timestamptz NOT NULL DEFAULT now()
@@ -32,14 +31,20 @@ CREATE TABLE forge.recipe (
 
 CREATE INDEX recipe_producer ON forge.recipe (producer_rid, branch);
 
-CREATE TABLE forge.recipe_input_dataset (
-    recipe_rid    forge.recipe_rid NOT NULL REFERENCES forge.recipe(rid) ON DELETE CASCADE,
-    dataset_rid   foundations.rid NOT NULL REFERENCES library.resource (rid) ON DELETE RESTRICT
-                  CHECK (dataset_rid LIKE 'ri.catalog.main.dataset.%'),
-    PRIMARY KEY (recipe_rid, dataset_rid)
+-- Each resource the recipe needs, and the permission its publisher and its builds' creators must hold on it.
+-- Datasets it reads, at read. Credentials its runtime connects with: read when Quarry's runtime holds the values
+-- (a sync), write when the recipe's own code does (a transform), as revealing them takes. The publisher sets it.
+CREATE TABLE forge.recipe_input (
+    recipe_rid         forge.recipe_rid  NOT NULL REFERENCES forge.recipe(rid) ON DELETE CASCADE,
+    resource_rid       foundations.rid   NOT NULL REFERENCES library.resource (rid) ON DELETE RESTRICT,
+    kind               text              NOT NULL CHECK (kind IN ('dataset', 'credential')),
+    gatekeeper_action  gatekeeper.action NOT NULL,
+    PRIMARY KEY (recipe_rid, resource_rid),
+    CHECK ((kind = 'dataset'    AND resource_rid LIKE 'ri.catalog.main.dataset.%'     AND gatekeeper_action = 'read')
+        OR (kind = 'credential' AND resource_rid LIKE 'ri.keychain.main.credential.%' AND gatekeeper_action IN ('read', 'write')))
 );
 
-CREATE INDEX recipe_input_dataset_reader ON forge.recipe_input_dataset (dataset_rid);   -- what reads this dataset
+CREATE INDEX recipe_input_reader ON forge.recipe_input (resource_rid);   -- what needs this resource
 
 -- Each resource the recipe writes — datasets, so far.
 CREATE TABLE forge.recipe_output (
@@ -164,11 +169,11 @@ ALTER TABLE forge.recipe ENABLE ROW LEVEL SECURITY;
 CREATE POLICY discover ON forge.recipe FOR SELECT TO quarry_user USING (gatekeeper.can(producer_rid, 'discover'));
 CREATE POLICY publish  ON forge.recipe FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(producer_rid, 'write'));
 
-ALTER TABLE forge.recipe_input_dataset ENABLE ROW LEVEL SECURITY;
-CREATE POLICY discover ON forge.recipe_input_dataset FOR SELECT TO quarry_user
+ALTER TABLE forge.recipe_input ENABLE ROW LEVEL SECURITY;
+CREATE POLICY discover ON forge.recipe_input FOR SELECT TO quarry_user
     USING (gatekeeper.can(forge.producer_of(recipe_rid), 'discover'));
-CREATE POLICY publish  ON forge.recipe_input_dataset FOR INSERT TO quarry_user
-    WITH CHECK (gatekeeper.can(forge.producer_of(recipe_rid), 'write') AND gatekeeper.can(dataset_rid, 'read'));
+CREATE POLICY publish  ON forge.recipe_input FOR INSERT TO quarry_user
+    WITH CHECK (gatekeeper.can(forge.producer_of(recipe_rid), 'write') AND gatekeeper.can(resource_rid, gatekeeper_action));
 
 ALTER TABLE forge.recipe_output ENABLE ROW LEVEL SECURITY;
 CREATE POLICY discover ON forge.recipe_output FOR SELECT TO quarry_user

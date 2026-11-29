@@ -23,16 +23,14 @@ export class PublisherService {
         for (const transform of manifest.transforms) {
             const inputMapping: Record<CodeWorkspace.Transform.Parameter, Dataset.Rid> = {};
             const outputMapping: Record<CodeWorkspace.Transform.Parameter, Dataset.Rid> = {};
-            const inputDatasetRids: Dataset.Rid[] = [];
+            const recipeInputs: Forge.Recipe['inputs'] = {};
             const recipeOutputs: Forge.Recipe['outputs'] = {};
 
             for (const [parameter, reference] of Foundations.getEntries(transform.inputs)) {
                 const dataset = await this.catalog.getByReference(principal, reference);
 
                 inputMapping[parameter] = dataset.rid;
-
-                if (!inputDatasetRids.includes(dataset.rid))
-                    inputDatasetRids.push(dataset.rid);
+                recipeInputs[dataset.rid] = { kind: 'dataset', gatekeeperAction: 'read' };
             }
 
             for (const [parameter, reference] of Foundations.getEntries(transform.outputs)) {
@@ -52,8 +50,7 @@ export class PublisherService {
                     outputMapping,
                     lastRunParameters: transform.lastRunParameters,
                 },
-                inputDatasetRids,
-                dependencies: {},                       // its code is its producer's, already in its jobs' scope
+                inputs:  recipeInputs,
                 outputs: recipeOutputs,
                 compute: transform.resources,
             });

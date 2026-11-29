@@ -356,7 +356,7 @@ function JobPage({ build, job, recipe }: JobPageProps) {
                         {recipe ? <ResourceLinks rids={Foundations.getKeys(recipe.outputs)} /> : '—'}
                     </Detail>
                     <Detail label='Reads'>
-                        {recipe && recipe.inputDatasetRids.length > 0 ? <ResourceLinks rids={recipe.inputDatasetRids} /> : '—'}
+                        {recipe && Forge.Recipe.getDatasetInputs(recipe).length > 0 ? <ResourceLinks rids={Forge.Recipe.getDatasetInputs(recipe)} /> : '—'}
                     </Detail>
                 </Details>
             </Section>
