@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Table } from '@quarry/standard-ui/foundations/table'
+import { DatasetIllustration } from '@quarry/standard-ui/icons'
 import { Home } from '@/AppKit'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -25,7 +26,10 @@ function DatasetsHome() {
     return (
         <Home.Root>
             <Home.Header>
-                <Home.Logo />
+                <Home.Logo>
+                    {/* The full sheet — the app icon is the small one, with a stronger border. */}
+                    <DatasetIllustration style={{ width: 72, height: 72 }} />
+                </Home.Logo>
                 <Home.PreTitle />
                 <Home.Title />
                 <Home.TitleDescription />

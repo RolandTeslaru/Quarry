@@ -3,14 +3,14 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
+import { CodeWorkspaceIllustration } from '@quarry/standard-ui/icons'
 import type { CodeWorkspace } from '@quarry/shared/domain'
-import { App, Home } from '@/AppKit'
+import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { CodeWorkspaceSDK } from '@/SDKs/CodeWorkspaceSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceLink } from '@/components/ResourceLink'
 import { DateTime } from '@/components/DateTime'
-import { codeWorkspacesApp } from '../definition'
 
 /** The home's tabs: Recent is the default; All workspaces lives in `?view=all`. */
 type HomeView = 'recent' | 'all'
@@ -72,8 +72,8 @@ function CodeWorkspacesHome() {
         <Home.Root>
             <Home.Header>
                 <Home.Logo>
-                    {/* The brick on its own — no tinted tile behind it. */}
-                    <App.Glyph glyph={codeWorkspacesApp.glyph} size={88} bare />
+                    {/* The brick isometric — the one place it isn't seen from the front. */}
+                    <CodeWorkspaceIllustration style={{ width: 88, height: 88 }} />
                 </Home.Logo>
                 <Home.PreTitle />
                 <Home.Title />

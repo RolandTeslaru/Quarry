@@ -5,11 +5,10 @@ export const dataConnectionApp: App.Definition = {
     id:           'data-connection',
     label:        'Data Connection',
     description:  'Connect external systems — databases today — and sync their tables into datasets, once or on a schedule.',
-    // The disc stack — launchpad, sidebar, header, home (Typology's icon).
+    // The disc stack, flat — launchpad, sidebar, header. The home page shows it shaded.
     glyph: {
-        illustration: 'dataConnection',
+        illustration: 'dataConnectionFlat',
         tile:         'bg-amber-500/15',
-        share:        0.9,
     },
     to:           '/data-connection',
     inNavigation: false,

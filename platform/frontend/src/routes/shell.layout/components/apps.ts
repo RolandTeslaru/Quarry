@@ -12,7 +12,6 @@ import { libraryApp } from '@/apps/library/definition'
 import { lineageExplorerApp } from '@/apps/lineage-explorer/definition'
 import { minimalDemoApp } from '@/apps/minimal-demo/definition'
 import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
-import { pipelineBuilderApp } from '@/apps/pipeline-builder/definition'
 
 /**
  * Every app in the workspace, from each app's own definition. The router mounts
@@ -23,7 +22,6 @@ export const APPS: App.Definition[] = [
     libraryApp,
     dataConnectionApp,
     datasetsApp,
-    pipelineBuilderApp,
     codeWorkspacesApp,
     forgeApp,
     lineageExplorerApp,

@@ -1,6 +1,6 @@
 import { useMemo, type ComponentType, type CSSProperties } from 'react'
 import svgpath from 'svgpath'
-import { AnvilIllustration, AnvilSmallIllustration, CodeWorkspaceIllustration, DataConnectionIllustration, DatasetIllustration, FolderIllustration, KeychainIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
+import { AnvilFlatIllustration, CodeWorkspaceFlatIllustration, DataConnectionFlatIllustration, DatasetFlatIllustration, FolderFlatIllustration, KeyIllustration, LineageFlatIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
 /**
@@ -9,9 +9,11 @@ import { cn } from '@quarry/standard-ui/utils/cn'
  *   icon          a Blueprint icon drawn whole in `base` (holes included, as
  *                 Blueprint draws it), then any of its parts — the sub-paths of
  *                 its path, numbered in order — painted over in their own colour
- *   illustration  a standard-ui illustration — shaded in its own colours (the
- *                 folder, the code workspace brick, the data connection stack, the
- *                 keychain's keys, the anvil, the dataset sheet)
+ *   illustration  a standard-ui illustration, flat in shades of its app's colour
+ *                 (the folder, the brick, the disc stack, the dataset sheet, the
+ *                 anvil, lineage) — or the keychain's bright key
+ *
+ * The rich drawings are each app's home header, not its glyph.
  *
  * Classes are Tailwind palette utilities (`fill-sky-600`, `bg-sky-500/15`).
  */
@@ -27,18 +29,16 @@ export type GlyphDefinition =
         tile:         string
         /** How much of the tile it fills (default 0.6, as icons) — more for a mark drawn edge to edge. */
         share?:       number
-        /** A plainer drawing for marks of `SMALL_MARK` px or less (sidebar, header). */
-        small?:       keyof typeof ILLUSTRATIONS
     }
 
-const ILLUSTRATIONS: Record<'folder' | 'codeWorkspace' | 'dataConnection' | 'dataset' | 'anvil' | 'anvilSmall' | 'keychain', ComponentType<{ className?: string, style?: CSSProperties }>> = {
-    folder:         FolderIllustration,
-    codeWorkspace:  CodeWorkspaceIllustration,
-    dataConnection: DataConnectionIllustration,
-    dataset:        DatasetIllustration,
-    anvil:          AnvilIllustration,
-    anvilSmall:     AnvilSmallIllustration,
-    keychain:       KeychainIllustration,
+const ILLUSTRATIONS: Record<'folderFlat' | 'codeWorkspaceFlat' | 'dataConnectionFlat' | 'datasetFlat' | 'anvilFlat' | 'lineageFlat' | 'key', ComponentType<{ className?: string, style?: CSSProperties }>> = {
+    folderFlat:         FolderFlatIllustration,
+    codeWorkspaceFlat:  CodeWorkspaceFlatIllustration,
+    dataConnectionFlat: DataConnectionFlatIllustration,
+    datasetFlat:        DatasetFlatIllustration,
+    anvilFlat:          AnvilFlatIllustration,
+    lineageFlat:        LineageFlatIllustration,
+    key:                KeyIllustration,
 }
 
 interface Props {
@@ -51,8 +51,6 @@ interface Props {
 }
 
 const ICON_SHARE = 0.6
-
-const SMALL_MARK = 28
 
 export function Glyph({ glyph, size = 28, bare = false, className }: Props) {
     const share = 'illustration' in glyph ? glyph.share ?? ICON_SHARE : ICON_SHARE
@@ -85,12 +83,7 @@ interface GlyphIllustrationProps {
 }
 
 function GlyphIllustration({ glyph, size }: GlyphIllustrationProps) {
-    let name = glyph.illustration
-
-    if (glyph.small && size <= SMALL_MARK)
-        name = glyph.small
-
-    const Illustration = ILLUSTRATIONS[name]
+    const Illustration = ILLUSTRATIONS[glyph.illustration]
 
     return <Illustration style={{ width: size, height: size }} />
 }

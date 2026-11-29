@@ -7,8 +7,7 @@ export const forgeApp: App.Definition = {
     label:        'Forge',
     description:  'Builds of your datasets: each one runs the transforms that produce them, in dependency order.',
     glyph: {
-        illustration: 'anvil',
-        small:        'anvilSmall',
+        illustration: 'anvilFlat',
         tile:         'bg-red-500/15',
     },
     to:           '/forge',

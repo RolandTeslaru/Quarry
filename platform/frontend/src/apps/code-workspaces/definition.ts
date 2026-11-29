@@ -5,11 +5,10 @@ export const codeWorkspacesApp: App.Definition = {
     id:           'code-workspaces',
     label:        'Code Workspaces',
     description:  'Write transforms in Python — Polars, DuckDB, pandas — in VS Code in the browser, and preview them on samples of your datasets.',
-    // The isometric brick — launchpad, sidebar, header, home (Typology's icon).
+    // The brick, flat — launchpad, sidebar, header. The home page shows it isometric.
     glyph: {
-        illustration: 'codeWorkspace',
+        illustration: 'codeWorkspaceFlat',
         tile:         'bg-violet-500/15',
-        share:        0.9,
     },
     to:           '/code-workspaces',
     inNavigation: true,

@@ -6,7 +6,7 @@ export const datasetsApp: App.Definition = {
     label:        'Dataset Viewer',
     description:  "Versioned tables: upload files or sync them from sources, then browse every version's rows, schema and files.",
     glyph: {
-        illustration: 'dataset',
+        illustration: 'datasetFlat',
         tile:         'bg-sky-500/15',
     },
     to:           '/datasets',

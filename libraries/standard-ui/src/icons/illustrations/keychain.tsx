@@ -72,3 +72,36 @@ export function KeychainIllustration({ className, style }: KeychainIllustrationP
         </svg>
     )
 }
+
+const SHAFT = 'M120 118 H136 V176 H146 V186 H140 V196 H148 V206 H136 V222 Q128 232 120 222 V150 H114 V142 H120 Z'
+
+// The bow, its ring hole cut through.
+const BOW = 'M98 96 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 Z M122 76 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z'
+
+/** One key — the brightest from the keychain, tilted — Keychain's app icon, on a darker tile. */
+export function KeyIllustration({ className, style }: KeychainIllustrationProps) {
+    const id = useId()
+    const url = (name: string) => `url(#${name}${id})`
+
+    return (
+        <svg viewBox='44 64 168 168' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden className={cn('shrink-0', className)} style={style}>
+            <defs>
+                <linearGradient id={`steel${id}`} x1='0' y1='0' x2='1' y2='0'>
+                    <stop offset='0' stopColor='#F4F5F7' />
+                    <stop offset='1' stopColor='#C8CCD2' />
+                </linearGradient>
+                <filter id={`shadow${id}`} x='-30%' y='-30%' width='160%' height='160%'>
+                    <feDropShadow dx='0' dy='6' stdDeviation='6' floodColor='#1A1D22' floodOpacity='0.3' />
+                </filter>
+            </defs>
+            <g filter={url('shadow')}>
+                <g transform='rotate(35 128 148)' fill={url('steel')}>
+                    <path d={BOW} fillRule='evenodd' />
+                    <path d={SHAFT} />
+                    <circle cx='128' cy='96' r='21' fill='none' stroke='#FFFFFF' strokeOpacity='0.35' strokeWidth='2' />
+                    <path d='M128 128 V216' fill='none' stroke='#000000' strokeOpacity='0.16' strokeWidth='3' strokeLinecap='round' />
+                </g>
+            </g>
+        </svg>
+    )
+}

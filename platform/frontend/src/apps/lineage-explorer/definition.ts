@@ -6,9 +6,8 @@ export const lineageExplorerApp: App.Definition = {
     label:        'Lineage Explorer',
     description:  'See how your resources feed each other, upstream and downstream, and save the graphs you build.',
     glyph: {
-        icon: 'data-lineage',
-        tile: 'bg-blue-500/15',
-        base: 'fill-blue-600',
+        illustration: 'lineageFlat',
+        tile:         'bg-blue-500/15',
     },
     to:           '/lineage-explorer',
     inNavigation: true,

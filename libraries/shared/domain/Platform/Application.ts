@@ -11,7 +11,6 @@ export namespace Application {
         "datasets",
         "data-connection",
         "keychain",
-        "pipeline-builder",
         "code-workspaces",
         "forge",
         "lineage-explorer",

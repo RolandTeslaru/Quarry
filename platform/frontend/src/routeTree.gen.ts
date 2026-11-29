@@ -24,7 +24,6 @@ import { Route as LibraryRouteRouteImport } from './apps/library/routes/route'
 import { Route as LineageExplorerRouteRouteImport } from './apps/lineage-explorer/routes/route'
 import { Route as MinimalDemoRouteRouteImport } from './apps/minimal-demo/routes/route'
 import { Route as OntologyStudioRouteRouteImport } from './apps/ontology-studio/routes/route'
-import { Route as PipelineBuilderRouteRouteImport } from './apps/pipeline-builder/routes/route'
 import { Route as playgroundBlueprintIndexRouteImport } from './routes/playground/blueprint/index'
 import { Route as playgroundStandardIndexRouteImport } from './routes/playground/standard/index'
 import { Route as CodeWorkspacesIndexRouteImport } from './apps/code-workspaces/routes/index'
@@ -42,7 +41,6 @@ import { Route as LineageExplorerIndexRouteImport } from './apps/lineage-explore
 import { Route as LineageExplorerRidRouteImport } from './apps/lineage-explorer/routes/$rid'
 import { Route as MinimalDemoIndexRouteImport } from './apps/minimal-demo/routes/index'
 import { Route as OntologyStudioIndexRouteImport } from './apps/ontology-studio/routes/index'
-import { Route as PipelineBuilderIndexRouteImport } from './apps/pipeline-builder/routes/index'
 import { Route as CodeWorkspacesRidIndexRouteImport } from './apps/code-workspaces/routes/$rid/index'
 import { Route as CodeWorkspacesRidBranchesRouteImport } from './apps/code-workspaces/routes/$rid/branches'
 import { Route as CodeWorkspacesRidChecksRouteImport } from './apps/code-workspaces/routes/$rid/checks'
@@ -126,11 +124,6 @@ const MinimalDemoRouteRoute = MinimalDemoRouteRouteImport.update({
 const OntologyStudioRouteRoute = OntologyStudioRouteRouteImport.update({
   id: '/ontology-studio',
   path: '/ontology-studio',
-  getParentRoute: () => shellDotlayoutIndexRoute,
-} as any)
-const PipelineBuilderRouteRoute = PipelineBuilderRouteRouteImport.update({
-  id: '/pipeline-builder',
-  path: '/pipeline-builder',
   getParentRoute: () => shellDotlayoutIndexRoute,
 } as any)
 const playgroundBlueprintIndexRoute =
@@ -219,11 +212,6 @@ const OntologyStudioIndexRoute = OntologyStudioIndexRouteImport.update({
   path: '/',
   getParentRoute: () => OntologyStudioRouteRoute,
 } as any)
-const PipelineBuilderIndexRoute = PipelineBuilderIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => PipelineBuilderRouteRoute,
-} as any)
 const CodeWorkspacesRidIndexRoute = CodeWorkspacesRidIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -296,7 +284,6 @@ export interface FileRoutesByFullPath {
   '/lineage-explorer': typeof LineageExplorerRouteRouteWithChildren
   '/minimal-demo': typeof MinimalDemoRouteRouteWithChildren
   '/ontology-studio': typeof OntologyStudioRouteRouteWithChildren
-  '/pipeline-builder': typeof PipelineBuilderRouteRouteWithChildren
   '/playground/blueprint': typeof playgroundBlueprintIndexRoute
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
@@ -314,7 +301,6 @@ export interface FileRoutesByFullPath {
   '/lineage-explorer/': typeof LineageExplorerIndexRoute
   '/minimal-demo/': typeof MinimalDemoIndexRoute
   '/ontology-studio/': typeof OntologyStudioIndexRoute
-  '/pipeline-builder/': typeof PipelineBuilderIndexRoute
   '/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
   '/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
@@ -346,7 +332,6 @@ export interface FileRoutesByTo {
   '/lineage-explorer': typeof LineageExplorerIndexRoute
   '/minimal-demo': typeof MinimalDemoIndexRoute
   '/ontology-studio': typeof OntologyStudioIndexRoute
-  '/pipeline-builder': typeof PipelineBuilderIndexRoute
   '/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
   '/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
@@ -375,7 +360,6 @@ export interface FileRoutesById {
   '/_shell/lineage-explorer': typeof LineageExplorerRouteRouteWithChildren
   '/_shell/minimal-demo': typeof MinimalDemoRouteRouteWithChildren
   '/_shell/ontology-studio': typeof OntologyStudioRouteRouteWithChildren
-  '/_shell/pipeline-builder': typeof PipelineBuilderRouteRouteWithChildren
   '/playground/blueprint': typeof playgroundBlueprintIndexRoute
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/_shell/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
@@ -393,7 +377,6 @@ export interface FileRoutesById {
   '/_shell/lineage-explorer/': typeof LineageExplorerIndexRoute
   '/_shell/minimal-demo/': typeof MinimalDemoIndexRoute
   '/_shell/ontology-studio/': typeof OntologyStudioIndexRoute
-  '/_shell/pipeline-builder/': typeof PipelineBuilderIndexRoute
   '/_shell/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/_shell/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
   '/_shell/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
@@ -422,7 +405,6 @@ export interface FileRouteTypes {
     | '/lineage-explorer'
     | '/minimal-demo'
     | '/ontology-studio'
-    | '/pipeline-builder'
     | '/playground/blueprint'
     | '/playground/standard'
     | '/code-workspaces/$rid'
@@ -440,7 +422,6 @@ export interface FileRouteTypes {
     | '/lineage-explorer/'
     | '/minimal-demo/'
     | '/ontology-studio/'
-    | '/pipeline-builder/'
     | '/code-workspaces/$rid/branches'
     | '/code-workspaces/$rid/checks'
     | '/code-workspaces/$rid/pull-requests'
@@ -472,7 +453,6 @@ export interface FileRouteTypes {
     | '/lineage-explorer'
     | '/minimal-demo'
     | '/ontology-studio'
-    | '/pipeline-builder'
     | '/code-workspaces/$rid/branches'
     | '/code-workspaces/$rid/checks'
     | '/code-workspaces/$rid/pull-requests'
@@ -500,7 +480,6 @@ export interface FileRouteTypes {
     | '/_shell/lineage-explorer'
     | '/_shell/minimal-demo'
     | '/_shell/ontology-studio'
-    | '/_shell/pipeline-builder'
     | '/playground/blueprint'
     | '/playground/standard'
     | '/_shell/code-workspaces/$rid'
@@ -518,7 +497,6 @@ export interface FileRouteTypes {
     | '/_shell/lineage-explorer/'
     | '/_shell/minimal-demo/'
     | '/_shell/ontology-studio/'
-    | '/_shell/pipeline-builder/'
     | '/_shell/code-workspaces/$rid/branches'
     | '/_shell/code-workspaces/$rid/checks'
     | '/_shell/code-workspaces/$rid/pull-requests'
@@ -647,13 +625,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OntologyStudioRouteRouteImport
       parentRoute: typeof shellDotlayoutIndexRoute
     }
-    '/_shell/pipeline-builder': {
-      id: '/_shell/pipeline-builder'
-      path: '/pipeline-builder'
-      fullPath: '/pipeline-builder'
-      preLoaderRoute: typeof PipelineBuilderRouteRouteImport
-      parentRoute: typeof shellDotlayoutIndexRoute
-    }
     '/playground/blueprint': {
       id: '/playground/blueprint'
       path: '/playground/blueprint'
@@ -772,13 +743,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/ontology-studio/'
       preLoaderRoute: typeof OntologyStudioIndexRouteImport
       parentRoute: typeof OntologyStudioRouteRoute
-    }
-    '/_shell/pipeline-builder/': {
-      id: '/_shell/pipeline-builder/'
-      path: '/'
-      fullPath: '/pipeline-builder/'
-      preLoaderRoute: typeof PipelineBuilderIndexRouteImport
-      parentRoute: typeof PipelineBuilderRouteRoute
     }
     '/_shell/code-workspaces/$rid/': {
       id: '/_shell/code-workspaces/$rid/'
@@ -1020,17 +984,6 @@ const OntologyStudioRouteRouteChildren: OntologyStudioRouteRouteChildren = {
 const OntologyStudioRouteRouteWithChildren =
   OntologyStudioRouteRoute._addFileChildren(OntologyStudioRouteRouteChildren)
 
-interface PipelineBuilderRouteRouteChildren {
-  PipelineBuilderIndexRoute: typeof PipelineBuilderIndexRoute
-}
-
-const PipelineBuilderRouteRouteChildren: PipelineBuilderRouteRouteChildren = {
-  PipelineBuilderIndexRoute: PipelineBuilderIndexRoute,
-}
-
-const PipelineBuilderRouteRouteWithChildren =
-  PipelineBuilderRouteRoute._addFileChildren(PipelineBuilderRouteRouteChildren)
-
 interface shellDotlayoutIndexRouteChildren {
   CodeWorkspacesRouteRoute: typeof CodeWorkspacesRouteRouteWithChildren
   DataConnectionRouteRoute: typeof DataConnectionRouteRouteWithChildren
@@ -1043,7 +996,6 @@ interface shellDotlayoutIndexRouteChildren {
   LineageExplorerRouteRoute: typeof LineageExplorerRouteRouteWithChildren
   MinimalDemoRouteRoute: typeof MinimalDemoRouteRouteWithChildren
   OntologyStudioRouteRoute: typeof OntologyStudioRouteRouteWithChildren
-  PipelineBuilderRouteRoute: typeof PipelineBuilderRouteRouteWithChildren
 }
 
 const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
@@ -1058,7 +1010,6 @@ const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
   LineageExplorerRouteRoute: LineageExplorerRouteRouteWithChildren,
   MinimalDemoRouteRoute: MinimalDemoRouteRouteWithChildren,
   OntologyStudioRouteRoute: OntologyStudioRouteRouteWithChildren,
-  PipelineBuilderRouteRoute: PipelineBuilderRouteRouteWithChildren,
 }
 
 const shellDotlayoutIndexRouteWithChildren =

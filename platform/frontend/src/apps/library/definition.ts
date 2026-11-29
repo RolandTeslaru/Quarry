@@ -6,7 +6,7 @@ export const libraryApp: App.Definition = {
     label:        'Library Explorer',
     description:  "The workspace's files: projects and folders, and everything kept in them.",
     glyph: {
-        illustration: 'folder',
+        illustration: 'folderFlat',
         tile:         'bg-amber-400/15',
     },
     to:           '/library',

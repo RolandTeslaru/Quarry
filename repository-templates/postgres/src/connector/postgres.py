@@ -1,41 +1,123 @@
-"""Reading a PostgreSQL source: a table, or the result of a query, as a Polars DataFrame."""
+"""Reading a PostgreSQL source through ADBC: a table, or the result of a query, as typed Arrow batches, streamed."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Iterator
+from urllib.parse import quote, urlencode
 
+import adbc_driver_postgresql.dbapi as adbc
 import polars as pl
-import psycopg
-from psycopg import sql
+import pyarrow as pa
 
 from quarry.data_connection import RevealedSource
 
+# A uuid's 32 hex digits, as 8-4-4-4-12.
+UUID_PARTS = [(0, 8), (8, 4), (12, 4), (16, 4), (20, 12)]
 
-def connect(source: RevealedSource) -> psycopg.Connection:
-    """A read-only connection, with the source's credential."""
+# The widest decimal a plain Arrow decimal holds; wider numerics are kept as text.
+MAX_DECIMAL_PRECISION = 38
+
+
+
+def read(source: RevealedSource, config: dict[str, Any]) -> pa.RecordBatchReader:
+    """What a sync's config copies, as Postgres types it: one batch in memory at a time, however big the table."""
+    connection = adbc.connect(get_uri(source))
+    cursor     = connection.cursor()
+
+    cursor.execute(get_query(config))
+
+    reader = cursor.fetch_record_batch()
+    schema = pa.schema([get_field(field) for field in reader.schema])
+
+    return pa.RecordBatchReader.from_batches(schema, get_batches(reader, schema, cursor, connection))
+
+
+
+def get_query(config: dict[str, Any]) -> str:
+    if config["kind"] == "table":
+        return f"SELECT * FROM {quote_identifier(config['schema'])}.{quote_identifier(config['table'])}"
+
+    return config["sql"]
+
+
+
+# The source's credential as a libpq URI, every transaction it opens read-only.
+def get_uri(source: RevealedSource) -> str:
     login = source.credential
 
-    connection = psycopg.connect(
-        host=login["host"],
-        port=login["port"],
-        dbname=login["database"],
-        user=login["user"],
-        password=login["password"],
-        sslmode="require" if login["ssl"] else "prefer",
-    )
-    connection.read_only = True
+    user     = quote(login["user"], safe="")
+    password = quote(login["password"], safe="")
+    database = quote(login["database"], safe="")
 
-    return connection
+    params = urlencode({
+        "sslmode": "require" if login["ssl"] else "prefer",
+        "options": "-c default_transaction_read_only=on",
+    }, quote_via=quote)                                     # libpq reads a space as %20, never +
 
-
-def read(source: RevealedSource, config: dict[str, Any]) -> pl.DataFrame:
-    """What a sync's config copies: one table (`kind: table`), or a query's result (`kind: query`)."""
-    with connect(source) as connection:
-        return pl.read_database(get_query(config).as_string(connection), connection)
+    return f"postgresql://{user}:{password}@{login['host']}:{login['port']}/{database}?{params}"
 
 
-def get_query(config: dict[str, Any]) -> sql.Composable:
-    if config["kind"] == "table":
-        return sql.SQL("SELECT * FROM {}.{}").format(sql.Identifier(config["schema"]), sql.Identifier(config["table"]))
 
-    return sql.SQL(config["sql"])
+# Each batch with the plain types of its schema. It holds the cursor and connection open until the last is read, or
+# reading fails: the cursor closes its stream once nothing holds it.
+def get_batches(reader: pa.RecordBatchReader, schema: pa.Schema, cursor: Any, connection: Any) -> Iterator[pa.RecordBatch]:
+    try:
+        for batch in reader:
+            columns = [to_plain(column, field.type) for column, field in zip(batch.columns, schema)]
+
+            yield pa.RecordBatch.from_arrays(columns, schema=schema)
+    finally:
+        cursor.close()
+        connection.close()
+
+
+
+# Postgres types Arrow has no plain type for, as ADBC sends them (extension types), → the closest plain one:
+# numeric → decimal(p, s) from its typmod, or text if unconstrained or too wide; uuid, json and the rest → text.
+def get_field(field: pa.Field) -> pa.Field:
+    if not isinstance(field.type, pa.BaseExtensionType):
+        return field
+
+    if getattr(field.type, "type_name", None) == "numeric":
+        return field.with_type(get_decimal(field))
+
+    return field.with_type(pa.string())
+
+
+def get_decimal(field: pa.Field) -> pa.DataType:
+    typmod = int(field.metadata.get(b"POSTGRESQL:typmod", b"-1"))
+
+    if typmod < 4:
+        return pa.string()
+
+    precision = ((typmod - 4) >> 16) & 0xFFFF
+    scale     = (typmod - 4) & 0xFFFF
+
+    if precision > MAX_DECIMAL_PRECISION:
+        return pa.string()
+
+    return pa.decimal128(precision, scale)
+
+
+def to_plain(column: pa.Array, plain_type: pa.DataType) -> pa.Array:
+    if not isinstance(column, pa.ExtensionArray):
+        return column
+
+    if column.type.extension_name == "arrow.uuid":
+        return format_uuids(column.storage)
+
+    return column.storage.cast(plain_type)
+
+
+# 16 bytes each → "0b5c…-…", vectorised: hex-encoded, then split 8-4-4-4-12.
+def format_uuids(storage: pa.Array) -> pa.Array:
+    hexes = pl.Series(storage.cast(pa.binary())).bin.encode("hex")
+    parts = [hexes.str.slice(start, length) for start, length in UUID_PARTS]
+
+    formatted = pl.select(pl.concat_str(parts, separator="-")).to_series()
+
+    return formatted.to_arrow().cast(pa.string())
+
+
+def quote_identifier(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'

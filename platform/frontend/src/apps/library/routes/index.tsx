@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
+import { FolderIllustration } from '@quarry/standard-ui/icons'
 import type { Library } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { LibraryExplorer } from '@/SDKs/LibrarySDK/ui/LibraryExplorer'
@@ -69,7 +70,10 @@ function LibraryHome({ view }: LibraryHomeProps) {
         <LibraryExplorer.Root cwd={null} setCwd={openProject} onItemClick={openItem}>
             <Home.Root>
                 <Home.Header>
-                    <Home.Logo />
+                    <Home.Logo>
+                        {/* The shaded folder — the app icon is the flat one. */}
+                        <FolderIllustration style={{ width: 72, height: 72 }} />
+                    </Home.Logo>
                     <Home.PreTitle />
                     <Home.Title />
                     <Home.TitleDescription />
