@@ -117,13 +117,18 @@ export class LibraryService {
         return rows.map(LibraryDB.Resource.toBase);
     }
 
-    /** The children the principal can discover (RLS); 404 if the parent itself is hidden. */
-    async children(principal: Principal, parentRid: Library.Resource.Rid): Promise<Library.Resource.Base[]> {
+    /** The children the principal can discover (RLS), flagged hidden ones only if asked; 404 if the parent itself can't be seen. */
+    async children(principal: Principal, parentRid: Library.Resource.Rid, includeHidden = false): Promise<Library.Resource.Base[]> {
         await this.get(principal, parentRid);
 
-        const rows = await this.repository.children(principal, parentRid);
+        const rows = await this.repository.children(principal, parentRid, includeHidden);
 
         return rows.map(LibraryDB.Resource.toBase);
+    }
+
+    /** Write on it (RLS), as a rename. */
+    async setFlag(principal: Principal, rid: Library.Resource.Rid, flag: Library.Resource.Flag, on: boolean): Promise<void> {
+        await this.repository.setFlag(principal, rid, flag, on);
     }
 
     async rename(principal: Principal, rid: Library.Resource.Rid, name: string): Promise<void> {

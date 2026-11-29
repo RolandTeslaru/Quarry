@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DataConnection, Keychain, Library, type Platform } from '@quarry/shared/domain';
+import { type CodeWorkspace, DataConnection, Keychain, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
@@ -32,6 +32,7 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
         config:        DataConnection.Source.Config;          // already validated against the definition
         credentialRid: Keychain.Credential.Rid | null;        // already checked: live, readable, of the definition's template
         outputFolderRid: Library.Resource.Rid | null;         // already checked: a live project or folder the user can see
+        workspaceRid:  CodeWorkspace.Rid;                     // its code workspace, already created
     }): Promise<DataConnection.Source> {
         const source = await this.trx
             .insertInto('data_connection.source')
@@ -41,6 +42,7 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
                 config:         json(values.config),
                 credential_rid: values.credentialRid,
                 output_folder_rid: values.outputFolderRid,
+                workspace_rid:  values.workspaceRid,
             })
             .returningAll()
             .executeTakeFirstOrThrow();

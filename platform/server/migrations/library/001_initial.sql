@@ -33,6 +33,8 @@ CREATE TABLE library.resource (
     name        text NOT NULL CHECK (name <> '' AND name !~ '/'),
     description text,
     parent_rid  foundations.rid REFERENCES library.resource(rid) ON DELETE RESTRICT,
+    -- on/off switches that change how it's treated (Library.Resource.Flag): 'hidden' leaves it out of listings
+    flags       text[] NOT NULL DEFAULT '{}' CHECK (flags <@ ARRAY['hidden']),
 
     created_by  identity.user_rid REFERENCES identity.user(rid),
     created_at  timestamptz NOT NULL DEFAULT now(),

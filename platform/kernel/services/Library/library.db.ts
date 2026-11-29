@@ -14,6 +14,7 @@ export namespace LibraryDB {
             name:        z.string(),
             description: z.string().nullable(),
             parent_rid:  Library.Resource.Rid.nullable(),
+            flags:       Library.Resource.Flag.array(),
             created_by:  Identity.User.Rid.nullable(),
             created_at:  z.date(),
             updated_at:  z.date(),
@@ -29,6 +30,7 @@ export namespace LibraryDB {
             name:        row.name,
             description: row.description,
             parentRid:   row.parent_rid,
+            flags:       Library.Resource.getFlags(row.flags),
             createdBy:   row.created_by,
             createdAt:   row.created_at,
             updatedAt:   row.updated_at,
@@ -100,7 +102,7 @@ export namespace LibraryDB {
 
     export interface Tables {
         'library.resource_type':     ReadOnly<Table<typeof ResourceType.Row>>;
-        'library.resource':          Table<typeof Resource.Row, 'created_at' | 'updated_at' | 'trashed_by' | 'trashed_at'>;
+        'library.resource':          Table<typeof Resource.Row, 'flags' | 'created_at' | 'updated_at' | 'trashed_by' | 'trashed_at'>;
         'library.resource_ancestor': ReadOnly<Table<typeof ResourceAncestor.Row>>;
         'library.lineage_edge':      Table<typeof LineageEdge.Row>;
     }

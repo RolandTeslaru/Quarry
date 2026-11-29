@@ -25,6 +25,10 @@ CREATE TABLE data_connection.source (
     output_folder_rid foundations.rid REFERENCES library.resource (rid) ON DELETE SET NULL
                       CHECK (output_folder_rid LIKE 'ri.library.main.project.%' OR output_folder_rid LIKE 'ri.library.main.folder.%'),
 
+    -- its code workspace (DataConnection.FS): Data Connection's, in its project — its connector, and a transform per sync
+    workspace_rid  foundations.rid NOT NULL REFERENCES library.resource (rid) ON DELETE RESTRICT
+                   CHECK (workspace_rid LIKE 'ri.code-workspace.main.workspace.%'),
+
     FOREIGN KEY (rid, type) REFERENCES library.resource (rid, type) ON DELETE RESTRICT
 );
 
@@ -76,6 +80,27 @@ CREATE POLICY create_  ON data_connection.sync FOR INSERT TO quarry_user
 
 -- Runs: started and finished by the run's delegate (manual: whoever pressed run; scheduled: the sync's creator).
 
+
+-- ── Data Connection's project (DataConnection.PROJECT_RID) ─────────────────
+--
+-- For the sources' code workspaces. Its account (Identity.InternalUser.DataConnection, seeded by
+-- identity/001_initial.sql) holds the only grant, so no member sees it; a workspace admin still does.
+
+INSERT INTO library.resource (rid, type, name, description, created_by)
+VALUES (
+    'ri.library.main.project.00000000-0000-7000-8000-000000000002',
+    'project',
+    'Data Connection',
+    'The sources'' connectors: a code workspace per source.',
+    'ri.identity.main.user.00000000-0000-7000-8000-000000000002'
+);
+
+INSERT INTO gatekeeper.role_grant (resource_rid, user_rid, role)
+VALUES (
+    'ri.library.main.project.00000000-0000-7000-8000-000000000002',
+    'ri.identity.main.user.00000000-0000-7000-8000-000000000002',
+    'owner'
+);
 
 -- ── the service's roles: data_connection_service, data_connection_user (foundations.create_service_roles) ──
 SELECT foundations.create_service_roles('data_connection', ARRAY['source']);

@@ -37,6 +37,10 @@ export namespace Resource {
     }
 
     export namespace Children {
+        /** includeHidden: hidden children too, for "Show hidden items". */
+        export const Request = z.object({ includeHidden: z.stringbool().default(false) })
+        export type  Request = z.infer<typeof Request>
+
         export const Response = z.object({ children: ResourceD.Base.array() })
         export type  Response = z.infer<typeof Response>
     }
@@ -89,9 +93,18 @@ export namespace Resource {
         return Path.Response.parse(data)
     }
 
-    export async function children(api: AxiosInstance, rid: ResourceD.Rid): Promise<Children.Response> {
-        const { data } = await api.get(`/api/resources/${rid}/children`)
+    export async function children(api: AxiosInstance, rid: ResourceD.Rid, req: Partial<Children.Request> = {}): Promise<Children.Response> {
+        const { data } = await api.get(`/api/resources/${rid}/children`, { params: req })
         return Children.Response.parse(data)
+    }
+
+    /** Turns a flag on (`hidden`: out of listings). Write on the resource, as a rename. */
+    export async function setFlag(api: AxiosInstance, rid: ResourceD.Rid, flag: ResourceD.Flag): Promise<void> {
+        await api.put(`/api/resources/${rid}/flags/${flag}`)
+    }
+
+    export async function clearFlag(api: AxiosInstance, rid: ResourceD.Rid, flag: ResourceD.Flag): Promise<void> {
+        await api.delete(`/api/resources/${rid}/flags/${flag}`)
     }
 
     export async function rename(api: AxiosInstance, rid: ResourceD.Rid, req: Rename.Request): Promise<void> {

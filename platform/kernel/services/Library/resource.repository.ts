@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { sql } from 'kysely';
 import { Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
@@ -52,17 +53,22 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
 
     /**
      * Live children the explorer lists — types with show_in_explorer (credentials
-     * are Keychain's). @Transactional checks the parent itself is live.
+     * are Keychain's), and hidden ones only if asked. @Transactional checks the parent itself is live.
      */
     @Transactional()
-    async children(principal: Principal, parentRid: Library.Resource.Rid): Promise<LibraryDB.Resource.Row[]> {
-        return this.trx
+    async children(principal: Principal, parentRid: Library.Resource.Rid, includeHidden: boolean): Promise<LibraryDB.Resource.Row[]> {
+        let query = this.trx
             .selectFrom('library.resource as r')
             .innerJoin('library.resource_type as t', 't.type', 'r.type')
             .selectAll('r')
             .where('r.parent_rid', '=', parentRid)
             .where('r.trashed_at', 'is', null)
-            .where('t.show_in_explorer', '=', true)
+            .where('t.show_in_explorer', '=', true);
+
+        if (!includeHidden)
+            query = query.where(sql<boolean>`NOT ('hidden' = ANY(r.flags))`);
+
+        return query
             .orderBy('r.type')
             .orderBy('r.name')
             .execute();
@@ -177,6 +183,20 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
             })
             .returningAll()
             .executeTakeFirstOrThrow();
+    }
+
+    // RLS needs write on it, as for a rename.
+    @Transactional()
+    async setFlag(principal: Principal, rid: Library.Resource.Rid, flag: Library.Resource.Flag, on: boolean): Promise<void> {
+        const flags = on
+            ? sql<Library.Resource.Flag[]>`CASE WHEN ${flag} = ANY(flags) THEN flags ELSE array_append(flags, ${flag}) END`
+            : sql<Library.Resource.Flag[]>`array_remove(flags, ${flag})`;
+
+        requireAffected(await this.trx
+            .updateTable('library.resource')
+            .set({ flags, updated_at: new Date() })
+            .where('rid', '=', rid)
+            .executeTakeFirstOrThrow());
     }
 
     @Transactional()
