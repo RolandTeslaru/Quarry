@@ -6,6 +6,7 @@ import { Workspace } from "../../CodeWorkspace/Workspace"
 import { Git } from "../../CodeWorkspace/Git"
 import { ModuleFunctionPath } from "../../CodeWorkspace/ModuleFunctionPath"
 import { Transform } from "../../CodeWorkspace/Transform"
+import { Credential } from "../../Keychain/Credential"
 import { ObjectType } from "../../Ontology/ObjectType"
 import { Property } from "../../Ontology/Property"
 
@@ -19,6 +20,7 @@ export const Config = z.discriminatedUnion("type", [
         inputMapping:      z.record(Transform.Parameter, Dataset.Rid),     // each input parameter → the dataset it reads
         outputMapping:     z.record(Transform.Parameter, Dataset.Rid),     // each output parameter → the dataset it writes
         lastRunParameters: Transform.Parameter.array().default([]),        // the inputs also read as the last run read them (Input(last_run=True))
+        credentialMapping: z.record(Transform.Parameter, Credential.Rid).default({}),   // each credential parameter → the credential its values come from
     }),
     z.object({
         type:       z.literal("data-connection"),

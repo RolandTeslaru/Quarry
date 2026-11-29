@@ -10,6 +10,8 @@ from dataclasses import dataclass, replace
 from types import ModuleType
 from typing import Callable
 
+from quarry.foundations import KeychainCredential
+
 CONTEXT_PARAMETER = "ctx"
 
 # Mirrors CodeWorkspace.Transform.DatasetReference.
@@ -52,21 +54,23 @@ class Resources:
 
 
 class Transform:
-    """A function with its inputs, outputs and resources — what `@transform.using(...)` makes of it."""
+    """A function with its inputs, outputs, credentials and resources — what `@transform.using(...)` makes of it."""
 
     def __init__(
         self,
         function: Callable[..., None],
         inputs: dict[str, Input],
         outputs: dict[str, Output],
+        credentials: dict[str, KeychainCredential],
         resources: Resources,
     ):
         self.function = function
         self.inputs = inputs
         self.outputs = outputs
+        self.credentials = credentials
         self.resources = resources
         self.name = f"{function.__module__}.{function.__qualname__}"
-        self.takes_context = _check_parameters(function, inputs, outputs)
+        self.takes_context = _check_parameters(function, [*inputs, *outputs, *credentials])
 
     def __repr__(self) -> str:
         return f"Transform({self.name})"
@@ -75,9 +79,16 @@ class Transform:
 class TransformBuilder:
     """`transform.using(...)`, before it's applied to a function: `.with_resources(...)` can still change it."""
 
-    def __init__(self, inputs: dict[str, Input], outputs: dict[str, Output], resources: Resources):
+    def __init__(
+        self,
+        inputs: dict[str, Input],
+        outputs: dict[str, Output],
+        credentials: dict[str, KeychainCredential],
+        resources: Resources,
+    ):
         self._inputs = inputs
         self._outputs = outputs
+        self._credentials = credentials
         self._resources = resources
 
     def with_resources(self, cpu_cores: float | None = None, memory_gb: float | None = None) -> TransformBuilder:
@@ -89,31 +100,36 @@ class TransformBuilder:
         if memory_gb is not None:
             resources = replace(resources, memory_gb=memory_gb)
 
-        return TransformBuilder(self._inputs, self._outputs, resources)
+        return TransformBuilder(self._inputs, self._outputs, self._credentials, resources)
 
     def __call__(self, function: Callable[..., None]) -> Transform:
-        return Transform(function, self._inputs, self._outputs, self._resources)
+        return Transform(function, self._inputs, self._outputs, self._credentials, self._resources)
 
 
 class _TransformDecorators:
     """`transform` — `@transform.using(orders=Input(...), out=Output(...))`."""
 
-    def using(self, **parameters: Input | Output) -> TransformBuilder:
+    def using(self, **parameters: Input | Output | KeychainCredential) -> TransformBuilder:
         inputs: dict[str, Input] = {}
         outputs: dict[str, Output] = {}
+        credentials: dict[str, KeychainCredential] = {}
 
         for name, parameter in parameters.items():
             if isinstance(parameter, Input):
                 inputs[name] = parameter
             elif isinstance(parameter, Output):
                 outputs[name] = parameter
+            elif isinstance(parameter, KeychainCredential):
+                credentials[name] = parameter
             else:
-                raise TypeError(f"'{name}' must be an Input(...) or an Output(...), not {type(parameter).__name__}")
+                raise TypeError(
+                    f"'{name}' must be an Input(...), an Output(...) or a KeychainCredential(...), not {type(parameter).__name__}"
+                )
 
         if not outputs:
             raise ValueError("A transform needs at least one Output(...)")
 
-        return TransformBuilder(inputs, outputs, Resources())
+        return TransformBuilder(inputs, outputs, credentials, Resources())
 
 
 transform = _TransformDecorators()
@@ -153,22 +169,22 @@ def _check_reference(ref: str) -> str:
     return ref
 
 
-def _check_parameters(function: Callable[..., None], inputs: dict[str, Input], outputs: dict[str, Output]) -> bool:
-    """The function's parameters must be exactly its inputs and outputs, after an optional `ctx`. Returns whether it takes `ctx`."""
+def _check_parameters(function: Callable[..., None], declared_names: list[str]) -> bool:
+    """The function's parameters must be exactly what it declares, after an optional `ctx`. Returns whether it takes `ctx`."""
     names = list(inspect.signature(function).parameters)
     takes_context = bool(names) and names[0] == CONTEXT_PARAMETER
 
     if takes_context:
         names = names[1:]
 
-    declared = set(inputs) | set(outputs)
+    declared = set(declared_names)
 
     if set(names) != declared:
         missing = sorted(declared - set(names))
         extra = sorted(set(names) - declared)
 
         raise TypeError(
-            f"{function.__qualname__}'s parameters must match its inputs and outputs"
+            f"{function.__qualname__}'s parameters must match its inputs, outputs and credentials"
             f" (missing: {missing or 'none'}, undeclared: {extra or 'none'})"
         )
 

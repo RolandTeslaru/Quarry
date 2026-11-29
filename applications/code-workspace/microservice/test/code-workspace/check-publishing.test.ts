@@ -41,6 +41,7 @@ describe('publishing recipes', () => {
             name:              CodeWorkspace.ModuleFunctionPath.Schema.parse(name),
             inputs,
             outputs,
+            credentials:       {},
             resources:         { cpuCores: 1, memoryGb: 4 },
             lastRunParameters: [],
         };
@@ -138,6 +139,7 @@ describe('publishing recipes', () => {
             transform:         'pkg.a.clean',
             inputMapping:      { raw: datasets.raw },
             outputMapping:     { out: datasets.clean },
+            credentialMapping: {},
             lastRunParameters: [],
         });
     });

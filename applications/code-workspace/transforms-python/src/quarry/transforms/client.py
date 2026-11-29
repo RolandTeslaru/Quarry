@@ -1,4 +1,4 @@
-"""The Quarry API, as transforms need it: library paths to RIDs, and dataset samples."""
+"""The Quarry API, as transforms need it: library paths to RIDs, dataset samples, and credentials' values."""
 
 from __future__ import annotations
 
@@ -56,14 +56,19 @@ class QuarryClient:
 
             return int(response.headers.get("X-Quarry-Sequence", "0"))
 
-    def _request(self, path: str) -> bytes:
-        with self._open(path) as response:
+    def reveal(self, credential_rid: str) -> dict:
+        """A credential's values: write on it, as Keychain's reveal takes, and recorded as a reveal."""
+        return json.loads(self._request(f"/api/keychain/credentials/{credential_rid}/reveal", method="POST"))["values"]
+
+    def _request(self, path: str, method: str = "GET") -> bytes:
+        with self._open(path, method) as response:
             return response.read()
 
-    def _open(self, path: str):
+    def _open(self, path: str, method: str = "GET"):
         request = urllib.request.Request(
             f"{self._server_url}{path}",
             headers={"Authorization": f"Bearer {self._token}"},
+            method=method,
         )
 
         try:

@@ -1,22 +1,8 @@
+import * as path from 'node:path';
 import type { CodeWorkspace } from '@quarry/shared/domain';
-import { pythonTransforms } from './python-transforms';
-import type { WorkspaceTemplate } from './template';
+import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
 
-export type { TemplateParams, WorkspaceTemplate } from './template';
-
-/** Every template the deployment declares — by id. */
-export const TEMPLATES: Record<CodeWorkspace.Template.Id, WorkspaceTemplate> = {
-    [pythonTransforms.id]: pythonTransforms,
+/** The templates a user picks from when creating a workspace, by id: each a folder under repository-templates/. */
+export const TEMPLATE_DIRECTORIES: Record<CodeWorkspace.Template.Id, string> = {
+    'python-transforms': path.join(REPOSITORY_ROOT, 'repository-templates/python-transforms'),
 };
-
-/** As the API sends them: no files. */
-export const TEMPLATES_WIRE: Record<CodeWorkspace.Template.Id, CodeWorkspace.Template> = Object.fromEntries(
-    Object.values(TEMPLATES).map(template => [
-        template.id,
-        {
-            id:          template.id,
-            displayName: template.displayName,
-            description: template.description,
-        },
-    ]),
-);

@@ -1,0 +1,20 @@
+# The repository template a user picks when creating a workspace (RepositoryTemplate). The example transform and its
+# test are its one instance: rendered when the workspace is created with an example input, left out otherwise.
+id: python-transforms
+version: 1
+displayName: Python transforms
+description: Polars, DuckDB and pandas transforms on datasets.
+
+instance:
+  - src/$$PACKAGE_NAME$$/datasets/example.py
+  - tests/test_example.py
+
+params:
+  workspace:
+    - WORKSPACE_NAME         # as typed: Sales cleaning
+    - PROJECT_NAME           # the Python project: sales-cleaning
+    - PACKAGE_NAME           # the importable package under src/: sales_cleaning
+  instance:
+    - PACKAGE_NAME
+    - INPUT_PATH             # the example's input, as a Python string literal: "/Sales/raw/orders"
+    - OUTPUT_PATH            # its output, the same way

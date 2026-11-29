@@ -1,0 +1,11 @@
+# What every pushed commit goes through. The last step publishes this branch's
+# transforms as recipes — what Build runs — and only if every step before it passed.
+steps:
+  - name: Environment
+    run: uv sync --frozen
+
+  - name: Tests
+    run: pytest -q
+
+  - name: Publish transforms
+    uses: quarry/publish-transforms

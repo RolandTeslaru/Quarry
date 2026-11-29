@@ -5,7 +5,8 @@
 Run by the runtime, as the transform user, in the workspace's checkout at the
 recipe's commit. The job, on stdin, names the transform; gives each input parameter
 its pinned version's files as signed URLs, with the dataset's schema (how to
-read them, for CSV); and each output parameter a folder to write into.
+read them, for CSV); each output parameter a folder to write into; and each
+credential parameter its values, revealed by the runtime with the job's token.
 
 Each output is written as Parquet files of about FILE_BYTES, and each file is
 announced to the runtime once it's complete, on the file descriptor named by
@@ -24,6 +25,8 @@ from typing import TextIO
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+from quarry.foundations import RevealedCredential
 
 from .io import TransformContext, TransformInput, TransformOutput
 from .preview import load_pipeline
@@ -51,7 +54,12 @@ def main() -> int:
 
         outputs[name] = TransformOutput(rid=job["outputs"][name]["rid"], writer=file_writer(name, directory, events))
 
-    arguments = {**inputs, **outputs}
+    credentials = {
+        name: RevealedCredential(rid=job["credentials"][name]["rid"], values=job["credentials"][name]["values"])
+        for name in candidate.credentials
+    }
+
+    arguments = {**inputs, **outputs, **credentials}
 
     if candidate.takes_context:
         logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(message)s")

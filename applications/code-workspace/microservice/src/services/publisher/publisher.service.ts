@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CodeWorkspace, Dataset, Forge, Foundations } from '@quarry/shared/domain';
+import { CodeWorkspace, Dataset, Forge, Foundations, Keychain } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
@@ -25,6 +25,7 @@ export class PublisherService {
             const outputMapping: Record<CodeWorkspace.Transform.Parameter, Dataset.Rid> = {};
             const recipeInputs: Forge.Recipe['inputs'] = {};
             const recipeOutputs: Forge.Recipe['outputs'] = {};
+            const credentialMapping: Record<CodeWorkspace.Transform.Parameter, Keychain.Credential.Rid> = {};
 
             for (const [parameter, reference] of Foundations.getEntries(transform.inputs)) {
                 const dataset = await this.catalog.getByReference(principal, reference);
@@ -40,6 +41,12 @@ export class PublisherService {
                 recipeOutputs[dataset.rid] = { kind: 'dataset', transaction: { type: 'snapshot' } };
             }
 
+            // Its code sees their values: write, as revealing them takes.
+            for (const [parameter, credentialRid] of Foundations.getEntries(transform.credentials)) {
+                credentialMapping[parameter] = credentialRid;
+                recipeInputs[credentialRid] = { kind: 'credential', gatekeeperAction: 'write' };
+            }
+
             recipes.push({
                 runtimeConfig: {
                     type:              'code-workspace',
@@ -49,6 +56,7 @@ export class PublisherService {
                     inputMapping,
                     outputMapping,
                     lastRunParameters: transform.lastRunParameters,
+                    credentialMapping,
                 },
                 inputs:  recipeInputs,
                 outputs: recipeOutputs,

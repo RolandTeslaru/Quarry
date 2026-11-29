@@ -1,16 +1,17 @@
 import * as path from 'node:path';
-import { type Catalog, type Dataset, type Forge, Foundations } from '@quarry/shared/domain';
+import { type Catalog, type Dataset, type Forge, Foundations, type Keychain } from '@quarry/shared/domain';
 import { OUTPUTS } from './container';
 import type { OutputFolder } from './output-uploads';
 
 type RuntimeConfig = Extract<Forge.Runtime.Config, { type: 'code-workspace' }>;
 
-/** What `quarry.transforms.run` reads on stdin: the transform, and its inputs and outputs by parameter. */
+/** What `quarry.transforms.run` reads on stdin: the transform, and its inputs, outputs and credentials by parameter. */
 export interface JobHandoff {
-    readonly jobRid:    string;
-    readonly transform: string;
-    readonly inputs:    Record<string, JobHandoff.Input>;
-    readonly outputs:   Record<string, { readonly rid: string; readonly directory: string }>;
+    readonly jobRid:      string;
+    readonly transform:   string;
+    readonly inputs:      Record<string, JobHandoff.Input>;
+    readonly outputs:     Record<string, { readonly rid: string; readonly directory: string }>;
+    readonly credentials: Record<string, { readonly rid: string; readonly values: Keychain.Credential.Values }>;
 }
 
 export namespace JobHandoff {
@@ -30,18 +31,23 @@ export namespace JobHandoff {
 
     type SignedUrls = Catalog.API.Dataset.GetSignedReadUrls.Response['datasets'];
 
-    /** The job handoff for this recipe's transform: each input from its signed read URLs, each output a folder of its own. */
+    /**
+     * The job handoff for this recipe's transform: each input from its signed read URLs, each output a folder of its
+     * own, each credential its values.
+     */
     export function create(
         jobRid:           Forge.Job.Rid,
         runtimeConfig:    RuntimeConfig,
         inputUrls:        SignedUrls,
         lastRunInputUrls: SignedUrls,
+        credentialValues: Record<Keychain.Credential.Rid, Keychain.Credential.Values>,
     ): JobHandoff {
         const jobHandoff: JobHandoff = {
             jobRid,
-            transform: runtimeConfig.transform,
-            inputs:    {},
-            outputs:   {},
+            transform:   runtimeConfig.transform,
+            inputs:      {},
+            outputs:     {},
+            credentials: {},
         };
 
         for (const [parameter, datasetRid] of Foundations.getEntries(runtimeConfig.inputMapping)) {
@@ -58,6 +64,12 @@ export namespace JobHandoff {
             jobHandoff.outputs[parameter] = {
                 rid:       datasetRid,
                 directory: path.join(OUTPUTS, parameter),
+            };
+
+        for (const [parameter, credentialRid] of Foundations.getEntries(runtimeConfig.credentialMapping))
+            jobHandoff.credentials[parameter] = {
+                rid:    credentialRid,
+                values: credentialValues[credentialRid],
             };
 
         return jobHandoff;

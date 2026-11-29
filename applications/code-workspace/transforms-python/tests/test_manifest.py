@@ -68,7 +68,9 @@ def test_describes_every_transform_with_its_resources(tmp_path):
         "name":      "sales.datasets.orders.clean",
         "inputs":    {"raw": "/Sales/raw/orders"},
         "outputs":   {"out": "/Sales/clean/orders"},
+        "credentials": {},
         "resources": {"cpuCores": 1, "memoryGb": 4},
+        "lastRunParameters": [],
     }
     assert by_name["sales.datasets.orders.summary"]["outputs"] == {"out": "ri.catalog.main.dataset.01a1729a-975b-70de-8141-89cca28b34d2"}
     assert by_name["sales.datasets.orders.summary"]["resources"] == {"cpuCores": 4, "memoryGb": 16}
@@ -91,7 +93,8 @@ def test_prints_nothing_but_the_manifest_on_stdout(tmp_path):
     result = run_manifest(tmp_path)
 
     assert json.loads(result.stdout) == {"transforms": [{
-        "name": "noisy.datasets.a.build", "inputs": {}, "outputs": {"out": "/A/out"}, "resources": {"cpuCores": 1, "memoryGb": 4},
+        "name": "noisy.datasets.a.build", "inputs": {}, "outputs": {"out": "/A/out"}, "credentials": {},
+        "resources": {"cpuCores": 1, "memoryGb": 4}, "lastRunParameters": [],
     }]}
 
 
