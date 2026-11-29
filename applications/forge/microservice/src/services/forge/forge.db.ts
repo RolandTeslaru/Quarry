@@ -38,7 +38,7 @@ export namespace ForgeDB {
         export const Row = z.object({
             recipe_rid:        Forge.Recipe.Rid,
             resource_rid:      Library.Resource.Rid,
-            kind:              z.enum(['dataset', 'credential']),
+            kind:              z.enum(['dataset', 'credential', 'source']),
             gatekeeper_action: Gatekeeper.Action.Name,
         });
         export type Row = z.infer<typeof Row>;

@@ -21,6 +21,7 @@ export const Config = z.discriminatedUnion("type", [
         outputMapping:     z.record(Transform.Parameter, Dataset.Rid),     // each output parameter → the dataset it writes
         lastRunParameters: Transform.Parameter.array().default([]),        // the inputs also read as the last run read them (Input(last_run=True))
         credentialMapping: z.record(Transform.Parameter, Credential.Rid).default({}),   // each credential parameter → the credential its values come from
+        sourceMapping:     z.record(Transform.Parameter, Source.Rid).default({}),       // each source parameter → the source Data Connection reveals
     }),
     z.object({
         type:       z.literal("data-connection"),

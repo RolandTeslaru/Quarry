@@ -37,6 +37,7 @@ export namespace Recipe {
     export const Input = z.discriminatedUnion("kind", [
         z.object({ kind: z.literal("dataset"),    gatekeeperAction: z.literal("read") }),               // a dataset it reads
         z.object({ kind: z.literal("credential"), gatekeeperAction: z.enum(["read", "write"]) }),       // what its runtime connects with: read for a sync's, write when its own code sees the values
+        z.object({ kind: z.literal("source"),     gatekeeperAction: z.literal("write") }),              // a Data Connection source its code connects to: Data Connection reveals its credential to the job
     ])
     export type Input = z.infer<typeof Input>
 

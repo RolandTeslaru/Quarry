@@ -267,6 +267,39 @@ granted on **its project**, so no member sees the workspaces: `DataConnection.AC
 seeded by its migration. It creates the workspaces, commits to them, and reveals credentials. **It never runs a
 build**: syncs run as the person who started them, or the schedule's owner, so a dataset's "Updated by" is a person.
 
+Who acts as whom, for Ana's Fleet DB and its `tools` sync: setting up is the account's, running is Ana's.
+
+```mermaid
+sequenceDiagram
+    actor Ana
+    participant DC as Data Connection
+    participant CW as Code Workspace
+    participant Forge
+    participant RT as Runtime job
+    participant KC as Keychain
+
+    Note over Ana,KC: Setting up, as the Data Connection account
+    Ana->>DC: create source Fleet DB, then sync tools
+    DC->>DC: checks Ana: write on folder, read on credential, write on source
+    DC->>KC: grant the account write on the credential
+    DC->>CW: as the account: create the workspace, commit syncs/tools.py
+    CW->>Forge: check run, pushed by the account: publish the recipe (input Fleet DB at write)
+
+    Note over Ana,KC: Running, as Ana
+    Ana->>Forge: build tools (Run, or her schedule at 06:00)
+    Forge->>Forge: checks Ana: write on tools, write on Fleet DB
+    Forge->>RT: job with Ana's token, scoped to the recipe
+    RT->>CW: fetch the commit with Ana's token (read on the workspace)
+    RT->>DC: reveal Fleet DB with the job token
+    DC->>DC: a job token? its scope has write on Fleet DB?
+    DC->>KC: reveal the credential, as the account
+    KC-->>DC: values
+    DC-->>RT: config and credential values
+    RT->>RT: Python transform reads public.tools (no token)
+    RT->>Forge: writes tools with Ana's token
+    Note over Forge: tools: Updated by Ana
+```
+
 **The source is the permission.** As in Foundry, nobody using a source needs a grant on its credential: they need a
 level on the source, and its credential is revealed through it, to Quarry's code only.
 

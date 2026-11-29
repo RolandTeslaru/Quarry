@@ -33,15 +33,17 @@ CREATE INDEX recipe_producer ON forge.recipe (producer_rid, branch);
 
 -- Each resource the recipe needs, and the permission its publisher and its builds' creators must hold on it.
 -- Datasets it reads, at read. Credentials its runtime connects with: read when Quarry's runtime holds the values
--- (a sync), write when the recipe's own code does (a transform), as revealing them takes. The publisher sets it.
+-- (a sync), write when the recipe's own code does (a transform), as revealing them takes. Sources its code connects
+-- to, at write: Data Connection reveals their credentials to the job. The publisher sets it.
 CREATE TABLE forge.recipe_input (
     recipe_rid         forge.recipe_rid  NOT NULL REFERENCES forge.recipe(rid) ON DELETE CASCADE,
     resource_rid       foundations.rid   NOT NULL REFERENCES library.resource (rid) ON DELETE RESTRICT,
-    kind               text              NOT NULL CHECK (kind IN ('dataset', 'credential')),
+    kind               text              NOT NULL CHECK (kind IN ('dataset', 'credential', 'source')),
     gatekeeper_action  gatekeeper.action NOT NULL,
     PRIMARY KEY (recipe_rid, resource_rid),
     CHECK ((kind = 'dataset'    AND resource_rid LIKE 'ri.catalog.main.dataset.%'     AND gatekeeper_action = 'read')
-        OR (kind = 'credential' AND resource_rid LIKE 'ri.keychain.main.credential.%' AND gatekeeper_action IN ('read', 'write')))
+        OR (kind = 'credential' AND resource_rid LIKE 'ri.keychain.main.credential.%' AND gatekeeper_action IN ('read', 'write'))
+        OR (kind = 'source'     AND resource_rid LIKE 'ri.data-connection.main.source.%' AND gatekeeper_action = 'write'))
 );
 
 CREATE INDEX recipe_input_reader ON forge.recipe_input (resource_rid);   -- what needs this resource

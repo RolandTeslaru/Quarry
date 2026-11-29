@@ -2,6 +2,7 @@ import { z } from "zod"
 import { Dataset } from "../Dataset/Dataset"
 import { Resource } from "../Library/Resource"
 import { Credential } from "../Keychain/Credential"
+import { Source } from "../DataConnection/Source"
 import { ModuleFunctionPath } from "./ModuleFunctionPath"
 
 /** Logic that reads input datasets and writes output datasets (docs/design/transforms.md). */
@@ -19,6 +20,7 @@ export namespace Transform {
         inputs:      z.record(Parameter, DatasetReference),
         outputs:     z.record(Parameter, DatasetReference),
         credentials: z.record(Parameter, Credential.Rid).default({}),      // KeychainCredential(...): by RID
+        sources:     z.record(Parameter, Source.Rid).default({}),          // Source(...): by RID
     })
 
     /** The user's code raised. */

@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from types import ModuleType
 from typing import Callable
 
+from quarry.data_connection import Source
 from quarry.foundations import KeychainCredential
 
 CONTEXT_PARAMETER = "ctx"
@@ -54,7 +55,7 @@ class Resources:
 
 
 class Transform:
-    """A function with its inputs, outputs, credentials and resources — what `@transform.using(...)` makes of it."""
+    """A function with its inputs, outputs, credentials, sources and resources — what `@transform.using(...)` makes of it."""
 
     def __init__(
         self,
@@ -62,15 +63,17 @@ class Transform:
         inputs: dict[str, Input],
         outputs: dict[str, Output],
         credentials: dict[str, KeychainCredential],
+        sources: dict[str, Source],
         resources: Resources,
     ):
         self.function = function
         self.inputs = inputs
         self.outputs = outputs
         self.credentials = credentials
+        self.sources = sources
         self.resources = resources
         self.name = f"{function.__module__}.{function.__qualname__}"
-        self.takes_context = _check_parameters(function, [*inputs, *outputs, *credentials])
+        self.takes_context = _check_parameters(function, [*inputs, *outputs, *credentials, *sources])
 
     def __repr__(self) -> str:
         return f"Transform({self.name})"
@@ -84,11 +87,13 @@ class TransformBuilder:
         inputs: dict[str, Input],
         outputs: dict[str, Output],
         credentials: dict[str, KeychainCredential],
+        sources: dict[str, Source],
         resources: Resources,
     ):
         self._inputs = inputs
         self._outputs = outputs
         self._credentials = credentials
+        self._sources = sources
         self._resources = resources
 
     def with_resources(self, cpu_cores: float | None = None, memory_gb: float | None = None) -> TransformBuilder:
@@ -100,19 +105,20 @@ class TransformBuilder:
         if memory_gb is not None:
             resources = replace(resources, memory_gb=memory_gb)
 
-        return TransformBuilder(self._inputs, self._outputs, self._credentials, resources)
+        return TransformBuilder(self._inputs, self._outputs, self._credentials, self._sources, resources)
 
     def __call__(self, function: Callable[..., None]) -> Transform:
-        return Transform(function, self._inputs, self._outputs, self._credentials, self._resources)
+        return Transform(function, self._inputs, self._outputs, self._credentials, self._sources, self._resources)
 
 
 class _TransformDecorators:
     """`transform` — `@transform.using(orders=Input(...), out=Output(...))`."""
 
-    def using(self, **parameters: Input | Output | KeychainCredential) -> TransformBuilder:
+    def using(self, **parameters: Input | Output | KeychainCredential | Source) -> TransformBuilder:
         inputs: dict[str, Input] = {}
         outputs: dict[str, Output] = {}
         credentials: dict[str, KeychainCredential] = {}
+        sources: dict[str, Source] = {}
 
         for name, parameter in parameters.items():
             if isinstance(parameter, Input):
@@ -121,15 +127,18 @@ class _TransformDecorators:
                 outputs[name] = parameter
             elif isinstance(parameter, KeychainCredential):
                 credentials[name] = parameter
+            elif isinstance(parameter, Source):
+                sources[name] = parameter
             else:
                 raise TypeError(
-                    f"'{name}' must be an Input(...), an Output(...) or a KeychainCredential(...), not {type(parameter).__name__}"
+                    f"'{name}' must be an Input(...), an Output(...), a KeychainCredential(...) or a Source(...), "
+                    f"not {type(parameter).__name__}"
                 )
 
         if not outputs:
             raise ValueError("A transform needs at least one Output(...)")
 
-        return TransformBuilder(inputs, outputs, credentials, Resources())
+        return TransformBuilder(inputs, outputs, credentials, sources, Resources())
 
 
 transform = _TransformDecorators()

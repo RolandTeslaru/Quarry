@@ -87,6 +87,7 @@ def describe(candidate: Transform) -> dict[str, Any]:
         "inputs":  {name: declared.ref for name, declared in candidate.inputs.items()},
         "outputs": {name: declared.ref for name, declared in candidate.outputs.items()},
         "credentials": {name: declared.rid for name, declared in candidate.credentials.items()},
+        "sources": {name: declared.rid for name, declared in candidate.sources.items()},
     }
 
 
@@ -95,6 +96,10 @@ def preview(pipeline: Pipeline, name: str, rows: int) -> dict[str, Any]:
 
     if candidate is None:
         raise KeyError(f"No transform named {name}")
+
+    # Data Connection gives a source's credential to a job only.
+    if candidate.sources:
+        raise ValueError(f"{name} reads a Source: only a build runs it")
 
     client = QuarryClient()
     written: dict[str, pa.Table] = {}
