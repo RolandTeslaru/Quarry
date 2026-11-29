@@ -16,6 +16,7 @@ export namespace Application {
         "forge",
         "lineage-explorer",
         "ontology-studio",
+        "directory",
         "layout-demo",                                   // test apps: the shell's layouts
         "minimal-demo",
     ])

@@ -12,7 +12,7 @@ import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { JobStatus, JobStatusIcon } from '@/SDKs/ForgeSDK/ui/JobStatus'
 import { JobTimeline } from '@/SDKs/ForgeSDK/ui/JobTimeline'
 import { getRetriesLabel, ON_JOB_FAILURE_LABELS, TARGET_SCOPE_LABELS } from '@/SDKs/ForgeSDK/ui/buildOptions'
-import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
+import { UserLink } from '@/SDKs/IdentitySDK/ui/UserLink'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { Copyable } from '@/components/Copyable'
 import { DateTime } from '@/components/DateTime'
@@ -243,44 +243,19 @@ function BuildOverview({ build, jobs, recipes }: BuildOverviewProps) {
     )
 }
 
-// Holocron's account isn't a member the users list has: its builds index object types.
-const ACCOUNT_NAMES: Partial<Record<Identity.User.Rid, string>> = {
-    [Identity.InternalUser.Holocron.RID]: 'Holocron (indexing)',
-}
-
 /**
  * Who it runs as: the user who started it, or the system. A schedule's build runs as the schedule's owner, its
  * creator: then the schedule is named too.
  */
 function StartedBy({ build }: { build: Forge.Build }) {
-    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users])
-
-    const name = getStarterName(build.createdBy, usersRequest.data, usersRequest.isPending)
-
     return (
         <span>
-            {name}
+            {build.createdBy ? <UserLink rid={build.createdBy} /> : 'The system'}
             {build.scheduleRid && (
                 <span className='type-secondary'> · through <ScheduleName rid={build.scheduleRid} /></span>
             )}
         </span>
     )
-}
-
-function getStarterName(
-    userRid: Identity.User.Rid | null,
-    users:   Record<Identity.User.Rid, { displayName: string }> | undefined,
-    pending: boolean,
-): string {
-    if (!userRid)
-        return 'The system'
-
-    const name = users?.[userRid]?.displayName ?? ACCOUNT_NAMES[userRid]
-
-    if (name)
-        return name
-
-    return pending ? '…' : 'Someone you can’t see'
 }
 
 /** A schedule by name, opening its editor; one that's gone since, as a schedule. */

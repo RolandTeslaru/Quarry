@@ -255,19 +255,36 @@ function SidebarFooter() {
     const user = AuthSDK.useStore(state => state.user)
     const [task, withTask] = useTask()
 
+    const profile = (
+        <>
+            <div
+                title={user?.displayName}
+                className='grid size-[30px] shrink-0 place-items-center rounded-full bg-muted text-xs'
+            >
+                {user?.displayName.slice(0, 1).toUpperCase() ?? 'Q'}
+            </div>
+            <div className={cn(COLLAPSIBLE, 'min-w-0 flex-1')}>
+                <div className='truncate text-sm'>{user?.displayName}</div>
+                <div className='text-xs text-muted-foreground'>{user?.workspaceRole}</div>
+            </div>
+        </>
+    )
+
     return (
         <>
-            <div className='flex items-center gap-2.5 px-1.5 pt-4'>
-                <div
-                    title={user?.displayName}
-                    className='grid size-[30px] shrink-0 place-items-center rounded-full bg-muted text-xs'
-                >
-                    {user?.displayName.slice(0, 1).toUpperCase() ?? 'Q'}
-                </div>
-                <div className={cn(COLLAPSIBLE, 'min-w-0 flex-1')}>
-                    <div className='truncate text-sm'>{user?.displayName}</div>
-                    <div className='text-xs text-muted-foreground'>{user?.workspaceRole}</div>
-                </div>
+            <div className='flex items-center gap-1 pt-4'>
+                {/* Their own profile, in Directory. */}
+                {user
+                    ? (
+                        <Link
+                            to='/directory/users/$rid'
+                            params={{ rid: user.rid }}
+                            className={cn(NAV_LINK, 'min-w-0 flex-1 gap-2.5 px-1.5')}
+                        >
+                            {profile}
+                        </Link>
+                    )
+                    : <div className='flex min-w-0 flex-1 items-center gap-2.5 px-1.5'>{profile}</div>}
                 <Button
                     variant='minimal'
                     icon='log-out'

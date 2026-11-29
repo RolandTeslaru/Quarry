@@ -8,6 +8,7 @@ import { Foundations, type Catalog, type Dataset, type Forge, type Identity, typ
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
+import { UserLink } from '@/SDKs/IdentitySDK/ui/UserLink'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { Copyable } from '@/components/Copyable'
 import { Detail, Details } from '@/components/Details'
@@ -63,18 +64,17 @@ export function DatasetAbout({ dataset, view }: Props) {
     if (loading)
         return <AboutSkeleton />
 
-    const users = usersRequest.data ?? {}
     const latest = latestRequest.data?.transaction ?? null
     const recipe = recipeRequest.data?.recipe ?? null
     const producer = producerPath.at(-1)
     const staleness = stalenessRequest.data?.staleness[dataset.rid]
     const rowCount = view?.rowCount ?? statsRequest.data?.rowCount ?? null
 
-    function userName(rid: Identity.User.Rid | null): string {
+    function userName(rid: Identity.User.Rid | null) {
         if (!rid)
             return 'the system'
 
-        return users[rid]?.displayName ?? 'someone'
+        return <UserLink rid={rid} />
     }
 
     return (
@@ -176,7 +176,7 @@ export function DatasetAbout({ dataset, view }: Props) {
 
 interface LastTransactionProps {
     transaction: Catalog.Transaction
-    userName:    (rid: Identity.User.Rid | null) => string
+    userName:    (rid: Identity.User.Rid | null) => ReactNode
 }
 
 /** The transaction that made the latest version: its kind, who started it, when and for how long, and what wrote it. */
