@@ -1,34 +1,27 @@
 import { ForbiddenException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { DataConnection, Keychain, Library, type Platform } from '@quarry/shared/domain';
+import type { SourceDefinition } from '@quarry/integrations/core/definition';
 import { findDefinition, SOURCE_DEFINITIONS_WIRE } from '@quarry/integrations/definitions';
-import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
-import { Audit } from '@quarry/platform-kernel/services/Audit/audit.decorator';
-import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
-import { SourceProbes } from './source-probes';
+import { ConnectorService } from '../connector/connector.service';
 import { SourceRepository } from './source.repository';
 
 /**
- * Sources: create, get, open, list, and probes of the source system (test, explore, preview), run here
- * through SourceProbes with the credential from Keychain (whose getEncryptedBlob checks read on it). A running
- * sync job gets it decrypted, from DataConnectionService.
+ * Sources: create, get, open, list. A running sync job gets a source's credential decrypted, read from Keychain as
+ * Data Connection's account, from DataConnectionService.
  */
 @Injectable()
 export class SourceService {
 
-    private readonly log = System.log.withContext('DataConnection');
-
     constructor(
         private readonly gatekeeper:   GatekeeperService,
-        readonly audit:                AuditService,
         private readonly keychain:     KeychainService,
+        private readonly connectors:   ConnectorService,
         private readonly library:      LibraryService,
-        private readonly probes:       SourceProbes,
         private readonly repository:   SourceRepository,
     ) {}
 
@@ -41,7 +34,8 @@ export class SourceService {
      * The config is validated against its definition's zod Config here — the
      * shared request only knows it's a record. The credential must be of the
      * definition's template and usable by the creator (read, checked by
-     * Keychain). Write on the parent is RLS's call on the insert.
+     * Keychain). Write on the parent is asserted first: its workspace is created before its row, as Data Connection's
+     * account, in its project's hidden folder.
      */
     async create(principal: Principal, request: DataConnection.API.Source.Create.Request): Promise<DataConnection.Source> {
         const definition = findDefinition(request.definitionId);
@@ -54,31 +48,14 @@ export class SourceService {
         if (!config.success)
             throw new BadRequestException(`Invalid ${definition.displayName} config: ${z.prettifyError(config.error)}`);
 
-        const template = definition.credential;
+        await this.assertConfig(principal, definition, request);
+        await this.gatekeeper.assert(principal, 'write', request.parentRid);
 
-        if (template && !request.credentialRid)
-            throw new BadRequestException(`A ${definition.displayName} source needs a ${template.displayName} credential`);
+        const rid          = DataConnection.Source.createRid();
+        const workspaceRid = await this.connectors.createWorkspace(principal, rid, definition.id, request.parentRid);
 
-        if (!template && request.credentialRid)
-            throw new BadRequestException(`A ${definition.displayName} source takes no credential`);
-
-        if (template && request.credentialRid) {
-            const credential = await this.keychain.getEncryptedBlob(principal, request.credentialRid);
-
-            if (credential.templateId !== template.id)
-                throw new BadRequestException(`A ${definition.displayName} source needs a ${template.displayName} credential, not '${credential.templateId}'`);
-        }
-
-        // Its default output: a project or folder the user can see (live, discoverable — 404 otherwise).
-        if (request.outputFolderRid) {
-            const folder = await this.library.get(principal, request.outputFolderRid);
-
-            if (!Library.Resource.CONTAINERS.includes(folder.type))
-                throw new BadRequestException('A source\'s output folder must be a project or folder');
-        }
-
-        return this.repository.create(principal, {
-            rid:           DataConnection.Source.createRid(),
+        const source = await this.repository.create(principal, {
+            rid,
             name:          request.name,
             description:   request.description,
             parentRid:     request.parentRid,
@@ -86,7 +63,12 @@ export class SourceService {
             config:        config.data,
             credentialRid: request.credentialRid,
             outputFolderRid: request.outputFolderRid,
+            workspaceRid,
         });
+
+        await this.connectors.grantSource(source);
+
+        return source;
     }
 
     async get(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.Source> {
@@ -111,42 +93,7 @@ export class SourceService {
         return this.repository.list(principal);
     }
 
-    /** Read on the source and on its credential — gated: a probe writes no row RLS could refuse. */
-    @Audit('read', () => ({ op: 'test' }))
-    @SecurityGate('read')
-    async test(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.API.Source.Test.Response> {
-        const source = await this.require(principal, rid);
-        const credential = await this.credentialOf(principal, source);
-
-        const tested = await this.probes.test(source, credential);
-
-        if (!tested.ok)
-            this.log.warning('Connection test failed', { sourceRid: rid, error: tested.error });
-
-        return tested;
-    }
-
-    /** Read on the source and on its credential — gated, like test. */
-    @Audit('read', () => ({ op: 'explore' }))
-    @SecurityGate('read')
-    async explore(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.API.Source.Explore.Response> {
-        const source = await this.require(principal, rid);
-        const credential = await this.credentialOf(principal, source);
-
-        return { tables: await this.probes.explore(source, credential) };
-    }
-
-    /** A table's first rows, read live — gated and audited like explore. */
-    @Audit('read', (table: DataConnection.Source.Table) => ({ op: 'preview', table: `${table.schema}.${table.name}` }))
-    @SecurityGate('read')
-    async previewTable(principal: Principal, rid: DataConnection.Source.Rid, table: DataConnection.Source.Table, limit: number): Promise<DataConnection.API.Source.PreviewTable.Response> {
-        const source = await this.require(principal, rid);
-        const credential = await this.credentialOf(principal, source);
-
-        return this.probes.preview(source, credential, table, limit);
-    }
-
-    /** The source's credential, encrypted, for the worker — asserts the principal may use it (read). */
+    /** The source's credential, encrypted — asserts the principal may use it (read). */
     async credentialOf(principal: Principal, source: DataConnection.Source): Promise<Keychain.Credential.Encrypted | null> {
         return source.credentialRid ? this.keychain.getEncryptedBlob(principal, source.credentialRid) : null;
     }
@@ -159,5 +106,39 @@ export class SourceService {
             throw new NotFoundException('Not found');
 
         return source;
+    }
+
+
+
+    // The credential the definition asks for, of its template and readable by the creator (Keychain checks read), and
+    // a default output folder that's a project or folder they can see (404 otherwise).
+    private async assertConfig(
+        principal:  Principal,
+        definition: SourceDefinition,
+        request:    DataConnection.API.Source.Create.Request,
+    ): Promise<void> {
+
+        const { credentialRid, outputFolderRid } = request;
+        const credentialTemplate = definition.credential;
+
+        if (credentialTemplate && !credentialRid)
+            throw new BadRequestException(`A ${definition.displayName} source needs a ${credentialTemplate.displayName} credential`);
+
+        if (!credentialTemplate && credentialRid)
+            throw new BadRequestException(`A ${definition.displayName} source takes no credential`);
+
+        if (credentialTemplate && credentialRid) {
+            const credential = await this.keychain.getEncryptedBlob(principal, credentialRid);
+
+            if (credential.templateId !== credentialTemplate.id)
+                throw new BadRequestException(`A ${definition.displayName} source needs a ${credentialTemplate.displayName} credential, not '${credential.templateId}'`);
+        }
+
+        if (outputFolderRid) {
+            const folder = await this.library.get(principal, outputFolderRid);
+
+            if (!Library.Resource.CONTAINERS.includes(folder.type))
+                throw new BadRequestException('A source\'s output folder must be a project or folder');
+        }
     }
 }

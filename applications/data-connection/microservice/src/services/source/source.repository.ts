@@ -57,7 +57,7 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
             .selectFrom('data_connection.source as s')
             .innerJoin('library.resource as r', 'r.rid', 's.rid')
             .selectAll('r')
-            .select(['s.definition_id', 's.config', 's.credential_rid', 's.output_folder_rid'])
+            .select(['s.definition_id', 's.config', 's.credential_rid', 's.output_folder_rid', 's.workspace_rid'])
             .where('s.rid', '=', rid)
             .where('r.trashed_at', 'is', null)
             .executeTakeFirst();
@@ -65,9 +65,9 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
         if (!row)
             return null;
 
-        const { definition_id, config, credential_rid, output_folder_rid, ...resource } = row;
+        const { definition_id, config, credential_rid, output_folder_rid, workspace_rid, ...resource } = row;
 
-        return DataConnectionDB.Source.toDomain({ rid, type: 'source', definition_id, config, credential_rid, output_folder_rid }, resource);
+        return DataConnectionDB.Source.toDomain({ rid, type: 'source', definition_id, config, credential_rid, output_folder_rid, workspace_rid }, resource);
     }
 
     /** An app opening the source's page: it, and the audit `open`, in one transaction. Null: not there, or not theirs to see. */
@@ -88,12 +88,12 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
             .selectFrom('data_connection.source as s')
             .innerJoin('library.resource as r', 'r.rid', 's.rid')
             .selectAll('r')
-            .select(['s.rid as source_rid', 's.definition_id', 's.config', 's.credential_rid', 's.output_folder_rid'])
+            .select(['s.rid as source_rid', 's.definition_id', 's.config', 's.credential_rid', 's.output_folder_rid', 's.workspace_rid'])
             .where(isLive('r.rid'))
             .orderBy('r.name')
             .execute();
 
-        return rows.map(({ source_rid, definition_id, config, credential_rid, output_folder_rid, ...resource }) =>
-            DataConnectionDB.Source.toDomain({ rid: source_rid, type: 'source', definition_id, config, credential_rid, output_folder_rid }, resource));
+        return rows.map(({ source_rid, definition_id, config, credential_rid, output_folder_rid, workspace_rid, ...resource }) =>
+            DataConnectionDB.Source.toDomain({ rid: source_rid, type: 'source', definition_id, config, credential_rid, output_folder_rid, workspace_rid }, resource));
     }
 }

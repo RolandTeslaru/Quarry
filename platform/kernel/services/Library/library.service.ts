@@ -107,6 +107,25 @@ export class LibraryService {
         return { parentRid: parent.rid, name: names.at(-1)! };
     }
 
+    /**
+     * The folder at this path, or created with any missing on the way as `mkdir -p` would: with these flags if it's
+     * created, as it is if it exists. The project must exist (404 otherwise).
+     */
+    public async ensureFolder(
+        principal: Principal,
+        path:      string,
+        flags:     Partial<Library.Resource.Flags> = {},
+    ): Promise<Library.Resource.Base> {
+
+        const names  = Library.Resource.parsePath(path).map(name => Library.Resource.Name.parse(name));
+        const folder = await this.repository.ensureFolders(principal, names, flags);
+
+        if (!folder)
+            throw new NotFoundException('Not found');
+
+        return LibraryDB.Resource.toBase(folder);
+    }
+
     /** Root first — ancestors the principal can't discover are left out (RLS). */
     async path(principal: Principal, rid: Library.Resource.Rid): Promise<Library.Resource.Base[]> {
         const rows = await this.repository.path(principal, rid);
@@ -115,6 +134,13 @@ export class LibraryService {
             throw new NotFoundException('Not found');
 
         return rows.map(LibraryDB.Resource.toBase);
+    }
+
+    /** The project the resource is in: the root of its path (itself, for a project). */
+    public async getProjectOf(principal: Principal, rid: Library.Resource.Rid): Promise<Library.Resource.Base> {
+        const [project] = await this.path(principal, rid);
+
+        return project;
     }
 
     /** The children the principal can discover (RLS), flagged hidden ones only if asked; 404 if the parent itself can't be seen. */

@@ -1,0 +1,24 @@
+[project]
+name = "postgres-connector"
+version = "0.1.0"
+description = "A PostgreSQL source's syncs, generated and kept by Data Connection"
+requires-python = ">=3.12"
+# quarry.transforms and quarry.data_connection come with the workspace's environment.
+dependencies = [
+    "polars>=1.20",
+    "psycopg[binary]>=3.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.basedpyright]
+typeCheckingMode = "standard"

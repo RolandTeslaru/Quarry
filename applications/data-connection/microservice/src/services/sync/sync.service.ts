@@ -6,11 +6,11 @@ import { CatalogService } from '@quarry/catalog-microservice';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { DataConnectionDB } from '../data-connection/data-connection.db';
 import { SourceService } from '../source/source.service';
-import { PublisherService } from '../publisher/publisher.service';
+import { ConnectorService } from '../connector/connector.service';
 import { validateSyncConfig } from './sync-definition';
 import { SyncRepository } from './sync.repository';
 
-/** Syncs: what to copy from a source into a dataset. Each publishes a Forge recipe; running one is a build of its dataset. */
+/** Syncs: what to copy from a source into a dataset. Each is a file in its source's workspace, whose check publishes its recipe; running one is a build of its dataset. */
 @Injectable()
 export class SyncService {
 
@@ -18,13 +18,13 @@ export class SyncService {
         private readonly gatekeeper:   GatekeeperService,
         private readonly sources:      SourceService,
         private readonly catalog:      CatalogService,
-        private readonly publisher:    PublisherService,
+        private readonly connectors:   ConnectorService,
         private readonly repository:   SyncRepository,
     ) {}
 
     /**
-     * Creates the output dataset (write on its folder: RLS) and the sync, then publishes
-     * the source's recipes. Gated on the source up front: the dataset would otherwise
+     * Creates the output dataset (write on its folder: RLS) and the sync, then commits its
+     * file to the source's workspace. Gated on the source up front: the dataset would otherwise
      * exist before RLS refuses the sync row.
      */
     @SecurityGate('write')
@@ -45,9 +45,11 @@ export class SyncService {
             schedule: request.schedule,
         });
 
-        await this.publisher.publish(principal, source);
+        const sync = DataConnectionDB.Sync.toDomain(row);
 
-        return DataConnectionDB.Sync.toDomain(row);
+        await this.connectors.commitSync(source, sync);
+
+        return sync;
     }
 
     /** Syncs are listed with discover on the source (RLS); 404 if the source is hidden. */

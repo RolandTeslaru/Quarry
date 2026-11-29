@@ -9,7 +9,7 @@ export namespace InternalUser {
         export const RID = User.Rid.parse("ri.identity.main.user.00000000-0000-7000-8000-000000000001")
     }
 
-    // Data Connection's: the owner of its project (DataConnection.PROJECT_RID) and of every source's workspace.
+    // Data Connection's: the owner of every source's code workspace (DataConnection.FS).
     export namespace DataConnection {
         export const RID = User.Rid.parse("ri.identity.main.user.00000000-0000-7000-8000-000000000002")
     }

@@ -35,6 +35,10 @@ export namespace Resource {
         hidden: on.includes("hidden"),
     })
 
+    /** Some flags → the ones on, as they're stored. */
+    export const getFlagsOn = (flags: Partial<Flags>): Flag[] =>
+        Flag.options.filter(flag => flags[flag])
+
     export const Base = z.object({
         rid:         Rid,
         type:        Type,
