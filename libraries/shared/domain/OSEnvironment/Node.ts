@@ -19,5 +19,11 @@ export namespace Node {
         registeredAt: z.coerce.date(),
         lastSeenAt:   z.coerce.date().nullable(),        // its last heartbeat, null until the first: Ready if recent, Lost if not
     })
+
+    /** Seen within about four heartbeats (one every 10 s): Ready. Longer: Lost. */
+    export const READY_WITHIN_MS = 40_000
+
+    export const isReady = (node: Pick<Node, "lastSeenAt">, now = new Date()): boolean =>
+        node.lastSeenAt !== null && now.getTime() - node.lastSeenAt.getTime() < READY_WITHIN_MS
 }
 export type Node = z.infer<typeof Node.Schema>

@@ -26,6 +26,12 @@ export namespace Environ {
     })
     export type Compute = z.infer<typeof Compute>
 
+    /** Its container's name on its node: `quarry-environ-<the RID's UUID>`. */
+    export const getContainerName = (rid: Rid): string => `quarry-environ-${Foundations.Rid.parse(rid).locator}`
+
+    /** Its memory in whole megabytes, as drivers take it: 0.5 GB → 512. */
+    export const getMemoryMb = (compute: Compute): number => Math.round(compute.memoryGb * 1024)
+
     const Base = z.object({
         rid:       Rid,
         owner:     Owner,
@@ -46,6 +52,24 @@ export namespace Environ {
          */
         export const State = z.enum(["creating", "running", "stopped", "failed"])
         export type  State = z.infer<typeof State>
+
+        /**
+         * What its owner asks for, on every `ensureStable`: enough to create it again if it was never made, or failed.
+         * The container runs as `user` in `directory`; the files are written there, then the setup commands run there,
+         * once, in order, before its first exec.
+         */
+        export const Spec = z.object({
+            image:       Image.Schema,
+            compute:     Compute,
+            idleMinutes: z.number().int().positive(),
+            user:        z.string().min(1),
+            directory:   z.string().startsWith("/"),
+            files:       z.record(z.string(), z.string()),                  // path in the directory → its contents
+            env:         z.record(z.string(), z.string()).default({}),
+            volumes:     z.record(z.string(), z.string().startsWith("/")).default({}),     // a named volume → where it's mounted
+            setup:       z.string().array().min(1).array().default([]),
+        })
+        export type Spec = z.input<typeof Spec>
 
         export const Schema = Base.extend({
             kind:         z.literal("stable"),
@@ -74,5 +98,23 @@ export namespace Environ {
     export type Ephemeral = z.infer<typeof Ephemeral.Schema>
 
     export const Schema = z.discriminatedUnion("kind", [Stable.Schema, Ephemeral.Schema])
+
+    /** One process run in it, as its user, in its directory: stdin in, its exit and output back. A non-zero exit is an answer. */
+    export namespace Exec {
+
+        export const Request = z.object({
+            command: z.string().array().min(1),
+            stdin:   z.string().nullable().default(null),
+            env:     z.record(z.string(), z.string()).default({}),
+        })
+        export type  Request = z.input<typeof Request>
+
+        export const Result = z.object({
+            exitCode: z.number().int(),
+            stdout:   z.string(),
+            stderr:   z.string(),
+        })
+        export type  Result = z.infer<typeof Result>
+    }
 }
 export type Environ = z.infer<typeof Environ.Schema>

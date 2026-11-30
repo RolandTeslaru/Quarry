@@ -25,8 +25,42 @@ export namespace OSEnvironmentDB {
         });
     }
 
+    // Only stable environs are built: a row is one, with no kind column yet.
+    export namespace Environ {
+        export const Row = z.object({
+            rid:            OSEnvironment.Environ.Rid,
+            owner:          OSEnvironment.Environ.Owner,
+            key:            OSEnvironment.Environ.Stable.Key,
+            image:          OSEnvironment.Image.Schema,
+            compute:        OSEnvironment.Environ.Compute,
+            idle_minutes:   z.number().int(),
+            node_rid:       OSEnvironment.Node.Rid,
+            state:          OSEnvironment.Environ.Stable.State,
+            failure:        z.object({ message: z.string() }).nullable(),
+            created_at:     z.coerce.date(),
+            last_active_at: z.coerce.date(),
+        });
+        export type Row = z.infer<typeof Row>;
+
+        export const toDomain = (row: Row) => OSEnvironment.Environ.Stable.Schema.parse({
+            kind:         'stable',
+            rid:          row.rid,
+            owner:        row.owner,
+            key:          row.key,
+            image:        row.image,
+            compute:      row.compute,
+            idleMinutes:  row.idle_minutes,
+            nodeRid:      row.node_rid,
+            state:        row.state,
+            failure:      row.failure,
+            createdAt:    row.created_at,
+            lastActiveAt: row.last_active_at,
+        });
+    }
+
     export interface Tables {
-        'os_environment.node': Table<typeof Node.Row, 'registered_at' | 'last_seen_at'>;
+        'os_environment.node':    Table<typeof Node.Row, 'registered_at' | 'last_seen_at'>;
+        'os_environment.environ': Table<typeof Environ.Row, 'state' | 'failure' | 'created_at' | 'last_active_at'>;
     }
 
     export const database = defineDatabase<Tables>({ user: 'os_environment_user', service: 'os_environment_service' });

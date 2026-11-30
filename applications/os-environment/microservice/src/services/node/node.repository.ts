@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import { OSEnvironment } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
@@ -35,6 +36,35 @@ export class NodeRepository extends Repository(OSEnvironmentDB.database) {
             .executeTakeFirstOrThrow();
 
         return OSEnvironmentDB.Node.toDomain(row);
+    }
+
+
+
+    @Transactional()
+    public async get(principal: Principal, rid: OSEnvironment.Node.Rid): Promise<OSEnvironment.Node> {
+
+        const row = await this.trx
+            .selectFrom('os_environment.node')
+            .selectAll()
+            .where('rid', '=', rid)
+            .executeTakeFirstOrThrow();
+
+        return OSEnvironmentDB.Node.toDomain(row);
+    }
+
+
+
+    // Every node, the most recently seen first.
+    @Transactional()
+    public async list(principal: Principal): Promise<OSEnvironment.Node[]> {
+
+        const rows = await this.trx
+            .selectFrom('os_environment.node')
+            .selectAll()
+            .orderBy('last_seen_at', sql`desc nulls last`)
+            .execute();
+
+        return rows.map(OSEnvironmentDB.Node.toDomain);
     }
 
 

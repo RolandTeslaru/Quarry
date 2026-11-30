@@ -2,8 +2,8 @@
 import './load-env';
 import { NestFactory } from '@nestjs/core';
 import { System } from '@quarry/shared/server/system';
-import { OSEnvironmentAPIClient } from './clients/os-environment-api.client';
 import { config } from './config';
+import { NodeExceptionFilter } from './controllers/node-exception.filter';
 import { NodeModule } from './node.module';
 
 System.log.setAppName('OSEnvironmentNode');
@@ -13,14 +13,13 @@ const log = System.log.withContext('Node');
 async function bootstrap(): Promise<void> {
     const app = await NestFactory.create(NodeModule);
 
-    // Started alongside the server, it may come up first. Before listen: listen's init is what registers the node.
-    await app.get(OSEnvironmentAPIClient).waitForServer();
-
+    app.useGlobalFilters(new NodeExceptionFilter());
     app.enableShutdownHooks();
 
-    await app.listen(config.port);
+    await app.listen(config.port, config.host);
 
     log.info('Node listening', {
+        host: config.host,
         port: config.port,
         name: config.name,
     });

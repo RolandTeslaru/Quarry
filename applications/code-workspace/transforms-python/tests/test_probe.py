@@ -5,10 +5,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-import pytest
-
-from quarry.data_connection import Probe, Source, probe
-from quarry.foundations import KeychainCredential
+from quarry.data_connection import Probe, probe
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
@@ -17,23 +14,23 @@ SOURCE_RID = "ri.data-connection.main.source.01a22929-0000-7000-8000-00000000000
 PROBES = f"""
     import pyarrow as pa
 
-    from quarry.data_connection import Source, probe
+    from quarry.data_connection import probe
 
-    @probe.using(source=Source("{SOURCE_RID}"))
+    @probe
     def explore(source):
         return [{{"schema": "public", "name": source.config["database"] + "_" + source.credential["user"]}}]
 
-    @probe.using(source=Source("{SOURCE_RID}"))
+    @probe
     def preview(source, table, limit):
         return pa.table({{"id": list(range(limit)), "table": [table] * limit}})
 
-    @probe.using(source=Source("{SOURCE_RID}"))
+    @probe
     def test(source):
         print("connecting")
 
         raise ConnectionError("password authentication failed")
 
-    @probe.using(source=Source("{SOURCE_RID}"))
+    @probe
     def credentialless(source):
         return source.credential is None
 """
@@ -48,12 +45,10 @@ def run_probe(root: Path, name: str, arguments: dict, credential: dict | None = 
     path.write_text(textwrap.dedent(PROBES))
 
     request = {
-        "sources":   {
-            SOURCE_RID: {
-                "rid":        SOURCE_RID,
-                "config":     {"database": "shop"},
-                "credential": credential,
-            },
+        "source":    {
+            "rid":        SOURCE_RID,
+            "config":     {"database": "shop"},
+            "credential": credential,
         },
         "arguments": arguments,
     }
@@ -112,15 +107,9 @@ def test_fails_on_a_probe_the_workspace_doesnt_have(tmp_path):
 
 
 def test_a_probe_is_named_after_its_function():
-    @probe.using(source=Source(SOURCE_RID))
+    @probe
     def explore(source):
         return []
 
     assert isinstance(explore, Probe)
     assert explore.name == "explore"
-    assert explore.sources["source"].rid == SOURCE_RID
-
-
-def test_a_probe_asks_only_sources():
-    with pytest.raises(TypeError, match="must be a Source"):
-        probe.using(source=KeychainCredential("ri.keychain.main.credential.01a22929-0000-7000-8000-000000000001"))

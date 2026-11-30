@@ -1,14 +1,16 @@
 import { Module } from '@nestjs/common';
-import { OSEnvironmentAPIClient } from './clients/os-environment-api.client';
 import { HealthController } from './controllers/http.controller';
-import { NodeRegistration } from './registration/node-registration';
+import { DockerDriver } from './drivers/docker-driver';
+import { RegistrationService } from './services/registration/registration.service';
+import { EnvironRuntimeController } from './services/environ-runtime/controllers/http.controller';
+import { EnvironRuntimeService } from './services/environ-runtime/environ-runtime.service';
 
 /**
- * An OS Environment node: registers with the server's node API and heartbeats. No database: the service does every
- * Postgres write.
+ * An OS Environment node: registers with the server's node API and heartbeats, and runs the environs the service
+ * places on it, as Docker containers. No database: the service does every Postgres write.
  */
 @Module({
-    controllers: [HealthController],
-    providers:   [OSEnvironmentAPIClient, NodeRegistration],
+    controllers: [HealthController, EnvironRuntimeController],
+    providers:   [RegistrationService, DockerDriver, EnvironRuntimeService],
 })
 export class NodeModule {}

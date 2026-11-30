@@ -13,6 +13,9 @@
             "@quarry/code-workspace-microservice": [
                 "../../code-workspace/microservice/src/index.ts"
             ],
+            "@quarry/os-environment-microservice": [
+                "../../os-environment/microservice/src/index.ts"
+            ],
             "@quarry/forge-microservice": [
                 "../../forge/microservice/src/index.ts"
             ],
