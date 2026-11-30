@@ -29,7 +29,7 @@ export namespace Probe {
     // stopped after ten idle minutes.
     export const getEnvironSpec = (image: Image, files: Record<string, string>): Environ.Stable.Spec => ({
         image,
-        compute:     { cpuCores: 0.5, memoryGb: 1 },
+        compute:     { cpuCores: 2, memoryGb: 1 },
         idleMinutes: 10,
         user:        "transform",
         directory:   DIRECTORY,

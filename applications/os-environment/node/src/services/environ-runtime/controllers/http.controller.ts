@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { OSEnvironment } from '@quarry/shared/domain';
 import { ServiceTokenGuard } from '../../../controllers/service-token.guard';
 import { EnvironRuntimeService } from '../environ-runtime.service';
@@ -23,6 +23,17 @@ export class EnvironRuntimeController {
         const { spec } = OSEnvironment.NodeAPI.CreateStable.Request.parse(body);
 
         await this.environs.createStable(Environ.Rid.parse(rid), spec);
+    }
+
+    @Put(':rid/compute')
+    @HttpCode(204)
+    public async updateCompute(
+        @Param('rid') rid: Environ.Rid,
+        @Body() body: OSEnvironment.NodeAPI.UpdateCompute.Request,
+    ): Promise<void> {
+        const { compute } = OSEnvironment.NodeAPI.UpdateCompute.Request.parse(body);
+
+        await this.environs.updateCompute(Environ.Rid.parse(rid), compute);
     }
 
     @Post(':rid/start')

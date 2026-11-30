@@ -10,12 +10,22 @@ export namespace NodeAPI {
 
     /** The container, its files written and its setup run. Answers once it's ready for an exec: minutes, the first time. */
     export namespace CreateStable {
-        export const Request = z.object({ spec: Environ.Stable.Spec })
+        export const Request = z.object({ spec: Environ.Stable.Spec.Schema })
         export type  Request = z.input<typeof Request>
     }
 
     export async function createStable(api: AxiosInstance, rid: Environ.Rid, req: CreateStable.Request): Promise<void> {
         await api.post(`/environs/${rid}`, req)
+    }
+
+    /** New limits for its container, running or stopped: applied in place, nothing rebuilt. */
+    export namespace UpdateCompute {
+        export const Request = z.object({ compute: Environ.Compute })
+        export type  Request = z.infer<typeof Request>
+    }
+
+    export async function updateCompute(api: AxiosInstance, rid: Environ.Rid, req: UpdateCompute.Request): Promise<void> {
+        await api.put(`/environs/${rid}/compute`, req)
     }
 
     export async function start(api: AxiosInstance, rid: Environ.Rid): Promise<void> {

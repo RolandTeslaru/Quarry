@@ -25,7 +25,8 @@ CREATE TABLE os_environment.environ (
     owner          text NOT NULL CHECK (owner ~ '^[a-z][a-z0-9-]*$'),     -- the service that keeps it
     key            text NOT NULL CHECK (length(key) BETWEEN 1 AND 200),   -- what the owner finds it by
     image          text NOT NULL,
-    compute        jsonb NOT NULL,                         -- { cpuCores, memoryGb }
+    spec_hash      text NOT NULL,                          -- what it was materialized from (image, files, env, volumes, setup), hashed: another rematerializes it
+    compute        jsonb NOT NULL,                         -- { cpuCores, memoryGb }: another is applied in place
     idle_minutes   integer NOT NULL CHECK (idle_minutes > 0),
     node_rid       os_environment.node_rid NOT NULL REFERENCES os_environment.node (rid) ON DELETE RESTRICT,
     state          text NOT NULL DEFAULT 'creating' CHECK (state IN ('creating', 'running', 'stopped', 'failed')),

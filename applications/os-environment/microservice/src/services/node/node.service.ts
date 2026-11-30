@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import axios, { type AxiosInstance } from 'axios';
-import { z } from 'zod';
 import { OSEnvironment } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
@@ -67,8 +66,14 @@ export class NodeService {
 
 
 
-    public async createStable(environ: Environ.Stable, spec: z.output<typeof Environ.Stable.Spec>): Promise<void> {
+    public async createStable(environ: Environ.Stable, spec: Environ.Stable.Spec): Promise<void> {
         await OSEnvironment.NodeAPI.createStable(await this.getClient(environ), environ.rid, { spec });
+    }
+
+
+
+    public async updateCompute(environ: Environ.Stable, compute: Environ.Compute): Promise<void> {
+        await OSEnvironment.NodeAPI.updateCompute(await this.getClient(environ), environ.rid, { compute });
     }
 
 

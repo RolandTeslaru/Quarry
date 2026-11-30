@@ -45,7 +45,10 @@ export class EnvironRepository extends Repository(OSEnvironmentDB.database) {
 
     // `creating`, or null if another request inserted the owner's key first.
     @Transactional()
-    public async insert(principal: Principal, values: Pick<Stable, 'owner' | 'key' | 'image' | 'compute' | 'idleMinutes' | 'nodeRid'>): Promise<Stable | null> {
+    public async insert(
+        principal: Principal,
+        values:    Pick<Stable, 'owner' | 'key' | 'image' | 'specHash' | 'compute' | 'idleMinutes' | 'nodeRid'>,
+    ): Promise<Stable | null> {
 
         const row = await this.trx
             .insertInto('os_environment.environ')
@@ -54,6 +57,7 @@ export class EnvironRepository extends Repository(OSEnvironmentDB.database) {
                 owner:        values.owner,
                 key:          values.key,
                 image:        values.image,
+                spec_hash:    values.specHash,
                 compute:      json(values.compute),
                 idle_minutes: values.idleMinutes,
                 node_rid:     values.nodeRid,
@@ -63,6 +67,56 @@ export class EnvironRepository extends Repository(OSEnvironmentDB.database) {
             .executeTakeFirst();
 
         return row ? OSEnvironmentDB.Environ.toDomain(row) : null;
+    }
+
+
+
+    // Its new spec, `creating` from now: null if another request is materializing it already.
+    @Transactional()
+    public async startRematerializing(
+        principal: Principal,
+        rid:       OSEnvironment.Environ.Rid,
+        values:    Pick<Stable, 'image' | 'specHash' | 'compute' | 'idleMinutes'>,
+    ): Promise<Stable | null> {
+
+        const row = await this.trx
+            .updateTable('os_environment.environ')
+            .set({
+                image:        values.image,
+                spec_hash:    values.specHash,
+                compute:      json(values.compute),
+                idle_minutes: values.idleMinutes,
+                state:        'creating',
+                failure:      null,
+            })
+            .where('rid', '=', rid)
+            .where('state', '!=', 'creating')
+            .returningAll()
+            .executeTakeFirst();
+
+        return row ? OSEnvironmentDB.Environ.toDomain(row) : null;
+    }
+
+
+
+    @Transactional()
+    public async setLimits(
+        principal: Principal,
+        rid:       OSEnvironment.Environ.Rid,
+        values:    Pick<Stable, 'compute' | 'idleMinutes'>,
+    ): Promise<Stable> {
+
+        const row = await this.trx
+            .updateTable('os_environment.environ')
+            .set({
+                compute:      json(values.compute),
+                idle_minutes: values.idleMinutes,
+            })
+            .where('rid', '=', rid)
+            .returningAll()
+            .executeTakeFirstOrThrow();
+
+        return OSEnvironmentDB.Environ.toDomain(row);
     }
 
 

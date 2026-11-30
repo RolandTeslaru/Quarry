@@ -58,22 +58,50 @@ export namespace Environ {
          * The container runs as `user` in `directory`; the files are written there, then the setup commands run there,
          * once, in order, before its first exec.
          */
-        export const Spec = z.object({
-            image:       Image.Schema,
-            compute:     Compute,
-            idleMinutes: z.number().int().positive(),
-            user:        z.string().min(1),
-            directory:   z.string().startsWith("/"),
-            files:       z.record(z.string(), z.string()),                  // path in the directory → its contents
-            env:         z.record(z.string(), z.string()).default({}),
-            volumes:     z.record(z.string(), z.string().startsWith("/")).default({}),     // a named volume → where it's mounted
-            setup:       z.string().array().min(1).array().default([]),
-        })
-        export type Spec = z.input<typeof Spec>
+        export namespace Spec {
+
+            export const Schema = z.object({
+                image:       Image.Schema,
+                compute:     Compute,
+                idleMinutes: z.number().int().positive(),
+                user:        z.string().min(1),
+                directory:   z.string().startsWith("/"),
+                files:       z.record(z.string(), z.string()),                  // path in the directory → its contents
+                env:         z.record(z.string(), z.string()).default({}),
+                volumes:     z.record(z.string(), z.string().startsWith("/")).default({}),     // a named volume → where it's mounted
+                setup:       z.string().array().min(1).array().default([]),
+            })
+
+            // What it's materialized from (image, files, env, volumes, setup), hashed: another hash means it has to be
+            // materialized again. Records' keys are sorted, so the same spec always hashes the same. Web Crypto, so it
+            // runs on the server and in the browser alike.
+            export const getHash = async (spec: Spec): Promise<string> => {
+
+                const { image, files, env, volumes, setup } = spec
+
+                const materialized = {
+                    image,
+                    files:   getSorted(files),
+                    env:     getSorted(env),
+                    volumes: getSorted(volumes),
+                    setup,
+                }
+
+                const bytes  = new TextEncoder().encode(JSON.stringify(materialized))
+                const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
+
+                return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("")
+            }
+
+            const getSorted = (record: Record<string, string>): Record<string, string> =>
+                Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)))
+        }
+        export type Spec = z.infer<typeof Spec.Schema>
 
         export const Schema = Base.extend({
             kind:         z.literal("stable"),
             key:          Key,
+            specHash:     z.string(),                    // what it was materialized from: another spec's rematerializes it
             idleMinutes:  z.number().int().positive(),   // stopped after this long without an exec
             nodeRid:      Node.Rid,                      // placed once, at creation: its filesystem lives there
             state:        State,

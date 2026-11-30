@@ -68,6 +68,20 @@ export class DockerDriver {
 
 
 
+    // New limits, running or stopped. Swap stays at twice the memory, as `run` leaves it: lowering memory below the
+    // old swap would otherwise be refused.
+    public async update(name: string, cpus: number, memoryMb: number): Promise<void> {
+        await this.command([
+            'update',
+            '--cpus',        String(cpus),
+            '--memory',      `${memoryMb}m`,
+            '--memory-swap', `${memoryMb * 2}m`,
+            name,
+        ]);
+    }
+
+
+
     public async start(name: string): Promise<void> {
         await this.command(['start', name]);
     }

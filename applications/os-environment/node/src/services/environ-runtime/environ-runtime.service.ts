@@ -9,7 +9,6 @@ import { DockerDriver } from '../../drivers/docker-driver';
 
 import Environ = OSEnvironment.Environ;
 
-type Spec        = z.output<typeof Environ.Stable.Spec>;
 type ExecRequest = z.output<typeof Environ.Exec.Request>;
 
 /** Labels every environ's container: how its RID is read back, and how a node finds its own. */
@@ -40,7 +39,7 @@ export class EnvironRuntimeService {
 
 
     // From nothing: a container left by a failed attempt is removed first. Fails, and removes it, if a setup step does.
-    public async createStable(rid: Environ.Rid, spec: Spec): Promise<void> {
+    public async createStable(rid: Environ.Rid, spec: Environ.Stable.Spec): Promise<void> {
 
         const name = Environ.getContainerName(rid);
 
@@ -70,6 +69,15 @@ export class EnvironRuntimeService {
         }
 
         this.log.info('Environ created', { rid, image: spec.image });
+    }
+
+
+
+    public async updateCompute(rid: Environ.Rid, compute: Environ.Compute): Promise<void> {
+
+        const name = Environ.getContainerName(rid);
+
+        await this.docker.update(name, compute.cpuCores, Environ.getMemoryMb(compute));
     }
 
 
@@ -107,7 +115,7 @@ export class EnvironRuntimeService {
 
     // Written into a scratch folder on this machine, copied in, then handed to the container's user: docker cp leaves
     // them root's.
-    private async writeFiles(name: string, spec: Spec): Promise<void> {
+    private async writeFiles(name: string, spec: Environ.Stable.Spec): Promise<void> {
 
         const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'quarry-environ-'));
 
@@ -130,7 +138,7 @@ export class EnvironRuntimeService {
 
 
 
-    private async runSetup(name: string, spec: Spec): Promise<void> {
+    private async runSetup(name: string, spec: Environ.Stable.Spec): Promise<void> {
         for (const command of spec.setup)
             await this.runStep(name, command);
     }
