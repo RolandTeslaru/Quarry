@@ -29,6 +29,8 @@ import pyarrow as pa
 
 from .api import Pipeline, Transform
 from .client import QuarryClient
+from quarry.foundations import RevealedCredential
+
 from .io import TransformContext, TransformInput, TransformOutput
 
 DEFAULT_SAMPLE_ROWS = 1000
@@ -84,6 +86,8 @@ def describe(candidate: Transform) -> dict[str, Any]:
         "name":    candidate.name,
         "inputs":  {name: declared.ref for name, declared in candidate.inputs.items()},
         "outputs": {name: declared.ref for name, declared in candidate.outputs.items()},
+        "credentials": {name: declared.rid for name, declared in candidate.credentials.items()},
+        "sources": {name: declared.rid for name, declared in candidate.sources.items()},
     }
 
 
@@ -92,6 +96,10 @@ def preview(pipeline: Pipeline, name: str, rows: int) -> dict[str, Any]:
 
     if candidate is None:
         raise KeyError(f"No transform named {name}")
+
+    # Data Connection gives a source's credential to a job only.
+    if candidate.sources:
+        raise ValueError(f"{name} reads a Source: only a build runs it")
 
     client = QuarryClient()
     written: dict[str, pa.Table] = {}
@@ -107,7 +115,13 @@ def preview(pipeline: Pipeline, name: str, rows: int) -> dict[str, Any]:
             for output_name, declared in candidate.outputs.items()
         }
 
-        arguments: dict[str, Any] = {**inputs, **outputs}
+        # As the session's user: a preview runs the code too, so it needs write on each, as a build does.
+        credentials = {
+            credential_name: RevealedCredential(rid=declared.rid, values=client.reveal(declared.rid))
+            for credential_name, declared in candidate.credentials.items()
+        }
+
+        arguments: dict[str, Any] = {**inputs, **outputs, **credentials}
 
         if candidate.takes_context:
             arguments["ctx"] = TransformContext(inputs=inputs, job_rid=None, log=logs.logger)

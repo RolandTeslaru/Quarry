@@ -4,6 +4,7 @@ import type { App } from '@/AppKit'
 import { codeWorkspacesApp } from '@/apps/code-workspaces/definition'
 import { dataConnectionApp } from '@/apps/data-connection/definition'
 import { datasetsApp } from '@/apps/datasets/definition'
+import { directoryApp } from '@/apps/directory/definition'
 import { forgeApp } from '@/apps/forge/definition'
 import { keychainApp } from '@/apps/keychain/definition'
 import { layoutDemoApp } from '@/apps/layout-demo/definition'
@@ -11,7 +12,6 @@ import { libraryApp } from '@/apps/library/definition'
 import { lineageExplorerApp } from '@/apps/lineage-explorer/definition'
 import { minimalDemoApp } from '@/apps/minimal-demo/definition'
 import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
-import { pipelineBuilderApp } from '@/apps/pipeline-builder/definition'
 
 /**
  * Every app in the workspace, from each app's own definition. The router mounts
@@ -22,12 +22,12 @@ export const APPS: App.Definition[] = [
     libraryApp,
     dataConnectionApp,
     datasetsApp,
-    pipelineBuilderApp,
     codeWorkspacesApp,
     forgeApp,
     lineageExplorerApp,
     ontologyStudioApp,
     keychainApp,
+    directoryApp,
     // Test apps for the shell and AppKit; no backend.
     layoutDemoApp,
     minimalDemoApp,

@@ -1,7 +1,10 @@
 import type { DataConnection, Keychain } from '@quarry/shared/domain';
 import { credentialToWire, type CredentialTemplate } from './core/credential';
 import { toWire, type SourceDefinition } from './core/definition';
+import { Definition as ClickHouse } from './ClickHouse/source-definition';
+import { Definition as MySQL } from './MySQL/source-definition';
 import { Definition as Postgres } from './Postgres/source-definition';
+import { Definition as SQLServer } from './SQLServer/source-definition';
 
 export { credentialToWire, defineCredential, type CredentialTemplate, type ValuesOf } from './core/credential';
 export { defineSource, defineSync, toWire, type ConfigOf, type CredentialOf, type SourceDefinition, type SyncConfigOf, type SyncDefinition } from './core/definition';
@@ -14,7 +17,10 @@ export { defineSource, defineSync, toWire, type ConfigOf, type CredentialOf, typ
  * if it logs in), one entry here, one in runtimes.ts.
  */
 export const SOURCE_DEFINITIONS: Readonly<Record<DataConnection.Source.DefinitionId, SourceDefinition>> = {
-    [Postgres.id]: Postgres,
+    [Postgres.id]:   Postgres,
+    [MySQL.id]:      MySQL,
+    [SQLServer.id]:  SQLServer,
+    [ClickHouse.id]: ClickHouse,
 };
 
 // Keyed by id: a key that disagrees with its definition's id is a bug — fail at load.

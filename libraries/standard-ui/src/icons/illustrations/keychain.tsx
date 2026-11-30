@@ -72,3 +72,54 @@ export function KeychainIllustration({ className, style }: KeychainIllustrationP
         </svg>
     )
 }
+
+const SHAFT = 'M120 118 H136 V176 H146 V186 H140 V196 H148 V206 H136 V222 Q128 232 120 222 V150 H114 V142 H120 Z'
+
+// The bow, its ring hole cut through.
+const BOW = 'M98 96 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 Z M122 76 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z'
+
+// The keys fanned on the ring, back to front, each a step lighter; dark mode lifts them all.
+const FLAT_KEYS = [
+    {
+        angle: -26,
+        fill:  'fill-neutral-600 dark:fill-neutral-500',
+    },
+    {
+        angle: -4,
+        fill:  'fill-neutral-500 dark:fill-neutral-400',
+    },
+    {
+        angle: 22,
+        fill:  'fill-neutral-400 dark:fill-neutral-300',
+    },
+]
+
+/** The keychain, flat — Keychain's app icon: three keys in greys on the ring, lighter in dark mode. */
+export function KeychainFlatIllustration({ className, style }: KeychainIllustrationProps) {
+    const id = useId()
+
+    return (
+        <svg viewBox='31.2 24 209.6 209.6' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden className={cn('shrink-0', className)} style={style}>
+            <defs>
+                {/* A key's right half, less its hole. */}
+                <clipPath id={`flat${id}`}>
+                    <path d='M196 40 H128 V70 A6 6 0 0 1 128 82 V140 H196 Z' />
+                </clipPath>
+            </defs>
+            {FLAT_KEYS.map(key => (
+                <g key={key.angle} transform={`rotate(${key.angle} 128 56)`} className={key.fill}>
+                    <path d={BOW} fillRule='evenodd' />
+                    <path d={SHAFT} />
+                </g>
+            ))}
+            <circle cx='128' cy='54' r='22' strokeWidth='7' className='stroke-neutral-700 dark:stroke-neutral-200' />
+            {/* Each key's right half again, over the ring that threads its hole. */}
+            {FLAT_KEYS.map(key => (
+                <g key={key.angle} transform={`rotate(${key.angle} 128 56)`} className={key.fill} clipPath={`url(#flat${id})`}>
+                    <path d={BOW} fillRule='evenodd' />
+                    <path d={SHAFT} />
+                </g>
+            ))}
+        </svg>
+    )
+}

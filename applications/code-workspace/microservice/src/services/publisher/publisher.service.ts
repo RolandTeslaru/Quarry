@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CodeWorkspace, Dataset, Forge, Foundations } from '@quarry/shared/domain';
+import { CodeWorkspace, DataConnection, Dataset, Forge, Foundations, Keychain } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
@@ -23,16 +23,16 @@ export class PublisherService {
         for (const transform of manifest.transforms) {
             const inputMapping: Record<CodeWorkspace.Transform.Parameter, Dataset.Rid> = {};
             const outputMapping: Record<CodeWorkspace.Transform.Parameter, Dataset.Rid> = {};
-            const inputDatasetRids: Dataset.Rid[] = [];
+            const recipeInputs: Forge.Recipe['inputs'] = {};
             const recipeOutputs: Forge.Recipe['outputs'] = {};
+            const credentialMapping: Record<CodeWorkspace.Transform.Parameter, Keychain.Credential.Rid> = {};
+            const sourceMapping: Record<CodeWorkspace.Transform.Parameter, DataConnection.Source.Rid> = {};
 
             for (const [parameter, reference] of Foundations.getEntries(transform.inputs)) {
                 const dataset = await this.catalog.getByReference(principal, reference);
 
                 inputMapping[parameter] = dataset.rid;
-
-                if (!inputDatasetRids.includes(dataset.rid))
-                    inputDatasetRids.push(dataset.rid);
+                recipeInputs[dataset.rid] = { kind: 'dataset', gatekeeperAction: 'read' };
             }
 
             for (const [parameter, reference] of Foundations.getEntries(transform.outputs)) {
@@ -40,6 +40,18 @@ export class PublisherService {
 
                 outputMapping[parameter] = dataset.rid;
                 recipeOutputs[dataset.rid] = { kind: 'dataset', transaction: { type: 'snapshot' } };
+            }
+
+            // Its code sees their values: write, as revealing them takes.
+            for (const [parameter, credentialRid] of Foundations.getEntries(transform.credentials)) {
+                credentialMapping[parameter] = credentialRid;
+                recipeInputs[credentialRid] = { kind: 'credential', gatekeeperAction: 'write' };
+            }
+
+            // Write on the source, never its credential: Data Connection reveals that to the job.
+            for (const [parameter, sourceRid] of Foundations.getEntries(transform.sources)) {
+                sourceMapping[parameter] = sourceRid;
+                recipeInputs[sourceRid] = { kind: 'source', gatekeeperAction: 'write' };
             }
 
             recipes.push({
@@ -51,9 +63,10 @@ export class PublisherService {
                     inputMapping,
                     outputMapping,
                     lastRunParameters: transform.lastRunParameters,
+                    credentialMapping,
+                    sourceMapping,
                 },
-                inputDatasetRids,
-                dependencies: {},                       // its code is its producer's, already in its jobs' scope
+                inputs:  recipeInputs,
                 outputs: recipeOutputs,
                 compute: transform.resources,
             });

@@ -82,7 +82,7 @@ export class RecipeService {
 
                     recipes[recipe.rid] = recipe;
 
-                    for (const inputRid of recipe.inputDatasetRids)
+                    for (const inputRid of Forge.Recipe.getDatasetInputs(recipe))
                         if (!seen.has(inputRid)) {
                             seen.add(inputRid);
                             frontier.push(inputRid);

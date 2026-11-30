@@ -28,7 +28,7 @@ describe('publishing recipes', () => {
             { name: 'A', inputs: ['raw'], outputs: ['a', 'b'] },
         ]);
 
-        expect(recipes.A.inputDatasetRids).toEqual([datasets.raw]);
+        expect(recipes.A.inputs).toEqual({ [datasets.raw]: { kind: 'dataset', gatekeeperAction: 'read' } });
         expect(Object.keys(recipes.A.outputs).sort()).toEqual([datasets.a, datasets.b].sort());
         expect(recipes.A.publishedBy).toBe(user.userRid);
 

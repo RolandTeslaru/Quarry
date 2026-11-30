@@ -32,8 +32,6 @@ describe('source and sync permissions', () => {
     let sync: DataConnection.Sync;
     let credentialRid: DataConnection.Source['credentialRid'];
 
-    const TABLE = { schema: 'public', name: 'tools' };
-
     beforeAll(async () => {
         harness = await DataConnectionHarness.start();
         admin = await harness.createUser('admin');
@@ -91,23 +89,6 @@ describe('source and sync permissions', () => {
             const opens = (await harness.auditEvents(source.rid)).filter((event) => event.action === 'open');
 
             expect(opens.map((event) => event.user_rid)).not.toContain(outsider.userRid);
-        });
-    });
-
-    describe('probing a source — test, explore, preview (read on the source)', () => {
-
-        const probes = {
-            test:    (member: Principal.User) => harness.sources.test(member, source.rid),
-            explore: (member: Principal.User) => harness.sources.explore(member, source.rid),
-            preview: (member: Principal.User) => harness.sources.previewTable(member, source.rid, TABLE, 10),
-        };
-
-        it.each(Object.keys(probes) as (keyof typeof probes)[])('a discoverer may not %s: 403', async (probe) => {
-            await expect(probes[probe](discoverer)).rejects.toBeInstanceOf(ForbiddenException);
-        });
-
-        it.each(Object.keys(probes) as (keyof typeof probes)[])("someone without a grant may not %s, and doesn't learn it exists: 404", async (probe) => {
-            await expect(probes[probe](outsider)).rejects.toBeInstanceOf(NotFoundException);
         });
     });
 

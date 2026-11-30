@@ -25,6 +25,10 @@ CREATE TABLE data_connection.source (
     output_folder_rid foundations.rid REFERENCES library.resource (rid) ON DELETE SET NULL
                       CHECK (output_folder_rid LIKE 'ri.library.main.project.%' OR output_folder_rid LIKE 'ri.library.main.folder.%'),
 
+    -- its code workspace (DataConnection.FS): Data Connection's, in its project's hidden folder — its connector, and a transform per sync
+    workspace_rid  foundations.rid NOT NULL REFERENCES library.resource (rid) ON DELETE RESTRICT
+                   CHECK (workspace_rid LIKE 'ri.code-workspace.main.workspace.%'),
+
     FOREIGN KEY (rid, type) REFERENCES library.resource (rid, type) ON DELETE RESTRICT
 );
 

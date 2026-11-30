@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { promisify } from 'node:util';
 import { CodeWorkspace, type Dataset, type Identity, Library, type Platform } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -13,8 +15,13 @@ import { CodeWorkspaceRepository } from './code-workspace.repository';
 import { CIService } from '../ci/ci.service';
 import { GitRepos } from '../git/git-repos';
 import { CodeWorkspaceWorkerClient } from './worker/code-workspace-worker.client';
-import { TEMPLATES, TEMPLATES_WIRE, type TemplateParams, type WorkspaceTemplate } from './templates';
+import { TEMPLATE_DIRECTORIES } from './templates';
 import { RepositoryTemplate } from './templates/repository-template';
+
+const run = promisify(execFile);
+
+/** Locking resolves against PyPI; past this the create fails rather than hang. */
+const UV_LOCK_TIMEOUT_MS = 120_000;
 
 /**
  * Code Workspaces — library resources, each a bare Git repository of
@@ -43,17 +50,25 @@ export class CodeWorkspaceService {
         public readonly ci:               CIService,
     ) {}
 
-    getTemplates(): Record<CodeWorkspace.Template.Id, CodeWorkspace.Template> {
-        return TEMPLATES_WIRE;
+    async getTemplates(): Promise<Record<CodeWorkspace.Template.Id, CodeWorkspace.Template>> {
+        const templates: Record<CodeWorkspace.Template.Id, CodeWorkspace.Template> = {};
+
+        for (const id of Object.keys(TEMPLATE_DIRECTORIES)) {
+            const { definition } = await this.getTemplate(id);
+
+            templates[id] = { id, displayName: definition.displayName, description: definition.description };
+        }
+
+        return templates;
     }
 
-    getTemplate(id: CodeWorkspace.Template.Id): WorkspaceTemplate {
-        const template = TEMPLATES[id];
+    async getTemplate(id: CodeWorkspace.Template.Id): Promise<RepositoryTemplate.Loaded> {
+        const directory = TEMPLATE_DIRECTORIES[id];
 
-        if (!template)
+        if (!directory)
             throw new BadRequestException(`Unknown template '${id}'`);
 
-        return template;
+        return RepositoryTemplate.load(directory);
     }
 
     async list(principal: Principal): Promise<CodeWorkspace[]> {
@@ -61,18 +76,18 @@ export class CodeWorkspaceService {
     }
 
     async create(principal: Principal.User, request: CodeWorkspace.API.Create.Request): Promise<CodeWorkspace> {
-        const template = this.getTemplate(request.templateId);
+        const template = await this.getTemplate(request.templateId);
 
         await this.gatekeeper.assert(principal, 'write', request.parentRid);
 
-        const params = await this.getTemplateParams(principal, request);
+        const files  = await this.getTemplateFiles(principal, template, request);
         const author = await this.identity.me(principal);
         const rid = CodeWorkspace.createRid();
 
         await this.gitRepos.create(rid, {
             author:   { name: author.displayName, email: author.email },
-            message:  `Create ${request.name} from the ${template.displayName} template`,
-            populate: directory => render(template, params, directory),
+            message:  `Create ${request.name} from the ${template.definition.displayName} template`,
+            populate: directory => writeLockedFiles(files, directory),
         });
 
         try {
@@ -81,10 +96,10 @@ export class CodeWorkspaceService {
                 name:        request.name,
                 description: request.description,
                 parentRid:   request.parentRid,
-                templateId:  template.id,
+                templateId:  template.definition.id,
             });
 
-            this.log.info(`Created ${rid} from ${template.id}`);
+            this.log.info(`Created ${rid} from ${template.definition.id}`);
 
             await this.ci.queueChecksForPush(principal, rid, {});
 
@@ -213,17 +228,34 @@ export class CodeWorkspaceService {
         };
     }
 
-    private async getTemplateParams(principal: Principal, request: CodeWorkspace.API.Create.Request): Promise<TemplateParams> {
-        const example = request.exampleInputRid
-            ? await this.getExamplePaths(principal, request.exampleInputRid, request.parentRid)
-            : null;
+    // The template's workspace files, and its example (the one instance) when the request names an input for it.
+    private async getTemplateFiles(
+        principal: Principal,
+        template:  RepositoryTemplate.Loaded,
+        request:   CodeWorkspace.API.Create.Request,
+    ): Promise<RepositoryTemplate.Files> {
 
-        return {
-            workspaceName: request.name,
-            projectName:   CodeWorkspace.Template.getProjectName(request.name),
-            packageName:   CodeWorkspace.Template.getPackageName(request.name),
-            example,
-        };
+        const { name, parentRid, exampleInputRid } = request;
+        const packageName = CodeWorkspace.Template.getPackageName(name);
+
+        const workspace = RepositoryTemplate.renderWorkspace(template, {
+            WORKSPACE_NAME: name,
+            PROJECT_NAME:   CodeWorkspace.Template.getProjectName(name),
+            PACKAGE_NAME:   packageName,
+        });
+
+        if (!exampleInputRid)
+            return workspace;
+
+        const example = await this.getExamplePaths(principal, exampleInputRid, parentRid);
+
+        const instance = RepositoryTemplate.renderInstance(template, {
+            PACKAGE_NAME: packageName,
+            INPUT_PATH:   pythonString(example.inputPath),
+            OUTPUT_PATH:  pythonString(example.outputPath),
+        });
+
+        return { ...workspace, ...instance };
     }
 
     private async getExamplePaths(principal: Principal, inputRid: Dataset.Rid, parentRid: Library.Resource.Rid) {
@@ -238,9 +270,15 @@ export class CodeWorkspaceService {
     }
 }
 
-async function render(template: WorkspaceTemplate, params: TemplateParams, directory: string): Promise<void> {
-    await writeFiles(template.files(params), directory);
-    await template.prepare?.(directory);
+// Every template a user picks is a uv project: its lock resolved when it's created.
+async function writeLockedFiles(files: RepositoryTemplate.Files, directory: string): Promise<void> {
+    await writeFiles(files, directory);
+    await run(process.env.QUARRY_UV_BIN ?? 'uv', ['lock', '--directory', directory], { timeout: UV_LOCK_TIMEOUT_MS });
+}
+
+/** A Python string literal — library paths can hold quotes. */
+function pythonString(value: string): string {
+    return JSON.stringify(value);
 }
 
 async function writeFiles(files: Record<string, string>, directory: string): Promise<void> {

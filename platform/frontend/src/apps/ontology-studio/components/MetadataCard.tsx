@@ -4,6 +4,7 @@ import { Card } from '@quarry/standard-ui/foundations/card'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import type { Library } from '@quarry/shared/domain'
 import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
+import { UserLink } from '@/SDKs/IdentitySDK/ui/UserLink'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { Copyable } from '@/components/Copyable'
 import { Detail, Details } from '@/components/Details'
@@ -31,8 +32,6 @@ export function MetadataCard({ resource, children }: Props) {
     if (pathRequest.isPending || usersRequest.isPending)
         return <MetadataSkeleton />
 
-    const creator = resource.createdBy ? usersRequest.data?.[resource.createdBy] : undefined
-
     return (
         <Card.Root className='grid grid-cols-[1fr_20rem] gap-0 py-0'>
             <Details className='grid-cols-[9rem_1fr] p-4'>
@@ -57,7 +56,7 @@ export function MetadataCard({ resource, children }: Props) {
             <Details className='content-start border-l p-4'>
                 <Detail label='Created'>
                     <span title={dateTime(resource.createdAt)}>
-                        {ago(resource.createdAt)} by {creator?.displayName ?? 'the system'}
+                        {ago(resource.createdAt)} by {resource.createdBy ? <UserLink rid={resource.createdBy} /> : 'the system'}
                     </span>
                 </Detail>
                 <Detail label='Last edited'>

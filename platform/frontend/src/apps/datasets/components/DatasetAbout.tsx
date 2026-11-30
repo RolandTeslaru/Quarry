@@ -8,9 +8,11 @@ import { Foundations, type Catalog, type Dataset, type Forge, type Identity, typ
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
+import { UserLink } from '@/SDKs/IdentitySDK/ui/UserLink'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { Copyable } from '@/components/Copyable'
 import { Detail, Details } from '@/components/Details'
+import { ResourceLocation } from '@/components/ResourceLocation'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ago, dateTime, fileSize, number } from '@/utils/format'
 
@@ -27,8 +29,9 @@ const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7]
  * It shows once everything it reads has answered — a skeleton until then, never rows popping in one by one.
  */
 export function DatasetAbout({ dataset, view }: Props) {
-    const [path, [pathRequest]] = LibrarySDK.useWith(
-        state => LibrarySDK.selectors.path(state, dataset.rid),
+    // Read by its Location: waited for here, so the panel shows whole.
+    const [, [pathRequest]] = LibrarySDK.useWith(
+        () => null,
         query => [query.path(dataset.rid)],
     )
 
@@ -63,18 +66,17 @@ export function DatasetAbout({ dataset, view }: Props) {
     if (loading)
         return <AboutSkeleton />
 
-    const users = usersRequest.data ?? {}
     const latest = latestRequest.data?.transaction ?? null
     const recipe = recipeRequest.data?.recipe ?? null
     const producer = producerPath.at(-1)
     const staleness = stalenessRequest.data?.staleness[dataset.rid]
     const rowCount = view?.rowCount ?? statsRequest.data?.rowCount ?? null
 
-    function userName(rid: Identity.User.Rid | null): string {
+    function userName(rid: Identity.User.Rid | null) {
         if (!rid)
             return 'the system'
 
-        return users[rid]?.displayName ?? 'someone'
+        return <UserLink rid={rid} />
     }
 
     return (
@@ -96,18 +98,7 @@ export function DatasetAbout({ dataset, view }: Props) {
                                 <span title={dateTime(dataset.createdAt)}>{ago(dataset.createdAt)} by {userName(dataset.createdBy)}</span>
                             </Detail>
 
-                            <Detail label='Location'>
-                                <span className='flex min-w-0 flex-wrap items-center gap-x-1'>
-                                    {path.slice(0, -1).map(ancestor => (
-                                        <Fragment key={ancestor.rid}>
-                                            <span className='text-muted-foreground'>/</span>
-                                            <Link {...resourceRoute(ancestor.type, ancestor.rid)} className='truncate hover:underline'>
-                                                {ancestor.name}
-                                            </Link>
-                                        </Fragment>
-                                    ))}
-                                </span>
-                            </Detail>
+                            <Detail label='Location'><ResourceLocation rid={dataset.rid} /></Detail>
 
                             <Detail label='Type'>{recipe ? 'Derived dataset' : 'Raw dataset'}</Detail>
 
@@ -176,7 +167,7 @@ export function DatasetAbout({ dataset, view }: Props) {
 
 interface LastTransactionProps {
     transaction: Catalog.Transaction
-    userName:    (rid: Identity.User.Rid | null) => string
+    userName:    (rid: Identity.User.Rid | null) => ReactNode
 }
 
 /** The transaction that made the latest version: its kind, who started it, when and for how long, and what wrote it. */
@@ -305,9 +296,21 @@ function UpdatedVia({ transaction }: { transaction: Catalog.Transaction | null }
     if (!transaction)
         return <span className='text-muted-foreground'>—</span>
 
-    switch (transaction.provenance.type) {
+    const { provenance } = transaction
+
+    switch (provenance.type) {
         case 'forge-job':
-            return <Link to='/forge' className='hover:underline'>Build</Link>
+            // The job's page in its build: what it ran, live.
+            return (
+                <Link
+                    to='/forge/builds/$rid'
+                    params={{ rid: provenance.buildRid }}
+                    search={{ job: provenance.jobRid }}
+                    className='hover:underline'
+                >
+                    Forge job
+                </Link>
+            )
         case 'user-upload':
             return <span>Upload</span>
         case 'user-schema-edit':

@@ -67,7 +67,7 @@ These rows `RESTRICT` the delete of another resource's Library row:
 
 | Row | Points at | Held by |
 |---|---|---|
-| `forge.recipe_input_dataset` | a dataset a recipe reads | the recipe's producer (a workspace) |
+| `forge.recipe_input` | a dataset a recipe reads, or a credential its runtime connects with | the recipe's producer (a workspace, a source) |
 | `forge.recipe_output` | what a recipe writes | the producer |
 | `forge.recipe.producer_rid` | the workspace or source that published it | Forge's history (below) |
 | `data_connection.sync.output_dataset_rid` | the dataset a sync writes | the source |

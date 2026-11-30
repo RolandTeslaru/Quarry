@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { Accordion } from '@quarry/standard-ui/foundations/accordion'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
@@ -11,14 +12,18 @@ import { DataConnectionSDK } from '@/SDKs/DataConnectionSDK/sdk'
 import { SourceTableTree } from '@/SDKs/DataConnectionSDK/ui/SourceTableTree'
 import { SourceTablePreview } from '@/SDKs/DataConnectionSDK/ui/SourceTablePreview'
 import { SyncPanel } from '@/SDKs/DataConnectionSDK/ui/SyncPanel'
+import { UserLink } from '@/SDKs/IdentitySDK/ui/UserLink'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { Copyable } from '@/components/Copyable'
 import { Detail, Details } from '@/components/Details'
 import { Empty } from '@/components/Empty'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { ResourceLocation } from '@/components/ResourceLocation'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { useTask } from '@/hooks/useTask'
-import { dateTime } from '@/utils/format'
+import { resourceRoute } from '@/routes/shell.layout/components/apps'
+import { ago, dateTime } from '@/utils/format'
 import { dataConnectionApp } from '../definition'
 
 interface Props {
@@ -83,13 +88,13 @@ export function SourceApp({ rid, table }: Props) {
             </App.Nav>
 
             <App.LeftSidebar className='w-96'>
-                <div className='flex items-start gap-2 px-4 py-3'>
-                    <ResourceIcon type='source' size='xs' className='mt-px' />
-                    <h2 className='text-xs font-semibold break-all'>{source?.name ?? ''}</h2>
+                <div className='flex items-start gap-2 px-3 py-2.5'>
+                    <App.Glyph glyph={dataConnectionApp.glyph} size={16} bare className='mt-0.5' />
+                    <h2 className='text-sm font-semibold break-all'>{source?.name ?? ''}</h2>
                 </div>
 
-                <Tabs.Root defaultValue={table ? 'explore' : 'about'} className='px-4'>
-                    <Tabs.List className='w-full' aria-label='Source details'>
+                <Tabs.Root defaultValue={table ? 'explore' : 'about'} className='gap-0'>
+                    <Tabs.List size='sm' className='mx-3 mb-1 w-auto' variant='accent' aria-label='Source details'>
                         <Tabs.Trigger value='about' className='flex-1'>About</Tabs.Trigger>
                         {canExplore && <Tabs.Trigger value='explore' className='flex-1'>Explore</Tabs.Trigger>}
                     </Tabs.List>
@@ -197,50 +202,40 @@ interface AboutPanelProps {
 
 function AboutPanel({ source, definition }: AboutPanelProps) {
     return (
-        <div className='flex flex-col gap-3 py-3'>
-            <p className='text-xs text-muted-foreground'>{source.description || 'No description.'}</p>
+        <div className='flex flex-col'>
+            <p className='px-3 py-3 text-sm text-muted-foreground'>{source.description || 'No description.'}</p>
 
-            <Details className='grid-cols-[5.5rem_1fr] gap-y-2 text-xs'>
-                <Detail label='Source type'>{definition?.displayName ?? source.definitionId}</Detail>
-                <Detail label='Credential'>
-                    {source.credentialRid ? <ResourceName rid={source.credentialRid} /> : 'None required'}
-                </Detail>
-                <Detail label='Location'>
-                    <ResourcePath rid={source.rid} ancestorsOnly />
-                </Detail>
-                <Detail label='Output folder'>
-                    {source.outputFolderRid ? <ResourcePath rid={source.outputFolderRid} /> : '—'}
-                </Detail>
-                <Detail label='Updated'>{dateTime(source.updatedAt)}</Detail>
-                <Detail label='Created'>{dateTime(source.createdAt)}</Detail>
-                <Detail label='RID'>
-                    <span className='block truncate font-mono' title={source.rid}>{source.rid}</span>
-                </Detail>
-            </Details>
+            <Accordion.Root type='multiple' defaultValue={['details']} className='border-t border-border'>
+                <Accordion.Item value='details'>
+                    <Accordion.Trigger className='px-3'>Details</Accordion.Trigger>
+                    <Accordion.Content className='px-3 pb-3'>
+                        <Details>
+                            <Detail label='Source type'>{definition?.displayName ?? source.definitionId}</Detail>
+                            <Detail label='Credential'>
+                                {source.credentialRid ? <ResourceName rid={source.credentialRid} /> : 'None required'}
+                            </Detail>
+                            <Detail label='Syncs into'>
+                                {source.outputFolderRid ? <ResourceName rid={source.outputFolderRid} /> : 'Its own folder'}
+                            </Detail>
+                            <Detail label='Updated'>
+                                <span title={dateTime(source.updatedAt)}>{ago(source.updatedAt)}</span>
+                            </Detail>
+                            <Detail label='Created'>
+                                <span title={dateTime(source.createdAt)}>
+                                    {ago(source.createdAt)} by {source.createdBy ? <UserLink rid={source.createdBy} /> : 'the system'}
+                                </span>
+                            </Detail>
+                            <Detail label='Location'><ResourceLocation rid={source.rid} /></Detail>
+                            <Detail label='RID'><Copyable value={source.rid} what='RID' /></Detail>
+                        </Details>
+                    </Accordion.Content>
+                </Accordion.Item>
+            </Accordion.Root>
         </div>
     )
 }
 
-interface ResourcePathProps {
-    rid:            Library.Resource.Rid
-    /** Where it lives — its folders, not itself. */
-    ancestorsOnly?: boolean
-}
-
-/** "/Project / Folder / …" — a resource's place in the library. */
-function ResourcePath({ rid, ancestorsOnly = false }: ResourcePathProps) {
-    const [path] = LibrarySDK.useWith(
-        state => LibrarySDK.selectors.path(state, rid),
-        query => [query.path(rid)],
-    )
-
-    const shown = ancestorsOnly ? path.slice(0, -1) : path
-    const text = shown.map(ancestor => ancestor.name).join(' / ')
-
-    return <span className='block truncate' title={text}>/{text}</span>
-}
-
-/** A resource's own name, with its icon (its path loads it). */
+/** A resource by name with its icon, opening it (its path loads it). */
 function ResourceName({ rid }: { rid: Library.Resource.Rid }) {
     const [resource] = LibrarySDK.useWith(
         state => state.resources[rid],
@@ -251,10 +246,10 @@ function ResourceName({ rid }: { rid: Library.Resource.Rid }) {
         return <span className='text-muted-foreground'>…</span>
 
     return (
-        <span className='flex min-w-0 items-center gap-1.5'>
+        <Link {...resourceRoute(resource.type, resource.rid)} className='flex min-w-0 items-center gap-1.5 hover:underline'>
             <ResourceIcon type={resource.type} size='xs' />
             <span className='truncate' title={resource.name}>{resource.name}</span>
-        </span>
+        </Link>
     )
 }
 

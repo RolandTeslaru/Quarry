@@ -3,6 +3,7 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Badge } from '@quarry/standard-ui/foundations/Badge'
+import { KeychainIllustration } from '@quarry/standard-ui/icons'
 import type { Keychain } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { KeychainSDK } from '@/SDKs/KeychainSDK/sdk'
@@ -39,7 +40,10 @@ function KeychainApp() {
     return (
         <Home.Root>
             <Home.Header>
-                <Home.Logo />
+                <Home.Logo>
+                    {/* The whole keychain — the app icon is one key. */}
+                    <KeychainIllustration style={{ width: 72, height: 72 }} />
+                </Home.Logo>
                 <Home.PreTitle />
                 <Home.Title />
                 <Home.TitleDescription />
@@ -62,7 +66,7 @@ function KeychainApp() {
                                 intent='primary'
                                 icon='plus'
                                 disabled={Object.keys(templates).length === 0}
-                                onClick={() => KeychainSDK.dialogs.credential.openCreate({ templates })}
+                                onClick={() => KeychainSDK.dialogs.credential.openGallery()}
                             >
                                 New credential
                             </Button>

@@ -248,7 +248,7 @@ export class PipelineService {
                 primaryKey:    objectType.primaryKey,
                 properties,
             },
-            inputDatasetRids: [mergedRid],
+            inputs:           { [mergedRid]: { kind: 'dataset', gatekeeperAction: 'read' } },
             outputs:          { [objectType.rid]: { kind: 'object-type' } },
             compute:          GENERATION_COMPUTE,
         }]);

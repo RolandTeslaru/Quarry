@@ -30,7 +30,7 @@ export namespace Holocron {
     } as const
 
     // Its repository template, from the repository's root: the shared files, and one per pipeline version.
-    export const CODE_WORKSPACE_TEMPLATE_DIRECTORY = "applications/ontology/holocron-pipelines"
+    export const CODE_WORKSPACE_TEMPLATE_DIRECTORY = "repository-templates/holocron-pipelines"
 
     export import Cache         = CacheMod.Cache
     export import Pipeline      = PipelineMod.Pipeline

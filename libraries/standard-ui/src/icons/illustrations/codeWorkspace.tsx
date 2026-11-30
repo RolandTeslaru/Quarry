@@ -71,7 +71,7 @@ export function CodeWorkspaceIllustration({ className, style }: CodeWorkspaceIll
     )
 }
 
-/** The brick seen from the front — small places: rows, pickers, dialog headers. */
+/** The brick seen from the front, shaded — dialog headers, recents and cards in the library view. */
 export function CodeWorkspaceFrontIllustration({ className, style }: CodeWorkspaceIllustrationProps) {
     const id = useId()
     const url = (name: string) => `url(#${name}${id})`
@@ -115,5 +115,21 @@ function CodeMark({ stroke, transform, paths }: { stroke: string; transform?: st
         <g stroke={stroke} transform={transform}>
             {paths.map(d => <path key={d} d={d} />)}
         </g>
+    )
+}
+
+/** The brick, flat — inline: rows, links, the tree, menus. */
+export function CodeWorkspaceFlatIllustration({ className, style }: CodeWorkspaceIllustrationProps) {
+    return (
+        <svg viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden className={cn('shrink-0', className)} style={style}>
+            <rect x='4.5' y='3.5' width='5.5' height='3' fill='#9B7FFA' />
+            <rect x='14' y='3.5' width='5.5' height='3' fill='#9B7FFA' />
+            <rect x='2.5' y='6.5' width='19' height='14' rx='1' fill='#7050EE' />
+            <g stroke='#FFFFFF' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round'>
+                <path d='M9 10.5 L6.5 13.5 L9 16.5' />
+                <path d='M15 10.5 L17.5 13.5 L15 16.5' />
+                <path d='M13 10 L11 17' />
+            </g>
+        </svg>
     )
 }

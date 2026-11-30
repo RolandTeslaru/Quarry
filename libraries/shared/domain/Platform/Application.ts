@@ -11,11 +11,11 @@ export namespace Application {
         "datasets",
         "data-connection",
         "keychain",
-        "pipeline-builder",
         "code-workspaces",
         "forge",
         "lineage-explorer",
         "ontology-studio",
+        "directory",
         "layout-demo",                                   // test apps: the shell's layouts
         "minimal-demo",
     ])

@@ -1,0 +1,25 @@
+[project]
+name = "$$PROJECT_NAME$$"
+version = "0.1.0"
+description = "Transforms for $$PROJECT_NAME$$"
+requires-python = ">=3.12"
+# quarry.transforms comes with the workspace's environment; list what your transforms import.
+dependencies = [
+    "polars>=1.20",
+    "duckdb>=1.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.basedpyright]
+# "strict" flags every unannotated parameter; "standard" flags real mistakes.
+typeCheckingMode = "standard"

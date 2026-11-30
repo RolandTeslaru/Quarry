@@ -15,7 +15,7 @@ const LIT = 'M-1 -1 H73 Q26 26 -1 73 Z'
 // a gloss from the side (typology-icons/forge). Clip ids are per instance (useId),
 // so several on a page don't share — or lose — each other's.
 
-/** The anvil — Forge. Centred in a square view box, so it sizes like an Icon. */
+/** The anvil, glossy — Forge's home header. Centred in a square view box, so it sizes like an Icon. */
 export function AnvilIllustration({ className, style }: AnvilIllustrationProps) {
     const id = useId()
     const url = (name: string) => `url(#${name}${id})`
@@ -41,11 +41,22 @@ export function AnvilIllustration({ className, style }: AnvilIllustrationProps) 
     )
 }
 
-/** The anvil, plain — Forge's mark at small sizes (sidebar, header), where the gloss would be noise. */
-export function AnvilSmallIllustration({ className, style }: AnvilIllustrationProps) {
+/** The anvil, flat — Forge's app icon: three reds in bands (face, body, foot), no gloss. */
+export function AnvilFlatIllustration({ className, style }: AnvilIllustrationProps) {
+    const id = useId()
+
     return (
         <svg viewBox='0 -23.626 100 100' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden className={cn('shrink-0', className)} style={style}>
+            <defs>
+                <clipPath id={`flat${id}`}>
+                    <path d={ANVIL} />
+                </clipPath>
+            </defs>
             <path d={ANVIL} fill='#DC2626' />
+            <g clipPath={`url(#flat${id})`}>
+                <rect x='-1' y='-1' width='102' height='6.4' fill='#F87171' />
+                <rect x='-1' y='46.5' width='102' height='8' fill='#991B1B' />
+            </g>
         </svg>
     )
 }

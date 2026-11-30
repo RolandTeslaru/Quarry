@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { sql } from 'kysely';
 import { Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
@@ -52,17 +53,22 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
 
     /**
      * Live children the explorer lists — types with show_in_explorer (credentials
-     * are Keychain's). @Transactional checks the parent itself is live.
+     * are Keychain's), and hidden ones only if asked. @Transactional checks the parent itself is live.
      */
     @Transactional()
-    async children(principal: Principal, parentRid: Library.Resource.Rid): Promise<LibraryDB.Resource.Row[]> {
-        return this.trx
+    async children(principal: Principal, parentRid: Library.Resource.Rid, includeHidden: boolean): Promise<LibraryDB.Resource.Row[]> {
+        let query = this.trx
             .selectFrom('library.resource as r')
             .innerJoin('library.resource_type as t', 't.type', 'r.type')
             .selectAll('r')
             .where('r.parent_rid', '=', parentRid)
             .where('r.trashed_at', 'is', null)
-            .where('t.show_in_explorer', '=', true)
+            .where('t.show_in_explorer', '=', true);
+
+        if (!includeHidden)
+            query = query.where(sql<boolean>`NOT ('hidden' = ANY(r.flags))`);
+
+        return query
             .orderBy('r.type')
             .orderBy('r.name')
             .execute();
@@ -99,10 +105,15 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
 
     /**
      * The folder at `names` (a project, then folders), in one transaction: each folder missing below the project is
-     * created, as `mkdir -p` would. Null if the project isn't there or is hidden: projects are never created here.
+     * created, as `mkdir -p` would, the last with these flags if it's created. Null if the project isn't there or can't
+     * be seen: projects are never created here.
      */
     @Transactional()
-    async ensureFolders(principal: Principal, names: string[]): Promise<LibraryDB.Resource.Row | null> {
+    public async ensureFolders(
+        principal: Principal,
+        names:     string[],
+        flags:     Partial<Library.Resource.Flags> = {},
+    ): Promise<LibraryDB.Resource.Row | null> {
 
         const [projectName, ...folderNames] = names;
 
@@ -111,7 +122,7 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
         if (!current)
             return null;
 
-        for (const name of folderNames) {
+        for (const [index, name] of folderNames.entries()) {
             const existing = await this.trx
                 .selectFrom('library.resource')
                 .selectAll()
@@ -120,12 +131,15 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
                 .where('trashed_at', 'is', null)
                 .executeTakeFirst();
 
+            const isLast = index === folderNames.length - 1;
+
             current = existing ?? await this.insert(principal, {
                 rid:         Library.Folder.createRid(),
                 type:        'folder',
                 name,
                 description: null,
                 parentRid:   current.rid,
+                flags:       isLast ? flags : {},
             });
         }
 
@@ -161,6 +175,7 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
         name:        string;
         description: string | null;
         parentRid:   Library.Resource.Rid | null;
+        flags?:      Partial<Library.Resource.Flags>;
     }): Promise<LibraryDB.Resource.Row> {
         if (values.parentRid && !(await this.isLiveAndVisible(values.parentRid)))
             throw new NotFoundException('Not found');
@@ -173,10 +188,25 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
                 name:        values.name,
                 description: values.description,
                 parent_rid:  values.parentRid,
+                flags:       Library.Resource.getFlagsOn(values.flags ?? {}),
                 created_by:  Principal.actorOf(principal),
             })
             .returningAll()
             .executeTakeFirstOrThrow();
+    }
+
+    // RLS needs write on it, as for a rename.
+    @Transactional()
+    async setFlag(principal: Principal, rid: Library.Resource.Rid, flag: Library.Resource.Flag, on: boolean): Promise<void> {
+        const flags = on
+            ? sql<Library.Resource.Flag[]>`CASE WHEN ${flag} = ANY(flags) THEN flags ELSE array_append(flags, ${flag}) END`
+            : sql<Library.Resource.Flag[]>`array_remove(flags, ${flag})`;
+
+        requireAffected(await this.trx
+            .updateTable('library.resource')
+            .set({ flags, updated_at: new Date() })
+            .where('rid', '=', rid)
+            .executeTakeFirstOrThrow());
     }
 
     @Transactional()

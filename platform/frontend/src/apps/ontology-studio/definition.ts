@@ -6,20 +6,41 @@ export const ontologyStudioApp: App.Definition = {
     label:        'Ontology Studio',
     description:  'Model what your datasets describe: object types backed by datasets, the links between them, and the actions that change them.',
     glyph: {
-        icon: 'cube',
-        tile: 'bg-cyan-500/15',
-        base: 'fill-cyan-600',
+        icon:  'cube',
+        tile:  'bg-blue-500/15',
+        base:  'fill-blue-700 dark:fill-blue-500',
+        parts: {                                             // top and left face lighter; the right stays dark
+            0: 'fill-blue-300 dark:fill-blue-200',
+            1: 'fill-blue-400',
+        },
     },
     to:           '/ontology-studio',
     inNavigation: true,
     home: {
-        tint: '--color-cyan-600',
+        tint: '--color-blue-600',
         wave: { speed: 0.05, frequency: 1.5, amplitude: 0.24 },
     },
-    // In its colours, with the icons the studio draws them with.
+    // In its blues, shaded like the cube, with the icons the studio draws them with.
     typeGlyphs: {
-        'link-type':   { icon: 'link', tile: 'bg-cyan-500/15', base: 'fill-cyan-600' },
-        'action-type': { icon: 'take-action', tile: 'bg-cyan-500/15', base: 'fill-cyan-600' },
+        'link-type': {
+            icon:  'link',
+            tile:  'bg-blue-500/15',
+            base:  'fill-blue-700 dark:fill-blue-500',      // the upper link
+            parts: {
+                0: 'fill-blue-400',                          // the lower link
+                2: 'fill-blue-300 dark:fill-blue-200',       // the bar between them
+            },
+        },
+        'action-type': {
+            icon:  'take-action',
+            tile:  'bg-blue-500/15',
+            base:  'fill-blue-700 dark:fill-blue-500',      // the gavel
+            parts: {
+                0: 'fill-blue-300 dark:fill-blue-200',       // the strike lines
+                1: 'fill-blue-300 dark:fill-blue-200',
+                2: 'fill-blue-400',                          // the block
+            },
+        },
     },
     opens: {
         'object-type': rid => ({ to: '/ontology-studio/object-types/$rid', params: { rid } }),

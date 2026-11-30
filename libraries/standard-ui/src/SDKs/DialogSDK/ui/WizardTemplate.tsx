@@ -20,7 +20,7 @@ import { useAnimationDelay, SPLIT_SHELL } from './motion'
  *   <DialogSDK.WizardTemplate
  *       {...dialog}
  *       title='New credential'
- *       steps={[{ id: 'system', title: 'System' }, { id: 'connection', title: 'Connection' }]}
+ *       steps={[{ id: 'details', title: 'Details' }, { id: 'connection', title: 'Connection' }]}
  *       renderStep={step => …the step's fields…}
  *       onNext={step => form.trigger(FIELDS[step.id])}
  *       onSubmit={form.handleSubmit(submit)}

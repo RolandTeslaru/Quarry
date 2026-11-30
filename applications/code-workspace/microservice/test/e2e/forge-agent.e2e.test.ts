@@ -133,8 +133,8 @@ describe('a real ForgeAgent', () => {
         await harness?.stop();
     });
 
-    /** Publishes the recipes, producer = the project, through ForgeService. Recipe `A` runs transform `pkg.A.A` at the workspace's commit. */
-    async function publish(projectRid: Dataset['parentRid'], datasets: Record<string, Dataset.Rid>, shapes: RecipeShape[]): Promise<Record<string, Forge.Recipe>> {
+    /** Publishes the recipes, producer = the workspace, through ForgeService. Recipe `A` runs transform `pkg.A.A` at the workspace's commit. */
+    async function publish(datasets: Record<string, Dataset.Rid>, shapes: RecipeShape[]): Promise<Record<string, Forge.Recipe>> {
         const recipes: PublishedRecipe[] = [];
 
         for (const shape of shapes) {
@@ -149,14 +149,13 @@ describe('a real ForgeAgent', () => {
 
             recipes.push({
                 runtimeConfig:     Forge.Runtime.Config.parse({ type: 'code-workspace', ...code, transform: `pkg.${shape.name}.${shape.name}`, inputMapping: inputs, outputMapping: outputs }),
-                inputDatasetRids:  Object.values(inputs),
-                dependencies:      { [code.workspaceRid]: 'read' },  // the job clones the workspace: its producer here is the project
+                inputs:  Object.fromEntries(Object.values(inputs).map((datasetRid) => [datasetRid, { kind: 'dataset' as const, gatekeeperAction: 'read' as const }])),
                 outputs: Object.fromEntries(Object.values(outputs).map((datasetRid) => [datasetRid, { kind: 'dataset' as const, transaction: { type: 'snapshot' as const } }])),
                 compute:           { cpuCores: 1, memoryGb: 4 },
             });
         }
 
-        const published = await harness.get(ForgeService).publishRecipes(user, projectRid, MAIN, recipes);
+        const published = await harness.get(ForgeService).publishRecipes(user, code.workspaceRid, MAIN, recipes);
         const byName: Record<string, Forge.Recipe> = {};
 
         for (const [index, shape] of shapes.entries())
@@ -191,9 +190,9 @@ describe('a real ForgeAgent', () => {
     }
 
     it('runs a one-job build to the end', async () => {
-        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a'], ['raw']);
+        const { datasets } = await harness.createDatasets(user, ['raw', 'a'], ['raw']);
 
-        await publish(projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }]);
+        await publish(datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }]);
 
         const { build } = await harness.build(user, [datasets.a]);
         const done = await finished(build.rid);
@@ -207,11 +206,11 @@ describe('a real ForgeAgent', () => {
     });
 
     it('reads its input from storage, through read passes', async () => {
-        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'r'], []);
+        const { datasets } = await harness.createDatasets(user, ['raw', 'r'], []);
 
         await Catalog.API.Dataset.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
             new Blob(['id,amount\n1,10\n2,20\n3,30\n']), 'orders.csv');
-        await publish(projectRid, datasets, [{ name: 'R', inputs: ['raw'], outputs: ['r'] }]);
+        await publish(datasets, [{ name: 'R', inputs: ['raw'], outputs: ['r'] }]);
 
         const { build } = await harness.build(user, [datasets.r]);
         const done = await finished(build.rid);
@@ -221,11 +220,11 @@ describe('a real ForgeAgent', () => {
     });
 
     it("writes its outputs as new versions, which the next job in the build reads", async () => {
-        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'w', 'x'], []);
+        const { datasets } = await harness.createDatasets(user, ['raw', 'w', 'x'], []);
 
         await Catalog.API.Dataset.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
             new Blob(['id,amount\n1,10\n2,20\n3,30\n']), 'orders.csv');
-        await publish(projectRid, datasets, [
+        await publish(datasets, [
             { name: 'W', inputs: ['raw'], outputs: ['w'] },
             { name: 'X', inputs: ['w'],   outputs: ['x'] },
         ]);
@@ -245,9 +244,9 @@ describe('a real ForgeAgent', () => {
     });
 
     it("fails the job when the commit doesn't have its transform", async () => {
-        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'e'], ['raw']);
+        const { datasets } = await harness.createDatasets(user, ['raw', 'e'], ['raw']);
 
-        await publish(projectRid, datasets, [{ name: 'E', inputs: ['raw'], outputs: ['e'] }]);
+        await publish(datasets, [{ name: 'E', inputs: ['raw'], outputs: ['e'] }]);
 
         const { build } = await harness.build(user, [datasets.e]);
         const done = await finished(build.rid);
@@ -259,8 +258,8 @@ describe('a real ForgeAgent', () => {
     });
 
     it('runs a diamond in dependency order', async () => {
-        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a', 'b', 'c', 'd'], ['raw']);
-        const recipes = await publish(projectRid, datasets, [
+        const { datasets } = await harness.createDatasets(user, ['raw', 'a', 'b', 'c', 'd'], ['raw']);
+        const recipes = await publish(datasets, [
             { name: 'A', inputs: ['raw'],    outputs: ['a'] },
             { name: 'B', inputs: ['a'],      outputs: ['b'] },
             { name: 'C', inputs: ['a'],      outputs: ['c'] },
@@ -282,8 +281,8 @@ describe('a real ForgeAgent', () => {
     });
 
     it('cancels cleanly against a running agent — or loses the race to a build that finished first', async () => {
-        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a', 'f'], ['raw']);
-        const recipes = await publish(projectRid, datasets, [
+        const { datasets } = await harness.createDatasets(user, ['raw', 'a', 'f'], ['raw']);
+        const recipes = await publish(datasets, [
             { name: 'A', inputs: ['raw'], outputs: ['a'] },
             { name: 'F', inputs: ['raw'], outputs: ['f'] },
         ]);
@@ -314,9 +313,9 @@ describe('a real ForgeAgent', () => {
     });
 
     it('drops the outcome of a job canceled while it ran (the agent gets 409 on finish)', async () => {
-        const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a'], ['raw']);
+        const { datasets } = await harness.createDatasets(user, ['raw', 'a'], ['raw']);
 
-        await publish(projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }]);
+        await publish(datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }]);
 
         // Built without the agent's help: claim it as an agent would, cancel, then try to finish.
         const { build, jobs } = await harness.build(user, [datasets.a]);

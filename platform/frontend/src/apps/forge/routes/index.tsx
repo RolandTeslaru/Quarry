@@ -4,7 +4,7 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
-import { Icon, type IconName } from '@quarry/standard-ui/icons'
+import { AnvilIllustration, Icon, type IconName } from '@quarry/standard-ui/icons'
 import { Home } from '@/AppKit'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { Empty } from '@/components/Empty'
@@ -63,7 +63,10 @@ function ForgeApp() {
     return (
         <Home.Root>
             <Home.Header>
-                <Home.Logo />
+                <Home.Logo>
+                    {/* The glossy anvil — the app icon is the flat one. */}
+                    <AnvilIllustration style={{ width: 72, height: 72 }} />
+                </Home.Logo>
                 <Home.PreTitle />
                 <Home.Title />
                 <Home.TitleDescription />

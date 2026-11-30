@@ -11,8 +11,7 @@ import { ForgeDB } from '../forge/forge.db';
 /** A recipe as a producer publishes it — Forge fills in the RID, branch, producer and who. */
 export interface PublishedRecipe {
     readonly runtimeConfig:     Forge.Runtime.Config;
-    readonly inputDatasetRids:  Dataset.Rid[];
-    readonly dependencies?:     Forge.Recipe['dependencies'];    // none if omitted
+    readonly inputs:            Forge.Recipe['inputs'];          // the publisher says at which action
     readonly outputs:           Forge.Recipe['outputs'];
     readonly compute:           Forge.Recipe.Compute;
 }
@@ -92,7 +91,8 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
         for (const recipe of recipes) {
             published.push(await this.insert(principal, producerRid, branch, recipe));
 
-            const upstreamRids = recipe.inputDatasetRids.length > 0 ? recipe.inputDatasetRids : [producerRid];
+            const inputDatasetRids = Forge.Recipe.getDatasetInputs(recipe);
+            const upstreamRids     = inputDatasetRids.length > 0 ? inputDatasetRids : [producerRid];
             const datasetRids  = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
 
             for (const upstreamRid of upstreamRids)
@@ -197,8 +197,8 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
             .execute();
 
         const inputs = await this.trx
-            .selectFrom('forge.recipe_input_dataset')
-            .select(['recipe_rid', 'dataset_rid'])
+            .selectFrom('forge.recipe_input')
+            .select(['recipe_rid', 'resource_rid', 'kind', 'gatekeeper_action'])
             .where('recipe_rid', 'in', rids)
             .execute();
 
@@ -208,16 +208,16 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
             .where('recipe_rid', 'in', rids)
             .execute();
 
-        const inputsOf: Record<Forge.Recipe.Rid, Dataset.Rid[]> = {};
+        const inputsOf: Record<Forge.Recipe.Rid, Forge.Recipe['inputs']> = {};
         const outputsOf: Record<Forge.Recipe.Rid, Forge.Recipe['outputs']> = {};
 
         for (const row of rows) {
-            inputsOf[row.rid] = [];
+            inputsOf[row.rid] = {};
             outputsOf[row.rid] = {};
         }
 
-        for (const input of inputs)
-            inputsOf[input.recipe_rid].push(input.dataset_rid);
+        for (const { recipe_rid, resource_rid, kind, gatekeeper_action } of inputs)
+            inputsOf[recipe_rid][resource_rid] = { kind, gatekeeperAction: gatekeeper_action } as Forge.Recipe.Input;
 
         for (const output of outputs)
             outputsOf[output.recipe_rid][output.resource_rid] = output.output;
@@ -246,17 +246,23 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
                 producer_rid: producerRid,
                 branch,
                 runtime_config: json(recipe.runtimeConfig),
-                dependencies: json(recipe.dependencies ?? {}),
                 compute:      json(recipe.compute),
                 published_by: Principal.actorOf(principal),
             })
             .returningAll()
             .executeTakeFirstOrThrow();
 
-        if (recipe.inputDatasetRids.length > 0)
+        const inputs = Forge.Recipe.getInputs(recipe);
+
+        if (inputs.length > 0)
             await this.trx
-                .insertInto('forge.recipe_input_dataset')
-                .values(recipe.inputDatasetRids.map((datasetRid) => ({ recipe_rid: rid, dataset_rid: datasetRid })))
+                .insertInto('forge.recipe_input')
+                .values(inputs.map((inputRid) => ({
+                    recipe_rid:        rid,
+                    resource_rid:      inputRid,
+                    kind:              recipe.inputs[inputRid].kind,
+                    gatekeeper_action: recipe.inputs[inputRid].gatekeeperAction,
+                })))
                 .execute();
 
         const outputs = Forge.Recipe.getOutputs(recipe);
@@ -271,7 +277,7 @@ export class RecipeRepository extends Repository(ForgeDB.database) {
             .values(outputs.map((outputRid) => ({ resource_rid: outputRid, branch, recipe_rid: rid })))
             .execute();
 
-        return ForgeDB.Recipe.toDomain(row, recipe.inputDatasetRids, recipe.outputs);
+        return ForgeDB.Recipe.toDomain(row, recipe.inputs, recipe.outputs);
     }
 
     /**

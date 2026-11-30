@@ -156,7 +156,7 @@ describe('build and recipe permissions', () => {
         it('publishing needs write on the producer and the outputs: an editor may', async () => {
             const published = await harness.recipes.publish(editor, projectRid, MAIN, [{
                 runtimeConfig:     recipe.runtimeConfig,
-                inputDatasetRids:  [datasets.raw],
+                inputs:            { [datasets.raw]: { kind: 'dataset', gatekeeperAction: 'read' } },
                 outputs: { [datasets.out2]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
                 compute:           recipe.compute,
             }]);
@@ -167,7 +167,7 @@ describe('build and recipe permissions', () => {
         it('a viewer may not publish: 403', async () => {
             await expect(harness.recipes.publish(viewer, projectRid, MAIN, [{
                 runtimeConfig:     recipe.runtimeConfig,
-                inputDatasetRids:  [datasets.raw],
+                inputs:            { [datasets.raw]: { kind: 'dataset', gatekeeperAction: 'read' } },
                 outputs: { [datasets.out]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
                 compute:           recipe.compute,
             }])).rejects.toBeInstanceOf(ForbiddenException);

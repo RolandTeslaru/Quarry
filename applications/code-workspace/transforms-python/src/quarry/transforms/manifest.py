@@ -44,6 +44,8 @@ def describe(candidate: Transform) -> dict[str, Any]:
         "name":      candidate.name,
         "inputs":    {name: declared.ref for name, declared in candidate.inputs.items()},
         "outputs":   {name: declared.ref for name, declared in candidate.outputs.items()},
+        "credentials": {name: declared.rid for name, declared in candidate.credentials.items()},
+        "sources":   {name: declared.rid for name, declared in candidate.sources.items()},
         "resources": {"cpuCores": candidate.resources.cpu_cores, "memoryGb": candidate.resources.memory_gb},
         "lastRunParameters": [name for name, declared in candidate.inputs.items() if declared.last_run],
     }

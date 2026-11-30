@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { type Dataset, Forge, Foundations, Library } from '@quarry/shared/domain';
+import { type Dataset, Forge, Foundations, Gatekeeper, Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
@@ -315,13 +315,13 @@ export class ForgeService {
 
 
 
-    // Write on every output, read on every input; an input this build doesn't write must have data already.
+    // Write on every output, every input at its own action; an input this build doesn't write must have data already.
     private async assertPermissionsOnPlan(principal: Principal, recipes: Record<Recipe.Rid, Recipe>): Promise<void> {
 
-        const { outputs, inputs } = Recipe.getResources(recipes);
+        const { outputs, inputs, inputActions } = Recipe.getResources(recipes);
 
         await this.gatekeeper.assertAll(principal, 'write', outputs);
-        await this.gatekeeper.assertAll(principal, 'read', inputs);
+        await this.assertInputActions(principal, inputActions);
 
         const external: Dataset.Rid[] = [];
 
@@ -330,6 +330,25 @@ export class ForgeService {
                 external.push(input);
 
         await this.catalog.assertNotEmpty(principal, external);
+    }
+
+
+
+
+    // One check per action, over every input that needs it.
+    private async assertInputActions(principal: Principal, inputActions: Gatekeeper.Scope): Promise<void> {
+
+        const byAction: Partial<Record<Gatekeeper.Action.Name, Library.Resource.Rid[]>> = {};
+
+        for (const rid of Foundations.getKeys(inputActions)) {
+            const action = inputActions[rid];
+
+            byAction[action] ??= [];
+            byAction[action].push(rid);
+        }
+
+        for (const action of Foundations.getKeys(byAction))
+            await this.gatekeeper.assertAll(principal, action, byAction[action]!);
     }
 
 
@@ -383,7 +402,7 @@ export class ForgeService {
 
         const inputs: NonNullable<Job['inputs']> = {};
 
-        for (const rid of recipe.inputDatasetRids) {
+        for (const rid of Recipe.getDatasetInputs(recipe)) {
             const dataset = await this.catalog.get(AGENT, rid);
 
             inputs[rid] = dataset.lastSequence;

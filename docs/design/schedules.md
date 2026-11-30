@@ -156,7 +156,7 @@ Trashing, restoring and moving are the Library's, like any resource.
 ## 8. Syncs
 
 Data Connection's syncs use schedules: a sync's schedule is an ordinary one, targeting the sync's dataset. How its
-dialog and panel create and edit them: [data-connection.md](data-connection.md) §4.
+dialog and panel create and edit them: [data-connection.md](data-connection.md) §9.
 
 ## 9. Later
 

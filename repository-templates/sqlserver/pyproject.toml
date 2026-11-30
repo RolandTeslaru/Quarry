@@ -1,0 +1,24 @@
+[project]
+name = "sqlserver-connector"
+version = "0.1.0"
+description = "A Microsoft SQL Server source's syncs, generated and kept by Data Connection"
+requires-python = ">=3.12"
+# quarry.transforms and quarry.data_connection come with the workspace's environment.
+dependencies = [
+    "mssql-python>=1.19",                # reads SQL Server as typed Arrow batches, streamed; its drivers come in wheels
+    "pyarrow>=19",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.basedpyright]
+typeCheckingMode = "standard"

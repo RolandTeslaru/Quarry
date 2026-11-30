@@ -26,7 +26,7 @@ that holds its detail; tick it off here when it lands.
 
 - [ ] **Syncs onto schedules.** The sync dialog's Schedule step creates a Forge schedule (forced, on the sync's
   dataset); drop `data_connection.sync.schedule` (not additive: needs a word for the shared dev database) and
-  `SyncRepository.listScheduled` ([data-connection.md](design/data-connection.md) §4).
+  `SyncRepository.listScheduled` ([data-connection.md](design/data-connection.md) §9).
 - [ ] **Which index serves link reads.** Decide with the read API for links (linked objects, Search Around): the graph
   index for walks, Postgres lookup indexes for one hop. Join-dataset link types aren't indexed until then.
 

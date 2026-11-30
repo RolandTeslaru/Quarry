@@ -8,7 +8,7 @@ _Draft, 2026-10-25. **Built 2026-10-26–27**: publishing recipes; initializing,
 
 | Thing | RID | What it is | Changes? |
 |---|---|---|---|
-| **Recipe** | `ri.forge.main.recipe.…` | How to compute some datasets: the runtime that runs it (and what that runtime needs, e.g. a commit and a transform), its input datasets, its output datasets | immutable — a new version is a new recipe |
+| **Recipe** | `ri.forge.main.recipe.…` | How to compute some datasets: the runtime that runs it (and what that runtime needs, e.g. a commit and a transform), its inputs (the datasets it reads, the credentials its runtime connects with), its outputs | immutable — a new version is a new recipe |
 | **Build** | `ri.forge.main.build.…` | One request to bring datasets up to date on a branch: its target, its **plan**, its status | status only |
 | **Job** | `ri.forge.main.job.…` | One run of one recipe within one build: pinned input versions in, one transaction per output | status, attempt, times |
 
@@ -104,31 +104,34 @@ Migration: `platform/server/migrations/forge/001_initial.sql`. Datasets and prod
 -- ── recipes ──────────────────────────────────────────────── built ──
 
 forge.recipe                       -- immutable: one row per publish
-  rid           recipe_rid  PRIMARY KEY
-  producer_rid  → library.resource      -- the workspace (later: pipeline, sync)
-  branch        text
-  runtime       jsonb                   -- Forge.Recipe.Runtime: which runtime runs it, and what that runtime needs
-  compute       jsonb                   -- { cpuCores, memoryGb }
-  published_by  → identity.user, NULL = the system
-  published_at  timestamptz
+  rid             recipe_rid  PRIMARY KEY
+  producer_rid    → library.resource    -- the workspace, the source, Holocron's object type
+  branch          text
+  runtime_config  jsonb                 -- Forge.Runtime.Config: which runtime runs it, and what that runtime needs
+  compute         jsonb                 -- { cpuCores, memoryGb }
+  published_by    → identity.user, NULL = the system
+  published_at    timestamptz
   INDEX (producer_rid, branch)
 
-forge.recipe_input_dataset         -- what it reads
-  recipe_rid  → forge.recipe
-  dataset_rid   → library.resource
-  PRIMARY KEY (recipe_rid, dataset_rid)
-  INDEX (dataset_rid)                   -- what reads this dataset
+forge.recipe_input                 -- what it needs, and the action it needs on it
+  recipe_rid         → forge.recipe
+  resource_rid       → library.resource   RESTRICT
+  kind               'dataset' | 'credential'
+  gatekeeper_action  gatekeeper.action    -- a dataset: read; a credential: read or write
+  PRIMARY KEY (recipe_rid, resource_rid)
+  INDEX (resource_rid)                  -- what needs this resource
 
-forge.recipe_output_dataset        -- what it writes
-  recipe_rid  → forge.recipe
-  dataset_rid   → library.resource
-  PRIMARY KEY (recipe_rid, dataset_rid)
+forge.recipe_output                -- what it writes
+  recipe_rid    → forge.recipe
+  resource_rid  → library.resource      RESTRICT
+  output        jsonb                   -- Forge.Recipe.Output: a dataset (and its transaction type), or an object type's index
+  PRIMARY KEY (recipe_rid, resource_rid)
 
 forge.current_recipe               -- the pointer; replaced on every publish
-  dataset_rid   → library.resource
+  resource_rid  → library.resource
   branch        text
-  recipe_rid  → forge.recipe
-  PRIMARY KEY (dataset_rid, branch)     -- one producer per dataset per branch
+  recipe_rid    → forge.recipe
+  PRIMARY KEY (resource_rid, branch)    -- one producer per resource per branch
 
 -- ── builds and jobs ─────────────────── built, except columns marked (P) ──
 
@@ -169,7 +172,9 @@ forge.job                            -- (P) = planned
 
 **Why a job's transactions are `jsonb` on the job, but a recipe's datasets are rows.** A job's inputs and outputs are only ever read with the job (to start it, cancel it, show it); the reverse questions have other answers — what wrote a version is on the transaction itself (its provenance names the job), and staleness goes from a dataset's latest transaction to its job. Keyed by dataset, each says which version of *this* dataset. A recipe's datasets are different: they're queried across recipes, starting from a dataset — "what reads this dataset?" (lineage downstream), "what does this recipe read?" walked recursively (upstream builds) — and each row is checked on publish (read on an input, write on an output); rows give that foreign keys, plain indexes and per-row policies. No parameter names: Forge needs sets of datasets; only the runner needs to know which is which, and the code says (§5).
 
-**Row-level security.** A recipe is its producer's: seen with discover on the producer, published with write on it — plus read on each input and write on each output; moving the pointer is write on the dataset. A build is seen by whoever can discover one of its targets, and created or canceled by whoever can write all of them; its jobs follow the build.
+**Inputs and their actions.** A recipe's inputs are `Forge.Recipe.inputs`, `{ <rid>: { kind, gatekeeperAction } }`, mirroring its outputs. A dataset is always read. A credential's action depends on who holds its values: **read** when Quarry's own runtime does (a sync: viewers use a credential without seeing it), **write** when the recipe's own code does (a transform could print it, and revealing a credential takes write, keychain.md). The publisher service sets it, never the user's code, and the table's check allows nothing else. Only datasets feed the plan, pinning, staleness, lineage and the computation (`Recipe.getDatasetInputs`); every input, whatever its kind, is checked at its action on publish and on every build, and is in the job's token scope at that action (`Recipe.getJobScope`).
+
+**Row-level security.** A recipe is its producer's: seen with discover on the producer, published with write on it — plus each input's `gatekeeper_action` on it and write on each output; moving the pointer is write on the dataset. A build is seen by whoever can discover one of its targets, and created or canceled by whoever can write all of them; its jobs follow the build.
 
 ## 4. A build, end to end
 
@@ -178,7 +183,7 @@ forge.job                            -- (P) = planned
 `POST /api/forge/builds` → `ForgeService.initializeBuild` (the build and its jobs), in phases:
 
 1. **Collect the plan.** Each target is read through Catalog first (`get`): one the caller can't see is a 404 — RLS would hide its recipe, and it would read as nothing building it. Then `RecipeService.getCurrentForEach`: each target's current recipe — on the build's branch, then its fallbacks — by RID; a target nothing produces is a 409. A recipe writing several targets is one node. `Forge.Build.Plan.create(recipes)` links a recipe to every recipe in the build reading its outputs (`children`); recipes with no parent are the `roots`. A recipe never reached from the roots is on a cycle or waits on one: `Plan.CycleError`, a 409. Manual only, main only for now (400 otherwise).
-2. **Validate** (`validatePlan`). Write on every output (siblings too), read on every input — `gatekeeper.assertAll` over each set; an input not built in this build must already have data (Catalog's `assertNotEmpty`: a dataset at sequence 0 is a 409).
+2. **Validate** (`assertPermissionsOnPlan`). Write on every output (siblings too), every input at its `gatekeeperAction` — one `gatekeeper.assertAll` per action; an input not built in this build must already have data (Catalog's `assertNotEmpty`: a dataset at sequence 0 is a 409).
 3. **Open the outputs' transactions** (`openTransactionsForOutputs`). One planned job per recipe (`PlannedJob`: its RID, recipe and outputs) and a `Catalog.Transaction.Opening` per output — a snapshot, provenance `{ buildRid, jobRid }` — keyed by dataset. Catalog's `openTransactions` opens them all in one Catalog transaction, or none: a dataset already being written is a 409. No other writer gets in until the build finishes.
 4. **Persist** (`ForgeRepository.initializeBuild`). The build (with its plan), one job per node with its output transactions — the roots `queued`, their messages added to the outbox, the rest `waiting` — in one database transaction; it returns the jobs by RID. If this fails, the transactions from 3 are aborted.
 5. **After the commit**, every job is announced and `ForgeService` relays the roots' messages to Redis.

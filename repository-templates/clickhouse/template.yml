@@ -1,0 +1,20 @@
+# The repository template of a ClickHouse source's code workspace (RepositoryTemplate): one workspace per source, created
+# and kept by Data Connection, one file per sync. Every file but the instance file below is the workspace's, shipped
+# with Quarry: bump `version` when they change.
+id: clickhouse
+version: 1
+displayName: ClickHouse connector
+description: A ClickHouse source's syncs, generated and kept by Data Connection.
+
+# Rendered once per sync.
+instance:
+  - src/connector/syncs/$$SYNC_SAFE_RID$$.py
+
+params:
+  workspace:
+    - SOURCE_RID             # the source: its config and credential reach the code through it
+  instance:
+    - SYNC_SAFE_RID          # the module: its RID with `.` and `-` as `_`, a valid Python module name
+    - SYNC_RID
+    - OUTPUT_RID             # the dataset it writes
+    - SYNC_CONFIG            # JSON: the sync's config, { kind: table, schema, table } or { kind: query, sql }

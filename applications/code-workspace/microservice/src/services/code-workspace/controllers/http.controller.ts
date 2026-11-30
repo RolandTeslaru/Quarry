@@ -16,8 +16,8 @@ export class CodeWorkspaceController {
     constructor(private readonly service: CodeWorkspaceService) {}
 
     @Get('templates')
-    getTemplates(): API.ListTemplates.Response {
-        return { templates: this.service.getTemplates() };
+    async getTemplates(): Promise<API.ListTemplates.Response> {
+        return { templates: await this.service.getTemplates() };
     }
 
     @Get()

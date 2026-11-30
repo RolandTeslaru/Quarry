@@ -27,7 +27,8 @@ CREATE UNIQUE INDEX user_email ON identity.user (lower(email));
 -- Quarry's own accounts (Identity.InternalUser), seeded here. No GoTrue user is behind one, so nobody signs in as
 -- it: the server mints its tokens, and it has only what it's granted.
 INSERT INTO identity.user (rid, email, display_name, internal)
-VALUES ('ri.identity.main.user.00000000-0000-7000-8000-000000000001', 'holocron@quarry.internal', 'Holocron', true);
+VALUES ('ri.identity.main.user.00000000-0000-7000-8000-000000000001', 'holocron@quarry.internal', 'Holocron', true),
+       ('ri.identity.main.user.00000000-0000-7000-8000-000000000002', 'data-connection@quarry.internal', 'Data Connection', true);
 
 CREATE TABLE identity.group (
     rid          identity.group_rid PRIMARY KEY,

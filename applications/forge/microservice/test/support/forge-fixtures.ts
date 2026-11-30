@@ -174,7 +174,7 @@ export class ForgeHarness {
                 inputMapping:  Object.fromEntries(shape.inputs.map((name) => [name, datasets[name]])),
                 outputMapping: Object.fromEntries(shape.outputs.map((name) => [name, datasets[name]])),
             }),
-            inputDatasetRids:  shape.inputs.map((name) => datasets[name]),
+            inputs:  Object.fromEntries(shape.inputs.map((name) => [datasets[name], { kind: 'dataset' as const, gatekeeperAction: 'read' as const }])),
             outputs: Object.fromEntries(shape.outputs.map((name) => [datasets[name], { kind: 'dataset' as const, transaction: shape.outputTransaction ?? { type: 'snapshot' as const } }])),
             compute:           { cpuCores: 1, memoryGb: 4 },
         })));

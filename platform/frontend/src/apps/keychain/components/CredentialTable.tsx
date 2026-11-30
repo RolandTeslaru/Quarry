@@ -17,7 +17,7 @@ export function CredentialTable({ credentials, templates, onEdit }: CredentialTa
             <Table.Header>
                 <Table.Row>
                     <Table.Head>Name</Table.Head>
-                    <Table.Head>System</Table.Head>
+                    <Table.Head>Credential type</Table.Head>
                     <Table.Head>Updated</Table.Head>
                     <Table.Head />
                 </Table.Row>

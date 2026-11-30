@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Library } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -7,6 +7,7 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 
 import API = Library.API;
 const RidParam = new ZodPipe(Library.Resource.Rid);
+const FlagParam = new ZodPipe(Library.Resource.Flag);
 
 /** Mirrors Library.API in @quarry/shared. */
 @Controller()
@@ -100,8 +101,30 @@ export class LibraryController {
     }
 
     @Get('resources/:rid/children')
-    async children(@CurrentPrincipal() principal: Principal.User, @Param('rid', RidParam) rid: Library.Resource.Rid): Promise<API.Resource.Children.Response> {
-        return { children: await this.library.children(principal, rid) };
+    async children(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', RidParam) rid: Library.Resource.Rid,
+        @Query(new ZodPipe(API.Resource.Children.Request)) query: API.Resource.Children.Request,
+    ): Promise<API.Resource.Children.Response> {
+        return { children: await this.library.children(principal, rid, query.includeHidden) };
+    }
+
+    @Put('resources/:rid/flags/:flag')
+    async setFlag(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', RidParam) rid: Library.Resource.Rid,
+        @Param('flag', FlagParam) flag: Library.Resource.Flag,
+    ): Promise<void> {
+        await this.library.setFlag(principal, rid, flag, true);
+    }
+
+    @Delete('resources/:rid/flags/:flag')
+    async clearFlag(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', RidParam) rid: Library.Resource.Rid,
+        @Param('flag', FlagParam) flag: Library.Resource.Flag,
+    ): Promise<void> {
+        await this.library.setFlag(principal, rid, flag, false);
     }
 
     @Post('folders')

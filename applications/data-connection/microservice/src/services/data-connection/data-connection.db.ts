@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Catalog, DataConnection, Dataset, Identity, Keychain, Library } from '@quarry/shared/domain';
+import { Catalog, CodeWorkspace, DataConnection, Dataset, Identity, Keychain, Library } from '@quarry/shared/domain';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
@@ -16,6 +16,7 @@ export namespace DataConnectionDB {
             config:         DataConnection.Source.Config,
             credential_rid: Keychain.Credential.Rid.nullable(),
             output_folder_rid: Library.Resource.Rid.nullable(),
+            workspace_rid:  CodeWorkspace.Rid,
         });
         export type Row = z.infer<typeof Row>;
 
@@ -25,6 +26,7 @@ export namespace DataConnectionDB {
             config:          row.config,
             credentialRid:   row.credential_rid,
             outputFolderRid: row.output_folder_rid,
+            workspaceRid:    row.workspace_rid,
         });
     }
 

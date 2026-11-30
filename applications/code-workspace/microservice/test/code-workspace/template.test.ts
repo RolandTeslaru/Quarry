@@ -6,8 +6,8 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { CodeWorkspace } from '@quarry/shared/domain';
-import { pythonTransforms } from '@quarry/code-workspace-microservice/services/code-workspace/templates/python-transforms';
-import type { TemplateParams } from '@quarry/code-workspace-microservice/services/code-workspace/templates';
+import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
+import { RepositoryTemplate } from '@quarry/code-workspace-microservice/services/code-workspace/templates/repository-template';
 
 import CI = CodeWorkspace.CI;
 
@@ -17,14 +17,34 @@ const run = promisify(execFile);
 const TRANSFORMS = path.resolve(__dirname, '../../../transforms-python');
 const PYTHON = path.join(TRANSFORMS, '.venv/bin/python');
 
-const WITH_EXAMPLE: TemplateParams = {
-    workspaceName: 'Sales cleaning',
-    projectName:   'sales-cleaning',
-    packageName:   'sales_cleaning',
-    example:       { inputPath: '/Sales/raw/orders', outputPath: '/Sales/raw/orders (clean)' },
+const TEMPLATE_DIRECTORY = path.join(REPOSITORY_ROOT, 'repository-templates/python-transforms');
+
+const WORKSPACE: RepositoryTemplate.Values = {
+    WORKSPACE_NAME: 'Sales cleaning',
+    PROJECT_NAME:   'sales-cleaning',
+    PACKAGE_NAME:   'sales_cleaning',
 };
 
-const WITHOUT_EXAMPLE: TemplateParams = { ...WITH_EXAMPLE, example: null };
+// As CodeWorkspaceService passes them: the paths as Python string literals.
+const EXAMPLE: RepositoryTemplate.Values = {
+    PACKAGE_NAME: 'sales_cleaning',
+    INPUT_PATH:   JSON.stringify('/Sales/raw/orders'),
+    OUTPUT_PATH:  JSON.stringify('/Sales/raw/orders (clean)'),
+};
+
+const WITH_EXAMPLE    = { example: true };
+const WITHOUT_EXAMPLE = { example: false };
+
+// The first commit's files, as CodeWorkspaceService renders them: the workspace's, and the example's when it has one.
+async function getFiles({ example }: { example: boolean }): Promise<RepositoryTemplate.Files> {
+    const template  = await RepositoryTemplate.load(TEMPLATE_DIRECTORY);
+    const workspace = RepositoryTemplate.renderWorkspace(template, WORKSPACE);
+
+    if (!example)
+        return workspace;
+
+    return { ...workspace, ...RepositoryTemplate.renderInstance(template, EXAMPLE) };
+}
 
 /**
  * The python-transforms template's first commit passes its own checks
@@ -42,12 +62,12 @@ describe('the python-transforms template', () => {
             await fs.rm(directory, { recursive: true, force: true });
     });
 
-    async function render(params: TemplateParams): Promise<string> {
+    async function render(params: { example: boolean }): Promise<string> {
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'quarry-test-template-'));
 
         directories.push(directory);
 
-        for (const [file, contents] of Object.entries(pythonTransforms.files(params))) {
+        for (const [file, contents] of Object.entries(await getFiles(params))) {
             await fs.mkdir(path.dirname(path.join(directory, file)), { recursive: true });
             await fs.writeFile(path.join(directory, file), contents);
         }
@@ -61,7 +81,7 @@ describe('the python-transforms template', () => {
     }
 
     it.each([['with', WITH_EXAMPLE], ['without', WITHOUT_EXAMPLE]])('writes a valid quarry-ci.yml (%s the example)', async (_, params) => {
-        const config = CI.Check.Config.Schema.parse(parseYaml(pythonTransforms.files(params)['quarry-ci.yml']));
+        const config = CI.Check.Config.Schema.parse(parseYaml((await getFiles(params))['quarry-ci.yml']));
 
         expect(config.steps.map((step) => step.name)).toEqual(['Environment', 'Tests', 'Publish transforms']);
         expect(config.steps.at(-1)).toMatchObject({ uses: 'quarry/publish-transforms' });
@@ -87,6 +107,7 @@ describe('the python-transforms template', () => {
                 name:              'sales_cleaning.datasets.example.example',
                 inputs:            { source: '/Sales/raw/orders' },
                 outputs:           { out: '/Sales/raw/orders (clean)' },
+                credentials:       {},
                 resources:         { cpuCores: 1, memoryGb: 4 },
                 lastRunParameters: [],
             }]);

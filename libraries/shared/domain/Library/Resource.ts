@@ -20,12 +20,32 @@ export namespace Resource {
     export const getType = (rid: Rid) => Foundations.Rid.parse(rid).type as Type
 
     /** The fields every resource has, whatever its type. Subtypes extend this. */
+    /** An on/off switch that changes how a resource is treated: `hidden` leaves it out of listings unless asked for. */
+    export const Flag = z.enum(["hidden"])
+    export type  Flag = z.infer<typeof Flag>
+
+    /** Every flag, on or off: what code reads (`resource.flags.hidden`). Stored as the list of those on. */
+    export const Flags = z.object({
+        hidden: z.boolean(),
+    }) satisfies z.ZodType<Record<Flag, boolean>>
+    export type  Flags = z.infer<typeof Flags>
+
+    /** The flags that are on → every flag, on or off. */
+    export const getFlags = (on: Flag[]): Flags => ({
+        hidden: on.includes("hidden"),
+    })
+
+    /** Some flags → the ones on, as they're stored. */
+    export const getFlagsOn = (flags: Partial<Flags>): Flag[] =>
+        Flag.options.filter(flag => flags[flag])
+
     export const Base = z.object({
         rid:         Rid,
         type:        Type,
         name:        z.string(),
         description: z.string().nullable(),
         parentRid:   Rid.nullable(),
+        flags:       Flags,
         createdBy:   User.Rid.nullable(),              // null = the system acted
         createdAt:   z.coerce.date(),
         updatedAt:   z.coerce.date(),
