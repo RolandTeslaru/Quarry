@@ -1,0 +1,11 @@
+# What every commit Data Connection makes goes through. The last step publishes the syncs' transforms as recipes, and
+# only if every step before it passed.
+steps:
+  - name: Environment
+    run: uv sync --frozen
+
+  - name: Tests
+    run: pytest -q
+
+  - name: Publish transforms
+    uses: quarry/publish-transforms

@@ -19,7 +19,7 @@ export namespace Credential {
      * that takes it (integrations/<System>/credential.ts) — never created at runtime.
      */
     export namespace Template {
-        export const Id = z.string().regex(/^[a-z][a-z0-9-]*$/, "kebab-case template id")
+        export const Id = z.string().regex(/^[a-z][a-z0-9-]*$/, "kebab-case template id").brand("Keychain.Credential.Template.Id")
         export type  Id = z.infer<typeof Id>
 
         /** As the API sends it: Fields as JSON Schema; fields marked `secret: true` render as password inputs. */

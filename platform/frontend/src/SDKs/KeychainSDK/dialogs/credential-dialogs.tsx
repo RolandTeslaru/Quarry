@@ -61,13 +61,14 @@ function CredentialDialog({ templates, dialog }: Props) {
         },
     })
 
-    const templateId = form.watch('templateId')
+    // The form holds it as a plain string; the select only ever offers template ids.
+    const templateId = form.watch('templateId') as Keychain.Credential.Template.Id
     const template = templates[templateId]
     const submitting = form.formState.isSubmitting
 
     // Another system: its own fields, from their defaults.
     function selectTemplate(id: string) {
-        const next = templates[id]
+        const next = templates[id as Keychain.Credential.Template.Id]
 
         form.setValue('templateId', next.id)
         form.setValue('values', defaults(next.fieldsSchema))

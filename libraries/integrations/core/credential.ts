@@ -22,7 +22,8 @@ export interface CredentialTemplate<F extends z.ZodObject = z.ZodObject> {
 /** The decrypted, parsed values a runtime of this template receives. */
 export type ValuesOf<T extends CredentialTemplate> = z.output<T['Fields']>;
 
-export const defineCredential = <F extends z.ZodObject>(template: CredentialTemplate<F>): CredentialTemplate<F> => ({
+// Declared with a plain id ('postgres'), branded here.
+export const defineCredential = <F extends z.ZodObject>(template: Omit<CredentialTemplate<F>, 'id'> & { id: string }): CredentialTemplate<F> => ({
     ...template,
     id: Keychain.Credential.Template.Id.parse(template.id),
 });

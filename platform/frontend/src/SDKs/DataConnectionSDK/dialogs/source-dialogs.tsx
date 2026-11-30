@@ -1,19 +1,18 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
-import { Select } from '@quarry/standard-ui/foundations/select'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Textarea } from '@quarry/standard-ui/foundations/textarea'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { DataConnection, Keychain, Library } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
-import { KeychainSDK } from '@/SDKs/KeychainSDK/sdk'
+import { CredentialSelector } from '@/SDKs/KeychainSDK/ui/CredentialSelector'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { useSearch } from '@/hooks/useSearch'
@@ -78,7 +77,7 @@ export function openCreateSourceDialog(args: { parentRid?: Library.Resource.Rid 
 }
 
 /**
- * The wizard from the first frame — its source types and credentials load
+ * The wizard from the first frame — its source types load
  * inside it (the first step waits for them). Never a loading dialog swapped for
  * the wizard: a different template remounts the dialog, and its overlay's fade
  * starts over — a flicker on the first open after a reload.
@@ -89,11 +88,6 @@ function SourceWizard({ parentRid, dialog }: Props) {
     const [definitions, [definitionsRequest]] = DataConnectionSDK.useWith(
         state => state.definitions,
         query => [query.definitions],
-    )
-
-    const [credentials, [credentialsRequest]] = KeychainSDK.useWith(
-        state => state.credentials,
-        query => [query.credentials],
     )
 
     const form = useForm<FormInput, unknown, FormOutput>({
@@ -165,9 +159,9 @@ function SourceWizard({ parentRid, dialog }: Props) {
                             return (
                                 <SourceTypeStep
                                     definitions={definitions}
-                                    pending={definitionsRequest.isPending || credentialsRequest.isPending}
-                                    error={definitionsRequest.error ?? credentialsRequest.error}
-                                    onRetry={() => { void definitionsRequest.refetch(); void credentialsRequest.refetch() }}
+                                    pending={definitionsRequest.isPending}
+                                    error={definitionsRequest.error}
+                                    onRetry={() => void definitionsRequest.refetch()}
                                     onSelect={selectDefinition}
                                 />
                             )
@@ -225,12 +219,8 @@ function SourceWizard({ parentRid, dialog }: Props) {
                             )
 
                         case 'credential':
-                            return definition && (
-                                <CredentialStep
-                                    definition={definition}
-                                    credentials={credentials}
-                                    onKeychain={() => DialogSDK.actions.pop(dialog.entry.dialogId)}
-                                />
+                            return definition?.credentialTemplateId && (
+                                <CredentialStep templateId={definition.credentialTemplateId} />
                             )
 
                         case 'output':
@@ -260,7 +250,7 @@ function SourceWizard({ parentRid, dialog }: Props) {
 
 interface SourceTypeStepProps {
     definitions: Definitions
-    /** The source types (and credentials, for later) still loading; or failed. */
+    /** The source types still loading; or failed. */
     pending:     boolean
     error:       Error | null
     onRetry:     () => void
@@ -321,43 +311,20 @@ function SourceTypeStep({ definitions, pending, error, onRetry, onSelect }: Sour
     )
 }
 
-interface CredentialStepProps {
-    definition:  DataConnection.Source.Definition
-    credentials: Keychain.Credential[]
-    onKeychain:  () => void
-}
-
 /** A credential of the source type's template, from Keychain. */
-function CredentialStep({ definition, credentials, onKeychain }: CredentialStepProps) {
-    const matching = credentials.filter(item => item.templateId === definition.credentialTemplateId)
-
+function CredentialStep({ templateId }: { templateId: Keychain.Credential.Template.Id }) {
     return (
         <Form.Field name='credentialRid' render={({ field }) => (
             <Form.Item>
                 <Form.Label>Credential</Form.Label>
-                <Select.Root value={field.value ?? ''} onValueChange={field.onChange}>
-                    <Form.Control>
-                        <Select.Trigger size='default'>
-                            <Select.Value placeholder='Choose a credential…' />
-                        </Select.Trigger>
-                    </Form.Control>
-                    <Select.Content>
-                        {matching.map(credential => (
-                            <Select.Item key={credential.rid} value={credential.rid}>
-                                {credential.name}
-                            </Select.Item>
-                        ))}
-                    </Select.Content>
-                </Select.Root>
+                <Form.Control>
+                    <CredentialSelector
+                        templateId={templateId}
+                        value={field.value || null}
+                        onValueChange={field.onChange}
+                    />
+                </Form.Control>
                 <Form.Message />
-
-                {matching.length === 0 && (
-                    <p className='mt-2 text-xs'>
-                        No {definition.displayName} credential yet. Create one in{' '}
-                        <Link to='/keychain' onClick={onKeychain}>Keychain</Link>{' '}
-                        first.
-                    </p>
-                )}
             </Form.Item>
         )} />
     )
