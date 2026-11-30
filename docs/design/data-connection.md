@@ -366,6 +366,15 @@ its timer, Data Connection's dialog and panel create and edit it.
 
 ## 11. Open questions
 
+- **"Computed by" shows the hidden workspace** (seen 2026-11-29, to fix later). A sync's dataset reads "Derived
+  dataset, computed by" the source's workspace, because the check publishes with the workspace as the recipe's
+  `producer_rid`. Holocron's merge datasets already show its pipeline workspace the same way. The producer does two
+  jobs: whom the recipe belongs to (what the page shows, which recipes a publish replaces), and where the code is (the
+  job gets `read` on it). Proposed split:
+  - the producer is the owning resource: the source, the object type, or the workspace for a user's own transforms;
+  - the code stays in `runtimeConfig.workspaceRid` and `commit`, and `getJobScope` adds `read` on that workspace;
+  - the publish step takes a producer (`producer: $$SOURCE_RID$$` in the template's `quarry-ci.yml`), defaulting to
+    the workspace, and the publisher checks the pusher's `write` on it.
 - **`read` on a source's workspace for whoever has `write` on the source:** a grant Data Connection keeps in step with
   the source's grants, or a Gatekeeper rule that one resource's access follows another's.
 - **How `transform.using` takes a `Source`** without `quarry.transforms` importing `quarry.data_connection`: one

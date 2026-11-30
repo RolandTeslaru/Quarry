@@ -17,14 +17,55 @@ UUID_PARTS = [(0, 8), (8, 4), (12, 4), (16, 4), (20, 12)]
 # The widest decimal a plain Arrow decimal holds; wider numerics are kept as text.
 MAX_DECIMAL_PRECISION = 38
 
+# Explore's list: every schema but Postgres's own (pg_catalog, pg_toast, …, information_schema).
+LIST_TABLES = """
+    SELECT table_schema::text AS schema, table_name::text AS name
+    FROM information_schema.tables
+    WHERE table_schema <> 'information_schema' AND table_schema NOT LIKE 'pg\\_%'
+    ORDER BY table_schema, table_name
+"""
+
 
 
 def read(source: RevealedSource, config: dict[str, Any]) -> pa.RecordBatchReader:
     """What a sync's config copies, as Postgres types it: one batch in memory at a time, however big the table."""
-    connection = adbc.connect(get_uri(source))
+    return stream(source, get_query(config))
+
+
+
+# The probes: Test, Explore and Preview on the source's page.
+def check_connection(source: RevealedSource) -> None:
+    with connect(source) as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+
+
+
+def list_tables(source: RevealedSource) -> list[dict[str, str]]:
+    """The tables and views the source's user can see, without Postgres's own catalogs."""
+    with connect(source) as connection, connection.cursor() as cursor:
+        cursor.execute(LIST_TABLES)
+
+        return cursor.fetch_arrow_table().to_pylist()
+
+
+
+def read_sample(source: RevealedSource, schema: str, table: str, limit: int) -> pa.Table:
+    query = f"SELECT * FROM {get_table(schema, table)} LIMIT $1"
+
+    return stream(source, query, [limit]).read_all()
+
+
+
+def connect(source: RevealedSource) -> Any:
+    return adbc.connect(get_uri(source))
+
+
+
+def stream(source: RevealedSource, query: str, parameters: list[Any] | None = None) -> pa.RecordBatchReader:
+    connection = connect(source)
     cursor     = connection.cursor()
 
-    cursor.execute(get_query(config))
+    cursor.execute(query, parameters)
 
     reader = cursor.fetch_record_batch()
     schema = pa.schema([get_field(field) for field in reader.schema])
@@ -35,9 +76,14 @@ def read(source: RevealedSource, config: dict[str, Any]) -> pa.RecordBatchReader
 
 def get_query(config: dict[str, Any]) -> str:
     if config["kind"] == "table":
-        return f"SELECT * FROM {quote_identifier(config['schema'])}.{quote_identifier(config['table'])}"
+        return f"SELECT * FROM {get_table(config['schema'], config['table'])}"
 
     return config["sql"]
+
+
+
+def get_table(schema: str, table: str) -> str:
+    return f"{quote_identifier(schema)}.{quote_identifier(table)}"
 
 
 
