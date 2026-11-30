@@ -5,6 +5,7 @@ import { DataConnectionModule } from '@quarry/data-connection-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
 import { ExplorationModule } from '@quarry/lineage-explorer-microservice';
 import { OntologyModule } from '@quarry/ontology-microservice';
+import { OSEnvironmentModule } from '@quarry/os-environment-microservice';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { AuditController } from '@/services/Audit/controllers/http.controller';
 import { GrantsController } from '@/services/Gatekeeper/controllers/http.controller';
@@ -28,6 +29,7 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         CodeWorkspaceModule,
         ExplorationModule,
         OntologyModule,
+        OSEnvironmentModule,
     ],
     controllers: [
         IdentityController,
