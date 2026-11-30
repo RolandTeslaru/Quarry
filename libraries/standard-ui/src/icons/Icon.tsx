@@ -1,11 +1,16 @@
+import { lazy, Suspense, type ComponentType, type SVGProps } from 'react'
 import { Spinner } from '../foundations/spinner'
 import { cn } from '../utils/cn'
 import { useIconPaths } from './useIconPaths'
+import { brandIconLoaders, isBrandIconName, type BrandIconName } from './brands'
 import type { IconProps, PathIconName } from './types'
 
 export function Icon(props: IconProps) {
     if (props.name === 'spinner')
         return <SpinnerIcon {...props} />
+
+    if (isBrandIconName(props.name))
+        return <BrandIcon {...props} name={props.name} />
 
     return <PathIcon {...props} name={props.name} />
 }
@@ -21,6 +26,36 @@ function SpinnerIcon({ name: _, size = 16, title, className, ...props }: IconPro
             elementClassName='fill-current'
             {...props}
         />
+    )
+}
+
+// One lazy component per logo, made on first use: a new one each render would remount it.
+const brandIcons = new Map<BrandIconName, ComponentType<SVGProps<SVGSVGElement>>>()
+
+function BrandIcon({ name, size = 16, title, className, ...props }: IconProps & { name: BrandIconName }) {
+    let Logo = brandIcons.get(name)
+
+    if (!Logo) {
+        Logo = lazy(brandIconLoaders[name])
+        brandIcons.set(name, Logo)
+    }
+
+    const hasLabel = Boolean(title || props['aria-label'] || props['aria-labelledby'])
+
+    return (
+        // Its square kept while it loads, so nothing beside it moves.
+        <Suspense fallback={<span className={cn('inline-block shrink-0', className)} style={{ width: size, height: size }} />}>
+            <Logo
+                width={size}
+                height={size}
+                aria-hidden={hasLabel ? undefined : true}
+                role={hasLabel ? 'img' : undefined}
+                aria-label={title}
+                data-icon={name}
+                className={cn('shrink-0', className)}
+                {...props}
+            />
+        </Suspense>
     )
 }
 

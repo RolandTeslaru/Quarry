@@ -6,13 +6,13 @@ export const keychainApp: App.Definition = {
     label:        'Keychain',
     description:  'Logins to external systems, encrypted at rest. Sources use them; only editors can see their values.',
     glyph: {
-        illustration: 'key',
-        tile:         'bg-slate-600/45',
+        illustration: 'keychainFlat',
+        tile:         'bg-neutral-500/15',
     },
     to:           '/keychain',
     inNavigation: false,
     home: {
-        tint: '--color-slate-500',
+        tint: '--color-neutral-500',
         wave: { speed: 0.02, frequency: 1.1, amplitude: 0.18 },
     },
     opens: {

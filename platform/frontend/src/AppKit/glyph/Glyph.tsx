@@ -1,6 +1,6 @@
 import { useMemo, type ComponentType, type CSSProperties } from 'react'
 import svgpath from 'svgpath'
-import { AnvilFlatIllustration, CodeWorkspaceFlatIllustration, DataConnectionFlatIllustration, DatasetFlatIllustration, FolderFlatIllustration, KeyIllustration, LineageFlatIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
+import { AnvilFlatIllustration, CodeWorkspaceFlatIllustration, DataConnectionFlatIllustration, DatasetFlatIllustration, FolderFlatIllustration, KeychainFlatIllustration, LineageFlatIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
 /**
@@ -11,7 +11,7 @@ import { cn } from '@quarry/standard-ui/utils/cn'
  *                 its path, numbered in order — painted over in their own colour
  *   illustration  a standard-ui illustration, flat in shades of its app's colour
  *                 (the folder, the brick, the disc stack, the dataset sheet, the
- *                 anvil, lineage) — or the keychain's bright key
+ *                 anvil, lineage, the keychain)
  *
  * The rich drawings are each app's home header, not its glyph.
  *
@@ -31,14 +31,14 @@ export type GlyphDefinition =
         share?:       number
     }
 
-const ILLUSTRATIONS: Record<'folderFlat' | 'codeWorkspaceFlat' | 'dataConnectionFlat' | 'datasetFlat' | 'anvilFlat' | 'lineageFlat' | 'key', ComponentType<{ className?: string, style?: CSSProperties }>> = {
+const ILLUSTRATIONS: Record<'folderFlat' | 'codeWorkspaceFlat' | 'dataConnectionFlat' | 'datasetFlat' | 'anvilFlat' | 'lineageFlat' | 'keychainFlat', ComponentType<{ className?: string, style?: CSSProperties }>> = {
     folderFlat:         FolderFlatIllustration,
     codeWorkspaceFlat:  CodeWorkspaceFlatIllustration,
     dataConnectionFlat: DataConnectionFlatIllustration,
     datasetFlat:        DatasetFlatIllustration,
     anvilFlat:          AnvilFlatIllustration,
     lineageFlat:        LineageFlatIllustration,
-    key:                KeyIllustration,
+    keychainFlat:       KeychainFlatIllustration,
 }
 
 interface Props {

@@ -66,7 +66,7 @@ function KeychainApp() {
                                 intent='primary'
                                 icon='plus'
                                 disabled={Object.keys(templates).length === 0}
-                                onClick={() => KeychainSDK.dialogs.credential.openCreate({ templates })}
+                                onClick={() => KeychainSDK.dialogs.credential.openGallery()}
                             >
                                 New credential
                             </Button>

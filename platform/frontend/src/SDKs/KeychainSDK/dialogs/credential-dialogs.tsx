@@ -5,11 +5,13 @@ import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
-import { Select } from '@quarry/standard-ui/foundations/select'
+import { Icon, isBrandIconName } from '@quarry/standard-ui/icons'
 import { Keychain, Library } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { GalleryDialog } from '@/components/GalleryDialog'
+import { ResourceIcon } from '@/components/ResourceIcon'
 import { JSONFieldSchemaRenderer, defaults } from '@/components/JSONFieldSchemaRenderer'
 import { KeychainSDK } from '../sdk'
 
@@ -23,7 +25,6 @@ type FormInput  = z.input<typeof Schema>
 type FormOutput = z.output<typeof Schema>
 
 const STEPS = [
-    { id: 'system',     title: 'System',     description: 'What this credential logs in to.' },
     { id: 'details',    title: 'Details',    description: 'Its name, and where it lives in the Library.' },
     { id: 'connection', title: 'Connection', description: 'How to reach the system, and as whom.' },
 ] as const
@@ -32,47 +33,95 @@ type StepId = (typeof STEPS)[number]['id']
 
 /** What each step asks for — validated before Next leaves it. */
 const FIELDS: Record<StepId, (keyof FormInput)[]> = {
-    system:     ['templateId'],
     details:    ['name', 'parentRid'],
     connection: ['values'],
 }
 
-interface Props {
-    templates: KeychainSDK.State['templates']
-    dialog:    DialogSDK.TemplateProps
-}
+const GALLERY_DIALOG_ID = 'credential-gallery'
 
-/** A new credential, of one of these templates. */
-export function openCreateCredentialDialog(args: { templates: KeychainSDK.State['templates'] }) {
-    DialogSDK.actions.push('create-credential', dialog => (
-        <CredentialDialog templates={args.templates} dialog={dialog} />
+/** A new credential: first its type, from every template; then that template's wizard, over it. */
+export function openCredentialGalleryDialog(args: { parentRid?: Library.Resource.Rid } = {}) {
+    DialogSDK.actions.push(GALLERY_DIALOG_ID, dialog => (
+        <CredentialGallery parentRid={args.parentRid} dialog={dialog} />
     ))
 }
 
-function CredentialDialog({ templates, dialog }: Props) {
-    const first = Object.values(templates)[0]
+interface CreateArgs {
+    template:   Keychain.Credential.Template
+    parentRid?: Library.Resource.Rid
+    /** After it's saved: the gallery closes itself here. */
+    onCreated?: () => void
+}
 
+/** A new credential of one template: its name and location, then its values. */
+export function openCreateCredentialDialog(args: CreateArgs) {
+    DialogSDK.actions.push('create-credential', dialog => (
+        <CredentialWizard {...args} dialog={dialog} />
+    ))
+}
+
+interface GalleryProps {
+    parentRid?: Library.Resource.Rid
+    dialog:     DialogSDK.TemplateProps
+}
+
+/** Every credential template as a card, searchable; picking one opens its wizard. */
+function CredentialGallery({ parentRid, dialog }: GalleryProps) {
+    const [templates, [templatesRequest]] = KeychainSDK.useWith(
+        state => state.templates,
+        query => [query.templates],
+    )
+
+    const items = Object.values(templates).map(template => ({
+        id:    template.id,
+        title: template.displayName,
+        icon:  <TemplateIcon template={template} />,
+    }))
+
+    function pick(id: Keychain.Credential.Template.Id) {
+        openCreateCredentialDialog({
+            template:  templates[id],
+            parentRid,
+            onCreated: () => DialogSDK.actions.pop(dialog.entry.dialogId),
+        })
+    }
+
+    return (
+        <GalleryDialog
+            dialog={dialog}
+            title='New credential'
+            description='Choose the kind of login to create.'
+            noun='credential type'
+            items={items}
+            request={templatesRequest}
+            onPick={pick}
+        />
+    )
+}
+
+/** Its brand logo; the credential icon for a type that has none yet. */
+function TemplateIcon({ template }: { template: Keychain.Credential.Template }) {
+    return isBrandIconName(template.icon)
+        ? <Icon name={template.icon} size={32} />
+        : <ResourceIcon type='credential' size='sm' />
+}
+
+interface WizardProps extends CreateArgs {
+    dialog: DialogSDK.TemplateProps
+}
+
+function CredentialWizard({ template, parentRid, onCreated, dialog }: WizardProps) {
     const form = useForm<FormInput, unknown, FormOutput>({
         resolver:      zodResolver(Schema),
         defaultValues: {
-            templateId: first.id,
+            templateId: template.id,
             name:       '',
-            values:     defaults(first.fieldsSchema),
+            parentRid,
+            values:     defaults(template.fieldsSchema),
         },
     })
 
-    // The form holds it as a plain string; the select only ever offers template ids.
-    const templateId = form.watch('templateId') as Keychain.Credential.Template.Id
-    const template = templates[templateId]
     const submitting = form.formState.isSubmitting
-
-    // Another system: its own fields, from their defaults.
-    function selectTemplate(id: string) {
-        const next = templates[id as Keychain.Credential.Template.Id]
-
-        form.setValue('templateId', next.id)
-        form.setValue('values', defaults(next.fieldsSchema))
-    }
 
     async function submit(values: FormOutput) {
         try {
@@ -80,6 +129,7 @@ function CredentialDialog({ templates, dialog }: Props) {
 
             NotificationSDK.toast.success(`Saved credential ${credential.name}`)
             DialogSDK.actions.pop(dialog.entry.dialogId)
+            onCreated?.()
         }
         catch (error) {
             form.setError('root', { message: errorMessage(error) })
@@ -90,7 +140,9 @@ function CredentialDialog({ templates, dialog }: Props) {
         <Form.Root {...form}>
             <DialogSDK.WizardTemplate
                 {...dialog}
-                title='New credential'
+                // The type's name alone: 'New … credential' wraps in the sidebar; Keychain and the steps say the rest.
+                title={template.displayName}
+                icon={isBrandIconName(template.icon) ? template.icon : undefined}
                 steps={STEPS}
                 onNext={step => form.trigger(FIELDS[step.id as StepId])}
                 onSubmit={form.handleSubmit(submit)}
@@ -99,28 +151,6 @@ function CredentialDialog({ templates, dialog }: Props) {
                 footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
                 renderStep={step => {
                     switch (step.id as StepId) {
-                        case 'system':
-                            return (
-                                <Form.Field control={form.control} name='templateId' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label>System</Form.Label>
-                                        <Select.Root value={field.value} onValueChange={selectTemplate}>
-                                            <Form.Control>
-                                                <Select.Trigger size='default'>
-                                                    <Select.Value />
-                                                </Select.Trigger>
-                                            </Form.Control>
-                                            <Select.Content>
-                                                {Object.values(templates).map(item => (
-                                                    <Select.Item key={item.id} value={item.id}>{item.displayName}</Select.Item>
-                                                ))}
-                                            </Select.Content>
-                                        </Select.Root>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )
-
                         case 'details':
                             return (
                                 <>

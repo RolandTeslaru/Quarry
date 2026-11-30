@@ -95,7 +95,7 @@ function DataConnectionHome() {
                             onClick={refresh}
                         />
                         <Home.Actions>
-                            <Button intent='success' icon='plus' onClick={() => DataConnectionSDK.dialogs.source.openCreate()}>
+                            <Button intent='success' icon='plus' onClick={() => DataConnectionSDK.dialogs.source.openGallery()}>
                                 New source
                             </Button>
                         </Home.Actions>

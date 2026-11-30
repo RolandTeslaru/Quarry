@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Select } from '@quarry/standard-ui/foundations/select'
+import { Icon, isBrandIconName } from '@quarry/standard-ui/icons'
 import type { Keychain } from '@quarry/shared/domain'
 import { KeychainSDK } from '../sdk'
 
@@ -40,7 +41,7 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
 
     function create() {
         setOpen(false)
-        KeychainSDK.dialogs.credential.openCreate({ templates: { [templateId]: template } })
+        KeychainSDK.dialogs.credential.openCreate({ template })
     }
 
     return (
@@ -59,7 +60,10 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
                 <Select.Content>
                     {matching.map(credential => (
                         <Select.Item key={credential.rid} value={credential.rid}>
-                            {credential.name}
+                            <span className='flex items-center gap-2'>
+                                {isBrandIconName(template.icon) && <Icon name={template.icon} />}
+                                {credential.name}
+                            </span>
                         </Select.Item>
                     ))}
 

@@ -1,11 +1,12 @@
-import { openCreateSourceDialog } from './source-dialogs'
+import { openCreateSourceDialog, openSourceGalleryDialog } from './source-dialogs'
 import { openCreateSyncDialog } from './sync-dialogs'
 
-// By what they're about, as the actions are: DataConnectionSDK.dialogs.source.openCreate().
+// By what they're about, as the actions are: DataConnectionSDK.dialogs.source.openGallery().
 export function _createDataConnectionDialogs_() {
     return {
         source: {
-            openCreate: openCreateSourceDialog,
+            openGallery: openSourceGalleryDialog,
+            openCreate:  openCreateSourceDialog,
         },
         sync: {
             openCreate: openCreateSyncDialog,

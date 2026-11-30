@@ -25,7 +25,7 @@ export const dataConnectionApp: App.Definition = {
             open:  async parentRid => {
                 const { DataConnectionSDK } = await import('@/SDKs/DataConnectionSDK/sdk')
 
-                DataConnectionSDK.dialogs.source.openCreate({ parentRid })
+                DataConnectionSDK.dialogs.source.openGallery({ parentRid })
             },
         },
     },
