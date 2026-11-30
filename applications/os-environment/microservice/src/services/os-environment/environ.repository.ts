@@ -4,7 +4,7 @@ import { OSEnvironment } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
-import { OSEnvironmentDB } from '../os-environment/os-environment.db';
+import { OSEnvironmentDB } from './os-environment.db';
 
 import Stable = OSEnvironment.Environ.Stable;
 

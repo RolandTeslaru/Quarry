@@ -1,9 +1,8 @@
 import { Module } from '@nestjs/common';
-import { EnvironRepository } from '../environ/environ.repository';
-import { EnvironService } from '../environ/environ.service';
 import { NodeHttpController } from '../node/controllers/node-http.controller';
 import { NodeRepository } from '../node/node.repository';
 import { NodeService } from '../node/node.service';
+import { EnvironRepository } from './environ.repository';
 import { OSEnvironmentService } from './os-environment.service';
 
 /**
@@ -12,7 +11,7 @@ import { OSEnvironmentService } from './os-environment.service';
  */
 @Module({
     controllers: [NodeHttpController],
-    providers:   [OSEnvironmentService, EnvironService, EnvironRepository, NodeService, NodeRepository],
+    providers:   [OSEnvironmentService, EnvironRepository, NodeService, NodeRepository],
     exports:     [OSEnvironmentService],
 })
 export class OSEnvironmentModule {}
