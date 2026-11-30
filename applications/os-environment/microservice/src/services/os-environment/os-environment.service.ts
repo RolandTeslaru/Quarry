@@ -6,8 +6,9 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { NodeService } from '../node/node.service';
 import { EnvironRepository } from './environ.repository';
 
-import Environ = OSEnvironment.Environ;
-import Stable  = OSEnvironment.Environ.Stable;
+import Environ   = OSEnvironment.Environ;
+import Stable    = OSEnvironment.Environ.Stable;
+import Ephemeral = OSEnvironment.Environ.Ephemeral;
 
 // The service's own work: placing, materializing, starting and stopping environs.
 const SYSTEM = Principal.SELF('os-environment');
@@ -24,10 +25,15 @@ const WAIT_TIMEOUT_MS = 11 * 60_000;
 // calling service (`Principal.SELF('data-connection')`). A stable environ is found by its owner's key, placed on a
 // Ready node and materialized there the first time, started again when stopped, and stopped after its idle minutes
 // without an exec. It follows its owner's spec: materialized again when what it's built from changes (image, files,
-// env, volumes, setup), its limits updated in place when only they do. Its nodes are NodeService's.
+// env, volumes, setup), its limits updated in place when only they do. An ephemeral environ is placed and materialized
+// for one piece of work and never stored: its owner holds the handle, and removes it when done; Docker removes it once
+// its lifetime has passed, if its owner never does. Its nodes are NodeService's.
 //
-//   ensureStableEnviron   the owner's environ with that key, running when it returns: ready for an exec
-//   execInEnviron         one process in one of the owner's environs: stdin in, exit and output back
+//   ensureStableEnviron      the owner's environ with that key, running when it returns: ready for an exec
+//   execInEnviron            one process in one of the owner's stable environs: stdin in, exit and output back
+//   createEphemeralEnviron   a new one, materialized when it returns: ready for an exec
+//   execInEphemeralEnviron   one process in it, as execInEnviron
+//   removeEphemeralEnviron   gone, with whatever still runs in it
 @Injectable()
 export class OSEnvironmentService implements OnModuleInit, OnModuleDestroy {
 
@@ -92,6 +98,57 @@ export class OSEnvironmentService implements OnModuleInit, OnModuleDestroy {
         await this.repository.touch(SYSTEM, environ.rid);
 
         return this.nodes.exec(environ, request);
+    }
+
+
+
+    public async createEphemeralEnviron(principal: Principal, spec: Ephemeral.Spec): Promise<Ephemeral> {
+
+        const node = await this.nodes.getForPlacement();
+
+        const environ: Ephemeral = {
+            kind:            'ephemeral',
+            rid:             Environ.createRid(),
+            owner:           getOwner(principal),
+            image:           spec.image,
+            compute:         spec.compute,
+            nodeRid:         node.rid,
+            lifetimeMinutes: spec.lifetimeMinutes,
+            createdAt:       new Date(),
+        };
+
+        try {
+            await this.nodes.createEphemeral(environ, spec);
+        }
+        catch (error) {
+            throw new InternalServerErrorException(`Materializing the environ failed: ${getNodeMessage(error)}`);
+        }
+
+        return environ;
+    }
+
+
+
+    // The node's reason when it couldn't run it (timed out, gone): a non-zero exit is a result, not an error.
+    public async execInEphemeralEnviron(principal: Principal, environ: Ephemeral, request: Environ.Exec.Request): Promise<Environ.Exec.Result> {
+
+        requireOwner(principal, environ);
+
+        try {
+            return await this.nodes.exec(environ, request);
+        }
+        catch (error) {
+            throw new InternalServerErrorException(getNodeMessage(error));
+        }
+    }
+
+
+
+    public async removeEphemeralEnviron(principal: Principal, environ: Ephemeral): Promise<void> {
+
+        requireOwner(principal, environ);
+
+        await this.nodes.remove(environ);
     }
 
 
@@ -264,6 +321,14 @@ function getOwner(principal: Principal): Environ.Owner {
         throw new ForbiddenException('Only services keep environs');
 
     return Environ.Owner.parse(principal.reason);
+}
+
+
+
+function requireOwner(principal: Principal, environ: Ephemeral): void {
+
+    if (environ.owner !== getOwner(principal))
+        throw new NotFoundException('Not found');
 }
 
 

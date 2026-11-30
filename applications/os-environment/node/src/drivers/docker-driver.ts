@@ -20,6 +20,8 @@ export interface RunOptions {
     readonly volumes:  Record<string, string>;
     /** Instead of the image's entrypoint: kept alive for execs. */
     readonly command:  string[];
+    /** Removed by Docker once `command` exits. */
+    readonly removeOnExit?: boolean;
 }
 
 export interface ExecOptions {
@@ -46,9 +48,12 @@ export class DockerDriver {
     // The image's entrypoint replaced by `command`; `--init` so a stop doesn't wait out the timeout.
     public async run(options: RunOptions): Promise<void> {
 
-        const { name, image, labels, user, workdir, cpus, memoryMb, env, volumes, command } = options;
+        const { name, image, labels, user, workdir, cpus, memoryMb, env, volumes, command, removeOnExit } = options;
 
         const args = ['run', '--detach', '--init', '--name', name, '--user', user, '--workdir', workdir];
+
+        if (removeOnExit)
+            args.push('--rm');
 
         for (const [key, value] of Object.entries(labels))
             args.push('--label', `${key}=${value}`);

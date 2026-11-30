@@ -22,21 +22,36 @@ import CI = CodeWorkspace.CI;
 /**
  * The Code Workspaces application: the resource, its bare Git repository, Git over HTTP (git.controller), and
  * sessions — which the code workspace worker runs; the server checks permissions and calls its API
- * (CodeWorkspaceWorkerClient) — and checks, queued for every pushed branch head (CIService). Datasets are
- * Catalog's (CatalogService), recipes Forge's (ForgeService); the tokens checks and sessions act with are
- * minted by IdentityService. Other applications get CodeWorkspaceService, its facade: to keep their own code in a
- * workspace (createFromRepositoryTemplate, commitFiles).
+ * (CodeWorkspaceWorkerClient) — and checks, queued for every pushed branch head (CIService); the server runs them
+ * (RunCheckModule). Datasets are Catalog's (CatalogService), recipes Forge's (ForgeService); the tokens checks and
+ * sessions act with are minted by IdentityService. Other applications get CodeWorkspaceService, its facade: to keep
+ * their own code in a workspace (createFromRepositoryTemplate, commitFiles).
  */
 @Module({
-    imports:     [IdentityModule, LibraryModule, CatalogModule, ForgeModule, DurableModule.registerQueue(CI.DurableQueue.RunCheck)],
+    imports:     [
+        IdentityModule,
+        LibraryModule,
+        CatalogModule,
+        ForgeModule,
+        DurableModule.registerQueue(CI.DurableQueue.RunCheck),
+    ],
     controllers: [
         CodeWorkspaceController,
         // /api/git/… — Git over HTTP, for sessions and check runs
         GitController,
-        // /api/internal/… — service token only: the code workspace worker's, the system worker's check sweep
+        // /api/internal/… — service token only: the code workspace worker's session credentials
         CodeWorkspaceInternalController,
     ],
-    providers:   [CodeWorkspaceService, CodeWorkspaceRepository, CheckRunRepository, CIService, PublisherService, GitService, GitRepos, CodeWorkspaceWorkerClient],
+    providers:   [
+        CodeWorkspaceService,
+        CodeWorkspaceRepository,
+        CheckRunRepository,
+        CIService,
+        PublisherService,
+        GitService,
+        GitRepos,
+        CodeWorkspaceWorkerClient,
+    ],
     exports:     [CodeWorkspaceService],
 })
 export class CodeWorkspaceModule {}

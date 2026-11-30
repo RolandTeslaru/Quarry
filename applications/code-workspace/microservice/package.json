@@ -17,6 +17,7 @@
         "@quarry/catalog-microservice": "*",
         "@quarry/forge-microservice": "*",
         "@quarry/integrations": "*",
+        "@quarry/os-environment-microservice": "*",
         "@quarry/platform-kernel": "*",
         "@quarry/shared": "*",
         "axios": "^1.13.4",

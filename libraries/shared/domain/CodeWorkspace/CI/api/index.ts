@@ -39,6 +39,6 @@ export namespace API {
         return GetCheckRun.Response.parse(data)
     }
 
-    /** Code-workspace-worker-only check-run endpoints (`/api/internal/…`). */
+    /** What RunCheckProcessor reports to CIService as a check run runs. */
     export import Internal = InternalMod.Internal
 }

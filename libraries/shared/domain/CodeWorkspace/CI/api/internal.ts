@@ -1,12 +1,11 @@
 import { z } from "zod"
-import type { AxiosInstance } from "axios"
 import { CheckRun as CheckRunD } from "../CheckRun"
 import { Check as CheckD } from "../Check"
 
-/** CI's server endpoints only the code workspace worker calls (`/api/internal/…`, service token). */
+/** A check run's reports, as RunCheckProcessor makes them to CIService. */
 export namespace Internal {
 
-    /** A check run, as the worker runs it (docs/design/code-workspaces/checks.md §3). Each answers 409 once the run isn't the worker's to run — canceled, or already taken. */
+    /** A check run, as RunCheckProcessor runs it (docs/design/code-workspaces/checks.md §3). Each refuses (409) once the run isn't the runner's — canceled, or already taken. */
     export namespace CheckRun {
 
         export const Response = z.object({ checkRun: CheckRunD.Schema })
@@ -49,20 +48,5 @@ export namespace Internal {
             export type Request = z.infer<typeof Request>
             export type Input   = z.input<typeof Request>
         }
-    }
-
-    export async function startCheckRun(api: AxiosInstance, rid: CheckRunD.Rid): Promise<CheckRun.Start.Response> {
-        const { data } = await api.post(`/api/internal/code-workspaces/check-runs/${rid}/start`)
-        return CheckRun.Start.Response.parse(data)
-    }
-
-    export async function reportCheckStep(api: AxiosInstance, rid: CheckRunD.Rid, index: number, req: CheckRun.Step.Input): Promise<CheckRun.Response> {
-        const { data } = await api.post(`/api/internal/code-workspaces/check-runs/${rid}/steps/${index}`, req)
-        return CheckRun.Response.parse(data)
-    }
-
-    export async function finishCheckRun(api: AxiosInstance, rid: CheckRunD.Rid, req: CheckRun.Finish.Input): Promise<CheckRun.Response> {
-        const { data } = await api.post(`/api/internal/code-workspaces/check-runs/${rid}/finish`, req)
-        return CheckRun.Response.parse(data)
     }
 }

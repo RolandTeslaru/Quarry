@@ -18,6 +18,16 @@ export namespace NodeAPI {
         await api.post(`/environs/${rid}`, req)
     }
 
+    /** The container, its files written and its setup run, removed by Docker once its lifetime has passed. */
+    export namespace CreateEphemeral {
+        export const Request = z.object({ spec: Environ.Ephemeral.Spec.Schema })
+        export type  Request = z.input<typeof Request>
+    }
+
+    export async function createEphemeral(api: AxiosInstance, rid: Environ.Rid, req: CreateEphemeral.Request): Promise<void> {
+        await api.post(`/environs/ephemeral/${rid}`, req)
+    }
+
     /** New limits for its container, running or stopped: applied in place, nothing rebuilt. */
     export namespace UpdateCompute {
         export const Request = z.object({ compute: Environ.Compute })
@@ -40,8 +50,10 @@ export namespace NodeAPI {
         await api.delete(`/environs/${rid}`)
     }
 
+    // Waits as long as the process may run, and a minute more: the node answers with its own timeout first.
     export async function exec(api: AxiosInstance, rid: Environ.Rid, req: Environ.Exec.Request): Promise<Environ.Exec.Result> {
-        const { data } = await api.post(`/environs/${rid}/exec`, req)
+        const timeoutSeconds = req.timeoutSeconds ?? Environ.Exec.DEFAULT_TIMEOUT_SECONDS
+        const { data } = await api.post(`/environs/${rid}/exec`, req, { timeout: (timeoutSeconds + 60) * 1000 })
         return Environ.Exec.Result.parse(data)
     }
 }

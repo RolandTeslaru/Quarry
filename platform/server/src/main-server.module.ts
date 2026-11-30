@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '@quarry/catalog-microservice';
-import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice';
+import { CodeWorkspaceModule, RunCheckModule } from '@quarry/code-workspace-microservice';
 import { DataConnectionModule } from '@quarry/data-connection-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
 import { ExplorationModule } from '@quarry/lineage-explorer-microservice';
@@ -27,6 +27,7 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         DataConnectionModule,
         ForgeModule,
         CodeWorkspaceModule,
+        RunCheckModule,
         ExplorationModule,
         OntologyModule,
         OSEnvironmentModule,
