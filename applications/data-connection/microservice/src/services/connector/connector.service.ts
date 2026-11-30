@@ -21,6 +21,7 @@ const DATA_CONNECTION = Principal.SELF('data-connection');
 //                      before the source, its RID saved on it
 //   grantSource        what the account needs on a source once it exists: write on it, read on its credential
 //   commitSync         a sync's file, committed: its dataset granted to the account first, so its check can publish it
+//   getTemplate        the source type's connector template
 @Injectable()
 export class ConnectorService {
 
@@ -39,7 +40,7 @@ export class ConnectorService {
         parentRid:    Library.Resource.Rid,
     ): Promise<CodeWorkspace.Rid> {
 
-        const template   = await getTemplate(definitionId);
+        const template   = await this.getTemplate(definitionId);
         const project    = await this.library.getProjectOf(principal, parentRid);
         const folderPath = DataConnection.FS.getFolderPath(project.name);
 
@@ -97,7 +98,7 @@ export class ConnectorService {
             { resourceRid: sync.outputDatasetRid, subject: ACCOUNT.GrantSubject, role: 'editor' },
         ]);
 
-        const template = await getTemplate(source.definitionId);
+        const template = await this.getTemplate(source.definitionId);
 
         const files = RepositoryTemplate.renderInstance(template, {
             SYNC_SAFE_RID: getSafeRid(sync),
@@ -111,14 +112,16 @@ export class ConnectorService {
             files,
         });
     }
-}
 
 
 
-function getTemplate(definitionId: DataConnection.Source.DefinitionId): Promise<RepositoryTemplate.Loaded> {
-    const directory = DataConnection.getCodeWorkspaceTemplateDirectory(definitionId);
+    // The source type's connector template: what its workspace is created from, and what its probes run.
+    public async getTemplate(definitionId: DataConnection.Source.DefinitionId): Promise<RepositoryTemplate.Loaded> {
 
-    return RepositoryTemplate.load(path.join(REPOSITORY_ROOT, directory));
+        const directory = DataConnection.getCodeWorkspaceTemplateDirectory(definitionId);
+
+        return RepositoryTemplate.load(path.join(REPOSITORY_ROOT, directory));
+    }
 }
 
 

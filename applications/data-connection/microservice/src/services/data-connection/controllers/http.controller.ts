@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import type { z } from 'zod';
 import { DataConnection } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -8,7 +9,7 @@ import { DataConnectionService } from '../data-connection.service';
 import API = DataConnection.API;
 const SourceRidParam = new ZodPipe(DataConnection.Source.Rid);
 
-/** `/api/data-connection/sources/…` for people: sources and their syncs. Mirrors DataConnection.API.Source and .Sync in @quarry/shared. */
+/** `/api/data-connection/sources/…` for people: sources, their syncs and probes. Mirrors DataConnection.API.Source and .Sync in @quarry/shared. */
 @Controller('data-connection/sources')
 export class DataConnectionController {
 
@@ -47,6 +48,29 @@ export class DataConnectionController {
     @Get(':rid')
     async get(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid): Promise<API.Source.Get.Response> {
         return { source: await this.dataConnection.sources.get(principal, rid) };
+    }
+
+    /** Connects to the source's system: a refusal is an answer (`ok: false`), not an error. */
+    @Post(':rid/test')
+    @HttpCode(200)
+    async test(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid): Promise<API.Source.Test.Response> {
+        return this.dataConnection.probes.test(principal, rid);
+    }
+
+    @Get(':rid/explore')
+    async explore(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid): Promise<API.Source.Explore.Response> {
+        return this.dataConnection.probes.explore(principal, rid);
+    }
+
+    @Get(':rid/tables/:schema/:table/preview')
+    async previewTable(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid,
+        @Param('schema') schema: string,
+        @Param('table') table: string,
+        @Query(new ZodPipe(API.Source.PreviewTable.Query)) query: z.output<typeof API.Source.PreviewTable.Query>,
+    ): Promise<API.Source.PreviewTable.Response> {
+        return this.dataConnection.probes.previewTable(principal, rid, { schema, name: table }, query.limit);
     }
 
     @Get(':rid/syncs')

@@ -3,6 +3,7 @@ import { DataConnection } from '@quarry/shared/domain';
 import { decryptCredential } from '@quarry/integrations/core/decrypt-credential';
 import { findDefinition } from '@quarry/integrations/definitions';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { ProbeService } from '../probe/probe.service';
 import { SourceService } from '../source/source.service';
 import { SyncService } from '../sync/sync.service';
 
@@ -10,8 +11,8 @@ import API = DataConnection.API;
 
 
 
-// The Data Connection application's facade. Sources and syncs are each one service's, so they're public: callers use
-// `sources` and `syncs` directly. What it adds is what no one of them owns:
+// The Data Connection application's facade. Sources, syncs and probes are each one service's, so they're public:
+// callers use `sources`, `syncs` and `probes` directly. What it adds is what no one of them owns:
 //
 //   getJobConnection   a running job's source and credential: the one route that hands out a secret
 @Injectable()
@@ -20,6 +21,7 @@ export class DataConnectionService {
     constructor(
         public readonly sources: SourceService,
         public readonly syncs:   SyncService,
+        public readonly probes:  ProbeService,
     ) {}
 
 

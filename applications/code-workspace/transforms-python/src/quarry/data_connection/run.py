@@ -2,9 +2,9 @@
 
     python -m quarry.data_connection.run <probe> < request.json
 
-Run in the workspace's root, at its `main`. The request on stdin gives each source the probe asks, revealed, by RID
-(`sources`), and the probe's `arguments`. Prints one JSON object to stdout: {"result": …}, or {"error": …} with exit
-code 1. A table comes back as its columns, with Quarry's types, and its rows. The probe's own prints go to stderr.
+Run in the connector's folder (its template's files). The request on stdin gives the source, revealed (`source`), and
+the probe's `arguments`. Prints one JSON object to stdout: {"result": …}, or {"error": …} with exit code 1. A table
+comes back as its columns, with Quarry's types, and its rows. The probe's own prints go to stderr.
 """
 
 from __future__ import annotations
@@ -51,14 +51,11 @@ def run(probes: dict[str, Probe], name: str, request: dict[str, Any]) -> Any:
     if candidate is None:
         raise KeyError(f"No probe named {name}")
 
-    sources = {
-        parameter: reveal_source(request["sources"][declared.rid])
-        for parameter, declared in candidate.sources.items()
-    }
+    source = reveal_source(request["source"])
 
     # stdout carries the answer only.
     with contextlib.redirect_stdout(sys.stderr):
-        result = candidate.function(**sources, **request["arguments"])
+        result = candidate.function(source, **request["arguments"])
 
     if isinstance(result, pa.Table):
         return table_result(result)

@@ -3,6 +3,7 @@ import { InternalUser } from "../Identity/InternalUser"
 import * as SourceMod  from "./Source"
 import * as SyncMod    from "./Sync"
 import * as FSMod      from "./FS"
+import * as ProbeMod   from "./Probe"
 import * as ApiMod     from "./api"
 
 /** External systems and the syncs that copy them into datasets. */
@@ -28,6 +29,7 @@ export namespace DataConnection {
     export import Source  = SourceMod.Source
     export import Sync    = SyncMod.Sync
     export import FS      = FSMod.FS
+    export import Probe   = ProbeMod.Probe
 
     export import API   = ApiMod.API
 }
