@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CodeWorkspace, Foundations } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CIService } from '@quarry/code-workspace-microservice/services/ci/ci.service';
-import { CodeWorkspaceService } from '@quarry/code-workspace-microservice/services/code-workspace/code-workspace.service';
+import { CodeWorkspaceService } from '@quarry/code-workspace-microservice/code-workspace.service';
 import { CodeWorkspaceHarness, MAIN, QUARRY_CI, commitFiles, createWorkspace } from '../support/code-workspace-fixtures';
 
 import CI = CodeWorkspace.CI;

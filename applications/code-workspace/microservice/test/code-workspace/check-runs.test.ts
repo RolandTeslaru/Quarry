@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CodeWorkspace, Foundations } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db } from '@quarry/platform-kernel/db/pool';
-import { CodeWorkspaceService } from '@quarry/code-workspace-microservice/services/code-workspace/code-workspace.service';
+import { CodeWorkspaceService } from '@quarry/code-workspace-microservice/code-workspace.service';
 import { CIService } from '@quarry/code-workspace-microservice/services/ci/ci.service';
 import { CodeWorkspaceHarness, QUARRY_CI, commitFiles, createWorkspace } from '../support/code-workspace-fixtures';
 

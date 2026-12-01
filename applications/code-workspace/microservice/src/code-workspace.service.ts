@@ -12,8 +12,8 @@ import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/securi
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { CodeWorkspaceRepository } from './code-workspace.repository';
-import { CIService } from '../ci/ci.service';
-import { GitRepos } from '../git/git-repos';
+import { CIService } from './services/ci/ci.service';
+import { GitRepos } from './services/git/git-repos';
 import { CodeWorkspaceWorkerClient } from './worker/code-workspace-worker.client';
 import { TEMPLATE_DIRECTORIES } from './templates';
 import { RepositoryTemplate } from './templates/repository-template';

@@ -17,8 +17,8 @@ import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { GitRepos } from '@quarry/code-workspace-microservice/services/git/git-repos';
-import { CodeWorkspaceRepository } from '@quarry/code-workspace-microservice/services/code-workspace/code-workspace.repository';
-import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice/services/code-workspace/code-workspace.module';
+import { CodeWorkspaceRepository } from '@quarry/code-workspace-microservice/code-workspace.repository';
+import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice/code-workspace.module';
 
 const run = promisify(execFile);
 

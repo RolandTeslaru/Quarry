@@ -5,8 +5,8 @@ import { JobProcessor } from '@quarry/shared/server/queue';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { KubesService } from '@quarry/kubes-microservice';
-import { Env } from '../../domain/env';
-import { CodeWorkspaceService } from '../code-workspace/code-workspace.service';
+import { Env } from '../../../domain/env';
+import { CodeWorkspaceService } from '../../../code-workspace.service';
 
 import CI = CodeWorkspace.CI;
 import Internal = CI.API.Internal;

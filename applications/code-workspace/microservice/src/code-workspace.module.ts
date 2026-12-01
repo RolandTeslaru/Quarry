@@ -7,15 +7,16 @@ import { CatalogModule } from '@quarry/catalog-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
 import { CodeWorkspaceService } from './code-workspace.service';
 import { CodeWorkspaceRepository } from './code-workspace.repository';
-import { CIService } from '../ci/ci.service';
-import { PublisherService } from '../publisher/publisher.service';
-import { CheckRunRepository } from '../ci/check-run.repository';
-import { GitRepos } from '../git/git-repos';
-import { GitService } from '../git/git.service';
+import { CIService } from './services/ci/ci.service';
+import { PublisherService } from './services/publisher/publisher.service';
+import { CheckRunRepository } from './services/ci/check-run/check-run.repository';
+import { GitRepos } from './services/git/git-repos';
+import { GitService } from './services/git/git.service';
 import { CodeWorkspaceWorkerClient } from './worker/code-workspace-worker.client';
 import { CodeWorkspaceController } from './controllers/http.controller';
 import { CodeWorkspaceInternalController } from './controllers/internal-http.controller';
-import { GitController } from '../git/git.controller';
+import { CIController } from './services/ci/controllers/http.controller';
+import { GitController } from './services/git/git.controller';
 
 import CI = CodeWorkspace.CI;
 
@@ -37,6 +38,8 @@ import CI = CodeWorkspace.CI;
     ],
     controllers: [
         CodeWorkspaceController,
+        // /api/code-workspaces/:rid/check-runs — CI's
+        CIController,
         // /api/git/… — Git over HTTP, for sessions and check runs
         GitController,
         // /api/internal/… — service token only: the code workspace worker's session credentials

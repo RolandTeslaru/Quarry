@@ -2,7 +2,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import type { Request, Response } from 'express';
-import { CodeWorkspaceService } from '@quarry/code-workspace-microservice/services/code-workspace/code-workspace.service';
+import { CodeWorkspaceService } from '@quarry/code-workspace-microservice/code-workspace.service';
 import { GitService } from '@quarry/code-workspace-microservice/services/git/git.service';
 import { CodeWorkspaceHarness, createWorkspace } from '../support/code-workspace-fixtures';
 

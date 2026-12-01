@@ -5,7 +5,7 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
-import { CodeWorkspaceDB } from '../code-workspace/code-workspace.db';
+import { CodeWorkspaceDB } from '../../../code-workspace.db';
 
 import CI = CodeWorkspace.CI;
 import CheckRun = CodeWorkspace.CI.Check.Run;

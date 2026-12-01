@@ -25,6 +25,14 @@ export namespace Job {
     /** Clone and venv; `uv sync` is a step of the file's. */
     export const SETUP_TIMEOUT_MINUTES = 10
 
+    /**
+     * uv's cache, shared by every check: the IDE image keeps it in /workspace/.cache/uv, so a warm `uv sync` installs
+     * without downloading. Made by the first check to mount it, kept after.
+     */
+    export const CACHE_VOLUMES: Record<string, string> = {
+        "quarry-cache-code-workspace": "/workspace/.cache",
+    }
+
     /** What `uses:` runs: stdout is its result (the manifest), stderr its log. */
     export const USES_COMMANDS: Record<Check.Uses, string> = {
         "quarry/publish-transforms": "python -m quarry.transforms.manifest",
@@ -44,7 +52,7 @@ export namespace Job {
             directory: REPOSITORY,
             files:     {},
             env:       {},
-            volumes:   {},
+            volumes:   CACHE_VOLUMES,
             setup:     [],
             lifetimeMinutes,
         }

@@ -9,7 +9,7 @@ import { db } from '@quarry/platform-kernel/db/pool';
 import { DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { QueueManager } from '@quarry/platform-kernel/infra/queue';
 import { CIService } from '@quarry/code-workspace-microservice/services/ci/ci.service';
-import { CheckRunRepository } from '@quarry/code-workspace-microservice/services/ci/check-run.repository';
+import { CheckRunRepository } from '@quarry/code-workspace-microservice/services/ci/check-run/check-run.repository';
 import { CodeWorkspaceHarness, MAIN, QUARRY_CI, commitFiles, createWorkspace, type TestWorkspace } from '../support/code-workspace-fixtures';
 
 import CI = CodeWorkspace.CI;

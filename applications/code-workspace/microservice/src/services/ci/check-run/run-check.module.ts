@@ -2,7 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { CodeWorkspace } from '@quarry/shared/domain';
 import { KubesModule } from '@quarry/kubes-microservice';
-import { CodeWorkspaceModule } from '../code-workspace/code-workspace.module';
+import { CodeWorkspaceModule } from '../../../code-workspace.module';
 import { RunCheckProcessor } from './run-check.processor';
 
 import CI = CodeWorkspace.CI;

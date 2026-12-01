@@ -1,7 +1,7 @@
 #!/bin/sh
-# Run by the code workspace worker (docker exec) once, in a check run's throwaway container:
-# points git at the workspace's repository with the run's token (the pusher's), checks out the
-# run's commit, and makes the venv the steps run in (quarry.transforms from the image).
+# Run by the server's RunCheckProcessor once, in a check run's Kubes job (exec): points git at the
+# workspace's repository with the run's token (the pusher's), checks out the run's commit, and makes
+# the venv the steps run in (quarry.transforms from the image).
 #
 #   QUARRY_TOKEN, QUARRY_GIT_URL, QUARRY_COMMIT
 set -eu
@@ -13,6 +13,9 @@ git config --global advice.detachedHead false
 
 mkdir -p /workspace/repo
 cd /workspace/repo
+
+# The job mounts it as a fresh volume, root's: git refuses a repository its user doesn't own unless told it's safe.
+git config --global --add safe.directory "$PWD"
 
 git clone --quiet --no-checkout "${QUARRY_GIT_URL}" .
 git checkout --quiet --detach "${QUARRY_COMMIT}"
