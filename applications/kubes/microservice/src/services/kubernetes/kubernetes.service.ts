@@ -15,6 +15,10 @@ import Service               = Kubernetes.Service;
 import StatefulSet           = Kubernetes.StatefulSet;
 
 const MERGE_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.MergePatch);
+const APPLY_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.ServerSideApply);
+
+/** Who Kubes' server-side applies are from: Kubes owns its objects outright, so its applies take every field they set. */
+const FIELD_MANAGER = 'quarry-kubes';
 
 
 
@@ -106,9 +110,14 @@ export class StatefulSetMethods {
     }
 
 
-    public async scale(name: StatefulSet.Name, replicas: number): Promise<void> {
-        await this.apps.patchNamespacedStatefulSetScale({ name, namespace: Env.NAMESPACE, body: { spec: { replicas } } }, MERGE_PATCH);
+    /** Server-side apply: the whole object as it should be. Created, or updated to match: only what differs changes. */
+    public async apply(body: k8s.V1StatefulSet): Promise<k8s.V1StatefulSet> {
+        return this.apps.patchNamespacedStatefulSet(
+            { name: body.metadata!.name!, namespace: Env.NAMESPACE, body, fieldManager: FIELD_MANAGER, force: true },
+            APPLY_PATCH,
+        );
     }
+
 }
 
 

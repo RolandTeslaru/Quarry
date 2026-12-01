@@ -103,7 +103,7 @@ export namespace Kubernetes {
         export type  Name = z.infer<typeof Name>
 
         /**
-         * A merge patch's body: only the fields to change — its annotations, its pod template. With
+         * A merge patch's body: only the fields to change — its annotations, its replicas, its pod template. With
          * `metadata.resourceVersion`, only if nobody changed it since.
          */
         export type Patch = {
@@ -112,6 +112,7 @@ export namespace Kubernetes {
                 readonly resourceVersion?: string
             }
             readonly spec?: {
+                readonly replicas?: number
                 readonly template?: object      // a pod template, as Kubernetes' API takes it
             }
         }

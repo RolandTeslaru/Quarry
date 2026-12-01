@@ -5,11 +5,17 @@ import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Kubernetes, Kubes } from '@quarry/shared/domain';
 import { KubernetesService } from './services/kubernetes/kubernetes.service';
-import { CONTAINER, ENVIRON_LABELS, getEnvironPodName, getJob, getNodePortService, getServiceName, getSharedVolumeClaims, getStatefulSet, getStatefulSetTemplate, getWorkVolumeClaimName } from './manifests';
+import { CONTAINER, ENVIRON_LABELS, getEnvironPodName, getJob, getNodePortService, getSharedVolumeClaims, getStatefulSet, getWorkVolumeClaimName } from './manifests';
 
 import Environ = Kubes.Environ;
 import Job     = Kubes.Job;
 import Spec    = Kubes.Spec;
+
+/** What a patch to an environ's StatefulSet changes: Kubes' annotations by their short names, and its replicas. */
+type StatefulSetChanges = Partial<Record<keyof typeof Environ.ANNOTATIONS, string>> & {
+    readonly replicas?:        number;
+    readonly resourceVersion?: string;      // only if nobody changed it since
+};
 
 
 
@@ -29,18 +35,22 @@ import Spec    = Kubes.Spec;
 @Injectable()
 export class KubesService implements OnModuleInit, OnModuleDestroy {
 
-    private readonly log = System.log.withContext('Kubes');
+    public readonly environ: EnvironMethods;
+    public readonly job:     JobMethods;
 
     private idleSweep: ReturnType<typeof setInterval> | undefined;
 
     constructor(
-        private readonly kubernetes: KubernetesService,
-    ) {}
+        kubernetes: KubernetesService,
+    ) {
+        this.environ = new EnvironMethods(kubernetes);
+        this.job     = new JobMethods(kubernetes);
+    }
 
 
 
     public onModuleInit(): void {
-        this.idleSweep = setInterval(() => void this.sleepIdleEnvirons(), Environ.IDLE_SWEEP_INTERVAL_MS);
+        this.idleSweep = setInterval(() => void this.environ.sleepIdle(), Environ.IDLE_SWEEP_INTERVAL_MS);
     }
 
 
@@ -48,326 +58,67 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
     public onModuleDestroy(): void {
         clearInterval(this.idleSweep);
     }
+}
 
 
 
-    public readonly environ = {
+/** Environs: StatefulSets kept by their owner's key, materialized once, asleep when idle. */
+export class EnvironMethods {
 
-        /** Whoever creates it materializes it; anyone arriving while it's being materialized waits for them. */
-        ensure: async (principal: Principal.Service, key: Environ.Key, spec: Spec.Environ): Promise<Environ> => {
+    private readonly log = System.log.withContext('Kubes.Environ');
 
-            const environ  = getEnvironHandle(getOwner(principal), key);
-            const specHash = await Spec.Environ.getHash(spec);
+    constructor(
+        private readonly kubernetes: KubernetesService,
+    ) {}
 
-            const statefulSet = await this.kubernetes.statefulSet.get(environ.name);
 
-            if (!statefulSet)
-                return this.placeEnviron(environ, spec, specHash);
+    /** Whoever creates it materializes it; anyone arriving while it's being materialized waits for them. */
+    public async ensure(principal: Principal.Service, key: Environ.Key, spec: Spec.Environ): Promise<Environ> {
 
-            switch (getState(statefulSet)) {
-                case 'creating': return this.waitForEnviron(environ);
-                case 'failed':   return this.rematerializeEnviron(environ, statefulSet, spec, specHash);
-                case 'ready':    return this.reconcileEnviron(environ, statefulSet, spec, specHash);
-            }
-        },
-
-        /** Woken first if it sleeps. A non-zero exit is a result; only exec itself failing throws. */
-        exec: async (
-            principal: Principal.Service,
-            environ:   Environ,
-            request:   Kubernetes.Exec.Request,
-        ): Promise<Kubernetes.Exec.Result> => {
-
-
-            await this.wakeEnviron(environ);
-
-            return this.kubernetes.pod.exec(getEnvironPodName(environ), CONTAINER, Kubernetes.Exec.Request.parse(request));
-        },
-
-        /** A port its spec exposes. The same while it sleeps and wakes. */
-        getAddress: async (principal: Principal.Service, environ: Environ, port: number): Promise<Environ.Address> => {
-
-
-            const address = await this.kubernetes.service.getNodeAddress(getServiceName(environ), port);
-
-            if (!address)
-                throw new NotFoundException(`Port ${port} isn't exposed`);
-
-            return address;
-        },
-    };
-
-
-
-    public readonly job = {
-
-        create: async (principal: Principal.Service, spec: Spec.Job): Promise<Job> => {
-
-            const owner = getOwner(principal);
-            const name  = Kubernetes.Job.Name.parse(`kubes-job-${randomBytes(8).toString('hex')}`);
-
-            try {
-                await this.ensureSharedVolumes(spec);
-                await this.kubernetes.job.create(getJob(name, owner, spec));
-
-                const podName = await this.kubernetes.job.getPodName(name);
-
-                await this.kubernetes.pod.waitForReady(podName);
-                await this.writeSpecFiles(podName, spec);
-                await this.runSetup(podName, spec);
-
-                return { name, podName, owner };
-            }
-            catch (error) {
-                await this.kubernetes.job.delete(name).catch(() => undefined);
-
-                throw new InternalServerErrorException(`Materializing the job failed: ${getMessage(error)}`);
-            }
-        },
-
-        /** A non-zero exit is a result; only exec itself failing throws. */
-        exec: async (
-            principal: Principal.Service,
-            job:       Job,
-            request:   Kubernetes.Exec.Request,
-        ): Promise<Kubernetes.Exec.Result> => {
-
-
-            return this.kubernetes.pod.exec(job.podName, CONTAINER, Kubernetes.Exec.Request.parse(request));
-        },
-
-        delete: async (principal: Principal.Service, job: Job): Promise<void> => {
-
-
-            await this.kubernetes.job.delete(job.name);
-        },
-    };
-
-
-
-    // Another request that created it first is materializing it: wait for that one.
-    private async placeEnviron(environ: Environ, spec: Spec.Environ, specHash: string): Promise<Environ> {
-
-        await this.ensureSharedVolumes(spec);
-
-        const created = await this.kubernetes.statefulSet.create(getStatefulSet(environ, spec, {
-            [Environ.ANNOTATIONS.key]:          environ.key,
-            [Environ.ANNOTATIONS.specHash]:     specHash,
-            [Environ.ANNOTATIONS.state]:        'creating',
-            [Environ.ANNOTATIONS.idleMinutes]:  String(spec.idleMinutes),
-            [Environ.ANNOTATIONS.lastActiveAt]: new Date().toISOString(),
-        }));
-
-        if (!created)
-            return this.waitForEnviron(environ);
-
-        await this.exposeEnviron(environ, spec);
-
-        return this.materializeEnviron(environ, spec);
-    }
-
-
-
-    // Its pod: its files written to its volume, its setup run there. `ready` once done; `failed`, with the reason, if not.
-    private async materializeEnviron(environ: Environ, spec: Spec.Environ): Promise<Environ> {
-
-        const podName = getEnvironPodName(environ);
-
-        try {
-            await this.kubernetes.pod.waitForReady(podName);
-            await this.writeSpecFiles(podName, spec);
-            await this.runSetup(podName, spec);
-        }
-        catch (error) {
-            const message = getMessage(error);
-
-            await this.setState(environ, 'failed', message);
-
-            throw new InternalServerErrorException(`Materializing the environ failed: ${message}`);
-        }
-
-        await this.setState(environ, 'ready');
-
-        this.log.info('Environ materialized', { name: environ.name, owner: environ.owner, key: environ.key });
-
-        return environ;
-    }
-
-
-
-    // A ready one, brought to its spec: materialized again if what it's made from changed, its idle minutes updated if
-    // only they did, then woken if it sleeps.
-    private async reconcileEnviron(environ: Environ, statefulSet: k8s.V1StatefulSet, spec: Spec.Environ, specHash: string): Promise<Environ> {
-
-        if (getAnnotation(statefulSet, Environ.ANNOTATIONS.specHash) !== specHash)
-            return this.rematerializeEnviron(environ, statefulSet, spec, specHash);
-
-        if (getAnnotation(statefulSet, Environ.ANNOTATIONS.idleMinutes) !== String(spec.idleMinutes))
-            await this.annotate(environ, { [Environ.ANNOTATIONS.idleMinutes]: String(spec.idleMinutes) });
-
-        await this.wakeEnviron(environ);
-
-        return environ;
-    }
-
-
-
-    // From an empty volume, with the new spec: its pod stopped, its volume deleted, its template replaced, then started
-    // again. Claimed first (`creating`, only if nobody changed it since it was read): another request that claimed it is
-    // materializing it, so wait.
-    private async rematerializeEnviron(environ: Environ, statefulSet: k8s.V1StatefulSet, spec: Spec.Environ, specHash: string): Promise<Environ> {
-
-        const claimed = await this.kubernetes.statefulSet.patch(environ.name, {
-            metadata: {
-                annotations:     { [Environ.ANNOTATIONS.state]: 'creating' },
-                resourceVersion: statefulSet.metadata!.resourceVersion,
-            },
-        });
-
-        if (!claimed)
-            return this.waitForEnviron(environ);
-
-        await this.kubernetes.statefulSet.scale(environ.name, 0);
-        await this.kubernetes.pod.waitForGone(getEnvironPodName(environ));
-        await this.kubernetes.persistentVolumeClaim.delete(getWorkVolumeClaimName(environ));
-        await this.ensureSharedVolumes(spec);
-
-        await this.kubernetes.statefulSet.patch(environ.name, {
-            metadata: {
-                annotations: {
-                    [Environ.ANNOTATIONS.specHash]:     specHash,
-                    [Environ.ANNOTATIONS.idleMinutes]:  String(spec.idleMinutes),
-                    [Environ.ANNOTATIONS.lastActiveAt]: new Date().toISOString(),
-                },
-            },
-            spec: { template: getStatefulSetTemplate(environ, spec) },
-        });
-
-        await this.kubernetes.service.delete(getServiceName(environ));
-        await this.exposeEnviron(environ, spec);
-
-        await this.kubernetes.statefulSet.scale(environ.name, 1);
-
-        return this.materializeEnviron(environ, spec);
-    }
-
-
-
-    // Its pod running, and its last activity now: the idle sweep counts from here.
-    private async wakeEnviron(environ: Environ): Promise<void> {
+        const environ  = getEnvironHandle(getOwner(principal), key);
+        const specHash = await Spec.Environ.getHash(spec);
 
         const statefulSet = await this.kubernetes.statefulSet.get(environ.name);
 
         if (!statefulSet)
-            throw new NotFoundException('Not found');
+            return this.place(environ, spec, specHash);
 
-        if (statefulSet.spec?.replicas === 0) {
-            await this.kubernetes.statefulSet.scale(environ.name, 1);
-
-            this.log.info('Environ woken', { name: environ.name, key: environ.key });
-        }
-
-        await this.kubernetes.pod.waitForReady(getEnvironPodName(environ));
-        await this.annotate(environ, { [Environ.ANNOTATIONS.lastActiveAt]: new Date().toISOString() });
-    }
-
-
-
-    // Until the request materializing it has finished: ready, or failed with its reason.
-    private async waitForEnviron(environ: Environ): Promise<Environ> {
-
-        const deadline = Date.now() + Environ.WAIT_TIMEOUT_MS;
-
-        while (Date.now() < deadline) {
-            await new Promise(resolve => setTimeout(resolve, Environ.WAIT_POLL_MS));
-
-            const statefulSet = (await this.kubernetes.statefulSet.get(environ.name))!;
-
-            if (getState(statefulSet) === 'ready') {
-                await this.wakeEnviron(environ);
-
-                return environ;
-            }
-
-            if (getState(statefulSet) === 'failed')
-                throw new InternalServerErrorException(`Materializing the environ failed: ${getAnnotation(statefulSet, Environ.ANNOTATIONS.failure)}`);
-        }
-
-        throw new InternalServerErrorException('Materializing the environ took too long');
-    }
-
-
-
-    // Each written through exec, its folders made first: Kubernetes has no copy, and exec passes stdin through whole.
-    private async writeSpecFiles(podName: Kubernetes.Pod.Name, spec: Spec.Base): Promise<void> {
-        for (const [path, contents] of Object.entries(spec.files)) {
-            const result = await this.kubernetes.pod.exec(podName, CONTAINER, {
-                command:        ['sh', '-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', path],
-                stdin:          contents,
-                env:            {},
-                timeoutSeconds: Kubernetes.Exec.DEFAULT_TIMEOUT_SECONDS,
-            });
-
-            if (result.exitCode !== 0)
-                throw new Error(`Writing ${path} exited ${result.exitCode}: ${result.stderr.trim().slice(-2000)}`);
+        switch (getState(statefulSet)) {
+            case 'creating': return this.waitFor(environ);
+            case 'failed':   return this.rematerialize(environ, statefulSet, spec, specHash);
+            case 'ready':    return this.reconcile(environ, statefulSet, spec, specHash);
         }
     }
 
 
+    /** Woken first if it sleeps. A non-zero exit is a result; only exec itself failing throws. */
+    public async exec(principal: Principal.Service, environ: Environ, request: Kubernetes.Exec.Request): Promise<Kubernetes.Exec.Result> {
 
-    private async runSetup(podName: Kubernetes.Pod.Name, spec: Spec.Base): Promise<void> {
-        for (const command of spec.setup) {
-            const result = await this.kubernetes.pod.exec(podName, CONTAINER, {
-                command,
-                stdin:          null,
-                env:            {},
-                timeoutSeconds: Spec.SETUP_TIMEOUT_SECONDS,
-            });
+        await this.wake(environ);
 
-            if (result.exitCode !== 0)
-                throw new Error(`${command.join(' ')} exited ${result.exitCode}: ${result.stderr.trim().slice(-2000)}`);
-        }
+        return this.kubernetes.pod.exec(getEnvironPodName(environ), CONTAINER, Kubernetes.Exec.Request.parse(request));
     }
 
 
+    /** A port its spec exposes. The same while it sleeps and wakes. */
+    public async getAddress(principal: Principal.Service, environ: Environ, port: number): Promise<Environ.Address> {
 
-    private async setState(environ: Environ, state: Environ.State, failure = ''): Promise<void> {
-        await this.annotate(environ, {
-            [Environ.ANNOTATIONS.state]:   state,
-            [Environ.ANNOTATIONS.failure]: failure.slice(-2000),
-        });
+        const serviceName = Kubernetes.Service.Name.parse(environ.name);
+
+        const address = await this.kubernetes.service.getNodeAddress(serviceName, port);
+
+        if (!address)
+            throw new NotFoundException(`Port ${port} isn't exposed`);
+
+        return address;
     }
 
 
-
-    private async annotate(environ: Environ, annotations: Record<string, string>): Promise<void> {
-        await this.kubernetes.statefulSet.patch(environ.name, { metadata: { annotations } });
-    }
-
-
-
-    // Its spec's ports, behind a NodePort Service: none if it has none.
-    private async exposeEnviron(environ: Environ, spec: Spec.Environ): Promise<void> {
-
-        if (spec.ports.length === 0)
-            return;
-
-        await this.kubernetes.service.create(getNodePortService(environ, spec));
-    }
-
-
-
-    // Each made by the first pod to mount it: an existing one is kept as it is.
-    private async ensureSharedVolumes(spec: Spec.Base): Promise<void> {
-        for (const claim of getSharedVolumeClaims(spec))
-            await this.kubernetes.persistentVolumeClaim.create(claim);
-    }
-
-
-
-    // Running, and quiet for longer than its idle minutes: scaled to zero, its volume kept. One failing is logged and
-    // tried again on the next sweep; Kubernetes being off is skipped quietly.
-    private async sleepIdleEnvirons(): Promise<void> {
+    /**
+     * Running, and quiet for longer than its idle minutes: scaled to zero, its volume kept. One failing is logged and
+     * tried again on the next sweep; Kubernetes being off is skipped quietly.
+     */
+    public async sleepIdle(): Promise<void> {
 
         let statefulSets: k8s.V1StatefulSet[];
 
@@ -385,7 +136,7 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
             const name = Kubernetes.StatefulSet.Name.parse(statefulSet.metadata!.name);
 
             try {
-                await this.kubernetes.statefulSet.scale(name, 0);
+                await this.patchStatefulSet(name, { replicas: 0 });
 
                 this.log.info('Environ asleep (idle)', { name, key: getAnnotation(statefulSet, Environ.ANNOTATIONS.key) });
             }
@@ -393,6 +144,250 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
                 this.log.warning('Putting an idle environ to sleep failed', { name, error: getMessage(error) });
             }
         }
+    }
+
+
+    // Another request that created it first is materializing it: wait for that one.
+    private async place(environ: Environ, spec: Spec.Environ, specHash: string): Promise<Environ> {
+
+        await ensureSharedVolumes(this.kubernetes, spec);
+
+        const created = await this.kubernetes.statefulSet.create(getStatefulSet(environ, spec, specHash));
+
+        if (!created)
+            return this.waitFor(environ);
+
+        await this.expose(environ, spec);
+
+        return this.materialize(environ, spec);
+    }
+
+
+    // Its pod: its files written to its volume, its setup run there. `ready` once done; `failed`, with the reason, if not.
+    private async materialize(environ: Environ, spec: Spec.Environ): Promise<Environ> {
+
+        const podName = getEnvironPodName(environ);
+
+        try {
+            await this.kubernetes.pod.waitForReady(podName);
+            await writeSpecFiles(this.kubernetes, podName, spec);
+            await runSetup(this.kubernetes, podName, spec);
+        }
+        catch (error) {
+            const message = getMessage(error);
+
+            await this.patchStatefulSet(environ.name, { state: 'failed', failure: message.slice(-2000) });
+
+            throw new InternalServerErrorException(`Materializing the environ failed: ${message}`);
+        }
+
+        await this.patchStatefulSet(environ.name, { state: 'ready', failure: '' });
+
+        this.log.info('Environ materialized', { name: environ.name, owner: environ.owner, key: environ.key });
+
+        return environ;
+    }
+
+
+    // A ready one, brought to its spec: materialized again if what it's made from changed, its idle minutes updated if
+    // only they did, then woken if it sleeps.
+    private async reconcile(environ: Environ, statefulSet: k8s.V1StatefulSet, spec: Spec.Environ, specHash: string): Promise<Environ> {
+
+        if (getAnnotation(statefulSet, Environ.ANNOTATIONS.specHash) !== specHash)
+            return this.rematerialize(environ, statefulSet, spec, specHash);
+
+        if (getAnnotation(statefulSet, Environ.ANNOTATIONS.idleMinutes) !== String(spec.idleMinutes))
+            await this.patchStatefulSet(environ.name, { idleMinutes: String(spec.idleMinutes) });
+
+        await this.wake(environ);
+
+        return environ;
+    }
+
+
+    // Claimed first: if another request claimed it, that one is materializing it, so wait. Then purged, and made again
+    // from an empty volume with the new spec: its StatefulSet applied as it now should be (one replica, the new template),
+    // its ports exposed again.
+    private async rematerialize(environ: Environ, statefulSet: k8s.V1StatefulSet, spec: Spec.Environ, specHash: string): Promise<Environ> {
+
+        const { resourceVersion } = statefulSet.metadata!;
+
+        const claimed = await this.patchStatefulSet(environ.name, { state: 'creating', resourceVersion });
+
+        if (!claimed)
+            return this.waitFor(environ);
+
+        await this.purge(environ);
+        await ensureSharedVolumes(this.kubernetes, spec);
+
+        await this.kubernetes.statefulSet.apply(getStatefulSet(environ, spec, specHash));
+
+        const serviceName = Kubernetes.Service.Name.parse(environ.name);
+
+        await this.kubernetes.service.delete(serviceName);
+        await this.expose(environ, spec);
+
+        return this.materialize(environ, spec);
+    }
+
+
+    // Its pod stopped and its volume deleted: its next pod starts from an empty directory. Its StatefulSet is kept.
+    private async purge(environ: Environ): Promise<void> {
+        await this.patchStatefulSet(environ.name, { replicas: 0 });
+        await this.kubernetes.pod.waitForGone(getEnvironPodName(environ));
+        await this.kubernetes.persistentVolumeClaim.delete(getWorkVolumeClaimName(environ));
+    }
+
+
+    // Its pod running, and its last activity now: the idle sweep counts from here.
+    private async wake(environ: Environ): Promise<void> {
+
+        const statefulSet = await this.kubernetes.statefulSet.get(environ.name);
+
+        if (!statefulSet)
+            throw new NotFoundException('Not found');
+
+        if (statefulSet.spec?.replicas === 0)
+            this.log.info('Environ woken', { name: environ.name, key: environ.key });
+
+        await this.patchStatefulSet(environ.name, { lastActiveAt: new Date().toISOString(), replicas: 1 });
+        await this.kubernetes.pod.waitForReady(getEnvironPodName(environ));
+    }
+
+
+    // Until the request materializing it has finished: ready, or failed with its reason.
+    private async waitFor(environ: Environ): Promise<Environ> {
+
+        const deadline = Date.now() + Environ.WAIT_TIMEOUT_MS;
+
+        while (Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, Environ.WAIT_POLL_MS));
+
+            const statefulSet = (await this.kubernetes.statefulSet.get(environ.name))!;
+
+            if (getState(statefulSet) === 'ready') {
+                await this.wake(environ);
+
+                return environ;
+            }
+
+            if (getState(statefulSet) === 'failed')
+                throw new InternalServerErrorException(`Materializing the environ failed: ${getAnnotation(statefulSet, Environ.ANNOTATIONS.failure)}`);
+        }
+
+        throw new InternalServerErrorException('Materializing the environ took too long');
+    }
+
+
+    // A merge patch: false if a `resourceVersion` was given and somebody changed it since.
+    private async patchStatefulSet(name: Kubernetes.StatefulSet.Name, changes: StatefulSetChanges): Promise<boolean> {
+
+        const { replicas, resourceVersion, ...short } = changes;
+
+        const annotations = Object.fromEntries(Object.entries(short)
+            .map(([key, value]) => [Environ.ANNOTATIONS[key as keyof typeof Environ.ANNOTATIONS], value]));
+
+        return this.kubernetes.statefulSet.patch(name, {
+            metadata: { annotations, resourceVersion },
+            spec:     replicas === undefined ? undefined : { replicas },
+        });
+    }
+
+
+    // Its spec's ports, behind a NodePort Service: none if it has none.
+    private async expose(environ: Environ, spec: Spec.Environ): Promise<void> {
+
+        if (spec.ports.length === 0)
+            return;
+
+        await this.kubernetes.service.create(getNodePortService(environ, spec));
+    }
+}
+
+
+
+/** Jobs: a Job and its one pod, for one piece of work. */
+export class JobMethods {
+
+    constructor(
+        private readonly kubernetes: KubernetesService,
+    ) {}
+
+
+    public async create(principal: Principal.Service, spec: Spec.Job): Promise<Job> {
+
+        const owner = getOwner(principal);
+        const name  = Kubernetes.Job.Name.parse(`kubes-job-${randomBytes(8).toString('hex')}`);
+
+        try {
+            await ensureSharedVolumes(this.kubernetes, spec);
+            await this.kubernetes.job.create(getJob(name, owner, spec));
+
+            const podName = await this.kubernetes.job.getPodName(name);
+
+            await this.kubernetes.pod.waitForReady(podName);
+            await writeSpecFiles(this.kubernetes, podName, spec);
+            await runSetup(this.kubernetes, podName, spec);
+
+            return { name, podName, owner };
+        }
+        catch (error) {
+            await this.kubernetes.job.delete(name).catch(() => undefined);
+
+            throw new InternalServerErrorException(`Materializing the job failed: ${getMessage(error)}`);
+        }
+    }
+
+
+    /** A non-zero exit is a result; only exec itself failing throws. */
+    public async exec(principal: Principal.Service, job: Job, request: Kubernetes.Exec.Request): Promise<Kubernetes.Exec.Result> {
+        return this.kubernetes.pod.exec(job.podName, CONTAINER, Kubernetes.Exec.Request.parse(request));
+    }
+
+
+    public async delete(principal: Principal.Service, job: Job): Promise<void> {
+        await this.kubernetes.job.delete(job.name);
+    }
+}
+
+
+
+// Each made by the first pod to mount it: an existing one is kept as it is.
+async function ensureSharedVolumes(kubernetes: KubernetesService, spec: Spec.Base): Promise<void> {
+    for (const claim of getSharedVolumeClaims(spec))
+        await kubernetes.persistentVolumeClaim.create(claim);
+}
+
+
+
+// Each written through exec, its folders made first: Kubernetes has no copy, and exec passes stdin through whole.
+async function writeSpecFiles(kubernetes: KubernetesService, podName: Kubernetes.Pod.Name, spec: Spec.Base): Promise<void> {
+    for (const [path, contents] of Object.entries(spec.files)) {
+        const result = await kubernetes.pod.exec(podName, CONTAINER, {
+            command:        ['sh', '-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', path],
+            stdin:          contents,
+            env:            {},
+            timeoutSeconds: Kubernetes.Exec.DEFAULT_TIMEOUT_SECONDS,
+        });
+
+        if (result.exitCode !== 0)
+            throw new Error(`Writing ${path} exited ${result.exitCode}: ${result.stderr.trim().slice(-2000)}`);
+    }
+}
+
+
+
+async function runSetup(kubernetes: KubernetesService, podName: Kubernetes.Pod.Name, spec: Spec.Base): Promise<void> {
+    for (const command of spec.setup) {
+        const result = await kubernetes.pod.exec(podName, CONTAINER, {
+            command,
+            stdin:          null,
+            env:            {},
+            timeoutSeconds: Spec.SETUP_TIMEOUT_SECONDS,
+        });
+
+        if (result.exitCode !== 0)
+            throw new Error(`${command.join(' ')} exited ${result.exitCode}: ${result.stderr.trim().slice(-2000)}`);
     }
 }
 

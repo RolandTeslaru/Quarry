@@ -27,6 +27,19 @@ const SHARED_VOLUME_SIZE = '20Gi';
 
 
 
+/** Kubes' record of it, on its StatefulSet: what it is, what it's made from, being created, and used now. */
+function getEnvironAnnotations(environ: Kubes.Environ, spec: Spec.Environ, specHash: string): Record<string, string> {
+    return {
+        [Kubes.Environ.ANNOTATIONS.key]:          environ.key,
+        [Kubes.Environ.ANNOTATIONS.specHash]:     specHash,
+        [Kubes.Environ.ANNOTATIONS.state]:        'creating',
+        [Kubes.Environ.ANNOTATIONS.idleMinutes]:  String(spec.idleMinutes),
+        [Kubes.Environ.ANNOTATIONS.lastActiveAt]: new Date().toISOString(),
+    };
+}
+
+
+
 /** What every environ's StatefulSet carries: how the idle sweep finds them. */
 export const ENVIRON_LABELS: Record<string, string> = {
     [LABELS.managedBy]: MANAGED_BY,
@@ -35,13 +48,16 @@ export const ENVIRON_LABELS: Record<string, string> = {
 
 
 
-// One replica, its own volume made from the claim template.
-export function getStatefulSet(environ: Kubes.Environ, spec: Spec.Environ, annotations: Record<string, string>): k8s.V1StatefulSet {
+// Being created, as it should be: one replica, its own volume made from the claim template. To create, or to apply over
+// the one it was.
+export function getStatefulSet(environ: Kubes.Environ, spec: Spec.Environ, specHash: string): k8s.V1StatefulSet {
     return {
-        metadata: {
-            name:   environ.name,
-            labels: getLabels(environ.owner, 'environ', environ.name),
-            annotations,
+        apiVersion: 'apps/v1',
+        kind:       'StatefulSet',
+        metadata:   {
+            name:        environ.name,
+            labels:      getLabels(environ.owner, 'environ', environ.name),
+            annotations: getEnvironAnnotations(environ, spec, specHash),
         },
         spec: {
             replicas:    1,
@@ -60,7 +76,7 @@ export function getStatefulSet(environ: Kubes.Environ, spec: Spec.Environ, annot
 
 
 // What its next pod is made from.
-export function getStatefulSetTemplate(environ: Kubes.Environ, spec: Spec.Environ): k8s.V1PodTemplateSpec {
+function getStatefulSetTemplate(environ: Kubes.Environ, spec: Spec.Environ): k8s.V1PodTemplateSpec {
     return {
         metadata: { labels: getLabels(environ.owner, 'environ', environ.name) },
         spec:     {
@@ -103,7 +119,7 @@ export function getJob(name: Kubernetes.Job.Name, owner: Kubes.Owner, spec: Spec
 export function getNodePortService(environ: Kubes.Environ, spec: Spec.Environ): k8s.V1Service {
     return {
         metadata: {
-            name:   getServiceName(environ),
+            name:   environ.name,
             labels: getLabels(environ.owner, 'environ', environ.name),
         },
         spec: {
@@ -116,13 +132,6 @@ export function getNodePortService(environ: Kubes.Environ, spec: Spec.Environ): 
             })),
         },
     };
-}
-
-
-
-/** Its Service: named as its StatefulSet. */
-export function getServiceName(environ: Kubes.Environ): Kubernetes.Service.Name {
-    return Kubernetes.Service.Name.parse(environ.name);
 }
 
 
