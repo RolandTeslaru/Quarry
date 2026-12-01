@@ -5,7 +5,7 @@ import { CIService } from '@quarry/code-workspace-microservice/services/ci/ci.se
 import { CodeWorkspaceHarness, MAIN, QUARRY_CI, commitFiles, createWorkspace } from '../support/code-workspace-fixtures';
 
 import CI = CodeWorkspace.CI;
-import CheckRun = CI.CheckRun;
+import CheckRun = CI.Check.Run;
 import Outcome = CI.API.Internal.CheckRun.Finish.Request;
 
 type Transform = CI.Manifest.Transform;

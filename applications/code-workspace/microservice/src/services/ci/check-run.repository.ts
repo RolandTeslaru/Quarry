@@ -8,7 +8,7 @@ import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/
 import { CodeWorkspaceDB } from '../code-workspace/code-workspace.db';
 
 import CI = CodeWorkspace.CI;
-import CheckRun = CodeWorkspace.CI.CheckRun;
+import CheckRun = CodeWorkspace.CI.Check.Run;
 
 /** A pushed head's run, its quarry-ci.yml already read: steps laid out — or, if the file is missing or invalid, failed at Parse. */
 export interface NewCheckRun {

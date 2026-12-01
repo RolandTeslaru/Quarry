@@ -71,7 +71,7 @@ export class CodeWorkspaceController {
     async getCheckRun(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', WorkspaceRidParam) rid: CodeWorkspace.Rid,
-        @Param('checkRunRid', new ZodPipe(CI.CheckRun.Rid)) checkRunRid: CI.CheckRun.Rid,
+        @Param('checkRunRid', new ZodPipe(CI.Check.Run.Rid)) checkRunRid: CI.Check.Run.Rid,
     ): Promise<CI.API.GetCheckRun.Response> {
         return { checkRun: await this.service.ci.getCheckRun(principal, rid, checkRunRid) };
     }

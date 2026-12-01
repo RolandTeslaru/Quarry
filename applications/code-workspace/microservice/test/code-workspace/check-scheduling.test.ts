@@ -13,7 +13,7 @@ import { CheckRunRepository } from '@quarry/code-workspace-microservice/services
 import { CodeWorkspaceHarness, MAIN, QUARRY_CI, commitFiles, createWorkspace, type TestWorkspace } from '../support/code-workspace-fixtures';
 
 import CI = CodeWorkspace.CI;
-import CheckRun = CI.CheckRun;
+import CheckRun = CI.Check.Run;
 import StepReport = CI.API.Internal.CheckRun.Step.Request;
 import Outcome = CI.API.Internal.CheckRun.Finish.Request;
 
@@ -82,7 +82,7 @@ describe('check runs, running', () => {
     });
 
     /** Every run of the workspace (one branch's, or all), newest first — up to a page of 100. */
-    function listRuns(principal: Principal, rid: CodeWorkspace.Rid, branch?: Foundations.Branch): Promise<CI.CheckRun[]> {
+    function listRuns(principal: Principal, rid: CodeWorkspace.Rid, branch?: Foundations.Branch): Promise<CI.Check.Run[]> {
         return harness.get(CIService).listCheckRuns(principal, rid, { branch, limit: 100 }).then((page) => page.checkRuns);
     }
 

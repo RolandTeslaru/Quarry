@@ -3,8 +3,7 @@ import { ForbiddenException, Injectable, InternalServerErrorException, NotFoundE
 import type * as k8s from '@kubernetes/client-node';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Kubernetes } from './domain/kubernetes';
-import { Kubes } from './domain/kubes';
+import { Kubernetes, Kubes } from '@quarry/shared/domain';
 import { KubernetesService } from './services/kubernetes/kubernetes.service';
 import { CONTAINER, ENVIRON_LABELS, getEnvironPodName, getJob, getSharedVolumeClaims, getStatefulSet, getStatefulSetTemplate, getWorkVolumeClaimName } from './manifests';
 

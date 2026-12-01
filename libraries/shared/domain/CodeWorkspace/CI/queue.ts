@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { Foundations } from "../../Foundations"
-import { CheckRun as CheckRunD } from "./CheckRun"
+import { Run as CheckRunD } from "./Check/Run"
 
 /** CI's background-job contracts. docs/design/code-workspaces/checks.md §3. */
 export namespace Queue {

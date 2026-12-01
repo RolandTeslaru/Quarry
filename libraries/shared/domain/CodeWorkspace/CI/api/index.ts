@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { Foundations } from "../../../Foundations"
 import { Workspace as WorkspaceD } from "../../Workspace"
-import { CheckRun as CheckRunD } from "../CheckRun"
+import { Run as CheckRunD } from "../Check/Run"
 import * as InternalMod from "./internal"
 
 /** CI's HTTP surface — the check-run endpoints of code-workspace.controller. */

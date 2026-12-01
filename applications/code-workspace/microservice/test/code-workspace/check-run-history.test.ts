@@ -8,7 +8,7 @@ import { CodeWorkspaceService } from '@quarry/code-workspace-microservice/servic
 import { CodeWorkspaceHarness, MAIN, QUARRY_CI, commitFiles, createWorkspace } from '../support/code-workspace-fixtures';
 
 import CI = CodeWorkspace.CI;
-import CheckRun = CI.CheckRun;
+import CheckRun = CI.Check.Run;
 import StepReport = CI.API.Internal.CheckRun.Step.Request;
 import Outcome = CI.API.Internal.CheckRun.Finish.Request;
 

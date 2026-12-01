@@ -1,5 +1,4 @@
 import { z } from "zod"
-import type { V1ObjectMeta, V1StatefulSetSpec } from "@kubernetes/client-node"
 
 /** Kubernetes' own objects, as Kubes names them: their names, branded per kind, and how it waits and execs. See docs/research/kubernetes.md. */
 export namespace Kubernetes {
@@ -93,10 +92,18 @@ export namespace Kubernetes {
         export const Name = Kubernetes.Name.generateSchema("StatefulSet", "label", 52)
         export type  Name = z.infer<typeof Name>
 
-        /** A merge patch's body: only the fields to change. With `metadata.resourceVersion`, only if nobody changed it since. */
+        /**
+         * A merge patch's body: only the fields to change — its annotations, its pod template. With
+         * `metadata.resourceVersion`, only if nobody changed it since.
+         */
         export type Patch = {
-            readonly metadata?: V1ObjectMeta
-            readonly spec?:     Partial<V1StatefulSetSpec>
+            readonly metadata?: {
+                readonly annotations?:     Record<string, string>
+                readonly resourceVersion?: string
+            }
+            readonly spec?: {
+                readonly template?: object      // a pod template, as Kubernetes' API takes it
+            }
         }
     }
 

@@ -1,44 +1,19 @@
 import { Processor } from '@nestjs/bullmq';
 import { ConflictException } from '@nestjs/common';
-import { CodeWorkspace, OSEnvironment } from '@quarry/shared/domain';
+import { CodeWorkspace, Kubernetes } from '@quarry/shared/domain';
 import { JobProcessor } from '@quarry/shared/server/queue';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { OSEnvironmentService } from '@quarry/os-environment-microservice';
+import { KubesService } from '@quarry/kubes-microservice';
+import { Env } from '../../domain/env';
 import { CodeWorkspaceService } from '../code-workspace/code-workspace.service';
 
 import CI = CodeWorkspace.CI;
 import Internal = CI.API.Internal;
-import CheckRun = CodeWorkspace.CI.CheckRun;
-import Environ = OSEnvironment.Environ;
+import CheckRun = CodeWorkspace.CI.Check.Run;
 
-/** Check runs at once on this server; the rest wait in the queue. */
-const SLOTS = Number(process.env.CODE_WORKSPACE_CHECK_SLOTS ?? 2);
-
-/** Who keeps check runs' environs. */
+/** Who keeps check runs' jobs. */
 const CODE_WORKSPACE = Principal.SELF('code-workspace');
-
-/** The IDE image: Python, uv, git, quarry.transforms and quarry-check-setup. */
-const IMAGE = OSEnvironment.Image.Schema.parse(process.env.CODE_WORKSPACE_IDE_IMAGE ?? 'quarry/code-workspace-ide:dev');
-
-/** The server as the environ reaches it — for the clone, and the steps' calls. */
-const SERVER_URL = (process.env.CODE_WORKSPACE_SESSION_SERVER_URL ?? 'http://host.docker.internal:4000').replace(/\/$/, '');
-
-const COMPUTE: Environ.Compute = { cpuCores: 2, memoryGb: 4 };
-
-/** The image's user. */
-const USER = 'quarry';
-
-/** Where the checkout is, in the environ (quarry-check-setup). */
-const REPOSITORY = '/workspace/repo';
-
-/** Clone and venv; `uv sync` is a step of the file's. */
-const SETUP_TIMEOUT_MINUTES = 10;
-
-/** What `uses:` runs: stdout is its result (the manifest), stderr its log. */
-const USES_COMMANDS: Record<CI.Check.Uses, string> = {
-    'quarry/publish-transforms': 'python -m quarry.transforms.manifest',
-};
 
 /** CIService refused a report (409): the run was canceled (a newer push) — stop, quietly. */
 class Canceled extends Error {}
@@ -54,16 +29,16 @@ class CheckFailed extends Error {
 
 
 // Takes check runs from `code-workspace.run-check` — as many at once as the server has check slots
-// (CODE_WORKSPACE_CHECK_SLOTS) — and runs each (docs/design/code-workspaces/checks.md §3) in an ephemeral environ
-// from the IDE image. CIService decides what's scheduled (one at a time per workspace); here they're only run. The
-// environ outlives the run by nothing: removed at the end, or by Docker once the run's longest possible time has passed.
+// (CODE_WORKSPACE_CHECK_SLOTS) — and runs each (docs/design/code-workspaces/checks.md §3) in a Kubes job from the
+// IDE image. CIService decides what's scheduled (one at a time per workspace); here they're only run. The job outlives
+// the run by nothing: deleted at the end, or ended by Kubernetes once the run's longest possible time has passed.
 //
 //   takeCheckRun          scheduled → running, with its steps and the pusher's token; null if it isn't scheduled
-//   createCheckEnviron    the environ, sized and timed for the run
+//   createCheckJob        the job, sized and timed for the run
 //   checkOutCommit        the clone at the commit, and its venv
-//   runSteps              quarry-ci.yml's steps in order, each reported as it starts and ends: the manifest back
+//   runReportedStep       one of quarry-ci.yml's steps, reported as it starts and ends
 //   finish                succeeded, its manifest published; or failed, with why
-@Processor(CI.Queue.RunCheck.Definition.name, { concurrency: SLOTS })
+@Processor(CI.Queue.RunCheck.Definition.name, { concurrency: Env.CHECK_SLOTS })
 export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Definition> {
 
     protected readonly definition = CI.Queue.RunCheck.Definition;
@@ -72,7 +47,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
     constructor(
         private readonly codeWorkspaces: CodeWorkspaceService,
-        private readonly osEnvironments: OSEnvironmentService,
+        private readonly kubes:          KubesService,
     ) {
         super();
     }
@@ -93,14 +68,25 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
         if (!run)
             return 'skipped';
 
-        let environ: Environ.Ephemeral | null = null;
+        let job: CI.Check.Job | null = null;
 
         try {
-            environ = await this.createCheckEnviron(run);
+            job = await this.createCheckJob(run);
 
-            await this.checkOutCommit(environ, run);
+            await this.checkOutCommit(job, run);
 
-            const manifest = await this.runSteps(environ, run);
+            // In order: the first to fail ends the run. The publish step's output is the manifest.
+            let manifest: unknown = null;
+
+            for (const [index, step] of run.steps.entries()) {
+                const outcome = await this.runReportedStep(rid, index, job, step, run.token);
+
+                if (!outcome.ok)
+                    throw new CheckFailed({ step: step.name, message: outcome.reason });
+
+                if ('uses' in step)
+                    manifest = outcome.result;
+            }
 
             return await this.finish(rid, { status: 'succeeded', manifest });
         }
@@ -108,8 +94,8 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
             return await this.endCheckRun(rid, error);
         }
         finally {
-            if (environ)
-                await this.osEnvironments.removeEphemeralEnviron(CODE_WORKSPACE, environ).catch(() => undefined);
+            if (job)
+                await this.kubes.job.delete(CODE_WORKSPACE, job).catch(() => undefined);
         }
     }
 
@@ -139,10 +125,14 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
 
 
-    private async createCheckEnviron(run: Internal.CheckRun.Start.Response): Promise<Environ.Ephemeral> {
+    private async createCheckJob(run: Internal.CheckRun.Start.Response): Promise<CI.Check.Job> {
+
+        const { checkRun, steps } = run;
 
         try {
-            return await this.osEnvironments.createEphemeralEnviron(CODE_WORKSPACE, getEnvironSpec(run.steps));
+            const job = await this.kubes.job.create(CODE_WORKSPACE, CI.Check.Job.getSpec(steps, Env.IDE_IMAGE));
+
+            return { ...job, runRid: checkRun.rid };
         }
         catch (error) {
             throw new CheckFailed({ step: 'Set up', message: getMessage(error) });
@@ -152,18 +142,18 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
 
     // quarry-check-setup, as the pusher: git at the run's commit, and the venv the steps run in.
-    private async checkOutCommit(environ: Environ.Ephemeral, run: Internal.CheckRun.Start.Response): Promise<void> {
+    private async checkOutCommit(job: CI.Check.Job, run: Internal.CheckRun.Start.Response): Promise<void> {
 
         const { checkRun, token } = run;
 
-        const setup = await this.osEnvironments.execInEphemeralEnviron(CODE_WORKSPACE, environ, {
+        const setup = await this.kubes.job.exec(CODE_WORKSPACE, job, {
             command:        ['quarry-check-setup'],
             env:            {
                 QUARRY_TOKEN:   token,
-                QUARRY_GIT_URL: CodeWorkspace.Git.getRepositoryUrl(SERVER_URL, checkRun.workspaceRid),
+                QUARRY_GIT_URL: CodeWorkspace.Git.getRepositoryUrl(Env.SESSION_SERVER_URL, checkRun.workspaceRid),
                 QUARRY_COMMIT:  checkRun.commit,
             },
-            timeoutSeconds: SETUP_TIMEOUT_MINUTES * 60,
+            timeoutSeconds: CI.Check.Job.SETUP_TIMEOUT_MINUTES * 60,
         });
 
         if (setup.exitCode !== 0) {
@@ -175,36 +165,14 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
 
 
-    // The first to fail ends the run. The publish step's output is the manifest.
-    private async runSteps(environ: Environ.Ephemeral, run: Internal.CheckRun.Start.Response): Promise<unknown> {
-
-        const { checkRun, steps, token } = run;
-
-        let manifest: unknown = null;
-
-        for (const [index, step] of steps.entries()) {
-            const outcome = await this.runReportedStep(checkRun.rid, index, environ, step, token);
-
-            if (!outcome.ok)
-                throw new CheckFailed({ step: step.name, message: outcome.reason });
-
-            if ('uses' in step)
-                manifest = outcome.result;
-        }
-
-        return manifest;
-    }
-
-
-
     // Reported running, run, then reported with how it ended and its log.
-    private async runReportedStep(rid: CheckRun.Rid, index: number, environ: Environ.Ephemeral, step: CI.Check.Config.Step, token: string): Promise<StepOutcome> {
+    private async runReportedStep(rid: CheckRun.Rid, index: number, job: CI.Check.Job, step: CI.Check.Config.Step, token: string): Promise<StepOutcome> {
 
         const startedAt = new Date();
 
         await this.report(rid, index, { status: 'running', startedAt });
 
-        const outcome = await this.runStep(environ, step, token);
+        const outcome = await this.runStep(job, step, token);
 
         await this.report(rid, index, {
             status:     outcome.ok ? 'succeeded' : 'failed',
@@ -220,18 +188,18 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
 
     /** One step: `run` in sh (stderr merged), `uses` as Quarry's command (stdout its JSON result). */
-    private async runStep(environ: Environ.Ephemeral, step: CI.Check.Config.Step, token: string): Promise<StepOutcome> {
+    private async runStep(job: CI.Check.Job, step: CI.Check.Config.Step, token: string): Promise<StepOutcome> {
         const uses = 'uses' in step;
         const script = uses
-            ? `. .venv/bin/activate && exec ${USES_COMMANDS[step.uses]}`
+            ? `. .venv/bin/activate && exec ${CI.Check.Job.USES_COMMANDS[step.uses]}`
             : `. .venv/bin/activate && exec 2>&1\n${step.run}`;
 
-        let result: Environ.Exec.Result;
+        let result: Kubernetes.Pod.Container.Exec.Result;
 
         try {
-            result = await this.osEnvironments.execInEphemeralEnviron(CODE_WORKSPACE, environ, {
+            result = await this.kubes.job.exec(CODE_WORKSPACE, job, {
                 command:        ['sh', '-c', script],
-                env:            { QUARRY_TOKEN: token, QUARRY_SERVER_URL: SERVER_URL },
+                env:            { QUARRY_TOKEN: token, QUARRY_SERVER_URL: Env.SESSION_SERVER_URL },
                 timeoutSeconds: step.timeoutMinutes * 60,
             });
         }
@@ -329,26 +297,6 @@ interface StepOutcome {
     readonly reason:   string;
     /** A `uses` step's parsed stdout. */
     readonly result:   unknown;
-}
-
-/** Lives as long as the run could: its setup and every step at their timeouts, and a few minutes more. */
-function getEnvironSpec(steps: CI.Check.Config.Step[]): Environ.Ephemeral.Spec {
-    let lifetimeMinutes = SETUP_TIMEOUT_MINUTES + 5;
-
-    for (const step of steps)
-        lifetimeMinutes += step.timeoutMinutes;
-
-    return {
-        image:     IMAGE,
-        compute:   COMPUTE,
-        user:      USER,
-        directory: REPOSITORY,
-        files:     {},
-        env:       {},
-        volumes:   {},
-        setup:     [],
-        lifetimeMinutes,
-    };
 }
 
 /** The last lines of setup's output — enough to say why. */

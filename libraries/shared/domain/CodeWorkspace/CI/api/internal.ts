@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { CheckRun as CheckRunD } from "../CheckRun"
+import { Run as CheckRunD } from "../Check/Run"
 import { Check as CheckD } from "../Check"
 
 /** A check run's reports, as RunCheckProcessor makes them to CIService. */

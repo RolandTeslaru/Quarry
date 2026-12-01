@@ -2,8 +2,8 @@ import { PassThrough, Readable } from 'node:stream';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import * as k8s from '@kubernetes/client-node';
 import type { z } from 'zod';
+import { Kubernetes } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
-import { Kubernetes } from '../../domain/kubernetes';
 
 import Job                   = Kubernetes.Job;
 import PersistentVolumeClaim = Kubernetes.PersistentVolumeClaim;

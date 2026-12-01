@@ -44,14 +44,14 @@ describe('check runs', () => {
     });
 
     /** Every run of the workspace (one branch's, or all), newest first — up to a page of 100. */
-    function listRuns(principal: Principal, rid: CodeWorkspace.Rid, branch?: Foundations.Branch): Promise<CI.CheckRun[]> {
+    function listRuns(principal: Principal, rid: CodeWorkspace.Rid, branch?: Foundations.Branch): Promise<CI.Check.Run[]> {
         return harness.get(CIService).listCheckRuns(principal, rid, { branch, limit: 100 }).then((page) => page.checkRuns);
     }
 
     /** A workspace whose commits can be checked (they hold quarry-ci.yml). */
     const checkedWorkspace = () => createWorkspace(harness, admin, { 'quarry-ci.yml': QUARRY_CI });
 
-    async function getByCommit(rid: CodeWorkspace.Rid): Promise<Record<string, CI.CheckRun>> {
+    async function getByCommit(rid: CodeWorkspace.Rid): Promise<Record<string, CI.Check.Run>> {
         return Object.fromEntries((await listRuns(admin, rid)).map((run) => [run.commit, run]));
     }
 
@@ -66,7 +66,7 @@ describe('check runs', () => {
 
             expect(runs).toHaveLength(1);
             expect(runs[0]).toMatchObject({ branch: MAIN, commit: heads[MAIN], status: 'scheduled', pushedBy: admin.userRid, published: false });
-            expect(runs[0].steps.map((step) => step.name)).toEqual([CI.CheckRun.PARSE_STEP, 'Tests', 'Publish transforms', CI.CheckRun.PUBLISH_STEP]);
+            expect(runs[0].steps.map((step) => step.name)).toEqual([CI.Check.Run.PARSE_STEP, 'Tests', 'Publish transforms', CI.Check.Run.PUBLISH_STEP]);
         });
 
         it('fails a head without a valid quarry-ci.yml at Parse, at once', async () => {
@@ -74,7 +74,7 @@ describe('check runs', () => {
 
             await service.ci.queueChecksForPush(admin, rid, {});
 
-            expect(await listRuns(admin, rid)).toMatchObject([{ status: 'failed', failure: { step: CI.CheckRun.PARSE_STEP } }]);
+            expect(await listRuns(admin, rid)).toMatchObject([{ status: 'failed', failure: { step: CI.Check.Run.PARSE_STEP } }]);
         });
 
         it("queues nothing when the push moved nothing", async () => {
@@ -321,11 +321,11 @@ interface Git {
 }
 
 /** As the worker will, once it takes the run. */
-async function setRunning(rid: CI.CheckRun.Rid): Promise<void> {
+async function setRunning(rid: CI.Check.Run.Rid): Promise<void> {
     await sql`update code_workspace.check_run set status = 'running', scheduled_at = now(), started_at = now(), reported_at = now() where rid = ${rid}`.execute(db());
 }
 
-async function finish(rid: CI.CheckRun.Rid): Promise<void> {
+async function finish(rid: CI.Check.Run.Rid): Promise<void> {
     await sql`
         update code_workspace.check_run
            set status = 'failed', started_at = now(), finished_at = now(),

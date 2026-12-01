@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { Realtime } from "../Realtime/Realtime"
 import { Workspace } from "./Workspace"
-import { CheckRun } from "./CI/CheckRun"
+import { Run as CheckRun } from "./CI/Check/Run"
 
 /** Live changes in one Code Workspace, for whoever can read it. */
 export namespace Event {

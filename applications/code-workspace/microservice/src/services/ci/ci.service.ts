@@ -14,7 +14,7 @@ import { getErrorMessage, getLogTail, getParseFailedSteps, layOutSteps, readChec
 import { PublisherService } from '../publisher/publisher.service';
 
 import CI = CodeWorkspace.CI;
-import CheckRun = CI.CheckRun;
+import CheckRun = CI.Check.Run;
 import Internal = CI.API.Internal;
 
 const WORKER = Principal.SELF('code-workspace.check-worker');

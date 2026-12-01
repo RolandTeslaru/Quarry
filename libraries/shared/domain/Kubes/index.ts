@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { Kubernetes } from "./kubernetes"
+import { Kubernetes } from "../Kubernetes"
 
 /** Containers run on Kubernetes for other services: environs kept by key, jobs for one piece of work. */
 export namespace Kubes {

@@ -1,6 +1,5 @@
 import type * as k8s from '@kubernetes/client-node';
-import { Kubernetes } from './domain/kubernetes';
-import { Kubes } from './domain/kubes';
+import { Kubernetes, Kubes } from '@quarry/shared/domain';
 
 import Spec = Kubes.Spec;
 

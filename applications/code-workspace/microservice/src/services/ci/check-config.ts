@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { GitRepos } from '../git/git-repos';
 
 import CI = CodeWorkspace.CI;
-import CheckRun = CI.CheckRun;
+import CheckRun = CI.Check.Run;
 
 export async function readCheckConfig(gitRepos: GitRepos, workspaceRid: CodeWorkspace.Rid, commit: CodeWorkspace.Git.Commit): Promise<CI.Check.Config> {
     const text = await gitRepos.readFile(workspaceRid, commit, CI.Check.FILE);

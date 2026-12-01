@@ -1,7 +1,15 @@
 import { z } from "zod"
+import * as JobMod from "./Job"
+import * as RunMod from "./Run"
 
 /** What a check runs (quarry-ci.yml). Its publish step reports a Manifest. docs/design/code-workspaces/checks.md. */
 export namespace Check {
+
+    /** One run of a check: for one pushed branch head. */
+    export import Run = RunMod.Run
+
+    /** The Kubes job backing a run. */
+    export import Job = JobMod.Job
 
     /** At the repository's root. */
     export const FILE = "quarry-ci.yml"

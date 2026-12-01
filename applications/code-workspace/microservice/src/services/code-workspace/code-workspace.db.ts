@@ -26,14 +26,14 @@ export namespace CodeWorkspaceDB {
 
     export namespace CheckRun {
         export const Row = z.object({
-            rid:           CI.CheckRun.Rid,
+            rid:           CI.Check.Run.Rid,
             workspace_rid: CodeWorkspace.Rid,
             branch:        Foundations.Branch,
             commit:        CodeWorkspace.Git.Commit,
-            status:        CI.CheckRun.Status,
-            steps:         CI.CheckRun.Step.Schema.array(),
+            status:        CI.Check.Run.Status,
+            steps:         CI.Check.Run.Step.Schema.array(),
             published:     z.boolean(),
-            failure:       CI.CheckRun.Failure.nullable(),
+            failure:       CI.Check.Run.Failure.nullable(),
             pushed_by:     Identity.User.Rid.nullable(),
             created_at:    z.date(),
             scheduled_at:  z.date().nullable(),
@@ -43,7 +43,7 @@ export namespace CodeWorkspaceDB {
         });
         export type Row = z.infer<typeof Row>;
 
-        export const toDomain = (row: Row) => CI.CheckRun.Schema.parse({
+        export const toDomain = (row: Row) => CI.Check.Run.Schema.parse({
             rid:          row.rid,
             workspaceRid: row.workspace_rid,
             branch:       row.branch,

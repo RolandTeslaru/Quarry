@@ -1,14 +1,14 @@
 import { z } from "zod"
-import { Foundations } from "../../Foundations"
-import { User } from "../../Identity/User"
-import { Workspace } from "../Workspace"
-import { Git } from "../Git"
+import { Foundations } from "../../../Foundations"
+import { User } from "../../../Identity/User"
+import { Workspace } from "../../Workspace"
+import { Git } from "../../Git"
 
 /**
  * CI for one pushed branch head: the steps of its quarry-ci.yml, then — if
  * they all pass — its recipes published. docs/design/code-workspaces/checks.md.
  */
-export namespace CheckRun {
+export namespace Run {
 
     /** A RID, but not a library resource. */
     export type  Rid = Foundations.Rid<"code-workspace", "check-run">
@@ -91,4 +91,4 @@ export namespace CheckRun {
     /** Where the worker's step `index` (the file's steps, from 0) is in `steps`: after Parse. */
     export const getStepPosition = (index: number): number => index + 1
 }
-export type CheckRun = z.infer<typeof CheckRun.Schema>
+export type Run = z.infer<typeof Run.Schema>
