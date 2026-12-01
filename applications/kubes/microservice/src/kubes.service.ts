@@ -29,6 +29,9 @@ type StatefulSetChanges = Partial<Record<keyof typeof Environ.ANNOTATIONS, strin
 //   environ.ensure       the owner's environ with that key, running when it returns: ready for an exec
 //   environ.exec         one process in it, woken first if it sleeps: stdin in, exit and output back
 //   environ.getAddress   where one of its ports is reached from outside the cluster
+//   environ.get          the handle of the owner's environ with that key, without asking Kubernetes
+//   environ.touch        used now: the idle sweep counts from here
+//   environ.restart      its pod replaced with a new one from its template, its volume kept
 //   job.create           a new one, materialized when it returns: ready for an exec
 //   job.exec             one process in it
 //   job.delete           gone, with whatever still runs in it
@@ -111,6 +114,28 @@ export class EnvironMethods {
             throw new NotFoundException(`Port ${port} isn't exposed`);
 
         return address;
+    }
+
+
+    /** The same owner and key always name the same environ: whether it exists is `ensure`'s to find out. */
+    public get(principal: Principal.Service, key: Environ.Key): Environ {
+        return getEnvironHandle(getOwner(principal), key);
+    }
+
+
+    public async touch(principal: Principal.Service, environ: Environ): Promise<void> {
+        await this.patchStatefulSet(environ.name, { lastActiveAt: new Date().toISOString() });
+    }
+
+
+    /** A new pod from its template (a rebuilt image, a wedged process), on the same volume: ready when it returns. */
+    public async restart(principal: Principal.Service, environ: Environ): Promise<void> {
+
+        await this.patchStatefulSet(environ.name, { replicas: 0 });
+        await this.kubernetes.pod.waitForGone(getEnvironPodName(environ));
+        await this.wake(environ);
+
+        this.log.info('Environ restarted', { name: environ.name, key: environ.key });
     }
 
 

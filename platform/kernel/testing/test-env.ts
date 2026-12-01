@@ -26,7 +26,6 @@ export function useTestEnv(): string {
     process.env.DATABASE_URL = databaseUrl;
     process.env.REDIS_URL = withDatabase(requireEnv('REDIS_URL'), String(TEST_REDIS_DATABASE));
     process.env.QUARRY_GIT_ROOT = TEST_GIT_ROOT;
-    process.env.CODE_WORKSPACE_WORKER_URL = 'http://127.0.0.1:9';        // never the dev worker: tests stub it, or it's unreachable
     process.env.QUARRY_SWEEPS = 'off';                                    // a test runs the sweep it checks itself
 
     return databaseUrl;

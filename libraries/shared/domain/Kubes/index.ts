@@ -55,6 +55,8 @@ export namespace Kubes {
             export const Schema = Base.Schema.extend({
                 idleMinutes: z.number().int().positive(),       // scaled to zero after this long without an exec
                 ports:       z.number().int().min(1).max(65535).array().default([]),   // reachable from outside the cluster
+                command:     z.string().array().min(1).optional(),     // its main process; kept alive for execs if none
+                readinessPort: z.number().int().min(1).max(65535).optional(),       // ready once it accepts connections here
             })
 
             /** What it's materialized from (all but its idle minutes): another hash materializes it again. Web Crypto, so it runs anywhere. */

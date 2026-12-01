@@ -5,8 +5,6 @@ import { Dataset as DatasetD } from "../../Dataset/Dataset"
 import { Resource as ResourceD } from "../../Library/Resource"
 import { Template as TemplateD } from "../Template"
 import { Workspace as WorkspaceD } from "../Workspace"
-import * as InternalMod from "./internal"
-import * as WorkerMod from "./worker"
 
 /** Code Workspaces' HTTP surface — mirrors code-workspace.controller. */
 export namespace API {
@@ -102,10 +100,4 @@ export namespace API {
         const { data } = await api.post(`/api/code-workspaces/${rid}/session/restart`)
         return RestartSession.Response.parse(data)
     }
-
-    /** Code-workspace-worker-only endpoints (`/api/internal/…`). */
-    export import Internal = InternalMod.Internal
-
-    /** The code workspace worker's own endpoints — the server calls them. */
-    export import Worker = WorkerMod.Worker
 }
