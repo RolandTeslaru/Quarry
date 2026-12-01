@@ -22,9 +22,9 @@ export namespace DataConnection {
         GrantSubject:  { type: "user", userRid: InternalUser.DataConnection.RID } satisfies Grant.Subject,
     } as const
 
-    // Each source type's repository template, from the repository's root: repository-templates/<definition id>.
+    // Each source type's repository template, from the repository's root: repository-templates/data-connectors/<definition id>.
     export const getCodeWorkspaceTemplateDirectory = (definitionId: Source.DefinitionId): string =>
-        `repository-templates/${definitionId}`
+        `repository-templates/data-connectors/${definitionId}`
 
     export import Source  = SourceMod.Source
     export import Sync    = SyncMod.Sync

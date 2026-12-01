@@ -28,6 +28,9 @@
             "@quarry/os-environment-microservice": [
                 "../../applications/os-environment/microservice/src/index.ts"
             ],
+            "@quarry/kubes-microservice": [
+                "../../applications/kubes/microservice/src/index.ts"
+            ],
             "@quarry/platform-kernel/*": [
                 "../kernel/*"
             ],

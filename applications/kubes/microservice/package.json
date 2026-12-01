@@ -1,0 +1,22 @@
+{
+    "name": "@quarry/kubes-microservice",
+    "version": "0.0.1",
+    "private": true,
+    "description": "Kubes (docs/design/os-environs.md): pods run on Kubernetes for other services — stable ones kept by key and scaled to zero when idle, ephemeral ones for one piece of work. A module of Quarry's one server (src/index.ts).",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit -p tsconfig.json"
+    },
+    "dependencies": {
+        "@kubernetes/client-node": "^2.0.2",
+        "@nestjs/common": "^11.1.16",
+        "@nestjs/core": "^11.1.16",
+        "@quarry/platform-kernel": "*",
+        "@quarry/shared": "*",
+        "reflect-metadata": "^0.2.2",
+        "rxjs": "^7.8.2",
+        "zod": "^4.3.6"
+    }
+}
