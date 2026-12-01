@@ -98,6 +98,35 @@ export function getJob(name: Kubernetes.Job.Name, owner: Kubes.Owner, spec: Spec
 
 
 
+// Its ports, reachable from outside the cluster: on every node, at a port Kubernetes picks. Named as its StatefulSet,
+// choosing its pod by the label every environ's pod carries; it outlives the pod, so the address holds across sleep.
+export function getNodePortService(environ: Kubes.Environ, spec: Spec.Environ): k8s.V1Service {
+    return {
+        metadata: {
+            name:   getServiceName(environ),
+            labels: getLabels(environ.owner, 'environ', environ.name),
+        },
+        spec: {
+            type:     'NodePort',
+            selector: { [LABELS.name]: environ.name },
+            ports:    spec.ports.map(port => ({
+                name:       `port-${port}`,
+                port,
+                targetPort: port,
+            })),
+        },
+    };
+}
+
+
+
+/** Its Service: named as its StatefulSet. */
+export function getServiceName(environ: Kubes.Environ): Kubernetes.Service.Name {
+    return Kubernetes.Service.Name.parse(environ.name);
+}
+
+
+
 /** Each shared volume the spec mounts: made by the first pod to mount it, kept after. */
 export function getSharedVolumeClaims(spec: Spec.Base): k8s.V1PersistentVolumeClaim[] {
     return Object.keys(spec.volumes).map(name => ({

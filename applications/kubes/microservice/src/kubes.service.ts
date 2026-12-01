@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ForbiddenException, Injectable, InternalServerErrorException, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type * as k8s from '@kubernetes/client-node';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Kubernetes, Kubes } from '@quarry/shared/domain';
 import { KubernetesService } from './services/kubernetes/kubernetes.service';
-import { CONTAINER, ENVIRON_LABELS, getEnvironPodName, getJob, getSharedVolumeClaims, getStatefulSet, getStatefulSetTemplate, getWorkVolumeClaimName } from './manifests';
+import { CONTAINER, ENVIRON_LABELS, getEnvironPodName, getJob, getNodePortService, getServiceName, getSharedVolumeClaims, getStatefulSet, getStatefulSetTemplate, getWorkVolumeClaimName } from './manifests';
 
 import Environ = Kubes.Environ;
 import Job     = Kubes.Job;
@@ -20,11 +20,12 @@ import Spec    = Kubes.Spec;
 // volume, when what it's made from changes. A job is a Job for one piece of work: its owner holds the handle and
 // deletes it when done; Kubernetes ends it once its lifetime has passed. Kubernetes is KubernetesService's.
 //
-//   environ.ensure   the owner's environ with that key, running when it returns: ready for an exec
-//   environ.exec     one process in it, woken first if it sleeps: stdin in, exit and output back
-//   job.create       a new one, materialized when it returns: ready for an exec
-//   job.exec         one process in it
-//   job.delete       gone, with whatever still runs in it
+//   environ.ensure       the owner's environ with that key, running when it returns: ready for an exec
+//   environ.exec         one process in it, woken first if it sleeps: stdin in, exit and output back
+//   environ.getAddress   where one of its ports is reached from outside the cluster
+//   job.create           a new one, materialized when it returns: ready for an exec
+//   job.exec             one process in it
+//   job.delete           gone, with whatever still runs in it
 @Injectable()
 export class KubesService implements OnModuleInit, OnModuleDestroy {
 
@@ -53,7 +54,7 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
     public readonly environ = {
 
         /** Whoever creates it materializes it; anyone arriving while it's being materialized waits for them. */
-        ensure: async (principal: Principal, key: Environ.Key, spec: Spec.Environ): Promise<Environ> => {
+        ensure: async (principal: Principal.Service, key: Environ.Key, spec: Spec.Environ): Promise<Environ> => {
 
             const environ  = getEnvironHandle(getOwner(principal), key);
             const specHash = await Spec.Environ.getHash(spec);
@@ -70,18 +71,29 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
             }
         },
 
-        /** Only its owner's, woken first if it sleeps. Kubernetes' reason when it couldn't run it: a non-zero exit is a result. */
+        /** Woken first if it sleeps. A non-zero exit is a result; only exec itself failing throws. */
         exec: async (
-            principal: Principal,
+            principal: Principal.Service,
             environ:   Environ,
-            request:   Kubernetes.Pod.Container.Exec.Request,
-        ): Promise<Kubernetes.Pod.Container.Exec.Result> => {
+            request:   Kubernetes.Exec.Request,
+        ): Promise<Kubernetes.Exec.Result> => {
 
-            requireOwner(principal, environ);
 
             await this.wakeEnviron(environ);
 
-            return this.execInPod(getEnvironPodName(environ), request);
+            return this.kubernetes.pod.exec(getEnvironPodName(environ), CONTAINER, Kubernetes.Exec.Request.parse(request));
+        },
+
+        /** A port its spec exposes. The same while it sleeps and wakes. */
+        getAddress: async (principal: Principal.Service, environ: Environ, port: number): Promise<Environ.Address> => {
+
+
+            const address = await this.kubernetes.service.getNodeAddress(getServiceName(environ), port);
+
+            if (!address)
+                throw new NotFoundException(`Port ${port} isn't exposed`);
+
+            return address;
         },
     };
 
@@ -89,7 +101,7 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
 
     public readonly job = {
 
-        create: async (principal: Principal, spec: Spec.Job): Promise<Job> => {
+        create: async (principal: Principal.Service, spec: Spec.Job): Promise<Job> => {
 
             const owner = getOwner(principal);
             const name  = Kubernetes.Job.Name.parse(`kubes-job-${randomBytes(8).toString('hex')}`);
@@ -101,7 +113,7 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
                 const podName = await this.kubernetes.job.getPodName(name);
 
                 await this.kubernetes.pod.waitForReady(podName);
-                await this.writeFiles(podName, spec);
+                await this.writeSpecFiles(podName, spec);
                 await this.runSetup(podName, spec);
 
                 return { name, podName, owner };
@@ -113,21 +125,19 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
             }
         },
 
-        /** Only its owner's. Kubernetes' reason when it couldn't run it: a non-zero exit is a result. */
+        /** A non-zero exit is a result; only exec itself failing throws. */
         exec: async (
-            principal: Principal,
+            principal: Principal.Service,
             job:       Job,
-            request:   Kubernetes.Pod.Container.Exec.Request,
-        ): Promise<Kubernetes.Pod.Container.Exec.Result> => {
+            request:   Kubernetes.Exec.Request,
+        ): Promise<Kubernetes.Exec.Result> => {
 
-            requireOwner(principal, job);
 
-            return this.execInPod(job.podName, request);
+            return this.kubernetes.pod.exec(job.podName, CONTAINER, Kubernetes.Exec.Request.parse(request));
         },
 
-        delete: async (principal: Principal, job: Job): Promise<void> => {
+        delete: async (principal: Principal.Service, job: Job): Promise<void> => {
 
-            requireOwner(principal, job);
 
             await this.kubernetes.job.delete(job.name);
         },
@@ -151,6 +161,8 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
         if (!created)
             return this.waitForEnviron(environ);
 
+        await this.exposeEnviron(environ, spec);
+
         return this.materializeEnviron(environ, spec);
     }
 
@@ -163,7 +175,7 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
 
         try {
             await this.kubernetes.pod.waitForReady(podName);
-            await this.writeFiles(podName, spec);
+            await this.writeSpecFiles(podName, spec);
             await this.runSetup(podName, spec);
         }
         catch (error) {
@@ -231,6 +243,9 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
             spec: { template: getStatefulSetTemplate(environ, spec) },
         });
 
+        await this.kubernetes.service.delete(getServiceName(environ));
+        await this.exposeEnviron(environ, spec);
+
         await this.kubernetes.statefulSet.scale(environ.name, 1);
 
         return this.materializeEnviron(environ, spec);
@@ -283,25 +298,14 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
 
 
 
-    private async execInPod(podName: Kubernetes.Pod.Name, request: Kubernetes.Pod.Container.Exec.Request): Promise<Kubernetes.Pod.Container.Exec.Result> {
-        try {
-            return await this.kubernetes.pod.exec(podName, CONTAINER, Kubernetes.Pod.Container.Exec.Request.parse(request));
-        }
-        catch (error) {
-            throw new InternalServerErrorException(getMessage(error));
-        }
-    }
-
-
-
     // Each written through exec, its folders made first: Kubernetes has no copy, and exec passes stdin through whole.
-    private async writeFiles(podName: Kubernetes.Pod.Name, spec: Spec.Base): Promise<void> {
+    private async writeSpecFiles(podName: Kubernetes.Pod.Name, spec: Spec.Base): Promise<void> {
         for (const [path, contents] of Object.entries(spec.files)) {
             const result = await this.kubernetes.pod.exec(podName, CONTAINER, {
                 command:        ['sh', '-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', path],
                 stdin:          contents,
                 env:            {},
-                timeoutSeconds: Kubernetes.Pod.Container.Exec.DEFAULT_TIMEOUT_SECONDS,
+                timeoutSeconds: Kubernetes.Exec.DEFAULT_TIMEOUT_SECONDS,
             });
 
             if (result.exitCode !== 0)
@@ -338,6 +342,17 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
 
     private async annotate(environ: Environ, annotations: Record<string, string>): Promise<void> {
         await this.kubernetes.statefulSet.patch(environ.name, { metadata: { annotations } });
+    }
+
+
+
+    // Its spec's ports, behind a NodePort Service: none if it has none.
+    private async exposeEnviron(environ: Environ, spec: Spec.Environ): Promise<void> {
+
+        if (spec.ports.length === 0)
+            return;
+
+        await this.kubernetes.service.create(getNodePortService(environ, spec));
     }
 
 
@@ -383,20 +398,9 @@ export class KubesService implements OnModuleInit, OnModuleDestroy {
 
 
 
-function getOwner(principal: Principal): Kubes.Owner {
-
-    if (principal.type !== 'service')
-        throw new ForbiddenException('Only services keep environs and jobs');
-
+// The calling service: what scopes its environs' keys, and labels everything it keeps.
+function getOwner(principal: Principal.Service): Kubes.Owner {
     return Kubes.Owner.parse(principal.reason);
-}
-
-
-
-function requireOwner(principal: Principal, kept: { owner: Kubes.Owner }): void {
-
-    if (kept.owner !== getOwner(principal))
-        throw new NotFoundException('Not found');
 }
 
 

@@ -54,6 +54,7 @@ export namespace Kubes {
 
             export const Schema = Base.Schema.extend({
                 idleMinutes: z.number().int().positive(),       // scaled to zero after this long without an exec
+                ports:       z.number().int().min(1).max(65535).array().default([]),   // reachable from outside the cluster
             })
 
             /** What it's materialized from (all but its idle minutes): another hash materializes it again. Web Crypto, so it runs anywhere. */
@@ -105,6 +106,13 @@ export namespace Kubes {
         /** What its owner finds it by, unique among its environs. */
         export const Key = z.string().min(1).max(200)
         export type  Key = z.infer<typeof Key>
+
+        /** Where one of its ports is reached from outside the cluster: the same while it sleeps and wakes. */
+        export const Address = z.object({
+            host: z.string(),
+            port: z.number().int(),
+        })
+        export type  Address = z.infer<typeof Address>
 
         /**
          * How far its materialization has got. `creating`: a request is writing its files and running its setup, the first

@@ -6,6 +6,9 @@ export namespace Kubernetes {
     /** Where Quarry's objects live, unless the server is told otherwise (`KUBES_NAMESPACE`). */
     export const DEFAULT_NAMESPACE = "quarry"
 
+    /** Where a node's ports are reached from, unless the server is told otherwise (`KUBES_NODE_HOST`): Docker Desktop's are on this machine. */
+    export const DEFAULT_NODE_HOST = "127.0.0.1"
+
     /** How often a wait asks Kubernetes again. */
     export const POLL_MS = 250
 
@@ -52,31 +55,31 @@ export namespace Kubernetes {
 
             export const Name = Kubernetes.Name.generateSchema("Pod.Container", "label", 63)
             export type  Name = z.infer<typeof Name>
-
-            /**
-             * One process run in it, in its working directory: stdin in, its exit and output back. A non-zero exit is an
-             * answer, not a failure. Exec takes no environment: it's passed through `env KEY=value`.
-             */
-            export namespace Exec {
-
-                export const DEFAULT_TIMEOUT_SECONDS = 120
-
-                export const Request = z.object({
-                    command:        z.string().array().min(1),
-                    stdin:          z.string().nullable().default(null),
-                    env:            z.record(z.string(), z.string()).default({}),
-                    timeoutSeconds: z.number().int().positive().default(DEFAULT_TIMEOUT_SECONDS),
-                })
-                export type  Request = z.input<typeof Request>
-
-                export const Result = z.object({
-                    exitCode: z.number().int(),
-                    stdout:   z.string(),
-                    stderr:   z.string(),
-                })
-                export type  Result = z.infer<typeof Result>
-            }
         }
+    }
+
+    /**
+     * One process run in a pod's container, in its working directory: stdin in, its exit and output back. A non-zero
+     * exit is an answer, not a failure. Exec takes no environment: it's passed through `env KEY=value`.
+     */
+    export namespace Exec {
+
+        export const DEFAULT_TIMEOUT_SECONDS = 120
+
+        export const Request = z.object({
+            command:        z.string().array().min(1),
+            stdin:          z.string().nullable().default(null),
+            env:            z.record(z.string(), z.string()).default({}),
+            timeoutSeconds: z.number().int().positive().default(DEFAULT_TIMEOUT_SECONDS),
+        })
+        export type  Request = z.input<typeof Request>
+
+        export const Result = z.object({
+            exitCode: z.number().int(),
+            stdout:   z.string(),
+            stderr:   z.string(),
+        })
+        export type  Result = z.infer<typeof Result>
     }
 
     /** Runs a pod to completion. Its pods carry its name as their `job-name` label, so a label's length bounds it. */
@@ -87,6 +90,13 @@ export namespace Kubernetes {
     }
 
     /** Keeps pods with stable names (`<name>-0`) and a volume each. Longer names break its pods' revision label. */
+    /** A stable address in front of pods chosen by label: a NodePort one opens a port on every node. */
+    export namespace Service {
+
+        export const Name = Kubernetes.Name.generateSchema("Service", "label", 63)
+        export type  Name = z.infer<typeof Name>
+    }
+
     export namespace StatefulSet {
 
         export const Name = Kubernetes.Name.generateSchema("StatefulSet", "label", 52)

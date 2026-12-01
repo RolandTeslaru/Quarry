@@ -194,7 +194,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
             ? `. .venv/bin/activate && exec ${CI.Check.Job.USES_COMMANDS[step.uses]}`
             : `. .venv/bin/activate && exec 2>&1\n${step.run}`;
 
-        let result: Kubernetes.Pod.Container.Exec.Result;
+        let result: Kubernetes.Exec.Result;
 
         try {
             result = await this.kubes.job.exec(CODE_WORKSPACE, job, {
