@@ -1,0 +1,326 @@
+import { Readable } from 'node:stream';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import * as k8s from '@kubernetes/client-node';
+import type { z } from 'zod';
+import { Kubernetes } from '@quarry/shared/domain';
+import { System } from '@quarry/shared/server/system';
+import { Env } from '../../domain/env';
+import { OnHttpStatus } from './decorators';
+import { collect, getExitCode, getKubeConfig, getMessage, getStuckReason, isReady, sleep } from './utils';
+
+import Job                   = Kubernetes.Job;
+import PersistentVolumeClaim = Kubernetes.PersistentVolumeClaim;
+import Pod                   = Kubernetes.Pod;
+import Service               = Kubernetes.Service;
+import StatefulSet           = Kubernetes.StatefulSet;
+
+const MERGE_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.MergePatch);
+const APPLY_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.ServerSideApply);
+
+/** Who Kubes' server-side applies are from: Kubes owns its objects outright, so its applies take every field they set. */
+const FIELD_MANAGER = 'quarry-kubes';
+
+
+
+// Kubernetes' API, in Kubes' namespace: an object per kind — StatefulSets, PersistentVolumeClaims, Services, Jobs, pods —
+// taking and returning Kubernetes' own objects, which the caller builds. Knows nothing of what its callers keep in them.
+// Kubernetes' verbs, with one difference: what Kubernetes answers with an expected status (a create's 409, a get's 404)
+// comes back as a value (@OnHttpStatus), not an error.
+@Injectable()
+export class KubernetesService implements OnModuleInit {
+
+    private readonly log = System.log.withContext('Kubernetes');
+
+    private readonly config = getKubeConfig();
+    private readonly core   = this.config.makeApiClient(k8s.CoreV1Api);
+    private readonly apps   = this.config.makeApiClient(k8s.AppsV1Api);
+    private readonly batch  = this.config.makeApiClient(k8s.BatchV1Api);
+
+    public readonly statefulSet           = new StatefulSetMethods(this.apps);
+    public readonly persistentVolumeClaim = new PersistentVolumeClaimMethods(this.core);
+    public readonly service               = new ServiceMethods(this.core);
+    public readonly job                   = new JobMethods(this.batch, this.core);
+    public readonly pod                   = new PodMethods(this.core, new k8s.Exec(this.config));
+
+
+
+    // Kubernetes may be off (unchecked in Docker Desktop): the server still starts, without it.
+    public async onModuleInit(): Promise<void> {
+        try {
+            await this.createNamespace();
+        }
+        catch (error) {
+            this.log.warning("Kubernetes isn't reachable", { context: this.config.getCurrentContext(), error: getMessage(error) });
+        }
+    }
+
+
+
+    @OnHttpStatus(409, undefined)
+    private async createNamespace(): Promise<void> {
+
+        await this.core.createNamespace({ body: { metadata: { name: Env.NAMESPACE } } });
+
+        this.log.info('Namespace created', { namespace: Env.NAMESPACE });
+    }
+}
+
+
+
+/** StatefulSets, in Kubes' namespace. */
+export class StatefulSetMethods {
+
+    constructor(
+        private readonly apps: k8s.AppsV1Api,
+    ) {}
+
+
+    @OnHttpStatus(404, null)
+    public async get(name: StatefulSet.Name): Promise<k8s.V1StatefulSet | null> {
+        return this.apps.readNamespacedStatefulSet({ name, namespace: Env.NAMESPACE });
+    }
+
+
+    /** Those with all of these labels. */
+    public async list(labels: Record<string, string>): Promise<k8s.V1StatefulSet[]> {
+
+        const labelSelector = Object.entries(labels)
+            .map(([key, value]) => `${key}=${value}`)
+            .join(',');
+
+        const list = await this.apps.listNamespacedStatefulSet({ namespace: Env.NAMESPACE, labelSelector });
+
+        return list.items;
+    }
+
+
+    @OnHttpStatus(409, null)
+    public async create(body: k8s.V1StatefulSet): Promise<k8s.V1StatefulSet | null> {
+        return this.apps.createNamespacedStatefulSet({ namespace: Env.NAMESPACE, body });
+    }
+
+
+    /** A merge patch. With `metadata.resourceVersion` in it, only if nobody changed it since: false if somebody did. */
+    @OnHttpStatus(409, false)
+    public async patch(name: StatefulSet.Name, patch: StatefulSet.Patch): Promise<boolean> {
+
+        await this.apps.patchNamespacedStatefulSet({ name, namespace: Env.NAMESPACE, body: patch }, MERGE_PATCH);
+
+        return true;
+    }
+
+
+    /** Server-side apply: the whole object as it should be. Created, or updated to match: only what differs changes. */
+    public async apply(body: k8s.V1StatefulSet): Promise<k8s.V1StatefulSet> {
+        return this.apps.patchNamespacedStatefulSet(
+            { name: body.metadata!.name!, namespace: Env.NAMESPACE, body, fieldManager: FIELD_MANAGER, force: true },
+            APPLY_PATCH,
+        );
+    }
+
+}
+
+
+
+/** PersistentVolumeClaims, in Kubes' namespace. */
+export class PersistentVolumeClaimMethods {
+
+    constructor(
+        private readonly core: k8s.CoreV1Api,
+    ) {}
+
+
+    @OnHttpStatus(409, null)
+    public async create(body: k8s.V1PersistentVolumeClaim): Promise<k8s.V1PersistentVolumeClaim | null> {
+        return this.core.createNamespacedPersistentVolumeClaim({ namespace: Env.NAMESPACE, body });
+    }
+
+
+    @OnHttpStatus(404, undefined)
+    public async delete(name: PersistentVolumeClaim.Name): Promise<void> {
+        await this.core.deleteNamespacedPersistentVolumeClaim({ name, namespace: Env.NAMESPACE });
+    }
+}
+
+
+
+/** Kubernetes Service objects (not Nest services), in Kubes' namespace: stable addresses in front of pods. */
+export class ServiceMethods {
+
+    constructor(
+        private readonly core: k8s.CoreV1Api,
+    ) {}
+
+
+    @OnHttpStatus(404, null)
+    public async get(name: Service.Name): Promise<k8s.V1Service | null> {
+        return this.core.readNamespacedService({ name, namespace: Env.NAMESPACE });
+    }
+
+
+    @OnHttpStatus(409, null)
+    public async create(body: k8s.V1Service): Promise<k8s.V1Service | null> {
+        return this.core.createNamespacedService({ namespace: Env.NAMESPACE, body });
+    }
+
+
+    @OnHttpStatus(404, undefined)
+    public async delete(name: Service.Name): Promise<void> {
+        await this.core.deleteNamespacedService({ name, namespace: Env.NAMESPACE });
+    }
+
+
+    /** Where a NodePort Service's port is reached from this server. Null if there's no such Service, or port. */
+    public async getNodeAddress(name: Service.Name, port: number): Promise<{ host: string; port: number } | null> {
+
+        const service = await this.get(name);
+        const exposed = service?.spec?.ports?.find(candidate => candidate.port === port);
+
+        if (!exposed?.nodePort)
+            return null;
+
+        return { host: Env.NODE_HOST, port: exposed.nodePort };
+    }
+}
+
+
+
+/** Jobs, in Kubes' namespace. */
+export class JobMethods {
+
+    constructor(
+        private readonly batch: k8s.BatchV1Api,
+        private readonly core:  k8s.CoreV1Api,
+    ) {}
+
+
+    @OnHttpStatus(409, null)
+    public async create(body: k8s.V1Job): Promise<k8s.V1Job | null> {
+        return this.batch.createNamespacedJob({ namespace: Env.NAMESPACE, body });
+    }
+
+
+    /** With its pods, at once. */
+    @OnHttpStatus(404, undefined)
+    public async delete(name: Job.Name): Promise<void> {
+        await this.batch.deleteNamespacedJob({ name, namespace: Env.NAMESPACE, propagationPolicy: 'Background', gracePeriodSeconds: 0 });
+    }
+
+
+    /** Its pod, once the Job controller has created it. */
+    public async getPodName(name: Job.Name): Promise<Pod.Name> {
+
+        const deadline = Date.now() + Pod.READY_TIMEOUT_MS;
+
+        while (Date.now() < deadline) {
+            const pods = await this.core.listNamespacedPod({ namespace: Env.NAMESPACE, labelSelector: `job-name=${name}` });
+
+            if (pods.items.length > 0)
+                return Pod.Name.parse(pods.items[0].metadata!.name);
+
+            await sleep(Kubernetes.POLL_MS);
+        }
+
+        throw new Error(`The Job ${name} created no pod`);
+    }
+}
+
+
+
+/** Pods, in Kubes' namespace: waiting for them, and running processes in them. */
+export class PodMethods {
+
+    constructor(
+        private readonly core:  k8s.CoreV1Api,
+        private readonly execs: k8s.Exec,
+    ) {}
+
+
+    @OnHttpStatus(404, null)
+    public async get(name: Pod.Name): Promise<k8s.V1Pod | null> {
+        return this.core.readNamespacedPod({ name, namespace: Env.NAMESPACE });
+    }
+
+
+    /** Running, its containers started. Fails at once on what waiting won't fix (no such image), else after the timeout. */
+    public async waitForReady(name: Pod.Name): Promise<void> {
+
+        const deadline = Date.now() + Pod.READY_TIMEOUT_MS;
+
+        while (Date.now() < deadline) {
+            const pod = await this.get(name);
+
+            if (pod && isReady(pod))
+                return;
+
+            const stuck = pod && getStuckReason(pod);
+
+            if (stuck)
+                throw new Error(`The pod ${name} can't start: ${stuck}`);
+
+            await sleep(Kubernetes.POLL_MS);
+        }
+
+        throw new Error(`The pod ${name} wasn't ready after ${Pod.READY_TIMEOUT_MS / 60_000} minutes (no room on a node, or still pulling its image)`);
+    }
+
+
+    public async waitForGone(name: Pod.Name): Promise<void> {
+
+        const deadline = Date.now() + Pod.READY_TIMEOUT_MS;
+
+        while (Date.now() < deadline) {
+            if (!(await this.get(name)))
+                return;
+
+            await sleep(Kubernetes.POLL_MS);
+        }
+
+        throw new Error(`The pod ${name} didn't stop`);
+    }
+
+
+    /** Only exec itself failing (timed out, no such pod) throws: a non-zero exit is a result. */
+    public exec(
+        name:      Pod.Name,
+        container: Pod.Container.Name,
+        request:   z.output<typeof Kubernetes.Exec.Request>,
+    ): Promise<Kubernetes.Exec.Result> {
+
+        const { command, stdin, env, timeoutSeconds } = request;
+
+        const assignments = Object.entries(env).map(([key, value]) => `${key}=${value}`);
+        const full        = assignments.length > 0 ? ['env', ...assignments, ...command] : command;
+
+        return new Promise((resolve, reject) => {
+            const stdout = collect();
+            const stderr = collect();
+
+            let socket: { close(): void } | undefined;
+
+            const timer = setTimeout(() => {
+                socket?.close();
+                reject(new Error(`exec: timed out after ${timeoutSeconds} s`));
+            }, timeoutSeconds * 1000);
+
+            const onStatus = (status: k8s.V1Status) => {
+                clearTimeout(timer);
+
+                const exitCode = getExitCode(status);
+
+                if (exitCode === null)
+                    return reject(new Error(`exec: ${status.message ?? status.reason ?? 'failed'}`));
+
+                resolve({ exitCode, stdout: stdout.text(), stderr: stderr.text() });
+            };
+
+            const input = stdin === null ? null : Readable.from([stdin]);
+
+            this.execs.exec(Env.NAMESPACE, name, container, full, stdout.stream, stderr.stream, input, false, onStatus)
+                .then(
+                    (opened) => { socket = opened; },
+                    (error)  => { clearTimeout(timer); reject(error); },
+                );
+        });
+    }
+}

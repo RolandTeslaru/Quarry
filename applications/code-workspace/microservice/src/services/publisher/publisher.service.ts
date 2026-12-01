@@ -15,7 +15,7 @@ export class PublisherService {
         private readonly forge:   ForgeService,
     ) {}
 
-    public async publish(run: CI.CheckRun, rawManifest: unknown): Promise<Forge.Recipe[]> {
+    public async publish(run: CI.Check.Run, rawManifest: unknown): Promise<Forge.Recipe[]> {
         const manifest = CI.Manifest.Schema.parse(rawManifest);
         const principal = Principal.delegate(run.pushedBy!, `check-run:${run.rid}`);
         const recipes: PublishedRecipe[] = [];

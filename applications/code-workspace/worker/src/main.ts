@@ -14,7 +14,7 @@ System.log.setAppName('CodeWorkspaceWorker');
 const log = System.log.withContext('Worker');
 
 async function bootstrap(): Promise<void> {
-    // Session credentials and check runs come from the server's /internal API.
+    // Session credentials come from the server's /internal API.
     await waitForServer();
 
     const app = await NestFactory.create(WorkerModule);

@@ -8,13 +8,13 @@ import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/securi
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
-import { CheckRunRepository, type NewCheckRun, type QueuedCheckRuns } from './check-run.repository';
+import { CheckRunRepository, type NewCheckRun, type QueuedCheckRuns } from './check-run/check-run.repository';
 import { GitRepos } from '../git/git-repos';
 import { getErrorMessage, getLogTail, getParseFailedSteps, layOutSteps, readCheckConfig } from './check-config';
 import { PublisherService } from '../publisher/publisher.service';
 
 import CI = CodeWorkspace.CI;
-import CheckRun = CI.CheckRun;
+import CheckRun = CI.Check.Run;
 import Internal = CI.API.Internal;
 
 const WORKER = Principal.SELF('code-workspace.check-worker');

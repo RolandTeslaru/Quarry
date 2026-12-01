@@ -11,17 +11,13 @@ import Environ = OSEnvironment.Environ;
 
 type ExecRequest = z.output<typeof Environ.Exec.Request>;
 
+type Spec = Environ.Stable.Spec | Environ.Ephemeral.Spec;
+
 /** Labels every environ's container: how its RID is read back, and how a node finds its own. */
 const ENVIRON_LABEL = 'quarry.os-environment.environ';
 
 /** A setup step (an environment's install) may take minutes the first time. */
 const SETUP_TIMEOUT_MS = 10 * 60_000;
-
-/** A probe answers while a user waits. */
-const EXEC_TIMEOUT_MS = 2 * 60_000;
-
-/** What the container runs: nothing, kept alive for execs. */
-const IDLE_COMMAND = ['sleep', 'infinity'];
 
 
 
@@ -38,37 +34,28 @@ export class EnvironRuntimeService {
 
 
 
-    // From nothing: a container left by a failed attempt is removed first. Fails, and removes it, if a setup step does.
+    // Kept alive for execs until stopped or removed.
     public async createStable(rid: Environ.Rid, spec: Environ.Stable.Spec): Promise<void> {
 
-        const name = Environ.getContainerName(rid);
-
-        await this.docker.remove(name);
-
-        await this.docker.run({
-            name,
-            image:    spec.image,
-            labels:   { [ENVIRON_LABEL]: rid },
-            user:     spec.user,
-            workdir:  spec.directory,
-            cpus:     spec.compute.cpuCores,
-            memoryMb: Environ.getMemoryMb(spec.compute),
-            env:      spec.env,
-            volumes:  spec.volumes,
-            command:  IDLE_COMMAND,
+        await this.createContainer(rid, spec, {
+            command:      ['sleep', 'infinity'],
+            removeOnExit: false,
         });
 
-        try {
-            await this.writeFiles(name, spec);
-            await this.runSetup(name, spec);
-        }
-        catch (error) {
-            await this.docker.remove(name);
-
-            throw error;
-        }
-
         this.log.info('Environ created', { rid, image: spec.image });
+    }
+
+
+
+    // Its lifetime is its main process: when the sleep ends, Docker stops and removes it, whoever forgot it.
+    public async createEphemeral(rid: Environ.Rid, spec: Environ.Ephemeral.Spec): Promise<void> {
+
+        await this.createContainer(rid, spec, {
+            command:      ['sleep', String(spec.lifetimeMinutes * 60)],
+            removeOnExit: true,
+        });
+
+        this.log.info('Ephemeral environ created', { rid, image: spec.image, lifetimeMinutes: spec.lifetimeMinutes });
     }
 
 
@@ -102,20 +89,54 @@ export class EnvironRuntimeService {
 
     public async exec(rid: Environ.Rid, request: ExecRequest): Promise<Environ.Exec.Result> {
 
-        const { command, stdin, env } = request;
+        const { command, stdin, env, timeoutSeconds } = request;
 
         return this.docker.exec(Environ.getContainerName(rid), command, {
             env,
             stdin,
-            timeoutMs: EXEC_TIMEOUT_MS,
+            timeoutMs: timeoutSeconds * 1000,
         });
+    }
+
+
+
+    // From nothing: a container left by a failed attempt is removed first. Fails, and removes it, if a setup step does.
+    private async createContainer(rid: Environ.Rid, spec: Spec, main: { command: string[]; removeOnExit: boolean }): Promise<void> {
+
+        const name = Environ.getContainerName(rid);
+
+        await this.docker.remove(name);
+
+        await this.docker.run({
+            name,
+            image:        spec.image,
+            labels:       { [ENVIRON_LABEL]: rid },
+            user:         spec.user,
+            workdir:      spec.directory,
+            cpus:         spec.compute.cpuCores,
+            memoryMb:     Environ.getMemoryMb(spec.compute),
+            env:          spec.env,
+            volumes:      spec.volumes,
+            command:      main.command,
+            removeOnExit: main.removeOnExit,
+        });
+
+        try {
+            await this.writeFiles(name, spec);
+            await this.runSetup(name, spec);
+        }
+        catch (error) {
+            await this.docker.remove(name);
+
+            throw error;
+        }
     }
 
 
 
     // Written into a scratch folder on this machine, copied in, then handed to the container's user: docker cp leaves
     // them root's.
-    private async writeFiles(name: string, spec: Environ.Stable.Spec): Promise<void> {
+    private async writeFiles(name: string, spec: Spec): Promise<void> {
 
         const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'quarry-environ-'));
 
@@ -138,7 +159,7 @@ export class EnvironRuntimeService {
 
 
 
-    private async runSetup(name: string, spec: Environ.Stable.Spec): Promise<void> {
+    private async runSetup(name: string, spec: Spec): Promise<void> {
         for (const command of spec.setup)
             await this.runStep(name, command);
     }

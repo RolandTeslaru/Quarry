@@ -25,6 +25,17 @@ export class EnvironRuntimeController {
         await this.environs.createStable(Environ.Rid.parse(rid), spec);
     }
 
+    @Post('ephemeral/:rid')
+    @HttpCode(204)
+    public async createEphemeral(
+        @Param('rid') rid: Environ.Rid,
+        @Body() body: OSEnvironment.NodeAPI.CreateEphemeral.Request,
+    ): Promise<void> {
+        const { spec } = OSEnvironment.NodeAPI.CreateEphemeral.Request.parse(body);
+
+        await this.environs.createEphemeral(Environ.Rid.parse(rid), spec);
+    }
+
     @Put(':rid/compute')
     @HttpCode(204)
     public async updateCompute(

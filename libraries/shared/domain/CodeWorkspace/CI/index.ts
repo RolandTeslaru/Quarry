@@ -1,4 +1,3 @@
-import * as CheckRunMod from "./CheckRun"
 import * as CheckMod    from "./Check"
 import * as ManifestMod from "./Manifest"
 import * as QueueMod    from "./queue"
@@ -11,7 +10,6 @@ import * as ApiMod      from "./api"
  * steps, then its recipes published. docs/design/code-workspaces/checks.md.
  */
 export namespace CI {
-    export import CheckRun = CheckRunMod.CheckRun
     export import Check    = CheckMod.Check
     export import Manifest = ManifestMod.Manifest
     export import Queue    = QueueMod.Queue

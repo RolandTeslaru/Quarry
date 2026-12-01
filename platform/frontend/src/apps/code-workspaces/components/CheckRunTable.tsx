@@ -10,14 +10,14 @@ import { CHECK_RUN_STATUSES, CHECK_STEP_STATUSES } from '../constants'
 import CI = CodeWorkspace.CI
 
 interface CheckRunTableProps {
-    checkRuns: CI.CheckRun[]
+    checkRuns: CI.Check.Run[]
 }
 
 /** A workspace's check runs, newest first; each row opens to its steps and their logs. */
 export function CheckRunTable({ checkRuns }: CheckRunTableProps) {
-    const [openRids, setOpenRids] = useState<Record<CI.CheckRun.Rid, true>>({})
+    const [openRids, setOpenRids] = useState<Record<CI.Check.Run.Rid, true>>({})
 
-    function toggle(rid: CI.CheckRun.Rid) {
+    function toggle(rid: CI.Check.Run.Rid) {
         setOpenRids(current => {
             const next = { ...current }
 
@@ -81,7 +81,7 @@ export function CheckRunTable({ checkRuns }: CheckRunTableProps) {
 }
 
 interface CheckRunStatusProps {
-    status: CI.CheckRun.Status
+    status: CI.Check.Run.Status
 }
 
 function CheckRunStatus({ status }: CheckRunStatusProps) {
@@ -96,7 +96,7 @@ function CheckRunStatus({ status }: CheckRunStatusProps) {
 }
 
 interface CheckRunStepsProps {
-    run: CI.CheckRun
+    run: CI.Check.Run
 }
 
 /** Each step: its status, how long it took, its exit code — and its output, opened on demand. */
@@ -135,7 +135,7 @@ function CheckRunSteps({ run }: CheckRunStepsProps) {
     )
 }
 
-function getRunDuration(run: CI.CheckRun): string {
+function getRunDuration(run: CI.Check.Run): string {
     if (!run.startedAt)
         return '—'
 
@@ -145,7 +145,7 @@ function getRunDuration(run: CI.CheckRun): string {
     return formatDuration(run.finishedAt.getTime() - run.startedAt.getTime())
 }
 
-function getStepDuration(step: CI.CheckRun.Step): string {
+function getStepDuration(step: CI.Check.Run.Step): string {
     if (!step.startedAt || !step.finishedAt)
         return step.status === 'running' ? 'running…' : ''
 

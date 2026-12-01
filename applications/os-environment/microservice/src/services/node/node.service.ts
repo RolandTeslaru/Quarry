@@ -72,6 +72,12 @@ export class NodeService {
 
 
 
+    public async createEphemeral(environ: Environ.Ephemeral, spec: Environ.Ephemeral.Spec): Promise<void> {
+        await OSEnvironment.NodeAPI.createEphemeral(await this.getClient(environ), environ.rid, { spec });
+    }
+
+
+
     public async updateCompute(environ: Environ.Stable, compute: Environ.Compute): Promise<void> {
         await OSEnvironment.NodeAPI.updateCompute(await this.getClient(environ), environ.rid, { compute });
     }
@@ -90,14 +96,20 @@ export class NodeService {
 
 
 
-    public async exec(environ: Environ.Stable, request: Environ.Exec.Request): Promise<Environ.Exec.Result> {
+    public async remove(environ: Environ): Promise<void> {
+        await OSEnvironment.NodeAPI.remove(await this.getClient(environ), environ.rid);
+    }
+
+
+
+    public async exec(environ: Environ, request: Environ.Exec.Request): Promise<Environ.Exec.Result> {
         return OSEnvironment.NodeAPI.exec(await this.getClient(environ), environ.rid, request);
     }
 
 
 
     // The environ's node's client: one per node, made again if it registered a new URL.
-    private async getClient(environ: Environ.Stable): Promise<AxiosInstance> {
+    private async getClient(environ: Environ): Promise<AxiosInstance> {
 
         const node     = await this.repository.get(SYSTEM, environ.nodeRid);
         const existing = this.clients[node.rid];

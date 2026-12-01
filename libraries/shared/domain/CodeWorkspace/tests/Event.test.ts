@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { Event } from "../Event"
-import { CheckRun } from "../CI/CheckRun"
+import { Run as CheckRun } from "../CI/Check/Run"
 import { Workspace } from "../Workspace"
 
 describe("CodeWorkspace.Event", () => {

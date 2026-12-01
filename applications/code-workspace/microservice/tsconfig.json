@@ -13,6 +13,9 @@
             "@quarry/forge-microservice": [
                 "../../forge/microservice/src/index.ts"
             ],
+            "@quarry/kubes-microservice": [
+                "../../kubes/microservice/src/index.ts"
+            ],
             "@quarry/platform-kernel/*": [
                 "../../../platform/kernel/*"
             ],

@@ -5,7 +5,6 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { CodeWorkspaceService } from '../code-workspace.service';
 
-import CI = CodeWorkspace.CI;
 import API = CodeWorkspace.API;
 const WorkspaceRidParam = new ZodPipe(CodeWorkspace.Rid);
 
@@ -56,24 +55,6 @@ export class CodeWorkspaceController {
     @HttpCode(200)
     async restartSession(@CurrentPrincipal() principal: Principal.User, @Param('rid', WorkspaceRidParam) rid: CodeWorkspace.Rid): Promise<API.RestartSession.Response> {
         return { url: await this.service.restartSession(principal, rid) };
-    }
-
-    @Get(':rid/check-runs')
-    async listCheckRuns(
-        @CurrentPrincipal() principal: Principal.User,
-        @Param('rid', WorkspaceRidParam) rid: CodeWorkspace.Rid,
-        @Query(new ZodPipe(CI.API.ListCheckRuns.Query)) query: CI.API.ListCheckRuns.Query,
-    ): Promise<CI.API.ListCheckRuns.Response> {
-        return this.service.ci.listCheckRuns(principal, rid, query);
-    }
-
-    @Get(':rid/check-runs/:checkRunRid')
-    async getCheckRun(
-        @CurrentPrincipal() principal: Principal.User,
-        @Param('rid', WorkspaceRidParam) rid: CodeWorkspace.Rid,
-        @Param('checkRunRid', new ZodPipe(CI.CheckRun.Rid)) checkRunRid: CI.CheckRun.Rid,
-    ): Promise<CI.API.GetCheckRun.Response> {
-        return { checkRun: await this.service.ci.getCheckRun(principal, rid, checkRunRid) };
     }
 
     @Get(':rid')

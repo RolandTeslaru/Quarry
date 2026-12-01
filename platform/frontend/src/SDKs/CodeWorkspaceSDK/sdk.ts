@@ -119,9 +119,9 @@ export namespace CodeWorkspaceSDK {
     export type State = {
         templates:  Record<CodeWorkspace.Template.Id, CodeWorkspace.Template>
         workspaces: Record<CodeWorkspace.Rid, CodeWorkspace>
-        checkRuns:  Record<CI.CheckRun.Rid, CI.CheckRun>
+        checkRuns:  Record<CI.Check.Run.Rid, CI.Check.Run>
         /** Each workspace's loaded check runs, newest first (order matters: a list), and the next page's cursor. */
-        checkRunHistory: Record<CodeWorkspace.Rid, { rids: CI.CheckRun.Rid[]; nextBefore: CI.CheckRun.Rid | null }>
+        checkRunHistory: Record<CodeWorkspace.Rid, { rids: CI.Check.Run.Rid[]; nextBefore: CI.Check.Run.Rid | null }>
         /** The workspace whose page is open (the route sets it); its check runs are followed live. */
         openWorkspaceRid: CodeWorkspace.Rid | null
     }
