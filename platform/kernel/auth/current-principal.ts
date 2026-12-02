@@ -34,11 +34,3 @@ export const FORGE_AGENT = Symbol.for('quarry.auth.forge-agent');
  * Agents run next to user code, so their token opens these routes only.
  */
 export const ForgeAgentOnly = () => SetMetadata(FORGE_AGENT, true);
-
-export const OS_ENVIRONMENT_NODE = Symbol.for('quarry.auth.os-environment-node');
-
-/**
- * OS Environment node-only route or controller: AuthGuard accepts the node token (OS_ENVIRONMENT_NODE_TOKEN) and
- * nothing else. Nodes run other services' containers, so their token opens these routes only.
- */
-export const OSEnvironmentNodeOnly = () => SetMetadata(OS_ENVIRONMENT_NODE, true);

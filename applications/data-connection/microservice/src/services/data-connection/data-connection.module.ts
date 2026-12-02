@@ -3,7 +3,7 @@ import { KeychainModule } from '@quarry/platform-kernel/services/Keychain/keycha
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { CatalogModule } from '@quarry/catalog-microservice';
 import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice';
-import { OSEnvironmentModule } from '@quarry/os-environment-microservice';
+import { KubesModule } from '@quarry/kubes-microservice';
 import { ConnectorService } from '../connector/connector.service';
 import { ProbeService } from '../probe/probe.service';
 import { SourceRepository } from '../source/source.repository';
@@ -21,7 +21,7 @@ import { DataConnectionService } from './data-connection.service';
  * Keychain's; its probes run in OS Environment's environs. Nothing of it is for other applications.
  */
 @Module({
-    imports:     [LibraryModule, KeychainModule, CatalogModule, CodeWorkspaceModule, OSEnvironmentModule],
+    imports:     [LibraryModule, KeychainModule, CatalogModule, CodeWorkspaceModule, KubesModule],
     controllers: [
         // /api/data-connection/sources/… for people
         DataConnectionController,

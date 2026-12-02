@@ -19,7 +19,6 @@
         "@quarry/code-workspace-microservice": "*",
         "@quarry/forge-microservice": "*",
         "@quarry/integrations": "*",
-        "@quarry/os-environment-microservice": "*",
         "@quarry/platform-kernel": "*",
         "@quarry/shared": "*",
         "kysely": "^0.28.9",

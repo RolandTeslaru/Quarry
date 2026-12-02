@@ -182,7 +182,7 @@ function getSleep(seconds: string): string[] {
 // Its one container, running `command`: ready once it accepts connections on `readinessPort`, if it has one.
 function getPodSpec(spec: Spec.Base, command: string[], readinessPort?: number): k8s.V1PodSpec {
 
-    const { image, resources, directory, env, volumes } = spec;
+    const { image, resources, directory, env, volumes, runAsUser } = spec;
 
     const mounts: k8s.V1VolumeMount[] = [{ name: WORK_VOLUME, mountPath: directory }];
 
@@ -201,6 +201,7 @@ function getPodSpec(spec: Spec.Base, command: string[], readinessPort?: number):
             resources:       { requests: getQuantities(resources.requests), limits: getQuantities(resources.limits) },
             volumeMounts:    mounts,
             securityContext: {
+                runAsUser,
                 allowPrivilegeEscalation: false,
                 capabilities:             { drop: ['ALL'], add: ['SETUID', 'SETGID'] },
             },

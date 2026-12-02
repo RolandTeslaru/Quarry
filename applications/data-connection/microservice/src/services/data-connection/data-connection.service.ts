@@ -1,7 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { DataConnection } from '@quarry/shared/domain';
-import { decryptCredential } from '@quarry/integrations/core/decrypt-credential';
-import { findDefinition } from '@quarry/integrations/definitions';
+import { Encryption } from '@quarry/shared/server/encryption';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ProbeService } from '../probe/probe.service';
 import { SourceService } from '../source/source.service';
@@ -33,8 +32,9 @@ export class DataConnectionService {
             throw new ForbiddenException('Only a running job gets a source\'s credential');
 
         const source     = await this.sources.require(principal, sourceRid);
-        const credential = await this.sources.credentialOf(DataConnection.ACCOUNT, source);
+        const encrypted  = await this.sources.credentialOf(DataConnection.ACCOUNT, source);
+        const credential = encrypted ? Encryption.decrypt(encrypted.blob) : null;
 
-        return { source, credential: decryptCredential(source, findDefinition(source.definitionId)!, credential) };
+        return { source, credential };
     }
 }

@@ -6,7 +6,6 @@ import { ForgeModule } from '@quarry/forge-microservice';
 import { KubesModule } from '@quarry/kubes-microservice';
 import { ExplorationModule } from '@quarry/lineage-explorer-microservice';
 import { OntologyModule } from '@quarry/ontology-microservice';
-import { OSEnvironmentModule } from '@quarry/os-environment-microservice';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { AuditController } from '@/services/Audit/controllers/http.controller';
 import { GrantsController } from '@/services/Gatekeeper/controllers/http.controller';
@@ -32,7 +31,6 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         IDEProxyModule,
         ExplorationModule,
         OntologyModule,
-        OSEnvironmentModule,
         KubesModule,
     ],
     controllers: [
