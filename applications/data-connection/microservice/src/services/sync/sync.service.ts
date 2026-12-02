@@ -4,7 +4,7 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
-import { DataConnectionDB } from '../data-connection/data-connection.db';
+import { DataConnectionDB } from '../../data-connection.db';
 import { SourceService } from '../source/source.service';
 import { ConnectorService } from '../connector/connector.service';
 import { validateSyncConfig } from './sync-definition';

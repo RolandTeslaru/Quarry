@@ -14,10 +14,10 @@ import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keych
 import { CatalogService } from '@quarry/catalog-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { DataConnectionService } from '@quarry/data-connection-microservice/services/data-connection/data-connection.service';
+import { DataConnectionService } from '@quarry/data-connection-microservice/data-connection.service';
 import { SourceService } from '@quarry/data-connection-microservice/services/source/source.service';
 import { SyncService } from '@quarry/data-connection-microservice/services/sync/sync.service';
-import { DataConnectionModule } from '@quarry/data-connection-microservice/services/data-connection/data-connection.module';
+import { DataConnectionModule } from '@quarry/data-connection-microservice/data-connection.module';
 
 /** The Postgres credential's values a source logs in with. Defaults: nothing listens there — fine unless something connects. */
 export interface PostgresLogin {

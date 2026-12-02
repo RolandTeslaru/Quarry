@@ -2,9 +2,9 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { DataConnection } from '@quarry/shared/domain';
 import { Encryption } from '@quarry/shared/server/encryption';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { ProbeService } from '../probe/probe.service';
-import { SourceService } from '../source/source.service';
-import { SyncService } from '../sync/sync.service';
+import { ProbeService } from './services/probe/probe.service';
+import { SourceService } from './services/source/source.service';
+import { SyncService } from './services/sync/sync.service';
 
 import API = DataConnection.API;
 
