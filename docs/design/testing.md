@@ -8,7 +8,7 @@ _Started 2026-10-27 with Forge. Before this, only `transforms-python` had tests 
 |---|---|---|---|
 | **Unit** | pure logic — plan helpers, schemas, small functions | none | next to the file: `src/**/*.test.ts` |
 | **Integration** | a service and its repository against a **real Postgres and Redis**: flows, conditional updates, constraints, row-level security | the test database | the package's `test/`, by service: `platform/server/test/forge/` |
-| **End to end** | several processes — server, ForgeAgent, Code Workspace worker — over HTTP, Redis and the socket | everything running | the repo root, `tests/e2e/` (not yet) |
+| **End to end** | the server with what it starts — Kubes pods — over HTTP, Redis and Kubernetes | everything running, Kubernetes on | a package's `test/e2e/` (`code-workspace/microservice/test/e2e/run-job.e2e.test.ts`) |
 
 Most of the value is in integration tests: Forge's correctness lives in SQL — `WHERE status IN (…) AND attempt = …`, unique keys, RLS policies — which a mocked repository wouldn't exercise. Mock only real external boundaries; Postgres and Redis aren't mocked.
 
@@ -26,11 +26,10 @@ Needs the dev Postgres and Redis (`npm run infra`). **Vitest** (5.0.4) with **un
 
 - **Database `quarry_test`** on the dev Postgres — dropped, created and migrated at the start of every run (`test/support/global-setup.ts`). The migrations are living files, so it's rebuilt rather than reused; a run takes a few seconds.
 - **Git root `$TMPDIR/quarry-test-git`** — Code Workspaces' bare repositories (`QUARRY_GIT_ROOT`), emptied at the start of every run; the dev ones (`.data/git`) are never touched.
-- **Redis database 15** — BullMQ's keys are per database, so test jobs never reach dev queues or a running ForgeAgent. Flushed at the start of every run. (Pub/sub isn't per database: a test's realtime events go to the dev Redis's channels, with random build RIDs nobody listens on.)
+- **Redis database 15** — BullMQ's keys are per database, so test jobs never reach the dev server's queues. Flushed at the start of every run. (Pub/sub isn't per database: a test's realtime events go to the dev Redis's channels, with random build RIDs nobody listens on.)
 - **The dev bucket (`S3_BUCKET`)** — Data Connection tests write a run's files under random dataset RIDs, as the worker would; `DataConnectionHarness.stop()` deletes every prefix it wrote.
-- **A throwaway database per run of `source-probes`** — `quarry_test_source_<random>` on the dev Postgres, the "external" system the worker connects to; created with its tables in `beforeAll`, dropped in `afterAll`.
 - **Each test makes its own data** — its own project, datasets and recipes — so tests don't depend on each other; files run one after another (one database).
-- `test/support/env.ts` points every test process at both before any module reads its env — and `CODE_WORKSPACE_WORKER_URL` at a closed port, so no test reaches a running Code Workspace worker.
+- `test/support/env.ts` points every test process at both before any module reads its env.
 - **Two runs at once** (two terminals, two agents) would drop each other's database: give one its own with `QUARRY_TEST_DATABASE=quarry_test_2 QUARRY_TEST_REDIS_DATABASE=14 QUARRY_TEST_GIT_ROOT=/tmp/quarry-test-git-2 npm test`.
 
 ## Writing integration tests
@@ -84,10 +83,9 @@ Data Connection's, checked the same way (each mutation failed only the tests nam
 | `test/data-connection/permissions` | as admin, editor, viewer, discoverer and no grant: seeing, opening and listing sources; probing them (test, explore, preview: 403 for a discoverer, 404 with no grant); creating sources and syncs (no dataset left behind when refused); listing syncs; run now; run history (403 for a discoverer, not an empty list). No grant always gets the same 404 as a source that doesn't exist |
 | `test/data-connection/credentials` | the credential handed only to someone with read on it (403 discover, 404 no grant), encrypted; a source can't name one its creator can't read; a run acting for someone who can't read it is refused and recorded failed, no transaction left open; neither the values nor the blob appear in any user-facing response (sources, syncs, runs, Keychain) |
 | `test/data-connection/events` | `data-connection:run:updated` on the source's channel, in order (running → succeeded / failed), across consecutive runs; failed and reaped runs notify whoever the run acted for (the sync's creator for a schedule); nothing for a refused start; each source's runs on its own channel |
-| `test/e2e/source-probes.e2e` | **a real Data Connection worker process** (request–reply over Redis) against a throwaway Postgres database: test passes, explore lists the tables across schemas, preview returns typed columns and rows, each probe audited; a missing table, a wrong password (424 with the reason, no password in it) and an unreachable host fail cleanly |
-| `test/e2e/forge-agent.e2e` | **a real ForgeAgent process** against the server over HTTP on a random port: a one-job build and a diamond run to the end in dependency order; canceling against a running agent (no canceled job turns succeeded); a late finish of a canceled job refused |
+| `test/e2e/run-job.e2e` (Code Workspaces) | **builds run for real**: the harness's server with `RunJobModule`, each job in a Kubes job from `quarry/code-workspace-runtime:dev`, its pod calling the server back on a fixed port (4799, set with `vi.hoisted` before Forge reads `FORGE_JOB_SERVER_URL`): a one-job build, inputs read from storage, outputs written as versions the next job reads, a missing transform failing its job, a diamond in dependency order, canceling against running jobs, a late finish of a canceled job dropped. The server's log is collected from the console for the runtimes' lines |
 
-The end-to-end file lives in the server package for now (it drives the server and spawns `applications/forge/agent`); it moves to `tests/e2e/` at the root when more packages take part. It boots the agent with ts-node (~3 s) and was stable over repeated runs.
+It needs Kubernetes on and the runtime image built (`npm run build:code-workspace-runtime`): 7 tests in about a minute.
 
 **What the tests found** (fixed when written):
 
@@ -103,7 +101,6 @@ The end-to-end file lives in the server package for now (it drives the server an
 ## Next
 
 - The realtime gateway's authorization through a real socket (a build's channel for members who can and can't see it).
-- End to end with compute, once ForgeAgents run containers: committed outputs, inputs pinned at claim.
 - Catalog uploads and the Library — untested so far.
 - Data Connection: a real sync run end to end (the worker copying with DuckDB to the bucket, then complete).
 - CI: Testcontainers (throwaway Postgres and Redis per run) instead of the dev ones.

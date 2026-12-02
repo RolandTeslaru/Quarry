@@ -1,6 +1,6 @@
 # Forge — Builds
 
-_Draft, 2026-10-25. **Built 2026-10-26–27**: publishing recipes; initializing, listing and canceling manual builds; delivery (since 2026-10-28 a durable queue), the ForgeAgent API and a ForgeAgent scaffold that starts and finishes jobs without compute ([§8](#8-what-runs-today)). Nothing runs a job yet — the ForgeAgent, the relay and finishing jobs are planned (marked below). Split from [transforms.md](transforms.md) §5. Related: what a build writes, [catalog.md](catalog.md); permissions, [gatekeeper.md](gatekeeper.md); queues, [jobs.md](jobs.md). Foundry background: its [Builds](https://www.palantir.com/docs/foundry/data-integration/builds/) docs._
+_Draft, 2026-10-25. **Built 2026-10-26–27**: publishing recipes; initializing, listing and canceling manual builds; delivery (since 2026-10-28 a durable queue), the ForgeAgent API and a ForgeAgent scaffold that starts and finishes jobs without compute ([§8](#8-what-runs-today)). Nothing runs a job yet — the ForgeAgent, the relay and finishing jobs are planned (marked below). **Since 2026-12-02** the server runs jobs itself: `RunJobProcessor` in Kubes jobs ([kubes.md](kubes.md)); the ForgeAgent, its API and its token are gone (§2). Split from [transforms.md](transforms.md) §5. Related: what a build writes, [catalog.md](catalog.md); permissions, [gatekeeper.md](gatekeeper.md); queues, [jobs.md](jobs.md). Foundry background: its [Builds](https://www.palantir.com/docs/foundry/data-integration/builds/) docs._
 
 **Forge** computes new versions of datasets. It's a platform service like Catalog, not part of Code Workspaces: **producers** (a workspace's checks, later Pipeline Builder and syncs) publish **recipes**; anything can start a **build** of them (a Build button, Data Lineage, a schedule). The name is a noun only — what it does is **build**: "built 2 hours ago", never "forged".
 
@@ -15,7 +15,7 @@ _Draft, 2026-10-25. **Built 2026-10-26–27**: publishing recipes; initializing,
 None is a library resource. Shared types: `Forge.Recipe`, `Forge.Build` (with `Forge.Build.Plan`), `Forge.Job`, `Forge.API` in `@quarry/shared/domain`; branches are `Foundations.Branch`.
 
 - **Producers publish, builds run.** A Code Workspace publishes one recipe per transform on every commit (checks), per branch; Pipeline Builder will publish one per pipeline on deploy. Clicking Build or a schedule firing never publishes — it runs the current recipe.
-- **Runtimes run jobs.** One per kind of producer — `code-workspace` (built first), later `data-connection` and `pipeline` — each the application's own, in its own image. A recipe's `runtime` names its runtime (`type`) and holds what that runtime needs (for a workspace: the commit and the transform). The ForgeAgent starts the runtime's image and speaks the same protocol to every runtime; Forge itself only plans, pins, locks, commits and aborts, and knows no runtime's details ([forge-runtimes.md](forge-runtimes.md)).
+- **Runtimes run jobs.** One per kind of producer — `code-workspace` and `holocron` — each the application's own, in its own image. A recipe's `runtime` names its runtime (`type`) and holds what that runtime needs (for a workspace: the commit and the transform). `RunJobProcessor` starts the runtime's image and speaks the same protocol to every runtime; Forge itself only plans, pins, locks, commits and aborts, and knows no runtime's details ([forge-runtimes.md](forge-runtimes.md)).
 - **One producer per dataset per branch.** A dataset has at most one *current* recipe on a branch; many over time (history), different ones on different branches.
 - **The plan** is the build's graph, as an adjacency list over recipes: `{ roots, children }`. A recipe is a child of every recipe in the build whose output it reads; roots wait for nothing. Made by `Forge.Build.Plan.create(recipes)`, which refuses a cycle (`Plan.CycleError`); fixed when the build is created.
 - **What a failure does** is the build's `failureStrategy` (`Forge.Build.FailureStrategy`). `jobRetryCount` (default 0): how many more attempts a failed job gets, as `attempt + 1`, before it fails. `onJobFailure`, once it has failed: `cancel-descendants`, the default — only the jobs needing the failed job's outputs, directly or further down; independent branches run on, and the build fails once they've finished — or `cancel-build`, everything still unfinished at once.
@@ -33,8 +33,8 @@ job     waiting ──▶ queued ──▶ running ──▶ succeeded | failed
            └───────────┴────────────┴──▶ canceled
 
         waiting     parents not finished (the default)
-        queued      may run now: its message is on its way to an agent with a free slot (the outbox, then Redis)
-        running     an agent took it; its container runs
+        queued      may run now: its message is on its way to a free job slot (the outbox, then Redis)
+        running     the server took it; its pod runs
         canceled    stopped before finishing: the build was canceled, or a job it needed failed (any job, with cancel-build)
 
         Whether a queued job's message is in Redis yet is the durable queue's business
@@ -44,7 +44,7 @@ job     waiting ──▶ queued ──▶ running ──▶ succeeded | failed
 
 ## 2. Components
 
-The **server orchestrates** — it decides what runs when. **ForgeAgents execute** — one per machine, starting and watching that machine's containers. **Each job runs in its own container**, which does the compute. In between, the **job table** in Postgres and a **queue** in Redis carry "run this job".
+The **server orchestrates and runs** — it decides what runs when, and `RunJobProcessor` (Forge's `services/run-job/`, since 2026-12-02) takes each job and runs it in a **Kubes job** ([kubes.md](kubes.md)): one pod on Kubernetes, which does the compute. In between, the **job table** in Postgres and a **queue** in Redis carry "run this job".
 
 **Delivery is a durable queue** ([durable-queues.md](durable-queues.md); moved onto it 2026-10-28). The server decides a job may run by setting it `queued`, and **in the same transaction adds its message** (`run job X, attempt N`) to the platform's outbox, `foundations.outbox` — the dual write between Postgres and Redis can't split: a commit has its message, a rollback has none. After the commit `relay()` sends it to BullMQ (`forge.run-job`, job id `<rid>_<attempt>`) — the fast path, best effort. Every minute the server's **outbox sweep** (`durable.sweep.outbox`) sends again what wasn't sent, or was sent over 2 minutes ago and never acked — Redis runs without persistence, so a restart loses its messages; a message still there has the same job id and is ignored. The message is **acked** (deleted from the outbox) in the transaction that **starts** the job — `claim` moves it `queued → running` once per attempt, so a duplicate message gets a 409 — or that **cancels** it (a canceled or failed build). Postgres stays the source of truth; Redis only delivers.
 
@@ -63,38 +63,27 @@ flowchart TB
     relay -- "run job X" --> redis[("Redis · BullMQ<br/>forge.run-job")]
     redis --> agent
 
-    subgraph machine["Each compute machine"]
-        agent["ForgeAgent<br/>slots · start · heartbeat · logs · finish"]
-        agent -- "docker run" --> c1["job container"]
-        agent --> c2["job container"]
+    subgraph machine["The server and its cluster"]
+        agent["RunJobProcessor<br/>slots · claim · heartbeat · logs · finish"]
+        agent -- "Kubes job" --> c1["job pod"]
+        agent --> c2["job pod"]
     end
 
-    agent -- "start · heartbeat · finish (ForgeAgent API)" --> api
+    agent -- "claim · heartbeat · finish, in process" --> api
     c1 -- "code (Git) · inputs · output files<br/>scoped token" --> api
     api -- "transactions" --> catalog[("Catalog<br/>datasets, object storage")]
 ```
 
 | Component | Does | How many |
 |---|---|---|
-| **Server** — `ForgeService`, `JobService` | `ForgeService`: creates builds (collect the plan, validate, open the outputs' transactions, persist), lists and cancels them, and finishes jobs — which advances the build (commit the job's outputs, schedule the children now ready, relay them; on a failure, schedule another attempt while its failure strategy allows, else cancel what it says). `JobService`: a job's claim and heartbeats (ForgeAgents) and what its runtime asks for while it runs (signed URLs, registering files). and the silent-jobs sweep: running jobs with no heartbeat for 2 minutes, finished as failed | the Forge service |
+| **Server** — `ForgeService`, `JobService` | `ForgeService`: creates builds (collect the plan, validate, open the outputs' transactions, persist), lists and cancels them, and finishes jobs — which advances the build (commit the job's outputs, schedule the children now ready, relay them; on a failure, schedule another attempt while its failure strategy allows, else cancel what it says). `JobService`: a job's claim and heartbeats (`RunJobProcessor`) and what its runtime asks for while it runs (signed URLs, registering files). and the silent-jobs sweep: running jobs with no heartbeat for 2 minutes, finished as failed | the Forge service |
 | **Delivery** — the durable queue `Forge.DurableQueue.RunJob` | A queued job's message is added to `foundations.outbox` with the change that queues it, relayed to BullMQ (job id `<rid>_<attempt>`) after the commit and by the platform's every-minute sweep, and acked when the job starts or its build ends — [durable-queues.md](durable-queues.md) | — |
-| **Queue** — BullMQ on Redis | Delivers "run job X" to one agent: one queue, `forge.run-job` | — |
-| **ForgeAgent** | Takes a job when it has a free slot, calls `claim`, starts the image of the runtime its recipe names (`recipe.runtime.type`) with the recipe's compute, sends it the job, heartbeats, streams logs, waits for the exit, calls `finish`; kills the container on cancel. Never moves data | one per machine |
-| **Job container** | The runtime, as its main process — for `code-workspace`: fetches the code at the commit, reads the inputs, runs the function, uploads and registers the output files, exits 0 or 1 | one per job, removed after |
+| **Queue** — BullMQ on Redis | Delivers "run job X" to the server's `RunJobProcessor`: one queue, `forge.run-job` | — |
+| **`RunJobProcessor`** | Takes a job when it has a free slot (`FORGE_JOB_SLOTS`), calls `claimJob`, creates a Kubes job from the image of the runtime its recipe names (`recipe.runtime.type`) with the recipe's compute, execs the runtime and sends it the job, heartbeats, logs its lines, calls `finishJob`; deletes the pod on cancel. Never moves data | in the server |
+| **Job pod** | The runtime, exec'd into it — for `code-workspace`: fetches the code at the commit, reads the inputs, runs the function, uploads and registers the output files, exits 0 or 1 | one per job, removed after |
 | **Catalog** | Datasets, their transactions and files — what jobs read and write | — |
 
-**Why an agent per machine.** The agent doesn't compute; it stands in for a machine, the way Jenkins and Buildkite agents or Kubernetes' kubelet do. With plain Docker, containers run on the machine whose Docker daemon starts them, and Docker's API should stay local (exposed over the network it's root on the host). Each agent pulls a job only when its machine has room, so the queue does the placing — no central scheduler. Start with one machine; add machines (each with its agent) when one isn't enough. With Kubernetes, one or two agents submit Kubernetes Jobs and the cluster places them; nothing else changes.
-
-**The ForgeAgent API** — built. ForgeAgents never connect to Postgres; only the server does (AGENTS.md). They talk to Forge on the server (`QUARRY_SERVER_URL`) through their own API, meant for ForgeAgents only: `/api/forge-agent/…`, contract `Forge.API.Agent` in `@quarry/shared`, `ForgeAgentController` in Forge (`services/job/controllers/agent-http.controller.ts`) — claim and heartbeat go to `JobService`, finish to `ForgeService`. The agent's side is `ForgeMicroserviceAPIClient` (`applications/forge/agent/src/clients/`).
-
-| Endpoint | What |
-|---|---|
-| `POST /api/forge-agent/jobs/:rid/claim` | claim the job (`queued` → `running`, once per attempt; its message acked), pin its inputs; returns the job, its recipe and the job's token |
-| `POST /api/forge-agent/jobs/:rid/heartbeat` | still running; the reply says carry on or stop |
-| `POST /api/forge-agent/jobs/:rid/finish` | succeeded or failed (with a message); 409 unless this attempt is the one running |
-
-It's authenticated with the **ForgeAgent token** (`FORGE_AGENT_TOKEN`, checked by `AuthGuard` on `@ForgeAgentOnly()` routes), separate from the internal service token the other workers use, and accepted on these routes only: agents run on machines next to user code, so what a leaked agent token can do is limited to claiming, heartbeating and finishing jobs. Why not let agents use the database directly: a database credential on every compute host would expose everything if a container escaped; agents would eat Postgres connections; every migration would have to reach every machine. The industry went the same way — Kubernetes' kubelets talk only to the API server, never etcd; Airflow 3 moved task execution from direct metadata-database access to a Task Execution API; CI runners talk to their controller's API.
-
+**Why the server runs jobs itself (since 2026-12-02).** Until then a ForgeAgent per machine pulled jobs and ran them with `docker run`, talking to Forge over its own API (`/api/forge-agent/…`, a token of its own). Kubernetes is that layer now: the cluster places pods and runs them on whichever node has room, so the agent had nothing left to do. `RunJobProcessor` claims, heartbeats and finishes through `ForgeService` in the server's process (`claimJob` and `finishJob` return null when the attempt isn't the one to claim or finish; `heartbeatJob` returns whether it's still running), and the runtime keeps talking to the server over HTTP with the job's token, as before. The agent's API, token and process are deleted.
 
 ## 3. Schema
 
@@ -197,45 +186,43 @@ sequenceDiagram
     participant PG as Postgres
     participant R as Durable queue (outbox + relay)
     participant Q as Redis (BullMQ)
-    participant A as ForgeAgent
-    participant C as Job container
+    participant A as RunJobProcessor
+    participant C as Job pod
 
     S->>PG: build + jobs · roots queued · their messages in the outbox (one transaction)
     S->>R: relay (after the commit)
     R->>Q: run job A (id A_1)
     R->>PG: outbox: A_1 sent
     Q->>A: job A (when a slot is free)
-    A->>S: claim A
+    A->>S: claimJob A
     S->>PG: pin inputs · A running · A_1 acked (one transaction)
     S-->>A: the job (pinned inputs, output transactions) · its recipe · the job's token
-    A->>C: docker run (image, cpu, memory, token)
-    loop every 30 s
-        A->>S: heartbeat A
-        S-->>A: carry on (or stop, if canceled)
+    A->>C: Kubes job (image, cpu, memory), the runtime exec'd: run (job, token)
+    loop every 10 s
+        A->>S: heartbeatJob A
+        S-->>A: still running (or not, if canceled)
     end
     C->>S: fetch code · signed input URLs · signed output URLs · register output files
-    C-->>A: exit 0
-    A->>S: finish A succeeded
+    C-->>A: response succeeded
+    A->>S: finishJob A succeeded
     S->>PG: A succeeded · its outputs committed (Catalog) · ready children queued · their messages added
     S->>R: relay (after the commit)
     Note over R,Q: B and C are delivered, and so on until every job is done
 ```
 
-**Claiming** (`POST /api/forge-agent/jobs/:rid/claim`, `JobService.claimJob`): first each input is pinned to its dataset's newest committed version (Catalog's `get`, its `lastSequence`) — for an input built in this build, the version its parent just committed. Then `ForgeRepository.claimJob` records the pins in the job's `inputs` and moves it to `running` — accepted once per attempt, from `queued` (`UPDATE … SET status = 'running' WHERE rid = … AND attempt = … AND status = 'queued'`) — and withdraws its message in the same transaction: `running` is what decides ownership, so a duplicate message gets a 409. The reply is the job, its recipe and the job's token: a user token for the build's starter (`via: 'forge-job'`), minted by the main server (`IdentityClient.mintUserToken`).
+**Claiming** (`ForgeService.claimJob`): first each input is pinned to its dataset's newest committed version (Catalog's `get`, its `lastSequence`) — for an input built in this build, the version its parent just committed. Then `ForgeRepository.claimJob` records the pins in the job's `inputs` and moves it to `running` — accepted once per attempt, from `queued` (`UPDATE … SET status = 'running' WHERE rid = … AND attempt = … AND status = 'queued'`) — and withdraws its message in the same transaction: `running` is what decides ownership, so a duplicate message gets `null`. The reply is the job, its recipe and the job's token: a user token for the build's starter (`via: 'forge-job'`), minted by the main server (`IdentityClient.mintUserToken`).
 
-**Finishing** (`POST /api/forge-agent/jobs/:rid/finish`, `ForgeService.finishJob`). `ForgeRepository.finishJob`, in one database transaction — Forge's; the outputs' commit is a call to Catalog inside it (§8): the build is locked (`lockForJob`), then the job records its outcome — a 409 unless this attempt is the one running (another attempt's, or its build canceled meanwhile).
+**Finishing** (`ForgeService.finishJob`). `ForgeRepository.finishJob`, in one database transaction — Forge's; the outputs' commit is a call to Catalog inside it (§8): the build is locked (`lockForJob`), then the job records its outcome — `null` unless this attempt is the one running (another attempt's, or its build canceled meanwhile).
 
 - **succeeded** — all the job's output transactions are committed together (Catalog's `commitTransactions`: a job's outputs update together or not at all), then `queueReadyChildren`: `Forge.Build.Plan.getReadyChildren(plan, job, succeeded)` → each child whose parents have all succeeded goes `waiting → queued` (a conditional update, so two parents finishing at once queue it once) and its message is added, relayed after the commit; nothing left unfinished → build `succeeded`.
 - **failed, with an attempt left** (`attempt ≤ failureStrategy.jobRetryCount`) — the job goes back to `queued` as `attempt + 1`: its failure kept as the last one, its inputs pinned again when it's claimed, its outputs still locked for it, and its message added with a new BullMQ id (`<rid>_<attempt>`). The new attempt's runtime opens its own transactions; the failed one's runtime aborted what it wrote, or its leases lapse. No event: the job hasn't failed.
 - **failed, no attempt left** — the job is `failed`. After the commit its transactions are aborted, and `cancelForFailure` cancels what the build's `failureStrategy.onJobFailure` says — `cancel-descendants`: the unfinished jobs among `Plan.getDescendants(plan, job)`; `cancel-build`: every unfinished job — withdrawing their messages; nothing left unfinished → build `failed`. Then the canceled jobs' transactions are aborted.
 
-**Silent jobs** (`@Sweep(Forge.Sweep.SilentJobs.Definition)`, `ForgeService.sweepSilentJobs`, every minute — [jobs.md](jobs.md) §4). A ForgeAgent heartbeats every 10 s; a `running` job with no heartbeat for 2 minutes has lost its agent, and is finished as failed ("Its ForgeAgent stopped reporting for 2 minutes"), through the same path: retried or failed. Nothing is swept in the server's first 2 minutes, since heartbeats can't be recorded while it's down. An attempt that finished meanwhile is left as it is. If its agent was alive after all, its next heartbeat for the old attempt gets `stop`, which kills the container, and its late `finish` a 409.
+**Silent jobs** (`@Sweep(Forge.Sweep.SilentJobs.Definition)`, `ForgeService.sweepSilentJobs`, every minute — [jobs.md](jobs.md) §4). `RunJobProcessor` heartbeats every 10 s; a `running` job with no heartbeat for 2 minutes has lost its runner (the server restarted mid-job), and is finished as failed ("Its ForgeAgent stopped reporting for 2 minutes", the message not yet renamed), through the same path: retried or failed. Nothing is swept in the server's first 2 minutes, since heartbeats can't be recorded while it's down. An attempt that finished meanwhile is left as it is. If its runner was alive after all, its next heartbeat for the old attempt says it isn't running, which deletes the pod, and its late `finish` gets `null`.
 
-**Canceling** (`ForgeService.cancelBuild`): needs write on every target (asserted first — under RLS alone a viewer's cancel would match no rows). **Mark first**: the build and its unfinished jobs go `canceled` (their messages withdrawn), then their transactions are aborted — in that order so a running job can't still finish once its outputs are being released (finish needs the job `running`; a late one gets 409, which the agent takes as "canceled while it ran"). `cancelForFailure` does the same. A running job's next heartbeat reply says stop and the agent kills its container.
+**Canceling** (`ForgeService.cancelBuild`): needs write on every target (asserted first — under RLS alone a viewer's cancel would match no rows). **Mark first**: the build and its unfinished jobs go `canceled` (their messages withdrawn), then their transactions are aborted — in that order so a running job can't still finish once its outputs are being released (finish needs the job `running`; a late one gets `null`, which the runner takes as "canceled while it ran"). `cancelForFailure` does the same. A running job's next heartbeat says it isn't running, and the runner deletes its pod.
 
-**Reaping** — planned: a `running` job not heard from in about 2 minutes is treated as failed (its agent died).
-
-The data never passes through the server's orchestration or the agent: the container registers its files on the open transactions; `finish` only commits them; a child reads its parents' outputs because its inputs are pinned to the newest committed versions when it starts.
+The data never passes through the server's orchestration or its runner: the job's pod registers its files on the open transactions; `finish` only commits them; a child reads its parents' outputs because its inputs are pinned to the newest committed versions when it starts.
 
 ### A job's state, and what each crash leaves — planned
 
@@ -248,13 +235,13 @@ stateDiagram-v2
     [*] --> waiting: server · initializeBuild (not a root)
     [*] --> queued: server · initializeBuild (a root)
     waiting --> queued: server · last parent's finish
-    queued --> running: agent's start (pins inputs) · message acked
-    running --> succeeded: agent's finish (commit outputs)
+    queued --> running: claim (pins inputs) · message acked
+    running --> succeeded: finish (commit outputs)
     running --> queued: finish failed or silent · retry left · attempt + 1
     running --> failed: finish failed or silent · no retry left
     waiting --> canceled: cancel or a parent failed
     queued --> canceled: cancel · message acked
-    running --> canceled: cancel · heartbeat reply says stop
+    running --> canceled: cancel · the next heartbeat deletes the pod
     succeeded --> [*]
     failed --> [*]
     canceled --> [*]
@@ -264,63 +251,34 @@ stateDiagram-v2
 |---|---|---|---|
 | server, before `initializeBuild` commits | nothing | nothing | the request failed; its open transactions are aborted |
 | server, after the commit, before relaying | `queued`, its message unsent | nothing | the outbox sweep sends it within a minute |
-| server, after sending, before marking the message sent | `queued`, its message unsent | `rid_attempt` | an agent starts it; the sweep's resend is ignored (same id) |
+| server, after sending, before marking the message sent | `queued`, its message unsent | `rid_attempt` | the runner claims it; the sweep's resend is ignored (same id) |
 | Redis loses the message — any Redis restart, as it has no persistence | `queued`, its message sent, not acked | nothing | the sweep sends again a message unacked for over 2 minutes |
-| agent, after `claim`, while the container runs | `running` | done | heartbeats stop → the silent-jobs sweep: retry (`attempt + 1`, `queued`) or `failed` |
-| the container (non-zero exit, out of memory) | `running` | done | the agent reports `finish(failed)` → retry or `failed` |
-| agent, after the container exited, before `finish` arrives | `running` | done | the agent retries `finish` when it can; if it died, the silent-jobs sweep fails or retries the job — the outputs stay uncommitted |
-| server, during `finish` | `running` (rolled back) | done | the agent retries `finish`; the rollback left the attempt running, so it's accepted |
-| a stale agent's late `finish`, after a retry began | `running`, a newer `attempt` | — | rejected: `claim` and `finish` only count for the current attempt (the fencing token) |
+| server, after `claim`, while the pod runs | `running` | done | heartbeats stop → the silent-jobs sweep: retry (`attempt + 1`, `queued`) or `failed`; the pod stays until its lifetime ends |
+| the runtime (non-zero exit, out of memory, no image) | `running` | done | the runner finishes it `failed` → retry or `failed` |
+| server, after the runtime answered, before `finish` commits | `running` | done | the silent-jobs sweep fails or retries the job — the outputs stay uncommitted |
+| a stale runner's late `finish`, after a retry began | `running`, a newer `attempt` | — | rejected: `claim` and `finish` only count for the current attempt (the fencing token) |
 
 `attempt` counts executions, not deliveries: only a retry raises it. Duplicate sends and refused duplicate messages leave it alone.
 
 **Lock order: the build, then its jobs.** Every transaction that changes both (`finishJob`, `cancelForFailure`, `cancelBuild`) locks the build row (`BuildRepository.lock` / `lockForJob`, `SELECT … FOR UPDATE`, which return the build) before touching any job row. In mixed orders, a cancel racing the agent finishing a build's last job deadlocks (Postgres aborts one, 40P01 → a 500); in one order one waits for the other, and the loser gets its 409.
 
 
-## 5. ForgeAgents and job containers — planned
+## 5. Running jobs — built (2026-12-02)
 
-Runtimes, the job token, reading and writing data: [forge-runtimes.md](forge-runtimes.md) (design, 2026-10-29) — it supersedes this section where they differ.
+Runtimes, the job token, reading and writing data: [forge-runtimes.md](forge-runtimes.md). Pods, sleeping, volumes: [kubes.md](kubes.md). Until 2026-12-02 a ForgeAgent per machine did this with `docker run`; the server does it now.
 
-### Which agent runs a job
+**Taking a job.** `RunJobProcessor` (`services/run-job/`, in `RunJobModule`, which only the server imports) consumes `forge.run-job` with `FORGE_JOB_SLOTS` jobs at once (2 by default). Placement is Kubernetes': a pod waits for a node with room for its `requests` (half a core, half a GB), and its `limits` are the recipe's `compute`. GPU or big-memory jobs would get a node selector from the recipe; not planned yet.
 
-Every machine does the same work — "pull this image, run it with these limits" — so all agents share the one queue. **Load balancing is pull-based**: each agent has **slots** (a fixed concurrency to start, resource-aware later) and pulls a job only when one is free — busy machines stop taking work, idle ones take more. Different kinds of machine (GPU, big memory) would get their own queues, picked from the recipe's `compute`; not planned yet. (Spark is another layer: it spreads one job's work across machines; Forge spreads jobs.)
+**One attempt**, in `handle`:
 
-### Handing a job to its container
+1. `forge.claimJob(rid, attempt)`; `null` (not waiting to be claimed: a duplicate message, a canceled build) → `skipped`.
+2. A Kubes job from `Forge.Runtime.getJobSpec(recipe, FORGE_RUNTIME_TAG, FORGE_JOB_SERVER_URL)`: the runtime's image, the recipe's compute, the type's cache volume at `/cache`, `QUARRY_SERVER_URL` as the pod reaches the server.
+3. The runtime exec'd and streamed: on `ready` the `Run` request (job, recipe, token, last job) goes to its stdin; `log` lines go to the server's log with the job's RID; its `response` is the outcome. An `error` line, or the stream ending without an answer, throws.
+4. Meanwhile `forge.heartbeatJob` every 10 s; once the job isn't running (canceled), its pod is deleted.
+5. Anything that threw (no image, no room, a broken line) is the attempt's `failed` outcome, with its message: the one catch.
+6. The pod is deleted; `forge.finishJob(rid, { attempt, status, failure })`; `null` (canceled while it ran) → `skipped`.
 
-Instructions and a token, never data:
-
-```
-docker run
-  --cpus 1 --memory 4g                                  ← the recipe's compute
-  -e QUARRY_SERVER_URL=…  -e QUARRY_TOKEN=…             ← short-lived, scoped to this job
-  -e QUARRY_JOB_RID=ri.forge.main.job.…
-  -v /tmp/forge/<job>/claim.json:/job/claim.json:ro     ← what `claim` returned
-  <the environment image for the recipe>
-  python -m quarry.transforms.run /job/claim.json
-```
-
-The container: (1) fetches the code at the recipe's commit over Git; (2) imports the pipeline, finds the transform, and checks its `Input` / `Output` refs resolve to exactly the recipe's datasets — a path renamed or moved since checks **fails the job** ("push again") rather than reading the wrong data; refs written as RIDs never drift; (3) reads the inputs at their pinned versions; (4) runs the function; (5) uploads the output files and registers them on their transactions; (6) exits 0, or 1 with the error printed.
-
-### Knowing a job finished
-
-The agent waits on the container (`docker wait`):
-
-| Outcome | Agent |
-|---|---|
-| exit 0 | `finish(succeeded)` |
-| non-zero | `finish(failed, message)` — from the last log lines; `State.OOMKilled` tells "out of memory" (137) from a crash |
-| past the maximum run time | kills the container, reports a timeout |
-| canceled (the heartbeat reply says stop) | `docker stop` (SIGTERM, then SIGKILL after a grace period), reports it canceled |
-| the agent itself dies | nothing — heartbeats stop and the silent-jobs sweep retries or fails the job |
-
-Then it archives the logs, removes the container and frees the slot. What happens next is the server's call.
-
-### Heartbeats and logs
-
-The industry's usual answer to "a worker died without saying so" (Airflow's zombie tasks, Spark's executor heartbeats, Temporal's heartbeat timeouts, Kubernetes' node leases) and to job logs (Airflow's remote logging, Foundry's live logs):
-
-- **Heartbeat** — about every 30 s while the container runs: `POST /api/forge-agent/jobs/:rid/heartbeat` sets `heartbeat_at = now()`. One tiny write per running job per 30 s; not indexed, so a HOT update. The reply carries cancellation. Same as `sync_run.heartbeat_at` today.
-- **Logs** — the job writes to stdout; the agent streams it while it runs (live in the Builds app) and archives it to object storage (`log_key`) when the container exits. Postgres holds only where it is.
+**Logs** go to the server's log only; archiving them (`log_key`) and showing them live in the Builds app are still to do.
 
 ### Environments
 
@@ -366,7 +324,7 @@ The dataset viewer then shows, as in Foundry's About panel: **Updated … by** t
 
 ## 8. What runs today
 
-The Forge service, `applications/forge/server` (architecture-split.md, phase 3). A build runs end to end: ForgeAgents claim its jobs, their runtimes read and write through signed URLs, finishing advances it ([forge-runtimes.md](forge-runtimes.md)).
+The Forge service, `applications/forge/server` (architecture-split.md, phase 3). A build runs end to end: `RunJobProcessor` claims its jobs and runs them in Kubes jobs, their runtimes read and write through signed URLs, finishing advances it ([forge-runtimes.md](forge-runtimes.md)).
 
 | Endpoint | Audience | What |
 |---|---|---|
@@ -379,7 +337,6 @@ The Forge service, `applications/forge/server` (architecture-split.md, phase 3).
 | `GET /api/forge/jobs/:rid/signed-input-urls` | the job's runtime (`Forge.API.Runtime`, the job's token) | Each pinned input's files as signed read URLs (Catalog's `getSignedReadUrls`) |
 | `POST /api/forge/jobs/:rid/outputs/:datasetRid/signed-url` | the job's runtime | A signed URL to PUT one output file (`getSignedWriteUrl`) |
 | `POST /api/forge/jobs/:rid/outputs/:datasetRid/files` | the job's runtime | Registers an uploaded file on the output's open transaction (`registerFile`) |
-| `/api/forge-agent/jobs/:rid/{claim,heartbeat,finish}` | ForgeAgents (`Forge.API.Agent`, the agent token) | §2 |
 | `ForgeService.getBuild` (injected) | the realtime gateway | The build, as the socket's user |
 
 The `/api/forge/…` routes are Forge's controllers, on the server; the runtime's three need the job running and one of its outputs (409 / 404 otherwise), and Catalog checks read or write on the dataset as the job's user.
@@ -392,13 +349,13 @@ Publishing has no endpoint: producers in other applications — Code Workspaces'
 
 | Concept | Service | Controllers |
 |---|---|---|
-| `forge/` — builds | `ForgeService`: `initializeBuild`, `listBuilds`, `getBuild`, `cancelBuild`, `finishJob`; `publishRecipes` for other applications. `AGENT` (`Principal.SELF('forge.agent')`) is who ForgeAgents act as | `controllers/http.controller.ts` — `ForgeController` (users: builds, `recipes/current`) |
-| `job/` — jobs | `JobService`: `getJob`, `claimJob`, `heartbeatJob`, `getSignedInputUrls`, `getSignedOutputUrl`, `registerOutputFile` | `http.controller.ts` — `JobController` (users); `runtime-http.controller.ts` — `JobRuntimeController` (`Forge.API.Runtime`); `agent-http.controller.ts` — `ForgeAgentController` (`@ForgeAgentOnly`; finish goes to `ForgeService`) |
+| `forge/` — builds | `ForgeService`: `initializeBuild`, `listBuilds`, `getBuild`, `cancelBuild`, `finishJob`; `publishRecipes` for other applications. `claimJob`, `heartbeatJob` for `RunJobProcessor`. `AGENT` (`Principal.SELF('forge.agent')`) is who the runner acts as | `controllers/http.controller.ts` — `ForgeController` (users: builds, `recipes/current`) |
+| `job/` — jobs | `JobService`: `getJob`, `claimJob`, `heartbeatJob`, `getSignedInputUrls`, `getSignedOutputUrl`, `registerOutputFile` | `http.controller.ts` — `JobController` (users); `runtime-http.controller.ts` — `JobRuntimeController` (`Forge.API.Runtime`) |
 | `recipe/` — recipes | `RecipeService`: `publish`, `getCurrent` (null if none), `getCurrentForEach` (by RID; 409 if a dataset has none), `get` (404) | — (other applications publish through `ForgeService.publishRecipes`) |
 
 `forge/repository/` — `forge.repository.ts`, the facade over the `forge` schema (`initializeBuild`, `cancelBuild`, `cancelForFailure`, `claimJob`, `finishJob`: the writes that change builds and jobs together, each one transaction), over `build.repository.ts`, `job.repository.ts`, `recipe.repository.ts`. It adds and acks jobs' messages (`Forge.DurableQueue.RunJob`) in those same transactions — `enqueueJobs` / `withdrawJobs`, with `Forge.Job.getQueueMessage` and `Forge.Queue.RunJob.getQueueJobId`. Its writes return what they touched: `JobRepository.insert` the jobs by RID, `BuildRepository.lock` / `lockForJob` the build. `forge.db.ts` beside it. Each service emits its job events inline, after its commit: `realtime.emitEvent({ ...Forge.Event.create('forge:job:updated', { job }), channel: Forge.Event.getChannel(job.buildRid) })`. What Forge asks of datasets goes through `CatalogService` (`assertNotEmpty`, `get`, `getLatestTransactions`); a job's runtime opens and commits its outputs itself, with the job's token (`IdentityService.mintUserToken`).
 
-**ForgeAgent** (`applications/forge/agent`, `npm run dev:forge-agent`, health on `FORGE_AGENT_PORT`, default 4105 — liveness only, `{ ok: true, agent: 'forge' }`). Initializing a build schedules its roots (their messages in the outbox), and the durable queue sends them to `forge.run-job` (BullMQ id `<rid>_<attempt>`). The agent's `RunJobProcessor` (concurrency `FORGE_AGENT_SLOTS`, default 2) calls `claim` through `ForgeMicroserviceAPIClient`, starts the job's runtime in its own container and sends it `run`, renews the lease every 10 s meanwhile (`renewLease`), and calls `finish` with the runtime's answer ([forge-runtimes.md](forge-runtimes.md)). A 409 from `claim` or `finish` means the attempt isn't this agent's to run (taken, or its build canceled): the agent drops it. `finish` then, as §4:
+**Running jobs** — `RunJobProcessor` (§5). Initializing a build schedules its roots (their messages in the outbox), and the durable queue sends them to `forge.run-job` (BullMQ id `<rid>_<attempt>`). Finishing a job, `ForgeService.finishJob`:
 
 - **on success, commits the job's outputs** — inside the database transaction that records the job succeeded and schedules its children (Catalog's `commitTransactions` call: Catalog commits in its own transaction, just before Forge's commits), so a child is never claimed before its parent's output is a new version. If Forge's commit fails after Catalog's, the job is stuck `running` — *Unverified* in architecture-split.md, phase 3. The files were uploaded and registered while the job ran ([forge-runtimes.md](forge-runtimes.md), phase 4); each output's schema is the one its files' footers gave;
 - on success, schedules each child whose parents have all succeeded (`Forge.Build.Plan.getReadyChildren`), adding its message, and relays it;

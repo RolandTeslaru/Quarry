@@ -214,7 +214,7 @@ Real examples:
 | `SourceService` `test`, `explore`, `previewTable` | `@SecurityGate('read')` | the effect is a queue job against an external system |
 | `SyncService` `run` | `@SecurityGate('write')` on the source, plus `assert('write')` on the output dataset | two resources |
 | `CodeWorkspaceService.create` | `assert('write')` on the parent **first** | the git repository is created on disk before any row exists |
-| `CodeWorkspaceService.openSession`, `preview` | `@SecurityGate('read')` | a call to the code workspace worker, and a container |
+| `IDESessionService.open`, `restart` | `@SecurityGate('read')` | a Kubes environ (the session's pod) |
 | `CodeWorkspaceService.authorizeGit` | `assert(push ? 'write' : 'read')` | the action depends on the git operation |
 
 Never put `@SecurityGate` on the same method as `@Transactional`. The gate belongs on the service, RLS belongs in the repository it calls, and the two layers stay separate.

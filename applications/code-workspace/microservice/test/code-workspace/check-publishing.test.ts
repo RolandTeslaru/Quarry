@@ -42,6 +42,7 @@ describe('publishing recipes', () => {
             inputs,
             outputs,
             credentials:       {},
+            sources:           {},
             resources:         { cpuCores: 1, memoryGb: 4 },
             lastRunParameters: [],
         };
@@ -140,6 +141,7 @@ describe('publishing recipes', () => {
             inputMapping:      { raw: datasets.raw },
             outputMapping:     { out: datasets.clean },
             credentialMapping: {},
+            sourceMapping:     {},
             lastRunParameters: [],
         });
     });

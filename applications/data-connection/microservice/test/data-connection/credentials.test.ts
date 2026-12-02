@@ -75,11 +75,21 @@ describe('source credentials', () => {
 
     describe('a running job', () => {
 
-        /** What a sync job's token gives its runtime: its starter, scoped as Forge scopes the job (Forge.Recipe.getJobScope). */
+        /**
+         * What a sync job's token gives its runtime: its starter, scoped as Forge scopes the job (Forge.Recipe.getJobScope)
+         * to the recipe the sync's check publishes: the source's workspace as producer, the source as an input, the
+         * dataset as the output.
+         */
         async function asSyncJob(starter: Principal.User, sync: DataConnection.Sync): Promise<Principal.User> {
-            const recipe = await harness.getCurrentRecipe(admin, sync.outputDatasetRid);
+            const { workspaceRid } = await harness.sources.get(admin, sync.sourceRid);
 
-            return { ...starter, workspaceRole: 'member', via: 'forge-job', scope: Forge.Recipe.getJobScope(recipe!) };
+            const scope = Forge.Recipe.getJobScope({
+                producerRid: workspaceRid,
+                inputs:      { [sync.sourceRid]: { kind: 'source', gatekeeperAction: 'write' } },
+                outputs:     { [sync.outputDatasetRid]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
+            });
+
+            return { ...starter, workspaceRole: 'member', via: 'forge-job', scope };
         }
 
         it("gets the credential's values, and its source", async () => {
@@ -104,7 +114,7 @@ describe('source credentials', () => {
             await expect(harness.dataConnection.getJobConnection(await asSyncJob(editor, sync), other.rid)).rejects.toBeInstanceOf(NotFoundException);
         });
 
-        it("refuses a job started by someone who can't read the credential", async () => {
+        it("gives a job the credential though its starter can't read it: the source is their permission, never the credential", async () => {
             // The credential lives where the editor has no grant; the source and its sync where they're an editor.
             const elsewhere = await harness.createProject(admin);
             const hidden = await harness.createCredential(admin, elsewhere, LOGIN);
@@ -113,7 +123,9 @@ describe('source credentials', () => {
             });
             const sync = await harness.createSync(admin, hiddenSource);
 
-            await expect(harness.dataConnection.getJobConnection(await asSyncJob(editor, sync), hiddenSource.rid)).rejects.toBeInstanceOf(NotFoundException);
+            const connection = await harness.dataConnection.getJobConnection(await asSyncJob(editor, sync), hiddenSource.rid);
+
+            expect(connection.credential).toMatchObject({ host: LOGIN.host });
         });
     });
 

@@ -267,7 +267,7 @@ Checks act as a **delegate of the committer** (`Principal.onBehalfOf(committer, 
 
 ## 5. Builds
 
-Builds are **Forge**'s — a platform service, not part of Code Workspaces: [forge.md](forge.md) (recipes, builds, ForgeAgents, provenance). From a workspace's side: checks publish one recipe per transform for each commit ([§4](#4-checks--what-a-commit-goes-through)); Build runs the current one.
+Builds are **Forge**'s — a platform service, not part of Code Workspaces: [forge.md](forge.md) (recipes, builds, running jobs, provenance). From a workspace's side: checks publish one recipe per transform for each commit ([§4](#4-checks--what-a-commit-goes-through)); Build runs the current one.
 
 ---
 

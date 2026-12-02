@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
-import { Module } from '@nestjs/common';
+import { Module, type Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
@@ -51,10 +51,11 @@ export class CodeWorkspaceHarness {
         return this.app.get(type);
     }
 
-    public static async start(): Promise<CodeWorkspaceHarness> {
+    /** The harness's server: Code Workspaces on the platform, or `module` (one that adds RunJobModule), on `port`. */
+    public static async start(module: Type = CodeWorkspaceTestModule, port = 0): Promise<CodeWorkspaceHarness> {
         const owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: requireEnv('DATABASE_URL'), max: 2 }) }) });
 
-        return new CodeWorkspaceHarness(await startTestServer(CodeWorkspaceTestModule), owner);
+        return new CodeWorkspaceHarness(await startTestServer(module, port), owner);
     }
 
     public async stop(): Promise<void> {

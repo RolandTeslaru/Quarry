@@ -108,6 +108,7 @@ describe('the python-transforms template', () => {
                 inputs:            { source: '/Sales/raw/orders' },
                 outputs:           { out: '/Sales/raw/orders (clean)' },
                 credentials:       {},
+                sources:           {},
                 resources:         { cpuCores: 1, memoryGb: 4 },
                 lastRunParameters: [],
             }]);

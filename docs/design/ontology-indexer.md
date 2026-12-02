@@ -138,7 +138,7 @@ The upstream and connecting targets never reach a type anyway: types are never t
 ## 6. An object type's index, end to end
 
 1. **Open**, when the build is created: the indexer creates `objects.ot_<uuid>_v<n+1>` with the recipe's columns and primary key, and records it in `objects.index_build`. `Job.Output` is `{ kind: "object-type", version: n + 1 }`.
-2. **Run:** the ForgeAgent starts the `ontology-index` runtime. It reads the backing dataset through the existing signed input URLs and asks for a connection to its output (§7). Then DuckDB does the load in one statement: `ATTACH` the index database, then `INSERT INTO <table> SELECT <column>::<type> AS "<property>", … FROM read_parquet(…)` or `read_csv(…)` with the dataset's reader options.
+2. **Run:** Forge's `RunJobProcessor` starts the `ontology-index` runtime in a Kubes job. It reads the backing dataset through the existing signed input URLs and asks for a connection to its output (§7). Then DuckDB does the load in one statement: `ATTACH` the index database, then `INSERT INTO <table> SELECT <column>::<type> AS "<property>", … FROM read_parquet(…)` or `read_csv(…)` with the dataset's reader options.
 3. **Commit**, when the job succeeded: the indexer creates the secondary indexes (§8) and runs `ANALYZE`. Then, in one transaction, it moves `objects.index` to the new version and drops the old table. A query that started before the swap finishes first, because `DROP TABLE` waits for it. Then it drops the job's role.
 4. **Abort**, when the job failed or was canceled: drop the new table and the role. The previous version stays live.
 

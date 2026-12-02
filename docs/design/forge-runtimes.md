@@ -1,8 +1,8 @@
 # Forge — Runtimes and delegates
 
-_Design, 2026-10-29. **Built** (§8): phases 1–2 on 2026-10-29 — the contract, the stdio transport, the code-workspace runtime and its image, the ForgeAgent running jobs in containers, the job token, cloning and installing; phases 3–5 on 2026-10-30 — reading inputs through signed read URLs (Parquet and CSV), writing outputs through signed write URLs (committed with the job), and the IDE's preview and transform list on the same runtime, in the session's container. The check worker's manifest still runs `manifest.py` directly._
+_Design, 2026-10-29. **Built** (§8): phases 1–2 on 2026-10-29 — the contract, the stdio transport, the code-workspace runtime and its image, the ForgeAgent running jobs in containers, the job token, cloning and installing; phases 3–5 on 2026-10-30 — reading inputs through signed read URLs (Parquet and CSV), writing outputs through signed write URLs (committed with the job), and the IDE's preview and transform list on the same runtime, in the session's container. The check worker's manifest still runs `manifest.py` directly. **Since 2026-12-02** the server runs jobs itself: `RunJobProcessor` (Forge, `services/run-job/`) runs each in a Kubes job ([kubes.md](kubes.md)) and talks to the runtime over the exec's stdio; the ForgeAgent and Data Connection's runtime are gone._
 
-A **runtime** is what does a Quarry application's compute. Every application that produces recipes has one: Code Workspaces first, later Pipeline Builder and Data Connection. It runs inside a container, takes instructions over stdio, and is the one interface for everything that wants that application's compute — a ForgeAgent running a build job, the IDE running a preview, a check run listing transforms.
+A **runtime** is what does a Quarry application's compute. Every application that produces recipes has one: Code Workspaces first, later Pipeline Builder and Data Connection. It runs inside a container, takes instructions over stdio, and is the one interface for everything that wants that application's compute — the server running a build job, the IDE running a preview.
 
 ## 1. The pieces
 
@@ -12,21 +12,21 @@ flowchart TB
         forge["<b>Forge</b><br/>plans the build, creates the jobs<br/>queues RunJob { jobRid, attempt }<br/>at claim: pins the inputs, mints the job token"]
     end
 
-    subgraph machine["Agent machine (one or many)"]
-        agent["<b>ForgeAgent</b><br/>picks a job when a slot is free<br/>image = runtimeImages[recipe.runtime.type]<br/>docker run, limits from recipe.compute<br/>heartbeats, kill on cancel"]
+    subgraph machine["Server and its cluster"]
+        agent["<b>RunJobProcessor</b><br/>picks a job when a slot is free<br/>image = Forge.Runtime.IMAGES of the type<br/>a Kubes job, limits from recipe.compute<br/>heartbeats, deletes the pod on cancel"]
         cache[("cache volume<br/>per runtime type, at /cache")]
 
-        subgraph container["Job container"]
+        subgraph container["Job pod"]
             runtime["<b>runtime</b><br/>Nest microservice<br/>receives run { job, token }"]
-            work["<b>the work</b><br/>code-workspace: spawns Python<br/>pipeline, data-connection: the runtime itself"]
+            work["<b>the work</b><br/>code-workspace: spawns Python<br/>holocron: its generation merge"]
         end
     end
 
     storage[("Storage")]
 
     forge -- "RunJob message" --> agent
-    agent -- "POST start / finish" --> forge
-    agent -- "stdin / stdout" --> runtime
+    agent -- "claim / heartbeat / finish, in process" --> forge
+    agent -- "exec stdin / stdout" --> runtime
     cache -. "mounted" .- container
     runtime --> work
     runtime -- "job token: input URLs, uploads, register files" --> forge
@@ -36,24 +36,24 @@ flowchart TB
 | Application | `recipe.runtime.type` | Runtime image | Does the work |
 |---|---|---|---|
 | Code Workspaces | `code-workspace` | `quarry/code-workspace-runtime` | spawns Python (`quarry.transforms`) per operation |
-| Pipeline Builder (later) | `pipeline` | `quarry/pipeline-runtime` | itself: its engine |
-| Data Connection (later) | `data-connection` | `quarry/data-connection-runtime` | itself: the sync |
+| Ontology (Holocron) | `holocron` | `quarry/holocron-runtime` | itself: an object type's next generation |
 
 Forge never knows a runtime's details. It plans, pins, locks, commits and aborts; the runtime is the application's.
 
 ### Runtime images
 
-A recipe's `runtime` names the runtime that runs it (`type`) and holds what that runtime needs — for a workspace, `{ type: 'code-workspace', workspaceRid, commit, transform }`. The ForgeAgent has one map from type to image, and nothing else per application:
+A recipe's `runtime` names the runtime that runs it (`type`) and holds what that runtime needs — for a workspace, `{ type: 'code-workspace', workspaceRid, commit, transform }`. `Forge.Runtime` has one map from type to image, and nothing else per application:
 
 ```ts
-const runtimeImages: Record<Forge.Recipe.Runtime['type'], string> = {
-    'code-workspace': 'quarry/code-workspace-runtime:<version>',
-};
+export const IMAGES: Record<Config["type"], string> = {
+    "code-workspace": "quarry/code-workspace-runtime",
+    "holocron":       "quarry/holocron-runtime",
+}   // tagged FORGE_RUNTIME_TAG, the server's release
 ```
 
-Everything else is the same for every runtime, so the ForgeAgent does it once: start the container (`docker run -i --rm`, limits from `recipe.compute`), mount the runtime type's **cache volume** at `/cache`, send `run` on stdin, turn `log` and `progress` into heartbeats, kill on stop, turn `done` into `finish`. A runtime uses `/cache` or ignores it — the code-workspace runtime keeps its uv cache there.
+Everything else is the same for every runtime, so `RunJobProcessor` does it once: create the Kubes job (`Forge.Runtime.getJobSpec`: limits from `recipe.compute`, the runtime type's **cache volume** `quarry-cache-forge-<type>` at `/cache`), exec the runtime and stream it, send `run` on its stdin, log its `log` events, renew the lease on a timer, delete the pod on stop, turn the response into `finish`. A runtime uses `/cache` or ignores it — the code-workspace runtime keeps its uv cache there.
 
-A new application adds one entry to the map and builds its runtime image; it writes no ForgeAgent code. An unknown type throws, and the job fails. If per-lock environment images come back, the value becomes a function of the recipe.
+A new application adds one entry to the map and builds its runtime image; it writes no job-running code. An unknown type throws, and the job fails. If per-lock environment images come back, the value becomes a function of the recipe.
 
 ## 2. A job, end to end
 
@@ -61,16 +61,16 @@ A new application adds one entry to the map and builds its runtime image; it wri
 sequenceDiagram
     participant S as Forge (server)
     participant Q as Queue (forge.run-job)
-    participant A as ForgeAgent
-    participant R as Runtime (container, root)
+    participant A as RunJobProcessor (server)
+    participant R as Runtime (job pod, root)
     participant P as Child process (as transform)
     participant O as Storage
 
     S->>Q: RunJob { jobRid, attempt }
     Q->>A: message (a slot is free)
-    A->>S: POST jobs/:rid/claim
-    S-->>A: job, recipe, pinned inputs, output transactions, job token
-    A->>R: docker run -i --rm image  (cpus, memory from recipe.compute)
+    A->>S: claimJob(rid, attempt)
+    S-->>A: job, recipe, pinned inputs, job token
+    A->>R: Kubes job (limits from recipe.compute), then exec the runtime, streamed
     R-->>A: stdout: ready
     A->>R: stdin: run { job, recipe, token }
     R->>S: git clone /api/git/workspace.git at recipe.runtime.commit (token)
@@ -88,12 +88,12 @@ sequenceDiagram
     end
     P-->>R: exit 0
     R-->>A: stdout: response { status: succeeded }
-    A->>R: closes stdin, the runtime exits, --rm deletes the container
-    A->>S: POST jobs/:rid/finish
+    A->>R: closes stdin, the runtime exits, the job's pod is deleted
+    A->>S: finishJob(rid, outcome)
     S->>S: commitBatch: the outputs become new versions
 ```
 
-The message on the queue never carries the job or a credential: only `{ jobRid, attempt }`. Everything else comes from `claim` — the agent claims the job and the server grants it (scheduled → running, once per attempt) — when the inputs get pinned, and when the token is minted. A credential never waits in Redis.
+The message on the queue never carries the job or a credential: only `{ jobRid, attempt }`. Everything else comes from `claim` — the processor claims the job and Forge grants it (scheduled → running, once per attempt) — when the inputs get pinned, and when the token is minted. A credential never waits in Redis.
 
 ## 3. Runtimes
 
@@ -103,7 +103,7 @@ Every process has three pipes: **stdin** (input), **stdout** (output) and **stde
 
 ```mermaid
 sequenceDiagram
-    participant P as Parent (ForgeAgent, extension or check worker)
+    participant P as Parent (RunJobProcessor through an exec, or the extension)
     participant R as Child (the runtime)
     P->>R: stdin pipe: child.stdin.write(message), read by process.stdin
     R-->>P: stdout pipe: process.stdout.write(reply), read by child.stdout.on('data')
@@ -115,7 +115,7 @@ So the runtime needs no HTTP server and no port. It's a Nest microservice with a
 - **`Stdio`** (`libraries/shared/domain/Stdio/Stdio.ts`) is the base, as `Realtime` is for events over Redis: `Stdio.Request.Base`, `Stdio.Response.Base`, `Stdio.Error`, `Stdio.Event` (`Ready`, `Log` — the transport's own), `Stdio.FromProcess`, `Stdio.PROTOCOL`, and `Stdio.Payload<M>` — a message without its envelope (`type`, `id`, `pattern`): what a handler returns and a caller passes.
 - **A domain's calls extend it.** `Forge.Runtime.Run` (`libraries/shared/domain/Forge/Runtime.ts`) is `Stdio.Request.Base.extend({ pattern: z.literal("run"), job, recipe })` and `Stdio.Response.Base.extend({ status, failure })` — fields directly on the message, as a domain's events sit on `Realtime.Event.Base`, so no `data` wrapper. A domain's fields never use the envelope's names (`type`, `id`, `pattern`, `event`). Code Workspaces' `describe` and `preview` will extend it the same way. `Forge.Recipe.Runtime` says which runtime a recipe uses; `Forge.Runtime` is what Forge asks of one.
 - **`StdioServer`** (`@quarry/shared/server/stdio/stdio-server`), in the runtime: a `CustomTransportStrategy`, given the request schemas the runtime serves (`new StdioServer('code-workspace', [Forge.Runtime.Run.Request])`). It reads stdin a line at a time, parses each line whole against the schema of its pattern (the envelope only says which) before the `@MessagePattern` handler gets the request, and writes the handler's payload as the response — or the error — to stdout. `sendEvent({ event: 'log', stream, line })` writes an event.
-- **`StdioClient`** (`…/stdio/stdio-client`), for whoever started the runtime — the ForgeAgent now, the extension and the check worker later: `request(Forge.Runtime.Run, { job, recipe })` sends the payload with the call's pattern and returns the parsed response; `log` events go to a callback. If the runtime exits, everything still waiting fails with its exit code; a line that breaks the protocol kills the runtime and fails what's waiting with the reason, never the caller's own process.
+- **`StdioClient`** (`…/stdio/stdio-client`), for a parent that makes many calls to one long-lived runtime — the extension (`RunJobProcessor` makes one call, so it reads the exec's lines itself, each parsed as `Forge.Runtime.Run.Message`): `request(Forge.Runtime.Run, { job, recipe })` sends the payload with the call's pattern and returns the parsed response; `log` events go to a callback. If the runtime exits, everything still waiting fails with its exit code; a line that breaks the protocol kills the runtime and fails what's waiting with the reason, never the caller's own process.
 
 ```ts
 const app = await NestFactory.createMicroservice(RuntimeModule, {
@@ -134,7 +134,7 @@ One JSON message per line, each with its `type`:
 
 ```mermaid
 sequenceDiagram
-    participant D as ForgeAgent (parent)
+    participant D as RunJobProcessor (parent)
     participant R as Runtime (child)
     R-->>D: stdout {"type":"event","event":"ready","runtime":"code-workspace","protocol":1}
     D->>R: stdin {"type":"request","id":1,"pattern":"run","job":{ … },"recipe":{ … }}
@@ -143,7 +143,7 @@ sequenceDiagram
     Note over D,R: a handler that throws answers {"type":"error","id":1,"message":"…"}
 ```
 
-**`ready` comes first.** The runtime says which runtime it is and which protocol it speaks; the caller refuses anything else (`waitUntilReady`). It's also the "booted" signal: the caller sends nothing before it. The images are pinned to the agent's release (`FORGE_AGENT_RUNTIME_TAG`), so for jobs a mismatch only happens when something is pinned wrong; the IDE's long-lived runtime is where the check really matters.
+**`ready` comes first.** The runtime says which runtime it is and which protocol it speaks; it's the "booted" signal: the caller sends nothing before it. The extension's `StdioClient` refuses another runtime or protocol (`waitUntilReady`); `RunJobProcessor` doesn't check, since the image is picked by the recipe's type and pinned to the server's release (`FORGE_RUNTIME_TAG`): a runtime on another protocol fails the job when its lines don't parse, or when it exits without answering.
 
 stdout is only for protocol messages. The runtime's own logs go to stderr (`System.log.useStderr()`), and so does Nest's, at error level only. A closed stdin means stop: the runtime exits, even mid-request.
 
@@ -151,38 +151,37 @@ stdout is only for protocol messages. The runtime's own logs go to stderr (`Syst
 
 | Caller | Starts it with | Sends | Lifetime |
 |---|---|---|---|
-| ForgeAgent | `docker run -i --rm <image> runtime` | one `run` | the job's: one job per container |
-| IDE (the extension) | spawn, inside the session container | `describe`, `preview` (many), `cancel` | the IDE's; restarted after a crash or a changed environment |
-| Check worker | `docker exec -i <container> runtime` | one `describe` (the manifest) | the check run's container |
+| `RunJobProcessor` | an exec into the job's pod (`tini -s -- node /opt/quarry/runtime/runtime.js`), streamed | one `run` | the job's: one job per pod |
+| IDE (the extension) | spawn, inside the session's pod | `describe`, `preview` (many), `cancel` | the IDE's; restarted after a crash or a changed environment |
 
 `describe` replaces `preview.py --list` and `manifest.py`; `preview` replaces `preview.py <name>`; `run` is new.
 
-### Lifetimes: a job container
+### Lifetimes: a job pod
 
-The runtime is the container's main process, so they live and die together.
+The pod's main process only keeps it alive (`sleep` for the job's lifetime, 24 hours at most); the runtime is exec'd into it, and the pod is deleted when the runtime is done.
 
 ```mermaid
 sequenceDiagram
-    participant D as ForgeAgent
-    participant C as Container + runtime
-    participant S as Server
-    D->>C: docker run -i --rm image runtime
-    Note over C: container starts = runtime starts
+    participant D as RunJobProcessor
+    participant C as Job pod + runtime
+    participant S as Forge
+    D->>C: Kubes job, then exec the runtime
+    Note over C: the exec starts the runtime
     C-->>D: ready
     D->>C: run { job, recipe }
     Note over D: renews the lease every 10 s while it waits
     C-->>D: log events
     C-->>D: response { status }
     D->>C: closes stdin
-    Note over C: runtime exits, container stops,<br/>--rm deletes it
-    D->>S: POST finish
+    Note over C: runtime exits,<br/>the pod is deleted
+    D->>S: finishJob
 ```
 
-- **Normally nothing is killed.** The runtime answers `run`, the ForgeAgent closes its stdin, it exits, and the container ends with it.
-- **Killed only when something's wrong:** a cancel (the heartbeat reply says `stop`), a timeout, or a runtime that sent `done` but doesn't exit (killed after a short grace).
-- **If the agent restarts mid-job,** the pipe is gone and nobody is listening. The runtime treats a closed stdin as stop; the silent-jobs sweep retries or fails a job with no heartbeat.
+- **Normally nothing is killed.** The runtime answers `run`, the processor closes its stdin, it exits, and the processor deletes the pod.
+- **Killed only when something's wrong:** a cancel (the heartbeat says the job isn't running: the pod is deleted), or the job's lifetime running out (Kubernetes ends the pod).
+- **If the server restarts mid-job,** the exec is gone and nobody is listening. The runtime treats a closed stdin as stop; the silent-jobs sweep retries or fails a job with no heartbeat. The pod itself stays until its lifetime runs out: nothing deletes a job's pod after a restart yet.
 
-The ForgeAgent renews the job's lease every 10 s while the runtime runs — on a timer, not on events, since a transform can compute for minutes without printing — logs its `log` events, and turns the response into `finish`. A runtime that exits, breaks the protocol or never says `ready` fails the job with that reason.
+`RunJobProcessor` renews the job's lease every 10 s while the runtime runs — on a timer, not on events, since a transform can compute for minutes without printing — logs its `log` events (with the job's RID), and turns the response into `finish`. Anything failing on the way (no image, no room, a line that doesn't parse, an exec that ends without an answer) fails the job with that reason: one catch, in `handle`.
 
 ### Inside the code-workspace runtime
 
@@ -213,15 +212,15 @@ Everything that needs the token — cloning, signed input and output URLs — is
 
 ### Environment
 
-The code-workspace runtime installs the workspace's `uv.lock` when the job starts (`uv sync --frozen`), with its uv cache in `/cache` (`UV_CACHE_DIR=/cache/uv`) — the code-workspace runtime's cache **volume**: a folder Docker keeps on the host, outside any container, that survives the containers that mount it. Every code-workspace job container on a machine mounts the same one:
+The code-workspace runtime installs the workspace's `uv.lock` when the job starts (`uv sync --frozen`), with its uv cache in `/cache` (`UV_CACHE_DIR=/cache/uv`) — the code-workspace runtime's cache **volume** (`quarry-cache-forge-code-workspace`, a Kubernetes volume made by the first job to mount it), outside any pod, that survives the pods that mount it. Every code-workspace job mounts the same one. It isn't the checks' cache: their IDE image's user owns `uv/` in theirs.
 
 ```mermaid
 flowchart LR
-    subgraph machine["Agent machine"]
-        cache[("volume quarry-cache-code-workspace<br/>persists: polars, duckdb, …<br/>downloaded once")]
-        job1["job 1 container<br/>created → ran → deleted<br/>uv sync ~10 s, fills the cache"]
-        job2["job 2 container<br/>created → ran → deleted<br/>uv sync 0.1 s"]
-        job3["job 3 container<br/>…<br/>uv sync 0.1 s"]
+    subgraph machine["The cluster"]
+        cache[("volume quarry-cache-forge-code-workspace<br/>persists: polars, duckdb, …<br/>downloaded once")]
+        job1["job 1 pod<br/>created → ran → deleted<br/>uv sync ~10 s, fills the cache"]
+        job2["job 2 pod<br/>created → ran → deleted<br/>uv sync 0.1 s"]
+        job3["job 3 pod<br/>…<br/>uv sync 0.1 s"]
     end
     job1 -- "writes" --> cache
     cache -- "reads" --> job2
@@ -244,7 +243,7 @@ A runtime **carries** permissions; it can't **enforce** them. It runs in the sam
 
 In a job, **Python never gets the token**. The runtime holds it and gives Python only presigned URLs for its own pinned inputs and a local folder to write to. **Python runs as its own OS user** (decided 2026-10-29, built in phase 1). A process can read everything of another process of the same user — its environment (`/proc/<pid>/environ`), its memory, its files — so with one user, a transform could read the token straight out of the runtime. Every Python child is spawned as `transform` (uid 1001, `uid`/`gid` on `spawn`).
 
-Switching users takes the right to switch, so the runtime runs as **root inside the container, with every capability dropped except switching users**: the ForgeAgent starts job containers with `--cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges`. Switching from root to `transform` drops even those, so the child has no capabilities at all, can't switch back, and can't read the runtime's process. The child gets only what it's handed:
+Switching users takes the right to switch, so the runtime runs as **root inside the container, with every capability dropped except switching users**: Kubes starts every pod with its capabilities dropped but `SETUID` and `SETGID`, and `allowPrivilegeEscalation: false`. Switching from root to `transform` drops even those, so the child has no capabilities at all, can't switch back, and can't read the runtime's process. The child gets only what it's handed:
 
 - **A clean environment.** The child is spawned with an explicit `env` (`PATH`, `HOME`, `UV_CACHE_DIR`, the job's settings), never the runtime's own — nothing the runtime knows leaks through variables.
 - **No access to the runtime's files.** The runtime's working files and `job.json` drafts are readable by `runtime` only; the child gets its own job file and scratch directory, owned by `transform`.
@@ -355,7 +354,7 @@ sequenceDiagram
     participant R as Runtime (uploader)
     participant S as Server
     participant O as Storage
-    participant A as ForgeAgent
+    participant A as RunJobProcessor
 
     P->>P: write part-0 (rolls at ~256 MB)
     P-->>R: file-ready part-0
@@ -389,6 +388,8 @@ sequenceDiagram
 - **Not chosen: streaming bytes straight into storage** (the Parquet writer feeding an S3 multipart upload, no files on disk). Parquet allows it — it's written front to back, footer last — but every part needs its own presigned URL from the runtime, retrying a failed part mid-stream is fiddly, and it only saves the scratch disk. Rolling files get almost all of the time back with per-file retries.
 
 ## 8. What has to be built
+
+_The phases as they were built, in October 2026: the ForgeAgent in them is `RunJobProcessor` in the server since 2026-12-02, and its `docker run` a Kubes job._
 
 In phases, each small enough to read and review on its own (decided 2026-10-29):
 

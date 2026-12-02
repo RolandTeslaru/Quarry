@@ -1,7 +1,7 @@
 # Adding a connector
 
 _Written 2026-11-30, for whoever adds the next source type (person or agent). The design behind it:
-[data-connection.md](data-connection.md); where probes run: [os-environs.md](os-environs.md). The reference connector
+[data-connection.md](data-connection.md); where probes run: [kubes.md](kubes.md). The reference connector
 is PostgreSQL, and the only relational one: copy it. There's no shared kit to build on: each connector is its own
 template._
 
@@ -230,11 +230,12 @@ A click on Explore, for a MySQL source:
 
 1. **`ProbeService`** (Data Connection) checks the user's `read` on the source (gated and audited), and reveals its
    credential as Data Connection's account, as a sync job's is.
-2. **The probe environ:** `OSEnvironmentService.ensureStableEnviron(…, 'mysql:1', spec)`, keyed by the template's id and
-   version. The first probe of the type materializes it on a node: the runtime image, the template's workspace files in
-   `/work/connector`, `uv venv` and `uv sync --frozen`. Every later probe, for any MySQL source, reuses it; it sleeps
-   after ten idle minutes and wakes in a fraction of a second. Its spec is `DataConnection.Probe.getEnvironSpec` (2 CPUs,
-   1 GB): change it there.
+2. **The probe environ:** `kubes.environ.ensure(DATA_CONNECTION, 'mysql:1', spec)`, a Kubes environ keyed by the
+   template's id and version. The first probe of the type materializes it: the runtime image, the template's workspace
+   files in `/work/connector`, `uv venv` and `uv sync --frozen` (the venv in `/work/connector/.venv`, on the environ's
+   volume), as `transform`. Every later probe, for any MySQL source, reuses it; it sleeps after ten idle minutes and
+   wakes in about two seconds. Its spec is `DataConnection.Probe.getEnvironSpec` (requests 0.1 CPU and 0.25 GB, limits
+   2 CPUs and 1 GB): change it there.
 3. **One process per probe:** `python -m quarry.data_connection.run explore` in the environ, with
    `{"source": {"rid", "config", "credential": {"rid", "values"}}, "arguments": {…}}` on stdin. The credential reaches
    that process only, on stdin, never in a file, an argument or the environment; it opens its own connection and
@@ -276,8 +277,8 @@ there; loading skips `.venv` and `__pycache__`, but it's noise).
 
 1. Keychain: create a credential of the new template.
 2. Data Connection: create a source with it. This creates the hidden workspace and runs its first check.
-3. Test and Explore on its page. The first probe materializes the type's environ (an OS Environment node must be
-   running: `npm run dev` starts one).
+3. Test and Explore on its page. The first probe materializes the type's environ (Kubernetes must be on: Docker
+   Desktop → Settings → Kubernetes).
 4. Add a sync, wait for its commit's check to publish, run it, and open the dataset.
 
 ---

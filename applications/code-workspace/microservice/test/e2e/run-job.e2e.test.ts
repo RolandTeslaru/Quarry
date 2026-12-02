@@ -1,15 +1,29 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import * as path from 'node:path';
+import { format } from 'node:util';
+import { Module } from '@nestjs/common';
 import { isAxiosError, type AxiosInstance } from 'axios';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Catalog, CodeWorkspace, type Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
+import { KernelModule } from '@quarry/platform-kernel/kernel.module';
+import { ForgeService, RunJobModule, type PublishedRecipe } from '@quarry/forge-microservice';
+import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice/code-workspace.module';
 import { CodeWorkspaceHarness, MAIN, createWorkspace } from '../support/code-workspace-fixtures';
 
-/** How long a ForgeAgent gets to boot (ts-node compiles it first) and to finish a build (a container per job). */
-const AGENT_BOOT_MS = 60_000;
+// Forge reads where a job's pod reaches the server when it loads: the test server's port, fixed and set first.
+const { SERVER_PORT } = vi.hoisted(() => {
+    const SERVER_PORT = 4799;
+
+    process.env.FORGE_JOB_SERVER_URL = `http://host.docker.internal:${SERVER_PORT}`;
+
+    return { SERVER_PORT };
+});
+
+/** How long a build gets to finish (a pod per job). */
 const BUILD_DONE_MS = 60_000;
+
+/** Code Workspaces on the platform, and Forge running its jobs (RunJobModule), as the server runs them. */
+@Module({ imports: [KernelModule, CodeWorkspaceModule, RunJobModule] })
+class RunJobTestModule {}
 
 /**
  * The transform behind the harness's recipe `A` — `pkg.A.A` — its parameters named after the datasets it
@@ -98,27 +112,25 @@ interface RecipeShape {
 }
 
 /**
- * End to end: Code Workspaces, Catalog and Forge on the harness's server, and a real ForgeAgent process
- * (applications/forge/agent) taking jobs from Redis and calling Forge's ForgeAgent API — its job containers
- * clone through that server, and read and write through it. Nothing played by the test.
+ * End to end: Code Workspaces, Catalog and Forge on the harness's server, with RunJobProcessor taking jobs from Redis
+ * and running each in a Kubes job — its pod clones through that server, and reads and writes through it. Nothing
+ * played by the test. What the server logs is collected, the runtimes' log lines with it.
  */
-describe('a real ForgeAgent', () => {
+describe('builds run in Kubes jobs', () => {
 
-    let agent: ChildProcess;
-    let agentLog = '';
+    let log = '';
     let harness: CodeWorkspaceHarness;
     let user: Principal.User;
     let forge: AxiosInstance;
     let code: { workspaceRid: CodeWorkspace.Rid; commit: CodeWorkspace.Git.Commit };
 
     beforeAll(async () => {
-        // The harness first: its server is where the agent and its job containers reach Forge (QUARRY_SERVER_URL).
-        harness = await CodeWorkspaceHarness.start();
+        for (const method of ['log', 'warn', 'error'] as const)
+            vi.spyOn(console, method).mockImplementation((...args: unknown[]) => { log += `${format(...args)}\n`; });
+
+        harness = await CodeWorkspaceHarness.start(RunJobTestModule, SERVER_PORT);
         user = await harness.createUser();
         forge = await harness.getApi(user);
-
-        agent = startAgent((chunk) => agentLog += chunk);
-        await waitFor(() => agentLog.includes('ForgeAgent listening'), AGENT_BOOT_MS, () => `the agent didn't start:\n${agentLog}`);
 
         const workspace = await createWorkspace(harness, user, WORKSPACE_FILES);
 
@@ -126,11 +138,11 @@ describe('a real ForgeAgent', () => {
             workspaceRid: workspace.rid,
             commit:       workspace.heads[MAIN],
         };
-    }, AGENT_BOOT_MS + 30_000);
+    }, 90_000);
 
     afterAll(async () => {
-        agent?.kill('SIGTERM');
         await harness?.stop();
+        vi.restoreAllMocks();
     });
 
     /** Publishes the recipes, producer = the workspace, through ForgeService. Recipe `A` runs transform `pkg.A.A` at the workspace's commit. */
@@ -184,7 +196,7 @@ describe('a real ForgeAgent', () => {
             found = await Forge.API.getBuild(forge, buildRid);
 
             return found.build.status !== 'running';
-        }, BUILD_DONE_MS, () => `the build didn't finish:\n${agentLog}`);
+        }, BUILD_DONE_MS, () => `the build didn't finish:\n${log}`);
 
         return found;
     }
@@ -201,8 +213,8 @@ describe('a real ForgeAgent', () => {
         expect(done.build.status).toBe('succeeded');
         expect(job.status).toBe('succeeded');
         expect(job.startedAt).not.toBeNull();
-        expect(agentLog).toContain(`Picked up ${job.rid}`);
-        expect(agentLog).toContain('Ran pkg.A.A');                  // cloned, installed, found and called at the commit
+        expect(log).toContain(`Picked up ${job.rid}`);
+        expect(log).toContain('Ran pkg.A.A');                  // cloned, installed, found and called at the commit
     });
 
     it('reads its input from storage, through read passes', async () => {
@@ -216,7 +228,7 @@ describe('a real ForgeAgent', () => {
         const done = await finished(build.rid);
 
         expect(done.build.status).toBe('succeeded');
-        expect(agentLog).toContain('rows 3');
+        expect(log).toContain('rows 3');
     });
 
     it("writes its outputs as new versions, which the next job in the build reads", async () => {
@@ -233,7 +245,7 @@ describe('a real ForgeAgent', () => {
         const done = await finished(build.rid);
 
         expect(done.build.status).toBe('succeeded');
-        expect(agentLog).toContain('x read 2 rows written by W');            // W kept amount > 10: 2 of 3
+        expect(log).toContain('x read 2 rows written by W');            // W kept amount > 10: 2 of 3
 
         const w = await harness.view(user, datasets.w);
         const x = await harness.view(user, datasets.x);
@@ -254,7 +266,7 @@ describe('a real ForgeAgent', () => {
 
         expect(done.build.status).toBe('failed');
         expect(job.failure?.message).toBe('Run the transform failed with exit code 1');
-        expect(agentLog).toContain('No transform named pkg.E.E at this commit');
+        expect(log).toContain('No transform named pkg.E.E at this commit');
     });
 
     it('runs a diamond in dependency order', async () => {
@@ -280,7 +292,7 @@ describe('a real ForgeAgent', () => {
         expect(startedAt('D')).toBeGreaterThanOrEqual(Math.max(finishedAt('B'), finishedAt('C')));
     });
 
-    it('cancels cleanly against a running agent — or loses the race to a build that finished first', async () => {
+    it('cancels cleanly against running jobs — or loses the race to a build that finished first', async () => {
         const { datasets } = await harness.createDatasets(user, ['raw', 'a', 'f'], ['raw']);
         const recipes = await publish(datasets, [
             { name: 'A', inputs: ['raw'], outputs: ['a'] },
@@ -290,7 +302,7 @@ describe('a real ForgeAgent', () => {
         const { build } = await harness.build(user, [datasets.a, datasets.f]);
         const outcome = await Forge.API.cancelBuild(forge, build.rid).then(() => 'canceled', (error: unknown) => getRefusal(error).message);
 
-        // Give the agent time to try to finish whatever it had claimed.
+        // Give the runner time to try to finish whatever it had claimed.
         await new Promise((resolve) => setTimeout(resolve, 1_000));
 
         const { build: after, jobs } = await jobsByRecipe(build.rid, recipes);
@@ -312,16 +324,16 @@ describe('a real ForgeAgent', () => {
                 expect(await harness.getJobTransactionStatuses(job.rid)).not.toContain('committed');
     });
 
-    it('drops the outcome of a job canceled while it ran (the agent gets 409 on finish)', async () => {
+    it('drops the outcome of a job canceled while it ran (finishing it returns null)', async () => {
         const { datasets } = await harness.createDatasets(user, ['raw', 'a'], ['raw']);
 
         await publish(datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }]);
 
-        // Built without the agent's help: claim it as an agent would, cancel, then try to finish.
+        // Claimed as the runner would, canceled, then finished.
         const { build, jobs } = await harness.build(user, [datasets.a]);
         const [job] = Object.values(jobs);
 
-        await harness.claimJob(job).catch(() => undefined);        // the real agent may have taken it first
+        await harness.claimJob(job);        // null if the runner took it first
         await Forge.API.cancelBuild(forge, build.rid).catch(() => undefined);
 
         const finished = await harness.get(ForgeService).finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null });
@@ -331,27 +343,6 @@ describe('a real ForgeAgent', () => {
             expect(finished).toBeNull();
     });
 });
-
-/** applications/forge/agent, as `npm run dev:forge-agent` runs it, pointed at the test server and test Redis; its job containers too, at the host. */
-function startAgent(onOutput: (chunk: string) => void): ChildProcess {
-    const cwd = path.resolve(__dirname, '../../../../forge/agent');
-
-    const child = spawn('npx', ['ts-node', '-r', 'tsconfig-paths/register', 'src/main.ts'], {
-        cwd,
-        env: {
-            ...process.env,
-            FORGE_AGENT_JOB_SERVER_URL: `http://host.docker.internal:${new URL(process.env.QUARRY_SERVER_URL!).port}`,
-            FORGE_AGENT_PORT:           '0',
-            NO_COLOR:                   '1',
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-    });
-
-    child.stdout?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
-    child.stderr?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
-
-    return child;
-}
 
 /** Polls until the condition holds, or fails with `describe()` after `timeoutMs`. */
 async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs: number, describe: () => string): Promise<void> {

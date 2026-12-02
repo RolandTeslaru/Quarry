@@ -21,7 +21,7 @@ flowchart TB
 
     subgraph Host["Host processes"]
         api["Quarry server :4000<br/>REST, git, realtime socket"]
-        proxy["IDE proxy :4103<br/>code-workspace-worker"]
+        proxy["IDE proxy :4103<br/>in the server"]
         worker["Worker API :4104<br/>SessionManager"]
     end
 
@@ -95,7 +95,7 @@ flowchart TB
 - **HTTP on the session's path** (`/s/<secret>/`, behind the proxy): the workbench's assets, `vscode-remote-resource` (files the editor shows), the WebSockets above. Guarded by the path's secret and VS Code's connection token.
 - **To extensions:** the container half of the extension API — `workspace.fs`, documents, `languages.*` providers, commands, tasks, terminals — plus all of Node (`fs`, `child_process`, `net`).
 - **The Quarry extension contributes:** commands `quarry.preview`, `quarry.build` (picks a transform; building isn't wired up), `quarry.openInQuarry`, `quarry.useRid`; hovers and diagnostics on dataset references; the Preview panel. See [extension.md](extension.md).
-- **The runtime exposes:** `CodeWorkspace.Runtime` — `describe`, `preview`, `cancel` — to whoever starts it (here the extension; in a job container, Forge's `run` to the ForgeAgent).
+- **The runtime exposes:** `CodeWorkspace.Runtime` — `describe`, `preview`, `cancel` — to whoever starts it (here the extension; in a job's pod, Forge's `run` to the server's `RunJobProcessor`).
 
 ## What isn't there
 
