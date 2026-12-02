@@ -14,7 +14,7 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 import { CodeWorkspaceRepository } from './code-workspace.repository';
 import { CIService } from './services/ci/ci.service';
 import { GitRepos } from './services/git/git-repos';
-import { CodeWorkspaceWorkerClient } from './worker/code-workspace-worker.client';
+import { IDESessionService } from './services/ide-session/ide-session.service';
 import { TEMPLATE_DIRECTORIES } from './templates';
 import { RepositoryTemplate } from './templates/repository-template';
 
@@ -28,7 +28,7 @@ const UV_LOCK_TIMEOUT_MS = 120_000;
  * transforms (docs/design/transforms.md).
  *
  *   discover  see it exists
- *   read      open it (a session — previews run in it), clone it
+ *   read      open it (an IDE session — previews run in it: IDESessionService), clone it
  *   write     push to it
  *   manage    share it (Gatekeeper grants)
  *
@@ -46,8 +46,8 @@ export class CodeWorkspaceService {
         private readonly library:         LibraryService,
         private readonly gitRepos:        GitRepos,
         private readonly repository:      CodeWorkspaceRepository,
-        private readonly worker:          CodeWorkspaceWorkerClient,
         public readonly ci:               CIService,
+        public readonly ideSessions:      IDESessionService,
     ) {}
 
     async getTemplates(): Promise<Record<CodeWorkspace.Template.Id, CodeWorkspace.Template>> {
@@ -204,28 +204,6 @@ export class CodeWorkspaceService {
             throw new NotFoundException('Not found');
 
         return workspace;
-    }
-
-    @RequireUserPrincipal('Only users have sessions')
-    @SecurityGate('read')
-    async openSession(principal: Principal.User, rid: CodeWorkspace.Rid): Promise<string> {
-        return this.worker.openSession(rid, principal.userRid);
-    }
-
-    @RequireUserPrincipal('Only users have sessions')
-    @SecurityGate('read')
-    async restartSession(principal: Principal.User, rid: CodeWorkspace.Rid): Promise<string> {
-        return this.worker.restartSession(rid, principal.userRid);
-    }
-
-    @SecurityGate('read')
-    async getSessionCredentials(principal: Principal.Delegate, workspaceRid: CodeWorkspace.Rid): Promise<CodeWorkspace.API.Internal.SessionCredentials.Response> {
-        const user = await this.identity.getUser(principal, principal.userRid);
-
-        return {
-            token: await this.identity.mintUserToken(principal.userRid, principal.via),
-            user:  { name: user.displayName, email: user.email },
-        };
     }
 
     // The template's workspace files, and its example (the one instance) when the request names an input for it.

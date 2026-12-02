@@ -1,8 +1,8 @@
 # Jobs & Queues
 
-_Updated 2026-11-28. BullMQ on Redis. Everything that consumes a queue runs in the server, except the ForgeAgent and the
-Code Workspace worker, which run work apart ([architecture.md](architecture.md#1-shape)). Tables referenced here are in
-[database.md](database.md)._
+_Updated 2026-12-02. BullMQ on Redis. Everything that consumes a queue runs in the server: since 2026-12-02 that
+includes Forge's jobs and Code Workspace's checks, each run in a Kubes job ([kubes.md](kubes.md)). Tables referenced
+here are in [database.md](database.md)._
 
 ---
 
@@ -69,7 +69,7 @@ export class QueueManager {
 
 Consumers are `@Processor` classes on `JobProcessor` (`libraries/shared/server/queue.ts`), which parses `job.data`
 before `handle` sees it and the result before BullMQ stores it. The server's processors connect through `KernelModule`'s
-`BullModule.forRoot`; the ForgeAgent and the Code Workspace worker have their own.
+`BullModule.forRoot`.
 
 ### A service's queues — `shared/domain/Forge/queue.ts`
 
@@ -106,9 +106,9 @@ sweep is produced and consumed by the same server.
 
 | Queue | Owner namespace | Consumer | Producer | Job id / dedup |
 |---|---|---|---|---|
-| `forge.run-job` | `Forge.Queue.RunJob` (durable: `Forge.DurableQueue.RunJob`) | **ForgeAgent** | Forge, through the outbox: added with the commit that schedules a job (a root, a ready child, a retry) | `<jobRid>_<attempt>` |
+| `forge.run-job` | `Forge.Queue.RunJob` (durable: `Forge.DurableQueue.RunJob`) | server (`RunJobProcessor`, concurrency `FORGE_JOB_SLOTS`) | Forge, through the outbox: added with the commit that schedules a job (a root, a ready child, a retry) | `<jobRid>_<attempt>` |
 | `forge.fire-schedule` | `Forge.Queue.FireSchedule` | server (`FireScheduleProcessor`) | one BullMQ job scheduler per active time schedule, id = its RID ([schedules.md](schedules.md) §5) | — |
-| `code-workspace.run-check` | `CodeWorkspace.CI.Queue.RunCheck` (durable: `CodeWorkspace.CI.DurableQueue.RunCheck`) | **Code Workspace worker**, concurrency = its slots | the server, through the outbox: added when a check run is scheduled | the check run's RID |
+| `code-workspace.run-check` | `CodeWorkspace.CI.Queue.RunCheck` (durable: `CodeWorkspace.CI.DurableQueue.RunCheck`) | server (`RunCheckProcessor`, concurrency `CODE_WORKSPACE_CHECK_SLOTS`) | the server, through the outbox: added when a check run is scheduled | the check run's RID |
 | `audit.record` | `Audit.Queue.Record` (durable: `Audit.DurableQueue.Record`) | server (`AuditRecordProcessor`, concurrency 4) | `AuditRepository.record` / `recordOpen`, in the access's transaction | the record's: stored once |
 | `holocron.recipe-changed`, `holocron.backing-dataset-updated`, `holocron.job-failed`, `holocron.build-canceled` | `Holocron.EventListener.*` | server (Holocron) | Forge's and Catalog's durable events ([durable-queues.md](durable-queues.md)) | the event's id |
 | `forge.schedule-dataset-updated`, `forge.schedule-job-succeeded` | `Forge.EventListener.*` | server (`ScheduleService`) | Catalog's `DatasetUpdated`, Forge's `JobSucceeded` | the event's id |
@@ -161,7 +161,7 @@ public async sweepSilentJobs(): Promise<Forge.Sweep.SilentJobs.Result> { … }
 |---|---|---|
 | `forge.sweep.silent-jobs` | minute | running jobs with no heartbeat for 2 minutes: tried again while their build's `failureStrategy.jobRetryCount` allows, failed otherwise ([forge.md](forge.md)). None in the server's first 2 minutes, since heartbeats can't land while it's down |
 | `catalog.sweep.transactions` | hour | transactions left open over 24 hours aborted; the files of those aborted in the last 7 days deleted from the Lake |
-| `code-workspace.sweep.check-runs` | minute | check runs whose worker went silent for 35 minutes failed, and each workspace's next scheduled |
+| `code-workspace.sweep.check-runs` | minute | check runs whose runner went silent for 35 minutes failed, and each workspace's next scheduled |
 | `durable.sweep.outbox` | minute | every durable queue's unsent and stale messages sent again ([durable-queues.md](durable-queues.md)) |
 | `holocron.sweep.edit-queues` | 6 hours | each object type with edits still queued indexed again, so they reach its merged dataset ([holocron.md](holocron.md) §4) |
 

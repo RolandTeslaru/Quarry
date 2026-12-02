@@ -189,8 +189,9 @@ export class ForgeService {
 
     // Once per attempt, from queued. Pins each input, and hands its runtime a token for the build's starter:
     // scoped to the job's own resources, and naming the job as what its writes came from. Also the job that built the
-    // outputs last, for a transform that compares its inputs with what that job read.
-    public async claimJob(rid: Job.Rid, attempt: number): Promise<API.Agent.Claim.Response> {
+    // outputs last, for a transform that compares its inputs with what that job read. Null if this attempt isn't waiting
+    // to be claimed.
+    public async claimJob(rid: Job.Rid, attempt: number): Promise<Job.Claim | null> {
 
         const waiting = await this.jobs.getJob(AGENT, rid);
         const recipe  = await this.recipes.get(AGENT, waiting.recipeRid);
@@ -203,7 +204,7 @@ export class ForgeService {
         const job = await this.repository.claimJob(AGENT, rid, attempt, inputs);
 
         if (!job)
-            throw new ConflictException(`Job ${rid} attempt ${attempt} isn't waiting to be claimed`);
+            return null;
 
         this.announce([job]);
 
@@ -224,15 +225,16 @@ export class ForgeService {
 
 
 
-    // 409 unless this attempt is the one running: another attempt's, or its build was canceled meanwhile.
-    public async finishJob(rid: Job.Rid, outcome: API.Agent.Finish.Request): Promise<API.Agent.Finish.Response> {
+    // False once the attempt isn't running: its build was canceled, or failed.
+    public async heartbeatJob(rid: Job.Rid, attempt: number): Promise<boolean> {
+        return this.jobs.heartbeatJob(rid, attempt);
+    }
 
-        const job = await this.updateJobOutcome(rid, outcome);
 
-        if (!job)
-            throw new ConflictException(`Job ${rid} attempt ${outcome.attempt} isn't running`);
 
-        return { job };
+    // Null unless this attempt is the one running: another attempt's, or its build was canceled meanwhile.
+    public async finishJob(rid: Job.Rid, outcome: Job.Outcome): Promise<Job | null> {
+        return this.updateJobOutcome(rid, outcome);
     }
 
 
@@ -433,7 +435,7 @@ export class ForgeService {
 
     // The attempt's outcome recorded and its build advanced: the children it queued, or, failed, what that cancels;
     // a retried attempt just goes back to the queue. Null if this attempt wasn't running.
-    private async updateJobOutcome(rid: Job.Rid, outcome: API.Agent.Finish.Request): Promise<Job | null> {
+    private async updateJobOutcome(rid: Job.Rid, outcome: Job.Outcome): Promise<Job | null> {
 
         const finished = await this.repository.finishJob(AGENT, rid, outcome);
 

@@ -25,9 +25,6 @@
             "@quarry/ontology-microservice": [
                 "../../applications/ontology/microservice/src/index.ts"
             ],
-            "@quarry/os-environment-microservice": [
-                "../../applications/os-environment/microservice/src/index.ts"
-            ],
             "@quarry/kubes-microservice": [
                 "../../applications/kubes/microservice/src/index.ts"
             ],

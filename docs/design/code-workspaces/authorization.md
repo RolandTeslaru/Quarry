@@ -20,13 +20,12 @@ A user's rank is the highest of their grants on the workspace or any ancestor (a
 | `POST /api/code-workspaces` | user | `assert write` on the **parent** (before anything) · RLS on the input's path (example) · RLS `write` on parent at insert | repository + rows |
 | `GET /api/code-workspaces/:rid` | user | RLS `discover` + liveness | the row |
 | `POST …/:rid/open` | user | `@RequireUserPrincipal` · RLS + liveness | row + audit `open` |
-| `POST …/:rid/session` | user | `@RequireUserPrincipal` → `@SecurityGate('read')` → `get` (404 if trashed) | worker → container |
-| `POST /api/internal/code-workspaces/session-credentials` | **service token** (worker) | as a **delegate** of the user: `get` + `assert read` | a minted token |
+| `POST …/:rid/session`, `…/session/restart` | user | `@RequireUserPrincipal` → `@SecurityGate('read')` → `get` (404 if trashed) | the session's Kubes environ |
+| `IDESessionService.getSessionCredentials` (in process, each open) | the server, as a **delegate** of the user | `get` + `assert read` | a minted token |
 | `/api/git/<rid>.git/info/refs`, `git-upload-pack` | user (Bearer) | `get` + `assert read` | clone / fetch |
 | `/api/git/<rid>.git/git-receive-pack` (and its advertisement) | user (Bearer) | `get` + `assert write` | push |
 | `/api/git/…` anything else | — | 404 (no dumb protocol) | — |
-| IDE proxy `/s/<secret>/…` (`CODE_WORKSPACE_IDE_PROXY_PORT`) | the secret (capability) | the secret is a known, running session | VS Code |
-| Worker `/sessions/open` (`CODE_WORKSPACE_WORKER_PORT`) | **service token** (the server) | `ServiceTokenGuard` — never published to browsers | the session |
+| IDE proxy `/s/<secret>/…` (`CODE_WORKSPACE_IDE_PROXY_PORT`) | the secret (capability) | the secret is one the server signed (`IDESession.readSecret`), for an awake session | VS Code |
 
 Inside a preview, the session token reaches two more endpoints as the user:
 
@@ -53,15 +52,15 @@ flowchart LR
 
 ## Re-checked, not trusted
 
-The server's call to the worker carries only `workspaceRid` and `userRid` — no credential. The worker can't act on a session until the server has checked **again**, as the user (a delegate principal), and minted a token:
+Opening a session checks the user (`@SecurityGate('read')`), then, before setup gets a token, checks **again** as the user acting through the session (a delegate principal) and mints the token:
 
 ```mermaid
 sequenceDiagram
-    participant W as Worker
-    participant S as Server
+    participant W as IDESessionService (setup)
+    participant S as getSessionCredentials
     participant G as Gatekeeper / RLS
 
-    W->>S: session-credentials { workspaceRid, userRid } (service token)
+    W->>S: as a delegate of the user { workspaceRid }
     S->>G: Principal.onBehalfOf(user, 'code-workspace-session:{rid}')
     G-->>S: get → live? assert read → allowed?
     alt revoked or trashed meanwhile
@@ -75,7 +74,7 @@ So revoking someone's access stops their next open. (Previews run in the session
 
 ## What a session token can do — and the gaps
 
-A session token is `SessionTokens.mint`: signed with the same key as GoTrue's (`GOTRUE_JWT_SECRET`), `sub` = the user, `aud = authenticated`, 12 hours. `TokenVerifier` accepts it exactly like a login.
+A session token is `IdentityService.mintUserToken`: signed with the same key as GoTrue's (`GOTRUE_JWT_SECRET`), `sub` = the user, `aud = authenticated`, 12 hours. `TokenVerifier` accepts it exactly like a login.
 
 | Known gap | Consequence | Planned fix (iteration 2) |
 |---|---|---|

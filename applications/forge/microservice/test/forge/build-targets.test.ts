@@ -77,7 +77,7 @@ describe('a build\'s target', () => {
 
             const { build, jobs } = await harness.buildTarget(user, { type: 'upstream', resourceRids: [datasets.b] });
             const { jobs: byName } = await harness.jobsByRecipe(user, build.rid, recipes);
-            const { recipe: A } = await harness.forge.claimJob(byName.A.rid, 1);
+            const { recipe: A } = (await harness.forge.claimJob(byName.A.rid, 1))!;
 
             expect(Object.keys(jobs)).toHaveLength(2);
             expect(Object.keys(A.outputs).sort()).toEqual([datasets.a1, datasets.a2].sort());

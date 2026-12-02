@@ -1,4 +1,3 @@
-import { ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, CodeWorkspace, Forge, type Dataset, type Durable } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -103,8 +102,7 @@ describe('Forge\'s durable events', () => {
             const { job } = await queuedJob();
 
             await harness.run(job);
-            await expect(harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null }))
-                .rejects.toBeInstanceOf(ConflictException);
+            expect(await harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null })).toBeNull();
 
             expect(await getJobEvents(LISTENERS.jobSucceeded, job)).toHaveLength(1);
         });

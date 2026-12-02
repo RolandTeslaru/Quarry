@@ -80,7 +80,7 @@ function getStatefulSetTemplate(environ: Kubes.Environ, spec: Spec.Environ): k8s
     return {
         metadata: { labels: getLabels(environ.owner, 'environ', environ.name) },
         spec:     {
-            ...getPodSpec(spec, 'infinity'),
+            ...getPodSpec(spec, spec.command ?? getSleep('infinity'), spec.readinessPort),
             volumes: getSharedVolumes(spec),
         },
     };
@@ -103,7 +103,7 @@ export function getJob(name: Kubernetes.Job.Name, owner: Kubes.Owner, spec: Spec
             template: {
                 metadata: { labels },
                 spec:     {
-                    ...getPodSpec(spec, String(seconds)),
+                    ...getPodSpec(spec, getSleep(String(seconds))),
                     restartPolicy: 'Never',
                     volumes:       [{ name: WORK_VOLUME, emptyDir: {} }, ...getSharedVolumes(spec)],
                 },
@@ -171,11 +171,18 @@ function getLabels(owner: Kubes.Owner, kind: Kind, name: string): Record<string,
 
 
 
-// Its one container, kept alive for execs: `sleep` as it, exiting at once when the pod is deleted (sleep alone, as
-// process 1, ignores the signal and holds the pod for its grace period).
-function getPodSpec(spec: Spec.Base, sleepFor: string): k8s.V1PodSpec {
+// Kept alive for execs: `sleep` as its main process, exiting at once when the pod is deleted (sleep alone, as process 1,
+// ignores the signal and holds the pod for its grace period).
+function getSleep(seconds: string): string[] {
+    return ['sh', '-c', `trap 'exit 0' TERM; sleep ${seconds} & wait`];
+}
 
-    const { image, resources, directory, env, volumes } = spec;
+
+
+// Its one container, running `command`: ready once it accepts connections on `readinessPort`, if it has one.
+function getPodSpec(spec: Spec.Base, command: string[], readinessPort?: number): k8s.V1PodSpec {
+
+    const { image, resources, directory, env, volumes, runAsUser } = spec;
 
     const mounts: k8s.V1VolumeMount[] = [{ name: WORK_VOLUME, mountPath: directory }];
 
@@ -187,12 +194,14 @@ function getPodSpec(spec: Spec.Base, sleepFor: string): k8s.V1PodSpec {
             name:            CONTAINER,
             image,
             imagePullPolicy: 'IfNotPresent',
-            command:         ['sh', '-c', `trap 'exit 0' TERM; sleep ${sleepFor} & wait`],
+            command,
+            readinessProbe:  readinessPort ? { tcpSocket: { port: readinessPort }, periodSeconds: 1 } : undefined,
             workingDir:      directory,
             env:             Object.entries(env).map(([name, value]) => ({ name, value })),
             resources:       { requests: getQuantities(resources.requests), limits: getQuantities(resources.limits) },
             volumeMounts:    mounts,
             securityContext: {
+                runAsUser,
                 allowPrivilegeEscalation: false,
                 capabilities:             { drop: ['ALL'], add: ['SETUID', 'SETGID'] },
             },

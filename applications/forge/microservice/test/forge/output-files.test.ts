@@ -35,7 +35,7 @@ describe('output files', () => {
         await harness.publish(admin, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }]);
 
         const { jobs } = await harness.build(admin, [datasets.out]);
-        const { job, recipe, token } = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
+        const { job, recipe, token } = (await harness.forge.claimJob(Object.values(jobs)[0].rid, 1))!;
 
         const api = harness.getRuntimeApi(token);
         const { transactions: [opened] } = await Catalog.API.Transaction.open(api, { openings: Forge.Recipe.getDatasetOutputs(recipe) });

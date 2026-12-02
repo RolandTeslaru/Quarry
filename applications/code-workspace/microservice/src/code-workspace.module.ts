@@ -5,6 +5,7 @@ import { IdentityModule } from '@quarry/platform-kernel/services/Identity/identi
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { CatalogModule } from '@quarry/catalog-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
+import { KubesModule } from '@quarry/kubes-microservice';
 import { CodeWorkspaceService } from './code-workspace.service';
 import { CodeWorkspaceRepository } from './code-workspace.repository';
 import { CIService } from './services/ci/ci.service';
@@ -12,18 +13,16 @@ import { PublisherService } from './services/publisher/publisher.service';
 import { CheckRunRepository } from './services/ci/check-run/check-run.repository';
 import { GitRepos } from './services/git/git-repos';
 import { GitService } from './services/git/git.service';
-import { CodeWorkspaceWorkerClient } from './worker/code-workspace-worker.client';
 import { CodeWorkspaceController } from './controllers/http.controller';
-import { CodeWorkspaceInternalController } from './controllers/internal-http.controller';
 import { CIController } from './services/ci/controllers/http.controller';
 import { GitController } from './services/git/git.controller';
+import { IDESessionService } from './services/ide-session/ide-session.service';
 
 import CI = CodeWorkspace.CI;
 
 /**
- * The Code Workspaces application: the resource, its bare Git repository, Git over HTTP (git.controller), and
- * sessions — which the code workspace worker runs; the server checks permissions and calls its API
- * (CodeWorkspaceWorkerClient) — and checks, queued for every pushed branch head (CIService); the server runs them
+ * The Code Workspaces application: the resource, its bare Git repository, Git over HTTP (git.controller), IDE
+ * sessions — Kubes environs (IDESessionService), reached through the IDE proxy (IDEProxyModule) — and checks, queued for every pushed branch head (CIService); the server runs them
  * (RunCheckModule). Datasets are Catalog's (CatalogService), recipes Forge's (ForgeService); the tokens checks and
  * sessions act with are minted by IdentityService. Other applications get CodeWorkspaceService, its facade: to keep
  * their own code in a workspace (createFromRepositoryTemplate, commitFiles).
@@ -34,6 +33,7 @@ import CI = CodeWorkspace.CI;
         LibraryModule,
         CatalogModule,
         ForgeModule,
+        KubesModule,
         DurableModule.registerQueue(CI.DurableQueue.RunCheck),
     ],
     controllers: [
@@ -42,18 +42,16 @@ import CI = CodeWorkspace.CI;
         CIController,
         // /api/git/… — Git over HTTP, for sessions and check runs
         GitController,
-        // /api/internal/… — service token only: the code workspace worker's session credentials
-        CodeWorkspaceInternalController,
     ],
     providers:   [
         CodeWorkspaceService,
         CodeWorkspaceRepository,
         CheckRunRepository,
         CIService,
+        IDESessionService,
         PublisherService,
         GitService,
         GitRepos,
-        CodeWorkspaceWorkerClient,
     ],
     exports:     [CodeWorkspaceService],
 })

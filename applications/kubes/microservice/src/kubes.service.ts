@@ -4,7 +4,7 @@ import type * as k8s from '@kubernetes/client-node';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Kubernetes, Kubes } from '@quarry/shared/domain';
-import { KubernetesService } from './services/kubernetes/kubernetes.service';
+import { KubernetesService, type ExecStream } from './services/kubernetes/kubernetes.service';
 import { CONTAINER, ENVIRON_LABELS, getEnvironPodName, getJob, getNodePortService, getSharedVolumeClaims, getStatefulSet, getWorkVolumeClaimName } from './manifests';
 
 import Environ = Kubes.Environ;
@@ -29,6 +29,9 @@ type StatefulSetChanges = Partial<Record<keyof typeof Environ.ANNOTATIONS, strin
 //   environ.ensure       the owner's environ with that key, running when it returns: ready for an exec
 //   environ.exec         one process in it, woken first if it sleeps: stdin in, exit and output back
 //   environ.getAddress   where one of its ports is reached from outside the cluster
+//   environ.get          the handle of the owner's environ with that key, without asking Kubernetes
+//   environ.touch        used now: the idle sweep counts from here
+//   environ.restart      its pod replaced with a new one from its template, its volume kept
 //   job.create           a new one, materialized when it returns: ready for an exec
 //   job.exec             one process in it
 //   job.delete           gone, with whatever still runs in it
@@ -111,6 +114,28 @@ export class EnvironMethods {
             throw new NotFoundException(`Port ${port} isn't exposed`);
 
         return address;
+    }
+
+
+    /** The same owner and key always name the same environ: whether it exists is `ensure`'s to find out. */
+    public get(principal: Principal.Service, key: Environ.Key): Environ {
+        return getEnvironHandle(getOwner(principal), key);
+    }
+
+
+    public async touch(principal: Principal.Service, environ: Environ): Promise<void> {
+        await this.patchStatefulSet(environ.name, { lastActiveAt: new Date().toISOString() });
+    }
+
+
+    /** A new pod from its template (a rebuilt image, a wedged process), on the same volume: ready when it returns. */
+    public async restart(principal: Principal.Service, environ: Environ): Promise<void> {
+
+        await this.patchStatefulSet(environ.name, { replicas: 0 });
+        await this.kubernetes.pod.waitForGone(getEnvironPodName(environ));
+        await this.wake(environ);
+
+        this.log.info('Environ restarted', { name: environ.name, key: environ.key });
     }
 
 
@@ -342,6 +367,12 @@ export class JobMethods {
     /** A non-zero exit is a result; only exec itself failing throws. */
     public async exec(principal: Principal.Service, job: Job, request: Kubernetes.Exec.Request): Promise<Kubernetes.Exec.Result> {
         return this.kubernetes.pod.exec(job.podName, CONTAINER, Kubernetes.Exec.Request.parse(request));
+    }
+
+
+    /** A process left running: what it prints comes as it's printed (`lines`), for a conversation over its stdio. */
+    public async stream(principal: Principal.Service, job: Job, command: string[]): Promise<ExecStream> {
+        return this.kubernetes.pod.stream(job.podName, CONTAINER, command);
     }
 
 

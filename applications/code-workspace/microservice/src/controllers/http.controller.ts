@@ -47,14 +47,14 @@ export class CodeWorkspaceController {
     @Post(':rid/session')
     @HttpCode(200)
     async openSession(@CurrentPrincipal() principal: Principal.User, @Param('rid', WorkspaceRidParam) rid: CodeWorkspace.Rid): Promise<API.OpenSession.Response> {
-        return { url: await this.service.openSession(principal, rid) };
+        return { url: await this.service.ideSessions.open(principal, rid) };
     }
 
     /** The caller's session: a fresh container from the current runtime image, the working copy kept; the IDE's URL. */
     @Post(':rid/session/restart')
     @HttpCode(200)
     async restartSession(@CurrentPrincipal() principal: Principal.User, @Param('rid', WorkspaceRidParam) rid: CodeWorkspace.Rid): Promise<API.RestartSession.Response> {
-        return { url: await this.service.restartSession(principal, rid) };
+        return { url: await this.service.ideSessions.restart(principal, rid) };
     }
 
     @Get(':rid')

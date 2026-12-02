@@ -42,14 +42,14 @@ describe('a trashed workspace', () => {
     it("opens no session — 404 before the worker is ever asked", async () => {
         const { rid } = await trashedWorkspace();
 
-        await expect(service.openSession(admin, rid)).rejects.toBeInstanceOf(NotFoundException);
-        await expect(service.restartSession(admin, rid)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.ideSessions.open(admin, rid)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.ideSessions.restart(admin, rid)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('mints no session token for it', async () => {
         const { rid } = await trashedWorkspace();
 
-        await expect(service.getSessionCredentials(Principal.delegate(admin.userRid, 'test'), rid)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.ideSessions.getSessionCredentials(Principal.delegate(admin.userRid, 'test'), rid)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('serves no Git — neither a fetch nor a push', async () => {
@@ -90,7 +90,7 @@ describe('a live workspace', () => {
 
         await harness.grant(admin, projectRid, viewer, 'viewer');
 
-        const credentials = await service.getSessionCredentials(Principal.delegate(viewer.userRid, 'test'), rid);
+        const credentials = await service.ideSessions.getSessionCredentials(Principal.delegate(viewer.userRid, 'test'), rid);
 
         expect(credentials.token.split('.')).toHaveLength(3);
         expect(credentials.user.email).toContain(viewer.userRid);
@@ -105,6 +105,6 @@ describe('a live workspace', () => {
 
         await expect(harness.get(GitService).servePush(viewer, rid, request, response, 'git-receive-pack')).rejects.toBeInstanceOf(ForbiddenException);
         await expect(harness.get(GitService).serveFetch(outsider, rid, request, response, 'info/refs')).rejects.toBeInstanceOf(NotFoundException);
-        await expect(service.getSessionCredentials(Principal.delegate(outsider.userRid, 'test'), rid)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.ideSessions.getSessionCredentials(Principal.delegate(outsider.userRid, 'test'), rid)).rejects.toBeInstanceOf(NotFoundException);
     });
 });

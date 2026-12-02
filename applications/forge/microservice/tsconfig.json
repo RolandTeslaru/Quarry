@@ -10,6 +10,9 @@
             "@quarry/catalog-microservice": [
                 "../../catalog/microservice/src/index.ts"
             ],
+            "@quarry/kubes-microservice": [
+                "../../kubes/microservice/src/index.ts"
+            ],
             "@quarry/platform-kernel/*": [
                 "../../../platform/kernel/*"
             ],

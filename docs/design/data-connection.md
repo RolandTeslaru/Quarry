@@ -226,13 +226,14 @@ def preview(source, schema: str, table: str, limit: int):
 
 1. Data Connection checks the caller has `read` on the source, then reveals the source as its own account. A probe
    has no job token, so Data Connection reveals it directly, as `SourceProbes` decrypts it today.
-2. It asks the Code Workspace worker to run probe `explore` on the workspace's `main`, with the revealed source.
-3. The worker starts a runtime container with that commit checked out, as it does for a check run, and runs
-   `python -m quarry.data_connection.probe explore`, with the arguments and the revealed source on stdin.
+2. It runs probe `explore` in the type's probe environ: a Kubes environ from the runtime image, with the connector
+   template's files and their environment, one per template version ([connectors.md](connectors.md), [kubes.md](kubes.md)).
+3. The probe is one exec in it: `python -m quarry.data_connection.run explore`, with the arguments and the revealed
+   source on stdin.
 4. The function's return value comes back as JSON on stdout: Data Connection returns it. A raised error is the answer
    for `test` ("Connected" or the message), and a 424 for the others.
 
-Each probe is one container start, a second or two: Airbyte runs `check` and `discover` the same way.
+A probe is one process in a kept environ: about two seconds when it's asleep, less when it's awake. Airbyte runs `check` and `discover` in one container each.
 
 ---
 
@@ -347,7 +348,7 @@ its timer, Data Connection's dialog and panel create and edit it.
 | --- | --- |
 | `libraries/integrations/*/runtime.ts`, `core/runtime.ts`, `core/duckdb.ts`, `runtimes.ts` | `repository-templates/<system>/`, in Python |
 | The data-connection runtime image, its Forge runtime type (`data-connection`), and Data Connection's publisher | The code-workspace runtime; recipes published by the workspace's checks |
-| `SourceProbes`: DuckDB in the server process, the credential decrypted there | Probes in a container on the Code Workspace worker, the source revealed by Data Connection |
+| `SourceProbes`: DuckDB in the server process, the credential decrypted there | Probes in the type's Kubes environ, the source revealed by Data Connection |
 | A sync's recipe reads its credential | A sync's recipe reads its source: `forge.recipe_input` kind `source` |
 | `Sync.schedule`, `enabled` | Forge schedules on the dataset |
 | The state an append run kept in the source runtime | A transform's state, kept by Forge (§7) |
@@ -359,8 +360,8 @@ its timer, Data Connection's dialog and panel create and edit it.
    accepting job tokens only (nothing restricts a route by `via` today), and the runtime revealing it.
 3. Data Connection's account and project; a source's workspace, created from `repository-templates/postgres/`; a sync
    as an instance file; the grants in §8.
-4. Probes: `@probe` in `quarry.data_connection` and its `probe` entry point, and the worker running one.
-5. Removing the TypeScript runtimes and the data-connection runtime image.
+4. Probes: `@probe` in `quarry.data_connection` and its `run` entry point, run in Kubes environs (built 2026-12-02).
+5. Removing the TypeScript runtimes and the data-connection runtime image (done 2026-12-02).
 
 ---
 

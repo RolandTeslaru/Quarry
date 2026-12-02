@@ -1,7 +1,9 @@
 # Access tokens
 
-_Design, 2026-11-30. Not built. First user: OS Environment's nodes, when a second machine (overlord) runs one
-([os-environs.md](os-environs.md))._
+_Design, 2026-11-30. Not built. Its first users were to be OS Environment's nodes and the ForgeAgents; both were deleted
+on 2026-12-02, when containers moved to Kubes ([kubes.md](kubes.md)), so the first user is now personal access tokens
+for a CLI or SDK. The machine-token parts (§2's node example) stay as the design for a machine that calls Quarry
+again._
 
 An **access token** is how something that isn't a person's browser session proves who it is to Quarry: a node, a
 ForgeAgent, later a user's script or CLI. Identity issues and checks them, as it already checks users' sessions.
@@ -14,9 +16,9 @@ Every non-user caller today holds one **shared** secret from `.env`:
 
 | Token | Held by | Opens |
 | --- | --- | --- |
-| `QUARRY_INTERNAL_TOKEN` | the Code Workspace worker | `/api/internal/…` |
-| `FORGE_AGENT_TOKEN` | every ForgeAgent | `/api/forge-agent/…` |
-| `OS_ENVIRONMENT_NODE_TOKEN` | every OS Environment node | `/api/os-environment/nodes/…` |
+| `QUARRY_INTERNAL_TOKEN` | the server only | `/api/internal/durable-queues/…` (no caller left); the key IDE session secrets are signed with |
+| ~~`FORGE_AGENT_TOKEN`~~ | ~~every ForgeAgent~~ | deleted 2026-12-02: the server runs jobs itself |
+| ~~`OS_ENVIRONMENT_NODE_TOKEN`~~ | ~~every OS Environment node~~ | deleted 2026-12-02, with OS Environment |
 
 A shared token says "a node is calling", never *which* one. So:
 
@@ -114,15 +116,12 @@ Every issue and revoke is audited.
 
 ## 4. The order
 
-1. **Nodes**, when overlord becomes one: `identity.access_token`, `Principal.Machine`, and enrolment in OS
-   Environment (an admin creates the node, gets its token once; registering only updates its URL). Replaces
-   `OS_ENVIRONMENT_NODE_TOKEN`, and the node's `OS_ENVIRONMENT_NODE_NAME`: the token names it.
-2. **ForgeAgents**, one token each: replaces `FORGE_AGENT_TOKEN`. Or nothing, if Forge jobs move to OS Environment
-   and the agents go.
-3. **Personal access tokens** for users, when there's a CLI or SDK: issued from their profile (the Directory app), with
-   an expiry and perhaps a scope.
+1. ~~Nodes~~ and ~~ForgeAgents~~: gone (2026-12-02). Kubernetes runs the containers; nothing outside the server
+   calls it with a machine token today.
+2. **Personal access tokens** for users, when there's a CLI or SDK: `identity.access_token`, issued from their profile
+   (the Directory app), with an expiry and perhaps a scope.
 
-`QUARRY_INTERNAL_TOKEN` stays as it is: the worker runs next to the server, as part of it.
+`QUARRY_INTERNAL_TOKEN` stays as it is: only the server holds it.
 
 ---
 

@@ -13,7 +13,7 @@ that holds its detail; tick it off here when it lands.
   ([schedules.md](design/schedules.md))
 - [x] `@Sweep`: `Foundations.Sweep`, `SweepService`; the outbox, check-run and transaction sweeps in the server
   ([jobs.md](design/jobs.md) §4)
-- [x] Job retries, and the silent-jobs sweep for dead ForgeAgents ([forge.md](design/forge.md) §4)
+- [x] Job retries, and the silent-jobs sweep for jobs whose runner went silent ([forge.md](design/forge.md) §4)
 - [x] Audit records stored in the server; the system worker removed
 - [x] `generations.test.ts` on the new `applyEdits`; docs for all of the above
 - [x] The job status `scheduled` renamed `queued` (`queued_at`)

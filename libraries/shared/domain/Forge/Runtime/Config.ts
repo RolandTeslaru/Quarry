@@ -1,6 +1,5 @@
 import { z } from "zod"
 import { Dataset } from "../../Dataset/Dataset"
-import { Sync } from "../../DataConnection/Sync"
 import { Source } from "../../DataConnection/Source"
 import { Workspace } from "../../CodeWorkspace/Workspace"
 import { Git } from "../../CodeWorkspace/Git"
@@ -22,12 +21,6 @@ export const Config = z.discriminatedUnion("type", [
         lastRunParameters: Transform.Parameter.array().default([]),        // the inputs also read as the last run read them (Input(last_run=True))
         credentialMapping: z.record(Transform.Parameter, Credential.Rid).default({}),   // each credential parameter → the credential its values come from
         sourceMapping:     z.record(Transform.Parameter, Source.Rid).default({}),       // each source parameter → the source Data Connection reveals
-    }),
-    z.object({
-        type:       z.literal("data-connection"),
-        sourceRid:  Source.Rid,
-        syncRid:    Sync.Rid,
-        syncConfig: Sync.Config,                              // what to copy, as the sync said when this was published
     }),
     z.object({
         type:          z.literal("holocron"),                 // a generation job: its merged dataset into its next generation

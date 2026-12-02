@@ -176,7 +176,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
     public async finishJob(
         principal: Principal,
         rid:       Job.Rid,
-        outcome:   Forge.API.Agent.Finish.Request,
+        outcome:   Forge.Job.Outcome,
     ): Promise<{ job: Job; queued: Job[] } | null> {
 
         const build = await this.builds.lockForJob(principal, rid);
@@ -218,7 +218,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
     private async retryJob(
         principal: Principal,
         rid:       Job.Rid,
-        outcome:   Forge.API.Agent.Finish.Request,
+        outcome:   Forge.Job.Outcome,
     ): Promise<{ job: Job; queued: Job[] } | null> {
 
         const job = await this.jobs.retry(principal, rid, outcome);

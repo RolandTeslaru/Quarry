@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
-import { Module } from '@nestjs/common';
+import { Module, type Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
@@ -19,6 +19,7 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 import { GitRepos } from '@quarry/code-workspace-microservice/services/git/git-repos';
 import { CodeWorkspaceRepository } from '@quarry/code-workspace-microservice/code-workspace.repository';
 import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice/code-workspace.module';
+import { ForgeService } from '@quarry/forge-microservice';
 
 const run = promisify(execFile);
 
@@ -50,10 +51,11 @@ export class CodeWorkspaceHarness {
         return this.app.get(type);
     }
 
-    public static async start(): Promise<CodeWorkspaceHarness> {
+    /** The harness's server: Code Workspaces on the platform, or `module` (one that adds RunJobModule), on `port`. */
+    public static async start(module: Type = CodeWorkspaceTestModule, port = 0): Promise<CodeWorkspaceHarness> {
         const owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: requireEnv('DATABASE_URL'), max: 2 }) }) });
 
-        return new CodeWorkspaceHarness(await startTestServer(CodeWorkspaceTestModule), owner);
+        return new CodeWorkspaceHarness(await startTestServer(module, port), owner);
     }
 
     public async stop(): Promise<void> {
@@ -75,11 +77,6 @@ export class CodeWorkspaceHarness {
     /** The test server's HTTP API, as the user. */
     public async getApi(principal: Principal.User, baseURL = requireEnv('QUARRY_SERVER_URL')): Promise<AxiosInstance> {
         return axios.create({ baseURL, headers: { authorization: `Bearer ${await this.getToken(principal)}` } });
-    }
-
-    /** Forge's ForgeAgent API, with the agent token — to play an agent. */
-    public getAgentApi(): AxiosInstance {
-        return axios.create({ baseURL: requireEnv('QUARRY_SERVER_URL'), headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` } });
     }
 
     /** A workspace member (an admin by default: owner of everything), inserted directly. */
@@ -151,9 +148,9 @@ export class CodeWorkspaceHarness {
         });
     }
 
-    /** Claims a job's attempt, as a ForgeAgent would. */
-    public async claimJob(job: Pick<Forge.Job, 'rid' | 'attempt'>): Promise<Forge.API.Agent.Claim.Response> {
-        return Forge.API.Agent.claim(this.getAgentApi(), job.rid, { attempt: job.attempt });
+    /** Claims a job's attempt, as RunJobProcessor would: null if it isn't waiting to be claimed. */
+    public async claimJob(job: Pick<Forge.Job, 'rid' | 'attempt'>): Promise<Forge.Job.Claim | null> {
+        return this.get(ForgeService).claimJob(job.rid, job.attempt);
     }
 
     /** A dataset's current version on main — Catalog's HTTP API, as the user. */

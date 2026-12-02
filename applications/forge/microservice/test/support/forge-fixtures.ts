@@ -212,7 +212,7 @@ export class ForgeHarness {
      * it succeeded, abort them if not; then finish with that outcome. Returns the job as claimed.
      */
     public async run(job: Forge.Job, status: 'succeeded' | 'failed' = 'succeeded'): Promise<Forge.Job> {
-        const { job: claimed, recipe, token } = await this.forge.claimJob(job.rid, job.attempt);
+        const { job: claimed, recipe, token } = (await this.forge.claimJob(job.rid, job.attempt))!;
         const catalog = new CatalogHelper(this.getRuntimeApi(token));
 
         await catalog.openTransactions(recipe);

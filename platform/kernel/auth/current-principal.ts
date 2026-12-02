@@ -25,20 +25,3 @@ export const INTERNAL = Symbol.for('quarry.auth.internal');
  * acts as the system and builds whatever principal the work needs itself.
  */
 export const Internal = () => SetMetadata(INTERNAL, true);
-
-export const FORGE_AGENT = Symbol.for('quarry.auth.forge-agent');
-
-/**
- * ForgeAgent-only route or controller: AuthGuard accepts the ForgeAgent token
- * (FORGE_AGENT_TOKEN) and nothing else — not the service token, not a user's JWT.
- * Agents run next to user code, so their token opens these routes only.
- */
-export const ForgeAgentOnly = () => SetMetadata(FORGE_AGENT, true);
-
-export const OS_ENVIRONMENT_NODE = Symbol.for('quarry.auth.os-environment-node');
-
-/**
- * OS Environment node-only route or controller: AuthGuard accepts the node token (OS_ENVIRONMENT_NODE_TOKEN) and
- * nothing else. Nodes run other services' containers, so their token opens these routes only.
- */
-export const OSEnvironmentNodeOnly = () => SetMetadata(OS_ENVIRONMENT_NODE, true);

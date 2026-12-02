@@ -1,4 +1,7 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import * as path from 'node:path';
+import { promisify } from 'node:util';
 import { Module } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
@@ -12,12 +15,13 @@ import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { CatalogService } from '@quarry/catalog-microservice';
+import { ForgeService } from '@quarry/forge-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { DataConnectionService } from '@quarry/data-connection-microservice/services/data-connection/data-connection.service';
+import { DataConnectionService } from '@quarry/data-connection-microservice/data-connection.service';
 import { SourceService } from '@quarry/data-connection-microservice/services/source/source.service';
 import { SyncService } from '@quarry/data-connection-microservice/services/sync/sync.service';
-import { DataConnectionModule } from '@quarry/data-connection-microservice/services/data-connection/data-connection.module';
+import { DataConnectionModule } from '@quarry/data-connection-microservice/data-connection.module';
 
 /** The Postgres credential's values a source logs in with. Defaults: nothing listens there — fine unless something connects. */
 export interface PostgresLogin {
@@ -125,7 +129,7 @@ export class DataConnectionHarness {
             parentRid,
             name:        `Login ${randomUUID()}`,
             description: null,
-            templateId:  'postgres',
+            templateId:  Keychain.Credential.Template.Id.parse('postgres'),
             values:      { ...login, ssl: false },
         });
     }
@@ -169,7 +173,7 @@ export class DataConnectionHarness {
         });
     }
 
-    /** A running job of the sync, started by the user: a build of its dataset, forced as a sync's run is, claimed as a ForgeAgent would. */
+    /** A running job of the sync, started by the user: a build of its dataset, forced as a sync's run is, claimed as RunJobProcessor would. */
     public async runningJob(principal: Principal.User, sync: DataConnection.Sync): Promise<Forge.Job> {
         const { jobs } = await Forge.API.createBuild(await this.getApi(principal), {
             branch:           Foundations.MAIN_BRANCH,
@@ -178,9 +182,18 @@ export class DataConnectionHarness {
             forceBuild:       true,
         });
         const [job] = Object.values(jobs);
-        const agent = axios.create({ baseURL: requireEnv('QUARRY_SERVER_URL'), headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` } });
 
-        return (await Forge.API.Agent.claim(agent, job.rid, { attempt: job.attempt })).job;
+        return (await this.app.get(ForgeService).claimJob(job.rid, job.attempt))!.job;
+    }
+
+    /** The sync's file in its source's workspace, on main, as Data Connection committed it. */
+    public async getSyncFile(source: DataConnection.Source, sync: DataConnection.Sync): Promise<string> {
+        const repository = path.join(requireEnv('QUARRY_GIT_ROOT'), `${source.workspaceRid}.git`);
+        const file       = `src/connector/syncs/${sync.rid.replaceAll(/[.-]/g, '_')}.py`;
+
+        const { stdout } = await promisify(execFile)('git', ['-C', repository, 'show', `${Foundations.MAIN_BRANCH}:${file}`]);
+
+        return stdout;
     }
 
     /** What computes the dataset on main — Forge's HTTP API, as the user; null if nothing does. */

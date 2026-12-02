@@ -4,7 +4,7 @@ import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DataConnectionHarness } from '../support/data-connection-fixtures';
 
 /**
- * Syncs: creating one, with its output dataset and its Forge recipe, and listing them.
+ * Syncs: creating one, with its output dataset and its file in the source's workspace, and listing them.
  */
 describe('syncs', () => {
 
@@ -32,32 +32,24 @@ describe('syncs', () => {
             expect(dataset).toMatchObject({ parentRid: projectRid, lastSequence: 0 });
         });
 
-        it("publishes a recipe: no inputs, its dataset as the output, the source as producer", async () => {
+        it("commits it to its source's workspace: a transform from the source to its dataset, with its config", async () => {
             const { source } = await harness.createSource(user);
             const sync = await harness.createSync(user, source);
 
-            expect(await harness.getCurrentRecipe(user, sync.outputDatasetRid)).toMatchObject({
-                producerRid:        source.rid,
-                runtimeConfig:      { type: 'data-connection', sourceRid: source.rid, syncRid: sync.rid, syncConfig: sync.config },
-                inputs:             {},
-                outputs: { [sync.outputDatasetRid]: { kind: 'dataset', transaction: { type: 'append', incrementalColumn: 'updated_at' } } },
-            });
+            const file = await harness.getSyncFile(source, sync);
+
+            expect(file).toContain(`for sync ${sync.rid}`);
+            expect(file).toContain(`out=Output("${sync.outputDatasetRid}")`);
+            expect(file).toContain(JSON.stringify(sync.config));
         });
 
-        it('publishes a snapshot for a sync with no incremental column', async () => {
-            const { source } = await harness.createSource(user);
-            const sync = await harness.createSync(user, source, { snapshot: true });
-
-            expect((await harness.getCurrentRecipe(user, sync.outputDatasetRid))?.outputs).toEqual({ [sync.outputDatasetRid]: { kind: 'dataset', transaction: { type: 'snapshot' } } });
-        });
-
-        it("keeps the source's other syncs published when another is created", async () => {
+        it("keeps the source's other syncs' files when another is created", async () => {
             const { source } = await harness.createSource(user);
             const first = await harness.createSync(user, source);
             const second = await harness.createSync(user, source);
 
-            expect((await harness.getCurrentRecipe(user, first.outputDatasetRid))?.runtimeConfig).toMatchObject({ syncRid: first.rid });
-            expect((await harness.getCurrentRecipe(user, second.outputDatasetRid))?.runtimeConfig).toMatchObject({ syncRid: second.rid });
+            expect(await harness.getSyncFile(source, first)).toContain(first.rid);
+            expect(await harness.getSyncFile(source, second)).toContain(second.rid);
         });
 
         it("stores the config as the integration's schema parsed it (defaults filled in)", async () => {

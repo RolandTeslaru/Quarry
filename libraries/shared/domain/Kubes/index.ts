@@ -14,7 +14,7 @@ export namespace Kubes {
     export type Image = z.infer<typeof Image.Schema>
 
     /**
-     * What an environ or job is made from, asked for by its owner. It runs the image's user in `directory`: the files are written there,
+     * What an environ or job is made from, asked for by its owner. It runs as the image's user, or `runAsUser`, in `directory`: the files are written there,
      * then the setup commands run there, once, in order, before its first exec.
      */
     export namespace Spec {
@@ -45,6 +45,7 @@ export namespace Kubes {
                 env:       z.record(z.string(), z.string()).default({}),
                 volumes:   z.record(z.string(), z.string().startsWith("/")).default({}),   // a shared volume's name → its mount
                 setup:     z.string().array().min(1).array().default([]),
+                runAsUser: z.number().int().nonnegative().optional(),                      // a user id, as Kubernetes takes it
             })
         }
         export type Base = z.infer<typeof Base.Schema>
@@ -55,6 +56,8 @@ export namespace Kubes {
             export const Schema = Base.Schema.extend({
                 idleMinutes: z.number().int().positive(),       // scaled to zero after this long without an exec
                 ports:       z.number().int().min(1).max(65535).array().default([]),   // reachable from outside the cluster
+                command:     z.string().array().min(1).optional(),     // its main process; kept alive for execs if none
+                readinessPort: z.number().int().min(1).max(65535).optional(),       // ready once it accepts connections here
             })
 
             /** What it's materialized from (all but its idle minutes): another hash materializes it again. Web Crypto, so it runs anywhere. */

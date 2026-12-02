@@ -19,7 +19,7 @@ Recents are not a table of their own: they are a query over the events (§5).
 |---|---|
 | **Access event** | One access by one principal to one resource: `at`, who, what, the action, and — for `open` — the app. Never updated or deleted by the application. |
 | **Actor** | `user_rid` — whose access it was. A delegate's user, never the job. |
-| **`via`** | *What* acted for the user when it wasn't them directly: `sync:<id>` (a scheduled or triggered run), `probe` (a connection test or explore the worker ran). `NULL` — the user did it themselves. From `Principal.Delegate.via`; record-keeping only, never an access-control input. |
+| **`via`** | *What* acted for the user when it wasn't them directly: `sync:<id>` (a scheduled or triggered run), `probe` (a connection test or explore). `NULL` — the user did it themselves. From `Principal.Delegate.via`; record-keeping only, never an access-control input. |
 | **Application** | `Platform.Application.Id` — the app a resource was opened in. Only on `open`. |
 
 Not recorded:

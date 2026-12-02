@@ -7,14 +7,14 @@ A **Code Workspace** is a Git repository of Python transforms plus its environme
 | Page | What it covers |
 |---|---|
 | [creating.md](creating.md) | `POST /api/code-workspaces` → the template rendered, locked, committed, the row inserted |
-| [sessions.md](sessions.md) | A session's life: container, setup, credentials, idle stop, restore after a restart |
+| [sessions.md](sessions.md) | A session's life: a Kubes environ, setup, credentials, idle sleep, restart |
 | [client-and-server.md](client-and-server.md) | What runs in the browser and what in the container, what each exposes, every channel between them (and the missing ones) |
 | [workbench-bridge.md](workbench-bridge.md) | The IDE asking Quarry's page (pick a dataset in the Library selector) and getting the answer as a command's result |
 | [ide-proxy.md](ide-proxy.md) | How the browser reaches VS Code: the secret path, the HTTP and WebSocket proxy |
 | [authorization.md](authorization.md) | Every entry point and what Gatekeeper / RLS check there; tokens and their reach |
-| [preview.md](preview.md) | Running a transform: the button → the worker's API → `docker exec` → samples → the panel |
+| [preview.md](preview.md) | Running a transform: the button → the runtime in the session → samples → the panel |
 | [extension.md](extension.md) | The Quarry VS Code extension inside each session |
-| [checks.md](checks.md) | **Spec, not built**: CI on push — `quarry-ci.yml`, the worker's check runs, publishing recipes |
+| [checks.md](checks.md) | CI on push — `quarry-ci.yml`, check runs in Kubes jobs, publishing recipes |
 
 ## The pieces
 
@@ -25,21 +25,17 @@ flowchart LR
         ide["VS Code<br/>(iframe)"]
     end
 
-    subgraph Server["API server :4000"]
+    subgraph Server["Server :4000"]
         cws["CodeWorkspaceService<br/>+ controllers"]
+        sm["IDESessionService"]
+        gw["IDE proxy :4103<br/>/s/{secret}/"]
+        kubes["KubesService"]
         git["GitController<br/>git http-backend"]
         lib["Library / Catalog<br/>by-path, sample"]
         gk["Gatekeeper + RLS"]
     end
 
-    subgraph Worker["code-workspace-worker"]
-        wapi["API :4104<br/>/sessions (service token)"]
-        sm["SessionManager"]
-        gw["IDE proxy :4103<br/>/s/{secret}/"]
-        dd["DockerDriver<br/>(docker CLI)"]
-    end
-
-    subgraph Session["Session container (one per user per workspace)"]
+    subgraph Session["Session pod, a Kubes environ (one per user per workspace)"]
         vsc["openvscode-server :3000"]
         ext["Quarry extension"]
         runner["python -m quarry.transforms.preview"]
@@ -52,9 +48,8 @@ flowchart LR
 
     page -- "REST /api/code-workspaces" --> cws
     cws --> gk
-    cws -- "CodeWorkspaceWorkerClient<br/>HTTP" --> wapi --> sm
-    sm -- "/api/internal/…/session-credentials" --> cws
-    sm --> dd --> Session
+    cws --> sm
+    sm --> kubes -- "Kubernetes API" --> Session
     ide -- "HTTP + WebSocket" --> gw --> vsc
     repo -- "git clone / push (Bearer)" --> git --> bare
     runner -- "by-path, sample (Bearer)" --> lib --> s3
@@ -67,21 +62,22 @@ flowchart LR
 
 | Process | Package | Talks to |
 |---|---|---|
-| API server | `platform/server` (`services/CodeWorkspace`, `services/Library`, `services/Catalog`) | Postgres, Redis, object storage, the bare repositories on disk |
-| Code workspace worker | `applications/code-workspace/worker` | Docker, the server's `/api/internal`, Redis (it takes check runs from `code-workspace.run-check`) — no database. Serves its API (`CODE_WORKSPACE_WORKER_PORT`, 4104 — for the server only) and the IDE proxy (`CODE_WORKSPACE_IDE_PROXY_PORT`, 4103 — for browsers) |
-| Session container | `docker/code-workspace-ide` (image `quarry/code-workspace-ide:dev`) | The server, as the user (git, previews, the extension) |
-| Browser | `platform/frontend` (`apps/code-workspaces`, `SDKs/CodeWorkspaceSDK`) | The server (REST), the worker's IDE proxy (the IDE iframe) |
+| Server | `platform/server`, with Code Workspaces' module (`applications/code-workspace/microservice`) | Postgres, Redis (check runs from `code-workspace.run-check`), object storage, the bare repositories on disk, Kubernetes (sessions and check runs, through Kubes). Serves the API (4000) and the IDE proxy (`CODE_WORKSPACE_IDE_PROXY_PORT`, 4103 — for browsers) |
+| Session pod | `docker/code-workspace-ide` (image `quarry/code-workspace-ide:dev`) | The server, as the user (git, previews, the extension) |
+| Check pod | the same image, one per check run | The server, as the pusher (git, the manifest) |
+| Browser | `platform/frontend` (`apps/code-workspaces`, `SDKs/CodeWorkspaceSDK`) | The server (REST), the IDE proxy (the IDE iframe) |
 
 **Where the code is**
 
 | Concern | Files |
 |---|---|
-| Domain (shared) | `shared/domain/CodeWorkspace/` — `Rid`, `Schema`, `Template`, `Preview`, `API` (`API.Internal`: the server, for the worker; `API.Worker`: the worker, for the server) |
-| Resource, create, sessions, credentials | `platform/server/src/services/CodeWorkspace/code-workspace.{service,repository,controller,internal.controller}.ts`, `worker/code-workspace-worker.client.ts` |
-| Git hosting | `platform/server/src/services/CodeWorkspace/git/{repositories,git.controller,http-backend}.ts` |
-| Templates | `platform/server/src/services/CodeWorkspace/templates/` |
-| Session tokens | `platform/server/src/auth/session-tokens.ts` |
-| Sessions, IDE proxy, Docker | `applications/code-workspace/worker/src/{session-manager,ide-proxy,docker-driver,config}.ts`, `src/http/` (the API: controller, service-token guard, error filter), `src/domain/Session.ts` |
+| Domain (shared) | `libraries/shared/domain/CodeWorkspace/` — `Rid`, `Schema`, `Template`, `Preview`, `CI`, `API` |
+| Resource, create, credentials | `applications/code-workspace/microservice/src/code-workspace.{service,repository,module}.ts`, `controllers/http.controller.ts` |
+| Git hosting | `applications/code-workspace/microservice/src/services/git/` |
+| Templates | `applications/code-workspace/microservice/src/templates/` |
+| Session tokens | `IdentityService.mintUserToken` (`platform/kernel/services/Identity/`) |
+| Sessions, IDE proxy | `applications/code-workspace/microservice/src/services/ide-session/` (`IDESessionService`, `IDEProxy`), `src/domain/ide-session.ts` (`IDESession`: key, secret, spec) |
+| Checks | `applications/code-workspace/microservice/src/services/ci/` (`CIService`, `check-run/`: `RunCheckProcessor`) |
 | IDE image | `docker/code-workspace-ide/` (Dockerfile, `bin/quarry-session-ide`, `bin/quarry-session-setup`) |
 | Python library | `applications/code-workspace/transforms-python/src/quarry/transforms/` |
 | VS Code extension | `applications/code-workspace/vscode-extension/` |
