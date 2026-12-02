@@ -30,7 +30,7 @@ describe('a job reading its inputs', () => {
         await harness.publish(admin, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }]);
 
         const { jobs } = await harness.build(admin, [datasets.out]);
-        const claimed = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
+        const claimed = (await harness.forge.claimJob(Object.values(jobs)[0].rid, 1))!;
 
         return { datasets, claimed, api: harness.getRuntimeApi(claimed.token) };
     }

@@ -1,4 +1,3 @@
-import { ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, type Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -6,10 +5,10 @@ import { IdentityService } from '@quarry/platform-kernel/services/Identity/ident
 import { ForgeHarness } from '../support/forge-fixtures';
 
 /**
- * The rules ForgeAgents rely on: an attempt is claimed once (and its message is
+ * The rules running a job relies on: an attempt is claimed once (and its message is
  * acked then), a stale attempt is refused (the fencing token).
  */
-describe('the ForgeAgent API', () => {
+describe('claiming, heartbeating and finishing a job', () => {
 
     let harness: ForgeHarness;
     let user: Principal.User;
@@ -37,11 +36,11 @@ describe('the ForgeAgent API', () => {
     it('grants a claim once per attempt: a second claim is refused', async () => {
         const job = await queuedJob();
 
-        const claimed = await harness.forge.claimJob(job.rid, 1);
+        const claimed = (await harness.forge.claimJob(job.rid, 1))!;
 
         expect(claimed.job.status).toBe('running');
         expect(claimed.recipe.rid).toBe(job.recipeRid);
-        await expect(harness.forge.claimJob(job.rid, 1)).rejects.toBeInstanceOf(ConflictException);
+        expect(await harness.forge.claimJob(job.rid, 1)).toBeNull();
     });
 
     it("hands the runtime a token for the build's starter, not the recipe's publisher", async () => {
@@ -51,7 +50,7 @@ describe('the ForgeAgent API', () => {
         await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }]);
 
         const { jobs } = await harness.build(starter, [datasets.out]);
-        const claimed = await harness.forge.claimJob(Object.values(jobs)[0].rid, 1);
+        const claimed = (await harness.forge.claimJob(Object.values(jobs)[0].rid, 1))!;
         const actingAs = await harness.get(IdentityService).verifyUserToken(claimed.token);
 
         expect(actingAs.userRid).toBe(starter.userRid);
@@ -70,26 +69,25 @@ describe('the ForgeAgent API', () => {
     it('keeps its message when the claim is refused', async () => {
         const job = await queuedJob();
 
-        await expect(harness.forge.claimJob(job.rid, 2)).rejects.toBeInstanceOf(ConflictException);    // not this attempt
+        expect(await harness.forge.claimJob(job.rid, 2)).toBeNull();    // not this attempt
         expect(await harness.getOutboxMessage(job)).not.toBeNull();
     });
 
     it("refuses another attempt's claim, heartbeat and finish — the attempt is the fencing token", async () => {
         const job = await queuedJob();
 
-        await expect(harness.forge.claimJob(job.rid, 2)).rejects.toBeInstanceOf(ConflictException);
+        expect(await harness.forge.claimJob(job.rid, 2)).toBeNull();
 
         await harness.forge.claimJob(job.rid, 1);
 
-        expect(await harness.jobs.heartbeatJob(job.rid, 2)).toEqual({ action: 'stop' });
-        await expect(harness.forge.finishJob(job.rid, { attempt: 2, status: 'succeeded', failure: null }))
-            .rejects.toBeInstanceOf(ConflictException);
-        expect(await harness.jobs.heartbeatJob(job.rid, 1)).toEqual({ action: 'continue' });
+        expect(await harness.jobs.heartbeatJob(job.rid, 2)).toBe(false);
+        expect(await harness.forge.finishJob(job.rid, { attempt: 2, status: 'succeeded', failure: null })).toBeNull();
+        expect(await harness.jobs.heartbeatJob(job.rid, 1)).toBe(true);
     });
 
     it("opens nothing when it's claimed: the runtime opens the job's outputs with its token, as the job's, and commits them before it finishes", async () => {
         const job = await queuedJob();
-        const { recipe, token } = await harness.forge.claimJob(job.rid, job.attempt);
+        const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
         const [datasetRid] = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
 
         expect(await harness.openTransactions(datasetRid)).toBe(0);
@@ -117,7 +115,7 @@ describe('the ForgeAgent API', () => {
 
         await Catalog.API.Transaction.open(userApi, { openings: { [datasets.busy]: { type: 'append', incrementalColumn: null } } });
 
-        const { recipe, token } = await harness.forge.claimJob(job.rid, job.attempt);
+        const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
         const opening = Catalog.API.Transaction.open(harness.getRuntimeApi(token), { openings: Forge.Recipe.getDatasetOutputs(recipe) });
 
         await expect(opening).rejects.toMatchObject({ response: { status: 409 } });

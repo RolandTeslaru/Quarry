@@ -8,10 +8,9 @@ import { Build as BuildD } from "../Build"
 import { Job as JobD } from "../Job"
 import { Recipe as RecipeD } from "../Recipe"
 import { Schedule as ScheduleD } from "../Schedule"
-import * as AgentMod from "./agent"
 import * as ScheduleMod from "./schedule"
 
-/** Forge's HTTP surface for users — mirrors the forge and job http controllers. The agent's is `Agent`; a job's runtime asks its data's owners, not Forge. */
+/** Forge's HTTP surface for users — mirrors the forge and job http controllers. A job's runtime asks its data's owners, not Forge. */
 export namespace API {
 
     /** A build and its jobs, by RID. */
@@ -125,9 +124,6 @@ export namespace API {
         const { data } = await api.post("/api/forge/staleness", req)
         return GetStaleness.Response.parse(data)
     }
-
-    /** ForgeAgents' own endpoints (`/api/forge-agent/…`). */
-    export import Agent = AgentMod.Agent
 
     export import Schedule = ScheduleMod.Schedule
 }

@@ -19,6 +19,7 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 import { GitRepos } from '@quarry/code-workspace-microservice/services/git/git-repos';
 import { CodeWorkspaceRepository } from '@quarry/code-workspace-microservice/code-workspace.repository';
 import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice/code-workspace.module';
+import { ForgeService } from '@quarry/forge-microservice';
 
 const run = promisify(execFile);
 
@@ -75,11 +76,6 @@ export class CodeWorkspaceHarness {
     /** The test server's HTTP API, as the user. */
     public async getApi(principal: Principal.User, baseURL = requireEnv('QUARRY_SERVER_URL')): Promise<AxiosInstance> {
         return axios.create({ baseURL, headers: { authorization: `Bearer ${await this.getToken(principal)}` } });
-    }
-
-    /** Forge's ForgeAgent API, with the agent token — to play an agent. */
-    public getAgentApi(): AxiosInstance {
-        return axios.create({ baseURL: requireEnv('QUARRY_SERVER_URL'), headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` } });
     }
 
     /** A workspace member (an admin by default: owner of everything), inserted directly. */
@@ -151,9 +147,9 @@ export class CodeWorkspaceHarness {
         });
     }
 
-    /** Claims a job's attempt, as a ForgeAgent would. */
-    public async claimJob(job: Pick<Forge.Job, 'rid' | 'attempt'>): Promise<Forge.API.Agent.Claim.Response> {
-        return Forge.API.Agent.claim(this.getAgentApi(), job.rid, { attempt: job.attempt });
+    /** Claims a job's attempt, as RunJobProcessor would: null if it isn't waiting to be claimed. */
+    public async claimJob(job: Pick<Forge.Job, 'rid' | 'attempt'>): Promise<Forge.Job.Claim | null> {
+        return this.get(ForgeService).claimJob(job.rid, job.attempt);
     }
 
     /** A dataset's current version on main — Catalog's HTTP API, as the user. */

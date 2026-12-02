@@ -4,7 +4,7 @@ import type * as k8s from '@kubernetes/client-node';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Kubernetes, Kubes } from '@quarry/shared/domain';
-import { KubernetesService } from './services/kubernetes/kubernetes.service';
+import { KubernetesService, type ExecStream } from './services/kubernetes/kubernetes.service';
 import { CONTAINER, ENVIRON_LABELS, getEnvironPodName, getJob, getNodePortService, getSharedVolumeClaims, getStatefulSet, getWorkVolumeClaimName } from './manifests';
 
 import Environ = Kubes.Environ;
@@ -367,6 +367,12 @@ export class JobMethods {
     /** A non-zero exit is a result; only exec itself failing throws. */
     public async exec(principal: Principal.Service, job: Job, request: Kubernetes.Exec.Request): Promise<Kubernetes.Exec.Result> {
         return this.kubernetes.pod.exec(job.podName, CONTAINER, Kubernetes.Exec.Request.parse(request));
+    }
+
+
+    /** A process left running: what it prints comes as it's printed (`lines`), for a conversation over its stdio. */
+    public async stream(principal: Principal.Service, job: Job, command: string[]): Promise<ExecStream> {
+        return this.kubernetes.pod.stream(job.podName, CONTAINER, command);
     }
 
 

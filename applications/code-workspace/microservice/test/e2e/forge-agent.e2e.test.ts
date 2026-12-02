@@ -324,14 +324,11 @@ describe('a real ForgeAgent', () => {
         await harness.claimJob(job).catch(() => undefined);        // the real agent may have taken it first
         await Forge.API.cancelBuild(forge, build.rid).catch(() => undefined);
 
-        const refusal = await Forge.API.Agent.finish(harness.getAgentApi(), job.rid, { attempt: 1, status: 'succeeded', failure: null }).then(
-            () => null,
-            (error: unknown) => getRefusal(error),
-        );
+        const finished = await harness.get(ForgeService).finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null });
         const { job: after } = await Forge.API.getJob(forge, job.rid);
 
         if (after.status === 'canceled')
-            expect(refusal).toMatchObject({ message: expect.stringMatching(/isn't running/) });
+            expect(finished).toBeNull();
     });
 });
 

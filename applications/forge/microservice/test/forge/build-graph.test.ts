@@ -32,8 +32,8 @@ describe('a build of several dependent datasets', () => {
         const { build } = await harness.build(user, [datasets.a, datasets.b]);
         const { jobs } = await harness.jobsByRecipe(user, build.rid, recipes);
 
-        const A = await harness.forge.claimJob(jobs.A.rid, 1);
-        const B = await harness.forge.claimJob(jobs.B.rid, 1);
+        const A = (await harness.forge.claimJob(jobs.A.rid, 1))!;
+        const B = (await harness.forge.claimJob(jobs.B.rid, 1))!;
 
         expect(await harness.openTransactions(datasets.a)).toBe(0);
         expect(await harness.openTransactions(datasets.b)).toBe(0);
@@ -145,7 +145,7 @@ describe('a build of several dependent datasets', () => {
         // Targeting only a1: A still writes a2 (a job's outputs update together).
         const single = await harness.build(user, [datasets.a1]);
         const [job] = Object.values(single.jobs);
-        const { recipe } = await harness.forge.claimJob(job.rid, 1);
+        const { recipe } = (await harness.forge.claimJob(job.rid, 1))!;
 
         expect(Object.keys(single.jobs)).toHaveLength(1);
         expect(Object.keys(recipe.outputs).sort()).toEqual([datasets.a1, datasets.a2].sort());
@@ -242,8 +242,8 @@ describe('a build of several dependent datasets', () => {
         expect(await harness.statuses(user, build.rid, recipes)).toEqual({ A: 'canceled', B: 'canceled' });
         expect(await harness.getOutputLocks(build.rid)).toEqual([]);
 
-        // The running job's agent hears it on its next heartbeat; a new build can write the outputs again.
-        expect(await harness.jobs.heartbeatJob(jobs.A.rid, 1)).toEqual({ action: 'stop' });
+        // The running job's runner hears it on its next heartbeat; a new build can write the outputs again.
+        expect(await harness.jobs.heartbeatJob(jobs.A.rid, 1)).toBe(false);
         await expect(harness.build(user, [datasets.a, datasets.b])).resolves.toBeDefined();
     });
 });

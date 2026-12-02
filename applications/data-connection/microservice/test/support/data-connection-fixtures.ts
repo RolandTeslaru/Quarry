@@ -12,6 +12,7 @@ import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { CatalogService } from '@quarry/catalog-microservice';
+import { ForgeService } from '@quarry/forge-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { DataConnectionService } from '@quarry/data-connection-microservice/data-connection.service';
@@ -169,7 +170,7 @@ export class DataConnectionHarness {
         });
     }
 
-    /** A running job of the sync, started by the user: a build of its dataset, forced as a sync's run is, claimed as a ForgeAgent would. */
+    /** A running job of the sync, started by the user: a build of its dataset, forced as a sync's run is, claimed as RunJobProcessor would. */
     public async runningJob(principal: Principal.User, sync: DataConnection.Sync): Promise<Forge.Job> {
         const { jobs } = await Forge.API.createBuild(await this.getApi(principal), {
             branch:           Foundations.MAIN_BRANCH,
@@ -178,9 +179,8 @@ export class DataConnectionHarness {
             forceBuild:       true,
         });
         const [job] = Object.values(jobs);
-        const agent = axios.create({ baseURL: requireEnv('QUARRY_SERVER_URL'), headers: { authorization: `Bearer ${requireEnv('FORGE_AGENT_TOKEN')}` } });
 
-        return (await Forge.API.Agent.claim(agent, job.rid, { attempt: job.attempt })).job;
+        return (await this.app.get(ForgeService).claimJob(job.rid, job.attempt))!.job;
     }
 
     /** What computes the dataset on main — Forge's HTTP API, as the user; null if nothing does. */

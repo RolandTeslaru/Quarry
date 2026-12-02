@@ -200,7 +200,7 @@ describe('initializing a build', () => {
 
             await Catalog.API.Transaction.abort(userApi, { transactions: { [datasets.out]: opened.rid } });
 
-            const { recipe, token } = await harness.forge.claimJob(job.rid, job.attempt);
+            const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
             const catalog = new CatalogHelper(harness.getRuntimeApi(token));
 
             await catalog.openTransactions(recipe);

@@ -7,7 +7,6 @@ import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.
 import { CatalogModule } from '@quarry/catalog-microservice';
 import { ForgeService } from './forge.service';
 import { ForgeController } from './controllers/http.controller';
-import { ForgeAgentController } from './controllers/agent-http.controller';
 import { JobController } from '../job/controllers/http.controller';
 import { ForgeRepository } from './repository/forge.repository';
 import { BuildRepository } from './repository/build.repository';
@@ -54,8 +53,6 @@ import { ScheduleJobSucceededProcessor } from '../schedule/listeners/schedule-jo
         ForgeController,
         JobController,
         ScheduleController,
-        // /api/forge-agent/… — the ForgeAgent token only
-        ForgeAgentController,
     ],
     providers:   [
         ForgeService, JobService, RecipeService, StalenessService, ScheduleService,

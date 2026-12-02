@@ -80,10 +80,10 @@ export class JobService {
         return this.repository.listSilent(principal, before);
     }
 
-        /** Renews the attempt's lease. `stop` once it isn't running — its build was canceled or failed. */
-    public async heartbeatJob(rid: Forge.Job.Rid, attempt: number): Promise<Forge.API.Agent.Heartbeat.Response> {
+    /** Renews the attempt's lease. False once it isn't running: its build was canceled or failed. */
+    public async heartbeatJob(rid: Forge.Job.Rid, attempt: number): Promise<boolean> {
         const job = await this.repository.heartbeat(AGENT, rid, attempt);
 
-        return { action: job ? 'continue' : 'stop' };
+        return job !== null;
     }
 }

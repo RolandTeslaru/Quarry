@@ -2,7 +2,7 @@
     "name": "@quarry/forge-microservice",
     "version": "0.0.1",
     "private": true,
-    "description": "Forge (docs/design/forge.md): recipes, builds and their jobs. A module of Quarry's one server; other applications reach it through ForgeService only (src/index.ts). ForgeAgents call its /api/forge-agent endpoints.",
+    "description": "Forge (docs/design/forge.md): recipes, builds and their jobs. A module of Quarry's one server; other applications reach it through ForgeService only (src/index.ts). It runs each job in a Kubes job (RunJobModule).",
     "exports": {
         ".": "./src/index.ts"
     },
@@ -16,6 +16,7 @@
         "@nestjs/core": "^11.1.16",
         "@quarry/catalog-microservice": "*",
         "@quarry/integrations": "*",
+        "@quarry/kubes-microservice": "*",
         "@quarry/platform-kernel": "*",
         "@quarry/shared": "*",
         "kysely": "^0.28.9",

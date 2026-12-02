@@ -1,4 +1,5 @@
-import { Readable } from 'node:stream';
+import * as readline from 'node:readline';
+import { PassThrough, Readable, type Writable } from 'node:stream';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import * as k8s from '@kubernetes/client-node';
 import type { z } from 'zod';
@@ -16,6 +17,14 @@ import StatefulSet           = Kubernetes.StatefulSet;
 
 const MERGE_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.MergePatch);
 const APPLY_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.ServerSideApply);
+
+/** A process running in a pod, as it runs: its stdin to write to, its stdout's lines as they're printed, its exit. */
+export interface ExecStream {
+    readonly stdin:  Writable;
+    readonly lines:  AsyncIterable<string>;
+    readonly exited: Promise<number>;
+    close(): void;
+}
 
 /** Who Kubes' server-side applies are from: Kubes owns its objects outright, so its applies take every field they set. */
 const FIELD_MANAGER = 'quarry-kubes';
@@ -322,5 +331,50 @@ export class PodMethods {
                     (error)  => { clearTimeout(timer); reject(error); },
                 );
         });
+    }
+
+
+    /**
+     * Its stdout's lines come as they're printed, and end when it exits, or the connection drops. Its stderr goes to
+     * the server's own, as a child process's would.
+     */
+    public async stream(name: Pod.Name, container: Pod.Container.Name, command: string[]): Promise<ExecStream> {
+
+        const stdin  = new PassThrough();
+        const stdout = new PassThrough();
+        const stderr = new PassThrough();
+
+        stderr.pipe(process.stderr, { end: false });
+
+        let settle!: (exitCode: number) => void;
+        let fail!:   (error: Error) => void;
+
+        const exited = new Promise<number>((resolve, reject) => {
+            settle = resolve;
+            fail   = reject;
+        });
+
+        const onStatus = (status: k8s.V1Status) => {
+            const exitCode = getExitCode(status);
+
+            if (exitCode === null)
+                fail(new Error(`exec: ${status.message ?? status.reason ?? 'failed'}`));
+            else
+                settle(exitCode);
+        };
+
+        const socket = await this.execs.exec(Env.NAMESPACE, name, container, command, stdout, stderr, stdin, false, onStatus);
+
+        socket.on('close', () => {
+            stdout.end();
+            fail(new Error('exec: the connection closed'));
+        });
+
+        return {
+            stdin,
+            lines:  readline.createInterface({ input: stdout, crlfDelay: Infinity }),
+            exited,
+            close:  () => socket.close(),
+        };
     }
 }

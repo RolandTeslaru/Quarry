@@ -34,6 +34,23 @@ export namespace Job {
         finishedAt:            z.coerce.date().nullable(),
     })
 
+    /** An attempt, claimed: with its recipe, its runtime's token (the build's starter's, the runtime's only), and the job that built the outputs' current versions (null if none did). */
+    export const Claim = z.object({
+        job:     Schema,
+        recipe:  Recipe.Schema,
+        token:   z.string(),
+        lastJob: Schema.nullable(),
+    })
+    export type  Claim = z.infer<typeof Claim>
+
+    /** How an attempt ended. A succeeded one's runtime committed its outputs already. */
+    export const Outcome = z.object({
+        attempt: z.number().int().positive(),
+        status:  z.enum(["succeeded", "failed"]),
+        failure: z.object({ message: z.string() }).nullable().default(null),
+    })
+    export type  Outcome = z.infer<typeof Outcome>
+
     /** Its run-job message: this attempt's. */
     export const getQueueMessage = (job: Pick<Job, "rid" | "attempt">) => ({ jobRid: job.rid, attempt: job.attempt })
 

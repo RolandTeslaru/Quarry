@@ -156,7 +156,7 @@ export class JobRepository extends Repository(ForgeDB.database) {
      * as the last one, its inputs pinned again when it's claimed. Null if this attempt wasn't running.
      */
     @Transactional()
-    public async retry(principal: Principal, rid: Forge.Job.Rid, outcome: Forge.API.Agent.Finish.Request): Promise<Forge.Job | null> {
+    public async retry(principal: Principal, rid: Forge.Job.Rid, outcome: Forge.Job.Outcome): Promise<Forge.Job | null> {
         const row = await this.trx
             .updateTable('forge.job')
             .set({
@@ -192,7 +192,7 @@ export class JobRepository extends Repository(ForgeDB.database) {
 
     /** Records how the running attempt ended. Null if this attempt wasn't running. */
     @Transactional()
-    public async finish(principal: Principal, rid: Forge.Job.Rid, outcome: Forge.API.Agent.Finish.Request): Promise<Forge.Job | null> {
+    public async finish(principal: Principal, rid: Forge.Job.Rid, outcome: Forge.Job.Outcome): Promise<Forge.Job | null> {
         const row = await this.trx
             .updateTable('forge.job')
             .set({ status: outcome.status, failure: outcome.failure ? json(outcome.failure) : null, finished_at: new Date() })

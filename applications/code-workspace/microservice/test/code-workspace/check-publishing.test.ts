@@ -130,7 +130,7 @@ describe('publishing recipes', () => {
 
         const { jobs } = await harness.build(admin, [datasets.clean]);
         const [job] = Object.values(jobs);
-        const claimed = await harness.claimJob(job);
+        const claimed = (await harness.claimJob(job))!;
 
         expect(claimed.recipe.runtimeConfig).toEqual({
             type:              'code-workspace',
