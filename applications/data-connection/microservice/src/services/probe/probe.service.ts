@@ -8,7 +8,7 @@ import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/g
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { KubesService } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
-import { ConnectorService } from '../connector/connector.service';
+import { ConnectorTemplate } from '../../domain/connector-template';
 import { SourceService } from '../source/source.service';
 
 import API   = DataConnection.API;
@@ -30,7 +30,6 @@ export class ProbeService {
         private readonly gatekeeper:     GatekeeperService,          // @SecurityGate's
         readonly audit:                  AuditService,               // @Audit's: it reads it, so not private
         private readonly sources:        SourceService,
-        private readonly connectors:     ConnectorService,
         private readonly kubes:          KubesService,
     ) {}
 
@@ -82,7 +81,7 @@ export class ProbeService {
         const source    = await this.sources.get(principal, rid);
         const encrypted = await this.sources.credentialOf(DataConnection.ACCOUNT, source);
 
-        const template = await this.connectors.getTemplate(source.definitionId);
+        const template = await ConnectorTemplate.load(source.definitionId);
         const key      = Probe.getEnvironKey(template.definition.id, template.definition.version);
         const spec     = Probe.getEnvironSpec(Env.PROBE_IMAGE, template.workspace);
 

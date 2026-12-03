@@ -16,7 +16,7 @@ import { CIService } from './services/ci/ci.service';
 import { GitRepos } from './services/git/git-repos';
 import { IDESessionService } from './services/ide-session/ide-session.service';
 import { TEMPLATE_DIRECTORIES } from './templates';
-import { RepositoryTemplate } from './templates/repository-template';
+import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 
 const run = promisify(execFile);
 

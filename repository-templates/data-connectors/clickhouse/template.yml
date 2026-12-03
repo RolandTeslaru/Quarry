@@ -1,6 +1,5 @@
-# The repository template of a ClickHouse source's code workspace (RepositoryTemplate): one workspace per source, created
-# and kept by Data Connection, one file per sync. Every file but the instance file below is the workspace's, shipped
-# with Quarry: bump `version` when they change.
+# The connector template of a ClickHouse source (RepositoryTemplate): its probes run its files, and each sync's
+# job runs them with the sync's instance file rendered in. Shipped with Quarry: bump `version` when its files change.
 id: clickhouse
 version: 1
 displayName: ClickHouse connector

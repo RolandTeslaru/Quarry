@@ -1,13 +1,20 @@
 import { SetMetadata } from '@nestjs/common';
 import type { Forge, Kubes, Stdio } from '@quarry/shared/domain';
 
-// The runtime type a method runs the jobs of, read by RunJobProcessor.
+// The runtime type a method runs the jobs of, or adds to the pods of, read by RunJobProcessor.
 export const FORGE_JOB_RUNNER_METADATA = Symbol('quarry.forge.job-runner');
+export const FORGE_JOB_SPEC_METADATA   = Symbol('quarry.forge.job-spec');
 
 // How an attempt ended, as its runner says: Forge finishes the job with it.
 export type ForgeJobOutcome = Stdio.Payload<Forge.Runtime.Run.Response>;
 
 export type ForgeJobRun = (claim: Forge.Job.Claim, kubesJob: Kubes.Job) => Promise<ForgeJobOutcome>;
+
+// What a runner adds to the Kubes job Forge makes for an attempt: files written into its directory, setup run once
+// before the runner gets it, and environment for both. Forge keeps the rest: the image, resources, lifetime, cache.
+export type ForgeJobSpecAddition = Partial<Pick<Kubes.Spec.Job, 'files' | 'setup' | 'env'>>;
+
+export type ForgeJobSpecGetter = (claim: Forge.Job.Claim) => Promise<ForgeJobSpecAddition>;
 
 /**
  * Marks a service's method as the runner of one runtime type's jobs. RunJobProcessor claims the attempt, creates its
@@ -24,5 +31,24 @@ export function ForgeJobRunner(type: Forge.Runtime.Config['type']) {
         descriptor: TypedPropertyDescriptor<M>,
     ): void => {
         SetMetadata(FORGE_JOB_RUNNER_METADATA, type)(target, key, descriptor);
+    };
+}
+
+
+
+/**
+ * Marks a service's method as what one runtime type's jobs add to their Kubes job, before it's created: the runner's
+ * code and its setup, say. Called with the claim; without one, a runner gets Forge's spec as it is.
+ *
+ *   @ForgeJobSpec('data-connection')
+ *   public async getJobSpec(claim: Forge.Job.Claim): Promise<ForgeJobSpecAddition> { … }
+ */
+export function ForgeJobSpec(type: Forge.Runtime.Config['type']) {
+    return <M extends ForgeJobSpecGetter>(
+        target:     object,
+        key:        string | symbol,
+        descriptor: TypedPropertyDescriptor<M>,
+    ): void => {
+        SetMetadata(FORGE_JOB_SPEC_METADATA, type)(target, key, descriptor);
     };
 }

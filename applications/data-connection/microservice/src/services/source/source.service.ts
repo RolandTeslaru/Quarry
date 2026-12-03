@@ -1,14 +1,17 @@
 import { ForbiddenException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
-import { DataConnection, Keychain, Library, type Platform } from '@quarry/shared/domain';
+import { DataConnection, type Gatekeeper, Keychain, Library, type Platform } from '@quarry/shared/domain';
 import type { SourceDefinition } from '@quarry/integrations/core/definition';
 import { findDefinition, SOURCE_DEFINITIONS_WIRE } from '@quarry/integrations/definitions';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { ConnectorService } from '../connector/connector.service';
 import { SourceRepository } from './source.repository';
+
+import ACCOUNT = DataConnection.ACCOUNT;
+
+const DATA_CONNECTION = Principal.SELF('data-connection');
 
 /**
  * Sources: create, get, open, list. A running sync job gets a source's credential decrypted, read from Keychain as
@@ -20,7 +23,6 @@ export class SourceService {
     constructor(
         private readonly gatekeeper:   GatekeeperService,
         private readonly keychain:     KeychainService,
-        private readonly connectors:   ConnectorService,
         private readonly library:      LibraryService,
         private readonly repository:   SourceRepository,
     ) {}
@@ -34,8 +36,8 @@ export class SourceService {
      * The config is validated against its definition's zod Config here — the
      * shared request only knows it's a record. The credential must be of the
      * definition's template and usable by the creator (read, checked by
-     * Keychain). Write on the parent is asserted first: its workspace is created before its row, as Data Connection's
-     * account, in its project's hidden folder.
+     * Keychain). Write on the parent is asserted (RLS checks it too, on the row): before Data Connection's account
+     * is granted anything on it.
      */
     async create(principal: Principal, request: DataConnection.API.Source.Create.Request): Promise<DataConnection.Source> {
         const definition = findDefinition(request.definitionId);
@@ -51,11 +53,8 @@ export class SourceService {
         await this.assertConfig(principal, definition, request);
         await this.gatekeeper.assert(principal, 'write', request.parentRid);
 
-        const rid          = DataConnection.Source.createRid();
-        const workspaceRid = await this.connectors.createWorkspace(principal, rid, definition.id, request.parentRid);
-
         const source = await this.repository.create(principal, {
-            rid,
+            rid:           DataConnection.Source.createRid(),
             name:          request.name,
             description:   request.description,
             parentRid:     request.parentRid,
@@ -63,10 +62,18 @@ export class SourceService {
             config:        config.data,
             credentialRid: request.credentialRid,
             outputFolderRid: request.outputFolderRid,
-            workspaceRid,
         });
 
-        await this.connectors.grantSource(source);
+        // Data Connection's account reads its credential for its probes and jobs. The service grants it: the source's
+        // creator may not manage its credential.
+        const grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[] = [
+            { resourceRid: source.rid, subject: ACCOUNT.GrantSubject, role: 'editor' },
+        ];
+
+        if (source.credentialRid)
+            grants.push({ resourceRid: source.credentialRid, subject: ACCOUNT.GrantSubject, role: 'viewer' });
+
+        await this.gatekeeper.grantMany(DATA_CONNECTION, grants);
 
         return source;
     }

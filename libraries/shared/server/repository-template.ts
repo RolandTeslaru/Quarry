@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { parse as parseYaml } from 'yaml';

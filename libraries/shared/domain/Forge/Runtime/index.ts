@@ -17,8 +17,9 @@ export namespace Runtime {
 
     /** Each runtime's image, without its tag: the server's settings give it (its release). */
     export const IMAGES: Record<Config["type"], string> = {
-        "code-workspace": Images.PythonTransforms.NAME,
-        "holocron":       Images.HolocronRuntime.NAME,
+        "code-workspace":  Images.PythonTransforms.NAME,
+        "data-connection": Images.PythonTransforms.NAME,
+        "holocron":        Images.HolocronRuntime.NAME,
     }
 
     /** The images' entrypoint, run in the job: its main process only keeps it alive. tini reaps the runtime's children. */

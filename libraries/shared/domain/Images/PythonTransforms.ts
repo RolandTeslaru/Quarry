@@ -14,11 +14,18 @@ export namespace PythonTransforms {
     /** Where everything goes: the job's or environ's directory. */
     export const DIRECTORY = "/work"
 
+    /** CODE, as a path in DIRECTORY: where a job's spec writes a project's files. */
+    const CODE_FOLDER = "code"
+
     /** The transforms' project: a checkout, or a template's rendered files. */
-    export const CODE = `${DIRECTORY}/code`
+    export const CODE = `${DIRECTORY}/${CODE_FOLDER}`
 
     /** Its environment: beside the project, not in it. */
     export const VENV = `${DIRECTORY}/venv`
+
+    /** A project's files, as a job's spec writes them into DIRECTORY: under CODE. */
+    export const getCodeFiles = (files: Record<string, string>): Record<string, string> =>
+        Object.fromEntries(Object.entries(files).map(([file, contents]) => [`${CODE_FOLDER}/${file}`, contents]))
 
     /** The image's `transform` user: the project's environment and code run as it, never as root. */
     export const USER_ID = 1001

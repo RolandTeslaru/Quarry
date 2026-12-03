@@ -37,8 +37,6 @@ export namespace Source {
         credentialRid: Credential.Rid.nullable(),
         /** Where its syncs' datasets go by default — a project or folder; null: the source's own folder. */
         outputFolderRid: Resource.Rid.nullable(),
-        /** Its code workspace, Data Connection's and hidden: its connector, and a transform per sync. */
-        workspaceRid:  Foundations.Rid.generateSchema("code-workspace", "workspace"),
     })
 
     /**

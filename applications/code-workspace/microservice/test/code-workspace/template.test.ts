@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { CodeWorkspace } from '@quarry/shared/domain';
 import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
-import { RepositoryTemplate } from '@quarry/code-workspace-microservice/templates/repository-template';
+import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 
 import CI = CodeWorkspace.CI;
 

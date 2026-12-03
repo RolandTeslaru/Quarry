@@ -8,7 +8,13 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { KubesService, type ExecStream } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
 import { ForgeService } from '../forge/forge.service';
-import { FORGE_JOB_RUNNER_METADATA, type ForgeJobOutcome, type ForgeJobRun } from './forge-job-runner.decorator';
+import {
+    FORGE_JOB_RUNNER_METADATA,
+    FORGE_JOB_SPEC_METADATA,
+    type ForgeJobOutcome,
+    type ForgeJobRun,
+    type ForgeJobSpecGetter,
+} from './forge-job-runner.decorator';
 
 /** Who keeps jobs' pods. */
 const FORGE = Principal.SELF('forge');
@@ -20,6 +26,8 @@ const HEARTBEAT_INTERVAL_MS = 10_000;
 const RUN_REQUEST_ID = 1;
 
 type Outcome = ForgeJobOutcome;
+
+type RuntimeType = Forge.Runtime.Config['type'];
 
 
 
@@ -43,7 +51,9 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
 
     private readonly log = System.log.withContext('RunJob');
 
-    private readonly runners: Partial<Record<Forge.Runtime.Config['type'], ForgeJobRun>> = {};
+    private readonly runners: Partial<Record<RuntimeType, ForgeJobRun>> = {};
+
+    private readonly specs: Partial<Record<RuntimeType, ForgeJobSpecGetter>> = {};
 
     constructor(
         private readonly forge:     ForgeService,
@@ -60,16 +70,20 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
     public onModuleInit(): void {
 
         for (const wrapper of this.discovery.getProviders()) {
-            const instance = wrapper.instance as Record<string, ForgeJobRun> | undefined;
+            const instance = wrapper.instance as Record<string, ForgeJobRun & ForgeJobSpecGetter> | undefined;
 
             if (!instance || typeof instance !== 'object')
                 continue;
 
             for (const name of this.scanner.getAllMethodNames(Object.getPrototypeOf(instance))) {
-                const type = this.reflector.get<Forge.Runtime.Config['type'] | undefined>(FORGE_JOB_RUNNER_METADATA, instance[name]);
+                const runs = this.reflector.get<RuntimeType | undefined>(FORGE_JOB_RUNNER_METADATA, instance[name]);
+                const adds = this.reflector.get<RuntimeType | undefined>(FORGE_JOB_SPEC_METADATA, instance[name]);
 
-                if (type)
-                    this.runners[type] = (claim, kubesJob) => instance[name](claim, kubesJob);
+                if (runs)
+                    this.runners[runs] = (claim, kubesJob) => instance[name](claim, kubesJob);
+
+                if (adds)
+                    this.specs[adds] = (claim) => instance[name](claim);
             }
         }
     }
@@ -121,11 +135,19 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
         const heartbeats = setInterval(() => void this.renewLease(message, kubesJob), HEARTBEAT_INTERVAL_MS);
 
         try {
-            const spec = Forge.Runtime.getJobSpec(claimed.recipe, Env.IMAGE_TAG, Env.JOB_SERVER_URL);
+            const { type } = claimed.recipe.runtimeConfig;
 
-            kubesJob = await this.kubes.job.create(FORGE, spec);
+            // Forge's spec, and whatever the type's runner adds to it: its files, setup and environment.
+            const spec     = Forge.Runtime.getJobSpec(claimed.recipe, Env.IMAGE_TAG, Env.JOB_SERVER_URL);
+            const addition = await this.specs[type]?.(claimed);
 
-            const runner = this.runners[claimed.recipe.runtimeConfig.type];
+            kubesJob = await this.kubes.job.create(FORGE, {
+                ...spec,
+                ...addition,
+                env: { ...spec.env, ...addition?.env },
+            });
+
+            const runner = this.runners[type];
 
             if (runner)
                 return await runner(claimed, kubesJob);

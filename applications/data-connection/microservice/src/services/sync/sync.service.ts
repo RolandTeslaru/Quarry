@@ -6,11 +6,11 @@ import { CatalogService } from '@quarry/catalog-microservice';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { DataConnectionDB } from '../../data-connection.db';
 import { SourceService } from '../source/source.service';
-import { ConnectorService } from '../connector/connector.service';
+import { PublisherService } from '../publisher/publisher.service';
 import { validateSyncConfig } from './sync-definition';
 import { SyncRepository } from './sync.repository';
 
-/** Syncs: what to copy from a source into a dataset. Each is a file in its source's workspace, whose check publishes its recipe; running one is a build of its dataset. */
+/** Syncs: what to copy from a source into a dataset. Each is a recipe of its source's (PublisherService); running one is a build of its dataset. */
 @Injectable()
 export class SyncService {
 
@@ -18,14 +18,14 @@ export class SyncService {
         private readonly gatekeeper:   GatekeeperService,
         private readonly sources:      SourceService,
         private readonly catalog:      CatalogService,
-        private readonly connectors:   ConnectorService,
+        private readonly publisher:    PublisherService,
         private readonly repository:   SyncRepository,
     ) {}
 
     /**
-     * Creates the output dataset (write on its folder: RLS) and the sync, then commits its
-     * file to the source's workspace. Gated on the source up front: the dataset would otherwise
-     * exist before RLS refuses the sync row.
+     * Creates the output dataset (write on its folder: RLS) and the sync, then publishes the
+     * source's recipes again, the sync's with them. Gated on the source up front: the dataset
+     * would otherwise exist before RLS refuses the sync row.
      */
     @SecurityGate('write')
     async create(principal: Principal, sourceRid: DataConnection.Source.Rid, request: DataConnection.API.Sync.Create.Request): Promise<DataConnection.Sync> {
@@ -47,7 +47,7 @@ export class SyncService {
 
         const sync = DataConnectionDB.Sync.toDomain(row);
 
-        await this.connectors.commitSync(source, sync);
+        await this.publisher.publish(principal, source);
 
         return sync;
     }

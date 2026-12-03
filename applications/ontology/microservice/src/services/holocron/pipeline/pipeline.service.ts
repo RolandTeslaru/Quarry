@@ -6,7 +6,8 @@ import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
 import { CatalogService } from '@quarry/catalog-microservice';
-import { CodeWorkspaceService, RepositoryTemplate } from '@quarry/code-workspace-microservice';
+import { CodeWorkspaceService } from '@quarry/code-workspace-microservice';
+import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 import { ForgeService } from '@quarry/forge-microservice';
 import { PipelineRepository } from './pipeline.repository';
 
