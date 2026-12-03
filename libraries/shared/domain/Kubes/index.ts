@@ -4,7 +4,7 @@ import { Kubernetes } from "../Kubernetes"
 /** Containers run on Kubernetes for other services: environs kept by key, jobs for one piece of work. */
 export namespace Kubes {
 
-    /** What a pod runs: `quarry/code-workspace-runtime:0.4.0`, a registry first if it isn't local (`ghcr.io/…`). */
+    /** What a pod runs: `quarry/python-transforms:0.4.0`, a registry first if it isn't local (`ghcr.io/…`). */
     export namespace Image {
 
         export const Schema = z.string()

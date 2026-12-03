@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { StdioClient } from '@quarry/shared/server/stdio/stdio-client'
 
-/** Where the IDE image puts the bundled runtime (docker/code-workspace-ide/Dockerfile). */
+/** Where the IDE image puts the bundled runtime (images/code-workspace-ide/Dockerfile). */
 const RUNTIME = '/opt/quarry/runtime/runtime.js'
 
 /**

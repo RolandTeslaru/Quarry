@@ -1,11 +1,14 @@
 import { Processor } from '@nestjs/bullmq';
-import { Forge, Kubes, Stdio } from '@quarry/shared/domain';
+import type { OnModuleInit } from '@nestjs/common';
+import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
+import { Forge, Kubes } from '@quarry/shared/domain';
 import { JobProcessor } from '@quarry/shared/server/queue';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { KubesService, type ExecStream } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
 import { ForgeService } from '../forge/forge.service';
+import { FORGE_JOB_RUNNER_METADATA, type ForgeJobOutcome, type ForgeJobRun } from './forge-job-runner.decorator';
 
 /** Who keeps jobs' pods. */
 const FORGE = Principal.SELF('forge');
@@ -16,31 +19,59 @@ const HEARTBEAT_INTERVAL_MS = 10_000;
 /** The one request a job's runtime gets. */
 const RUN_REQUEST_ID = 1;
 
-type Outcome = Stdio.Payload<Forge.Runtime.Run.Response>;
+type Outcome = ForgeJobOutcome;
 
 
 
 // Takes jobs from `forge.run-job` — as many at once as the server has job slots (FORGE_JOB_SLOTS) — and runs each
 // attempt in a Kubes job from its runtime's image (docs/design/forge-runtimes.md). The runtime does the work, opening
 // and committing its outputs itself; here it's only started, talked to and reported. Its lease is renewed meanwhile,
-// and its pod deleted once the answer says stop.
+// and its Kubes job deleted once the answer says stop.
 //
+// A runtime type with a `@ForgeJobRunner` method gets its Kubes job handed to that method instead, which drives it
+// through execs (a prototype: only code-workspace has one).
+//
+//   onModuleInit  finds the `@ForgeJobRunner` methods
 //   handle        claims it (queued → running, with its recipe and the runtime's token), runs it, finishes it;
 //                 `skipped` if it isn't waiting to be claimed, or was canceled while it ran
-//   runJob        its pod, and the runtime's answer
+//   runJob        its Kubes job, and its runner's or its runtime's answer
 //   handleStream  the stdio conversation: ready, the Run request, its log, its response
 @Processor(Forge.Queue.RunJob.Definition.name, { concurrency: Env.JOB_SLOTS })
-export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Definition> {
+export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Definition> implements OnModuleInit {
 
     protected readonly definition = Forge.Queue.RunJob.Definition;
 
     private readonly log = System.log.withContext('RunJob');
 
+    private readonly runners: Partial<Record<Forge.Runtime.Config['type'], ForgeJobRun>> = {};
+
     constructor(
-        private readonly forge: ForgeService,
-        private readonly kubes: KubesService,
+        private readonly forge:     ForgeService,
+        private readonly kubes:     KubesService,
+        private readonly discovery: DiscoveryService,
+        private readonly scanner:   MetadataScanner,
+        private readonly reflector: Reflector,
     ) {
         super();
+    }
+
+
+
+    public onModuleInit(): void {
+
+        for (const wrapper of this.discovery.getProviders()) {
+            const instance = wrapper.instance as Record<string, ForgeJobRun> | undefined;
+
+            if (!instance || typeof instance !== 'object')
+                continue;
+
+            for (const name of this.scanner.getAllMethodNames(Object.getPrototypeOf(instance))) {
+                const type = this.reflector.get<Forge.Runtime.Config['type'] | undefined>(FORGE_JOB_RUNNER_METADATA, instance[name]);
+
+                if (type)
+                    this.runners[type] = (claim, kubesJob) => instance[name](claim, kubesJob);
+            }
+        }
     }
 
 
@@ -85,24 +116,29 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
 
     private async runJob(message: Forge.Queue.RunJob.Job, claimed: Forge.Job.Claim): Promise<Outcome> {
 
-        let pod: Kubes.Job | null = null;
+        let kubesJob: Kubes.Job | null = null;
 
-        const heartbeats = setInterval(() => void this.renewLease(message, pod), HEARTBEAT_INTERVAL_MS);
+        const heartbeats = setInterval(() => void this.renewLease(message, kubesJob), HEARTBEAT_INTERVAL_MS);
 
         try {
-            const spec = Forge.Runtime.getJobSpec(claimed.recipe, Env.RUNTIME_TAG, Env.JOB_SERVER_URL);
+            const spec = Forge.Runtime.getJobSpec(claimed.recipe, Env.IMAGE_TAG, Env.JOB_SERVER_URL);
 
-            pod = await this.kubes.job.create(FORGE, spec);
+            kubesJob = await this.kubes.job.create(FORGE, spec);
 
-            const stream = await this.kubes.job.stream(FORGE, pod, Forge.Runtime.COMMAND);
+            const runner = this.runners[claimed.recipe.runtimeConfig.type];
+
+            if (runner)
+                return await runner(claimed, kubesJob);
+
+            const stream = await this.kubes.job.stream(FORGE, kubesJob, Forge.Runtime.COMMAND);
 
             return await this.handleStream(stream, claimed);
         }
         finally {
             clearInterval(heartbeats);
 
-            if (pod)
-                await this.kubes.job.delete(FORGE, pod);
+            if (kubesJob)
+                await this.kubes.job.delete(FORGE, kubesJob);
         }
     }
 
@@ -145,15 +181,15 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
 
 
     // Not running any more: its build was canceled, or a failure canceled the job.
-    private async renewLease(message: Forge.Queue.RunJob.Job, pod: Kubes.Job | null): Promise<void> {
+    private async renewLease(message: Forge.Queue.RunJob.Job, kubesJob: Kubes.Job | null): Promise<void> {
 
         const { jobRid, attempt } = message;
 
         const running = await this.forge.heartbeatJob(jobRid, attempt);
 
-        if (!running && pod) {
+        if (!running && kubesJob) {
             this.log.info(`Stopping ${jobRid}: its build was canceled`);
-            await this.kubes.job.delete(FORGE, pod);
+            await this.kubes.job.delete(FORGE, kubesJob);
         }
     }
 }

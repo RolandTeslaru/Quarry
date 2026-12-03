@@ -15,6 +15,7 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 import { DatasetRepository } from './dataset.repository';
 import { DuckDb } from './storage/duckdb';
 import { type IncomingFile, assertSameFormat, getColumnList, getReason, requireFormat } from './storage/files';
+import { DatasetsOutputMiddleware } from '../transaction/datasets-output.middleware';
 import { TransactionService } from '../transaction/transaction.service';
 
 import ColumnSchema = Catalog.ColumnSchema;
@@ -225,6 +226,18 @@ export class CatalogService {
             file,
             sequence: view.sequence,
         };
+    }
+
+
+
+    // A job's dataset outputs, written by the process it runs: their transactions, as the job's principal
+    // (DatasetsOutputMiddleware).
+    public createDatasetsOutputMiddleware(
+        principal: Principal.User,
+        outputs:   Record<string, Dataset.Rid>,
+        openings:  Record<Dataset.Rid, Catalog.Transaction.Opening>,
+    ): DatasetsOutputMiddleware {
+        return new DatasetsOutputMiddleware(this.transaction, principal, outputs, openings);
     }
 
 

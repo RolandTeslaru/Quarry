@@ -4,7 +4,7 @@ import { Resource } from "../Library/Resource"
 /**
  * The bridge between a session's VS Code workbench — the IDE's page, in Quarry's
  * iframe — and the Quarry page around it. The IDE image registers commands in
- * the workbench (docker/code-workspace-ide/quarry-bridge.js); an extension calls
+ * the workbench (images/code-workspace-ide/quarry-bridge.js); an extension calls
  * one, the workbench asks Quarry's page by postMessage, the page answers, and
  * the answer is the command's result. See docs/design/code-workspaces/workbench-bridge.md.
  */

@@ -9,9 +9,13 @@ read them, for CSV); each output parameter a folder to write into; and each
 credential parameter its values, revealed by the runtime with the job's token; and
 each source parameter its config and credential, which Data Connection gives the job.
 
-Each output is written as Parquet files of about FILE_BYTES, and each file is
-announced to the runtime once it's complete, on the file descriptor named by
-QUARRY_EVENTS_FD — the runtime uploads it while the next is written. Exits 1,
+Its handoff is stdin's first line; stdin then carries the answers to its requests.
+It asks and announces on the file descriptor named by QUARRY_EVENTS_FD, one JSON
+line each, in Stdio's envelopes (Images.PythonTransforms.Stdout).
+
+Each output is written as Parquet files of about FILE_BYTES. Once one is
+complete, a thread asks for its write URL, PUTs it straight to storage, announces
+it (file-uploaded) and deletes it, while the transform writes the next. Exits 1,
 with the reason on stderr, if anything fails or an output isn't written.
 """
 
@@ -20,7 +24,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import queue
 import sys
+import threading
+import urllib.request
 from pathlib import Path
 from typing import TextIO
 
@@ -38,8 +45,9 @@ FILE_BYTES = 256 * 1024 * 1024
 
 
 def main() -> int:
-    job = json.load(sys.stdin)
-    events = os.fdopen(int(os.environ["QUARRY_EVENTS_FD"]), "w")
+    job = json.loads(sys.stdin.readline())
+    server = Server(os.fdopen(int(os.environ["QUARRY_EVENTS_FD"]), "w"))
+    uploads = Uploads(server)
     pipeline = load_pipeline(Path.cwd())
     candidate = pipeline.transforms.get(job["transform"])
 
@@ -54,7 +62,7 @@ def main() -> int:
     for name in candidate.outputs:
         directory = Path(job["outputs"][name]["directory"])
 
-        outputs[name] = TransformOutput(rid=job["outputs"][name]["rid"], writer=file_writer(name, directory, events))
+        outputs[name] = TransformOutput(rid=job["outputs"][name]["rid"], writer=file_writer(name, directory, uploads))
 
     credentials = {
         name: RevealedCredential(rid=job["credentials"][name]["rid"], values=job["credentials"][name]["values"])
@@ -71,6 +79,13 @@ def main() -> int:
         arguments["ctx"] = TransformContext(inputs=inputs, job_rid=job["jobRid"], log=logging.getLogger(candidate.name))
 
     candidate.function(**arguments)
+
+    failure = uploads.finish()
+
+    if failure is not None:
+        print(failure, file=sys.stderr)
+
+        return 1
 
     unwritten = [name for name, output in outputs.items() if not output.written]
 
@@ -113,7 +128,7 @@ def reveal_source(declared: dict) -> RevealedSource:
     )
 
 
-def file_writer(output: str, directory: Path, events: TextIO):
+def file_writer(output: str, directory: Path, uploads: Uploads):
     """An output's stream as Parquet files of about FILE_BYTES: at least one, so even an empty output has a schema."""
 
     def write(reader: pa.RecordBatchReader) -> None:
@@ -123,7 +138,7 @@ def file_writer(output: str, directory: Path, events: TextIO):
 
         for batch in reader:
             if part is None:
-                part = Part(output, directory, written, reader.schema, events)
+                part = Part(output, directory, written, reader.schema, uploads)
 
             part.writer.write_batch(batch)
 
@@ -134,7 +149,7 @@ def file_writer(output: str, directory: Path, events: TextIO):
 
         # The last file, or — for an output with no rows — one empty file with its columns.
         if part is None and written == 0:
-            part = Part(output, directory, 0, reader.schema, events)
+            part = Part(output, directory, 0, reader.schema, uploads)
 
         if part is not None:
             part.finish()
@@ -143,14 +158,14 @@ def file_writer(output: str, directory: Path, events: TextIO):
 
 
 class Part:
-    """One file being written: `.tmp` until complete, then renamed and announced, so it's never uploaded half-done."""
+    """One file being written: `.tmp` until complete, then renamed and handed to the uploads, so none goes half-done."""
 
-    def __init__(self, output: str, directory: Path, index: int, schema: pa.Schema, events: TextIO):
+    def __init__(self, output: str, directory: Path, index: int, schema: pa.Schema, uploads: Uploads):
         self.output = output
         self.path = directory / f"part-{index}.parquet"
         self.sink = open(self.path.with_suffix(".parquet.tmp"), "wb")
         self.writer = pq.ParquetWriter(self.sink, schema)
-        self._events = events
+        self._uploads = uploads
 
     def finish(self) -> None:
         self.writer.close()
@@ -158,15 +173,77 @@ class Part:
 
         self.path.with_suffix(".parquet.tmp").rename(self.path)
 
-        event = {
-            "type":   "event",
-            "event":  "file-ready",
-            "output": self.output,
-            "path":   str(self.path),
-        }
+        self._uploads.add(self.output, self.path)
 
-        self._events.write(json.dumps(event) + "\n")
-        self._events.flush()
+
+class Server:
+    """Whoever runs the transform: asked and told on the messages fd, answering on stdin. One request at a time, so
+    the next line on stdin is always its answer."""
+
+    def __init__(self, messages: TextIO):
+        self._messages = messages
+        self._next_id = 0
+
+    def request(self, pattern: str, **fields) -> dict:
+        self._next_id += 1
+
+        self.send({"type": "request", "id": self._next_id, "pattern": pattern, **fields})
+
+        answer = json.loads(sys.stdin.readline())
+
+        if answer["type"] == "error":
+            raise RuntimeError(answer["message"])
+
+        return answer
+
+    def send(self, message: dict) -> None:
+        self._messages.write(json.dumps(message) + "\n")
+        self._messages.flush()
+
+
+class Uploads:
+    """Each complete part, uploaded by one thread while the transform writes the next: its URL asked for, PUT straight
+    to storage, announced, then deleted, so the disk holds a part or two. The first failure skips the rest."""
+
+    def __init__(self, server: Server):
+        self._server = server
+        self._parts: queue.Queue[tuple[str, Path] | None] = queue.Queue()
+        self._failure: str | None = None
+        self._thread = threading.Thread(target=self._upload_all, daemon=True)
+        self._thread.start()
+
+    def add(self, output: str, path: Path) -> None:
+        self._parts.put((output, path))
+
+    def finish(self) -> str | None:
+        """Waits for the last upload. The first failure, or None."""
+        self._parts.put(None)
+        self._thread.join()
+
+        return self._failure
+
+    def _upload_all(self) -> None:
+        while (part := self._parts.get()) is not None:
+            if self._failure is not None:
+                continue
+
+            try:
+                self._upload(*part)
+            except Exception as error:
+                self._failure = f"Uploading {part[1].name} failed: {error}"
+
+    def _upload(self, output: str, path: Path) -> None:
+        size = path.stat().st_size
+        answer = self._server.request("write-url", output=output, file=path.name)
+
+        with path.open("rb") as body:
+            put = urllib.request.Request(answer["url"], data=body, method="PUT", headers={"Content-Length": str(size)})
+
+            urllib.request.urlopen(put).close()
+
+        self._server.send({"type": "event", "event": "file-uploaded", "output": output, "file": path.name, "bytes": size})
+
+        path.unlink()
 
 
 if __name__ == "__main__":

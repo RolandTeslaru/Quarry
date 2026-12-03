@@ -89,6 +89,20 @@ export class KeychainService implements OnModuleInit {
         return Encryption.decrypt(blob);
     }
 
+    /** Each credential of a mapping (a transform's parameters → their credentials), revealed as `reveal` does. */
+    async revealFromMap(
+        principal: Principal,
+        mapping:   Record<string, Keychain.Credential.Rid>,
+    ): Promise<Record<string, Keychain.Credential.Revealed>> {
+
+        const revealed: Record<string, Keychain.Credential.Revealed> = {};
+
+        for (const [key, rid] of Object.entries(mapping))
+            revealed[key] = { rid, values: await this.reveal(principal, rid) };
+
+        return revealed;
+    }
+
     /**
      * For using it — a source naming it, a run or probe of that source: read on
      * the credential, and still encrypted. Data Connection hands it to the worker as is.

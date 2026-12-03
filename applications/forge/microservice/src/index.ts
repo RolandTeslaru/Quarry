@@ -2,4 +2,5 @@
 export { ForgeModule } from './services/forge/forge.module';
 export { ForgeService } from './services/forge/forge.service';
 export { RunJobModule } from './services/run-job/run-job.module';
+export { ForgeJobRunner, type ForgeJobOutcome } from './services/run-job/forge-job-runner.decorator';
 export type { PublishedRecipe } from './services/recipe/recipe.service';

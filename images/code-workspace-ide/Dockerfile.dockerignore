@@ -1,0 +1,8 @@
+# The IDE image needs only its own files, the transforms library and the packaged Quarry extension.
+*
+!images/code-workspace-ide/
+!libraries/quarry-python/
+!applications/code-workspace/vscode-extension/dist/quarry-code-workspace.vsix
+libraries/quarry-python/.venv/
+libraries/quarry-python/**/__pycache__/
+libraries/quarry-python/.pytest_cache/

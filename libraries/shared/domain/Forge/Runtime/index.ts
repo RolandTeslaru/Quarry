@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { Images } from "../../Images"
 import { Kubes } from "../../Kubes"
 import { Stdio } from "../../Stdio/Stdio"
 import { Job } from "../Job"
@@ -16,8 +17,8 @@ export namespace Runtime {
 
     /** Each runtime's image, without its tag: the server's settings give it (its release). */
     export const IMAGES: Record<Config["type"], string> = {
-        "code-workspace": "quarry/code-workspace-runtime",
-        "holocron":       "quarry/holocron-runtime",
+        "code-workspace": Images.PythonTransforms.NAME,
+        "holocron":       Images.HolocronRuntime.NAME,
     }
 
     /** The images' entrypoint, run in the job: its main process only keeps it alive. tini reaps the runtime's children. */
@@ -40,7 +41,7 @@ export namespace Runtime {
         const { type } = recipe.runtimeConfig
 
         return {
-            image:           Kubes.Image.Schema.parse(`${IMAGES[type]}:${tag}`),
+            image:           Images.getImage(IMAGES[type], tag),
             resources:       { requests: REQUESTS, limits: recipe.compute },
             directory:       DIRECTORY,
             files:           {},

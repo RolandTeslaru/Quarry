@@ -29,7 +29,7 @@ RUN case "${TARGETARCH}" in amd64) arch=x64 ;; arm64) arch=arm64 ;; *) echo "uns
     && mv "/opt/openvscode-server-v${OPENVSCODE_VERSION}-linux-${arch}" /opt/openvscode-server
 
 # quarry.transforms and the engines, at its lock's versions.
-COPY applications/code-workspace/transforms-python /opt/quarry/transforms-python
+COPY libraries/quarry-python /opt/quarry/transforms-python
 RUN cd /opt/quarry/transforms-python \
     && uv export --frozen --no-dev --extra pandas --no-emit-project --output-file /tmp/requirements.txt \
     && uv pip install --system --no-cache -r /tmp/requirements.txt \
@@ -40,20 +40,16 @@ RUN useradd --create-home --uid 1000 quarry \
     && mkdir -p /workspace \
     && chown quarry:quarry /workspace
 
-COPY docker/code-workspace-ide/bin/ /usr/local/bin/
-
-# The code-workspace runtime (applications/code-workspace/runtime, bundled before this build): the Quarry extension
-# runs it with the extension host's own Node, for previews and the transform list.
-COPY applications/code-workspace/runtime/dist/runtime.js /opt/quarry/runtime/runtime.js
+COPY images/code-workspace-ide/bin/ /usr/local/bin/
 
 # Default settings, at every scope: the browser keeps user settings itself (IndexedDB), so a server-side
 # settings file can't set application ones — product.json's configurationDefaults can.
-COPY docker/code-workspace-ide/configuration-defaults.json /tmp/configuration-defaults.json
+COPY images/code-workspace-ide/configuration-defaults.json /tmp/configuration-defaults.json
 RUN python3 -c "import json; p='/opt/openvscode-server/product.json'; product=json.load(open(p)); product['configurationDefaults']=json.load(open('/tmp/configuration-defaults.json')); json.dump(product, open(p, 'w'), indent=2)" \
     && rm /tmp/configuration-defaults.json
 
 # Commands the workbench answers by asking the Quarry page around it (docs/design/code-workspaces/workbench-bridge.md).
-COPY docker/code-workspace-ide/workbench/ /tmp/workbench/
+COPY images/code-workspace-ide/workbench/ /tmp/workbench/
 RUN python3 /tmp/workbench/patch-workbench.py /tmp/workbench/quarry-bridge.js \
     && rm -r /tmp/workbench
 

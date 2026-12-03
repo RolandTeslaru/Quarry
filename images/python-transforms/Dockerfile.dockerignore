@@ -1,0 +1,6 @@
+# The image needs only Quarry's Python package.
+*
+!libraries/quarry-python/
+libraries/quarry-python/.venv/
+libraries/quarry-python/**/__pycache__/
+libraries/quarry-python/.pytest_cache/
