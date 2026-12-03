@@ -8,12 +8,15 @@ import { Stdio } from "../Stdio/Stdio"
  */
 export namespace DatasetsOutput {
 
+    /** A file of an output: plain, and Parquet — part-0.parquet. */
+    export const File = z.string().regex(/^[A-Za-z0-9._-]+\.parquet$/, "a file name like part-0.parquet")
+
     export namespace WriteUrl {
 
         export const Request = Stdio.Request.Base.extend({
             pattern: z.literal("write-url"),
             output:  z.string(),                                // the output's parameter
-            file:    z.string(),                                // part-0.parquet
+            file:    File,
         })
         export type  Request = z.infer<typeof Request>
 
@@ -28,7 +31,7 @@ export namespace DatasetsOutput {
     export const FileUploaded = Stdio.Event.Base.extend({
         event:  z.literal("file-uploaded"),
         output: z.string(),
-        file:   z.string(),
+        file:   File,
         bytes:  z.number().int().nonnegative(),
     })
     export type  FileUploaded = z.infer<typeof FileUploaded>

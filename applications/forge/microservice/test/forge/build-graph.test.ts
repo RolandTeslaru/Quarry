@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Catalog, Forge } from '@quarry/shared/domain';
+import { Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness } from '../support/forge-fixtures';
 
@@ -38,15 +38,18 @@ describe('a build of several dependent datasets', () => {
         expect(await harness.openTransactions(datasets.a)).toBe(0);
         expect(await harness.openTransactions(datasets.b)).toBe(0);
 
-        const { transactions: [a] } = await Catalog.API.Transaction.open(harness.getRuntimeApi(A.token), { openings: Forge.Recipe.getDatasetOutputs(A.recipe) });
-        const { transactions: [b] } = await Catalog.API.Transaction.open(harness.getRuntimeApi(B.token), { openings: Forge.Recipe.getDatasetOutputs(B.recipe) });
+        const runnerA = await harness.getRuntimePrincipal(A.token);
+        const runnerB = await harness.getRuntimePrincipal(B.token);
+
+        const [a] = await harness.transactions.openBatch(runnerA, Forge.Recipe.getDatasetOutputs(A.recipe));
+        const [b] = await harness.transactions.openBatch(runnerB, Forge.Recipe.getDatasetOutputs(B.recipe));
 
         expect(a).toMatchObject({ datasetRid: datasets.a, type: 'append', incremental: { column: 'updated_at', state: null } });
         expect(a.provenance).toEqual({ type: 'forge-job', buildRid: build.rid, jobRid: jobs.A.rid });
         expect(b).toMatchObject({ datasetRid: datasets.b, type: 'snapshot' });
 
-        await Catalog.API.Transaction.abort(harness.getRuntimeApi(A.token), { transactions: { [datasets.a]: a.rid } });
-        await Catalog.API.Transaction.abort(harness.getRuntimeApi(B.token), { transactions: { [datasets.b]: b.rid } });
+        await harness.transactions.abortBatch(runnerA, { [datasets.a]: a.rid });
+        await harness.transactions.abortBatch(runnerB, { [datasets.b]: b.rid });
         await harness.forge.cancelBuild(user, build.rid);
     });
 

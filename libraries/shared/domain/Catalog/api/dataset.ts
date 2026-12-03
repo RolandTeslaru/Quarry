@@ -3,7 +3,6 @@ import type { AxiosInstance } from "axios"
 import { Resource as ResourceD } from "../../Library/Resource"
 import { Application } from "../../Platform/Application"
 import { ColumnSchema } from "../ColumnSchema"
-import { SignedUrl } from "../SignedUrl"
 import { Transaction } from "../Transaction"
 import { Dataset as DatasetD } from "../../Dataset/Dataset"
 
@@ -147,39 +146,6 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
-    /**
-     * Each dataset's files at a version, as signed read URLs: read straight from storage, without credentials — a job's
-     * runtime reading its pinned inputs, with its scoped token. Needs read on each.
-     */
-    export namespace GetSignedReadUrls {
-        export const Request = z.object({ versions: z.record(DatasetD.Rid, DatasetD.Sequence) })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = z.object({ datasets: z.record(DatasetD.Rid, SignedUrl.Read.Schema) })
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** A file written straight into an open transaction: plain, and Parquet. */
-    export const TransactionFilename = z.string().regex(/^[A-Za-z0-9._-]+\.parquet$/, "a file name like part-0.parquet")
-
-    /** A URL that PUTs one file into an open transaction, without credentials — a job writing its output. Needs write. */
-    export namespace GetSignedWriteUrl {
-        export const Request = z.object({ filename: TransactionFilename })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = SignedUrl.Write.Schema
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** A file uploaded to a signed write URL, registered on its open transaction: its footer read, it joins the next version. Needs write. */
-    export namespace RegisterFile {
-        export const Request = z.object({
-            filename: TransactionFilename,
-            bytes:    z.number().int().nonnegative(),
-        })
-        export type  Request = z.infer<typeof Request>
-    }
-
     export async function list(api: AxiosInstance): Promise<List.Response> {
         const { data } = await api.get("/api/catalog/datasets")
         return List.Response.parse(data)
@@ -243,19 +209,7 @@ export namespace Dataset {
         return GetColumnStats.Response.parse(data)
     }
 
-    export async function getSignedReadUrls(api: AxiosInstance, req: GetSignedReadUrls.Request): Promise<GetSignedReadUrls.Response> {
-        const { data } = await api.post(`/api/catalog/datasets/signed-read-urls`, req)
-        return GetSignedReadUrls.Response.parse(data)
-    }
 
-    export async function getSignedWriteUrl(api: AxiosInstance, rid: DatasetD.Rid, transactionRid: Transaction.Rid, req: GetSignedWriteUrl.Request): Promise<GetSignedWriteUrl.Response> {
-        const { data } = await api.post(`/api/catalog/datasets/${rid}/transactions/${transactionRid}/signed-write-url`, req)
-        return GetSignedWriteUrl.Response.parse(data)
-    }
-
-    export async function registerFile(api: AxiosInstance, rid: DatasetD.Rid, transactionRid: Transaction.Rid, req: RegisterFile.Request): Promise<void> {
-        await api.post(`/api/catalog/datasets/${rid}/transactions/${transactionRid}/files`, req)
-    }
 
     /** Fields first, then the file — the server reads them in that order. */
     function formData(fields: Record<string, unknown>, file: Blob, filename: string): FormData {

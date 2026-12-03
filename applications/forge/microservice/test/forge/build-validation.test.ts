@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Catalog, Foundations } from '@quarry/shared/domain';
-import { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
+import { Forge, Foundations } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness, MAIN } from '../support/forge-fixtures';
 
@@ -192,25 +191,23 @@ describe('initializing a build', () => {
             const { jobs } = await harness.build(user, [datasets.out]);
             const [job] = Object.values(jobs);
 
-            const userApi = await harness.getApi(user);
-            const upload  = { openings: { [datasets.out]: { type: 'append' as const, incrementalColumn: null } } };
+            const upload = { [datasets.out]: { type: 'append' as const, incrementalColumn: null } };
 
             // The build's lock keeps out other builds only.
-            const { transactions: [opened] } = await Catalog.API.Transaction.open(userApi, upload);
+            const [opened] = await harness.transactions.openBatch(user, upload);
 
-            await Catalog.API.Transaction.abort(userApi, { transactions: { [datasets.out]: opened.rid } });
+            await harness.transactions.abortBatch(user, { [datasets.out]: opened.rid });
 
             const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
-            const catalog = new CatalogHelper(harness.getRuntimeApi(token));
+            const principal = await harness.getRuntimePrincipal(token);
+            const [output]  = await harness.transactions.openBatch(principal, Forge.Recipe.getDatasetOutputs(recipe));
 
-            await catalog.openTransactions(recipe);
+            await expect(harness.transactions.openBatch(user, upload)).rejects.toMatchObject({ status: 409 });
 
-            await expect(Catalog.API.Transaction.open(userApi, upload)).rejects.toMatchObject({ response: { status: 409 } });
-
-            await catalog.commitTransactions();
+            await harness.transactions.commitBatch(principal, { [datasets.out]: output.rid });
             await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
 
-            await expect(Catalog.API.Transaction.open(userApi, upload)).resolves.toMatchObject({ transactions: [{ datasetRid: datasets.out, status: 'open' }] });
+            await expect(harness.transactions.openBatch(user, upload)).resolves.toMatchObject([{ datasetRid: datasets.out, status: 'open' }]);
         });
     });
 });

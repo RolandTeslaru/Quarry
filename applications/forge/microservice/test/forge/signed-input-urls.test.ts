@@ -1,12 +1,12 @@
 import { decodeJwt } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Catalog, Dataset, Forge } from '@quarry/shared/domain';
+import { Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness } from '../support/forge-fixtures';
 
 /**
- * What a job's runtime reads with: each input pinned to a version when the job is claimed, and the job's token,
- * scoped to its own resources. With it, Catalog hands out signed read URLs for exactly the pinned version's files —
+ * What a job's runner reads with: each input pinned to a version when the job is claimed, and the job's token,
+ * scoped to its own resources. As it, Catalog hands out signed read URLs for exactly the pinned version's files —
  * and nothing outside the scope, whatever the job's user may read.
  */
 describe('a job reading its inputs', () => {
@@ -32,7 +32,7 @@ describe('a job reading its inputs', () => {
         const { jobs } = await harness.build(admin, [datasets.out]);
         const claimed = (await harness.forge.claimJob(Object.values(jobs)[0].rid, 1))!;
 
-        return { datasets, claimed, api: harness.getRuntimeApi(claimed.token) };
+        return { datasets, claimed, principal: await harness.getRuntimePrincipal(claimed.token) };
     }
 
     it('pins each input to its latest version when the job is claimed', async () => {
@@ -53,19 +53,19 @@ describe('a job reading its inputs', () => {
     });
 
     it("hands the token a signed pass for each of the pinned version's files", async () => {
-        const { datasets, claimed, api } = await claimedJob();
+        const { datasets, claimed, principal } = await claimedJob();
 
-        const { datasets: inputs } = await Catalog.API.Dataset.getSignedReadUrls(api, { versions: claimed.job.inputs! });
+        const input = await harness.catalog.getSignedReadUrls(principal, datasets.raw, claimed.job.inputs![datasets.raw]);
 
-        expect(Object.keys(inputs)).toEqual([datasets.raw]);
-        expect(inputs[datasets.raw]).toMatchObject({ sequence: 1, files: [{ bytes: 4 }] });             // the harness's one-row CSV
-        expect(inputs[datasets.raw].files[0].url).toMatch(new RegExp(`/${datasets.raw}/.+/part-0\\.csv\\?.*X-Amz-Signature=`));
+        expect(Object.keys(claimed.job.inputs!)).toEqual([datasets.raw]);
+        expect(input).toMatchObject({ sequence: 1, files: [{ bytes: 4 }] });             // the harness's one-row CSV
+        expect(input.files[0].url).toMatch(new RegExp(`/${datasets.raw}/.+/part-0\\.csv\\?.*X-Amz-Signature=`));
     });
 
     it('refuses the token a dataset outside its scope, though its user may read it: 404', async () => {
-        const { datasets, api } = await claimedJob();
+        const { datasets, principal } = await claimedJob();
 
-        await expect(Catalog.API.Dataset.getSignedReadUrls(api, { versions: { [datasets.other]: Dataset.Sequence.parse(1) } }))
-            .rejects.toMatchObject({ response: { status: 404 } });
+        await expect(harness.catalog.getSignedReadUrls(principal, datasets.other, Dataset.Sequence.parse(1)))
+            .rejects.toMatchObject({ status: 404 });
     });
 });
