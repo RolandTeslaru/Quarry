@@ -1,12 +1,11 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { DataConnection } from '@quarry/shared/domain';
+import { DataConnection, type Keychain } from '@quarry/shared/domain';
 import { Encryption } from '@quarry/shared/server/encryption';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ProbeService } from './services/probe/probe.service';
 import { SourceService } from './services/source/source.service';
 import { SyncService } from './services/sync/sync.service';
 
-import API = DataConnection.API;
 
 
 
@@ -27,7 +26,10 @@ export class DataConnectionService {
 
     // Only a job's own token gets a secret, never a person's session, and only for a source its recipe reads (its scope).
     // The credential is read as Data Connection's account: the source is the user's permission, never its credential.
-    public async getJobConnection(principal: Principal.User, sourceRid: DataConnection.Source.Rid): Promise<API.Runtime.GetConnection.Response> {
+    public async getJobConnection(
+        principal: Principal.User,
+        sourceRid: DataConnection.Source.Rid,
+    ): Promise<{ source: DataConnection.Source; credential: Keychain.Credential.Values | null }> {
         if (principal.via !== 'forge-job')
             throw new ForbiddenException('Only a running job gets a source\'s credential');
 

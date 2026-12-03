@@ -1,5 +1,4 @@
 import { z } from "zod"
-import type { AxiosInstance } from "axios"
 import { Queue } from "../Foundations/Queue"
 
 /**
@@ -29,18 +28,4 @@ export namespace DurableQueue {
         queue:            options.queue,
         staleSentMinutes: options.staleSentMinutes ?? DEFAULT_STALE_SENT_MINUTES,
     })
-
-    /** Server endpoints for workers (`/api/internal/durable-queues/…`, service token). */
-    export namespace API {
-
-        /** For consumers with no take step of their own (events): the work is done, stop sending it. */
-        export namespace Ack {
-            export const Request = z.object({ jobId: z.string().min(1) })
-            export type  Request = z.infer<typeof Request>
-        }
-
-        export async function ack(api: AxiosInstance, name: Queue.Name, req: Ack.Request): Promise<void> {
-            await api.post(`/api/internal/durable-queues/${name}/ack`, req)
-        }
-    }
 }

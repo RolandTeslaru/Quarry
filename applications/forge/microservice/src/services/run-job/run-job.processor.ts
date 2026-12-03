@@ -5,7 +5,7 @@ import { Forge, Kubes } from '@quarry/shared/domain';
 import { JobProcessor } from '@quarry/shared/server/queue';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { KubesService, type ExecStream } from '@quarry/kubes-microservice';
+import { KubesService } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
 import { ForgeService } from '../forge/forge.service';
 import {
@@ -22,9 +22,6 @@ const FORGE = Principal.SELF('forge');
 /** How often a running job's lease is renewed. */
 const HEARTBEAT_INTERVAL_MS = 10_000;
 
-/** The one request a job's runtime gets. */
-const RUN_REQUEST_ID = 1;
-
 type Outcome = ForgeJobOutcome;
 
 type RuntimeType = Forge.Runtime.Config['type'];
@@ -32,18 +29,14 @@ type RuntimeType = Forge.Runtime.Config['type'];
 
 
 // Takes jobs from `forge.run-job` — as many at once as the server has job slots (FORGE_JOB_SLOTS) — and runs each
-// attempt in a Kubes job from its runtime's image (docs/design/forge-runtimes.md). The runtime does the work, opening
-// and committing its outputs itself; here it's only started, talked to and reported. Its lease is renewed meanwhile,
-// and its Kubes job deleted once the answer says stop.
+// attempt in a Kubes job (docs/design/forge-runtimes.md): made from its runtime type's spec, with what the type's
+// `@ForgeJobSpec` adds, then handed to the type's `@ForgeJobRunner`, which does the work through execs and says how it
+// ended. Its lease is renewed meanwhile, and its Kubes job deleted once it ends, or its build is canceled.
 //
-// A runtime type with a `@ForgeJobRunner` method gets its Kubes job handed to that method instead, which drives it
-// through execs (a prototype: only code-workspace has one).
-//
-//   onModuleInit  finds the `@ForgeJobRunner` methods
-//   handle        claims it (queued → running, with its recipe and the runtime's token), runs it, finishes it;
+//   onModuleInit  finds the `@ForgeJobRunner` and `@ForgeJobSpec` methods
+//   handle        claims it (queued → running, with its recipe and the job's token), runs it, finishes it;
 //                 `skipped` if it isn't waiting to be claimed, or was canceled while it ran
-//   runJob        its Kubes job, and its runner's or its runtime's answer
-//   handleStream  the stdio conversation: ready, the Run request, its log, its response
+//   runJob        its Kubes job, and its runner's answer
 @Processor(Forge.Queue.RunJob.Definition.name, { concurrency: Env.JOB_SLOTS })
 export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Definition> implements OnModuleInit {
 
@@ -138,7 +131,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
             const { type } = claimed.recipe.runtimeConfig;
 
             // Forge's spec, and whatever the type's runner adds to it: its files, setup and environment.
-            const spec     = Forge.Runtime.getJobSpec(claimed.recipe, Env.IMAGE_TAG, Env.JOB_SERVER_URL);
+            const spec     = Forge.Runtime.getJobSpec(claimed.recipe, Env.IMAGE_TAG);
             const addition = await this.specs[type]?.(claimed);
 
             kubesJob = await this.kubes.job.create(FORGE, {
@@ -149,12 +142,10 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
 
             const runner = this.runners[type];
 
-            if (runner)
-                return await runner(claimed, kubesJob);
+            if (!runner)
+                throw new Error(`Nothing runs ${type} jobs: no @ForgeJobRunner('${type}')`);
 
-            const stream = await this.kubes.job.stream(FORGE, kubesJob, Forge.Runtime.COMMAND);
-
-            return await this.handleStream(stream, claimed);
+            return await runner(claimed, kubesJob);
         }
         finally {
             clearInterval(heartbeats);
@@ -162,42 +153,6 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
             if (kubesJob)
                 await this.kubes.job.delete(FORGE, kubesJob);
         }
-    }
-
-
-
-    // One line each way: the runtime says it's ready, gets the Run request, prints its log, then answers once. Its
-    // stdin closed, it exits.
-    private async handleStream(stream: ExecStream, claimed: Forge.Job.Claim): Promise<Outcome> {
-
-        const { job, recipe, token, lastJob } = claimed;
-
-        for await (const line of stream.lines) {
-            const message = Forge.Runtime.Run.Message.parse(JSON.parse(line));
-
-            if (message.type === 'response') {
-                stream.stdin.end();
-
-                return { status: message.status, failure: message.failure };
-            }
-
-            if (message.type === 'error')
-                return { status: 'failed', failure: { message: message.message } };
-
-            if (message.event === 'log') {
-                this.log.info(message.line, { job: job.rid });
-                continue;
-            }
-
-            // ready: it gets the one request.
-            const request = { type: 'request', id: RUN_REQUEST_ID, pattern: 'run', job, recipe, token, lastJob };
-
-            stream.stdin.write(`${JSON.stringify(request)}\n`);
-        }
-
-        const exitCode = await stream.exited;
-
-        return { status: 'failed', failure: { message: `The runtime exited with code ${exitCode} without answering` } };
     }
 
 

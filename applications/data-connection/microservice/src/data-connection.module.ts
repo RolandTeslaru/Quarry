@@ -13,7 +13,6 @@ import { SourceService } from './services/source/source.service';
 import { SyncRepository } from './services/sync/sync.repository';
 import { SyncService } from './services/sync/sync.service';
 import { DataConnectionController } from './controllers/http.controller';
-import { DataConnectionRuntimeController } from './controllers/runtime-http.controller';
 import { DataConnectionService } from './data-connection.service';
 
 /**
@@ -27,8 +26,6 @@ import { DataConnectionService } from './data-connection.service';
     controllers: [
         // /api/data-connection/sources/… for people
         DataConnectionController,
-        // /api/data-connection/sources/:rid/connection for a running sync job's runtime
-        DataConnectionRuntimeController,
     ],
     providers:   [
         DataConnectionService,

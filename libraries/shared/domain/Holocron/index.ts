@@ -4,6 +4,7 @@ import { Project } from "../Library/Project"
 import * as CacheMod         from "./Cache"
 import * as PipelineMod      from "./Pipeline"
 import * as GenerationMod    from "./Generation"
+import * as GenerationJobMod from "./GenerationJob"
 import * as SweepMod         from "./sweep"
 import * as FSMod            from "./FS"
 import * as EventListenerMod from "./EventListener"
@@ -35,6 +36,7 @@ export namespace Holocron {
     export import Cache         = CacheMod.Cache
     export import Pipeline      = PipelineMod.Pipeline
     export import Generation    = GenerationMod.Generation
+    export import GenerationJob = GenerationJobMod.GenerationJob
     export import Sweep         = SweepMod.Sweep
     export import FS            = FSMod.FS
     export import EventListener = EventListenerMod.EventListener

@@ -25,6 +25,11 @@ RUN cd /opt/quarry/transforms-python \
     && uv pip install --system --no-cache --no-deps /opt/quarry/transforms-python \
     && rm /tmp/requirements.txt
 
+# DuckDB's postgres extension, for Holocron's generation jobs (quarry.holocron.generation's EXTENSIONS): installed here,
+# for the DuckDB version just installed, so a job downloads nothing.
+RUN python -c "import duckdb; duckdb.connect(config={'extension_directory': '/opt/quarry/duckdb-extensions'}).install_extension('postgres')" \
+    && chmod -R a+rX /opt/quarry/duckdb-extensions
+
 # What transforms run as (Images.PythonTransforms.USER_ID). /cache is theirs: a new cache volume takes this
 # folder's ownership, so uv can fill it. /work holds the checkout, root's.
 RUN groupadd --gid 1001 transform \

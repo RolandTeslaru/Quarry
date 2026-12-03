@@ -1,6 +1,5 @@
 import { Kubes } from "../Kubes"
 import * as CodeWorkspaceIDEMod from "./CodeWorkspaceIDE"
-import * as HolocronRuntimeMod from "./HolocronRuntime"
 import * as PythonTransformsMod from "./PythonTransforms"
 
 /**
@@ -9,7 +8,6 @@ import * as PythonTransformsMod from "./PythonTransforms"
  */
 export namespace Images {
     export import CodeWorkspaceIDE = CodeWorkspaceIDEMod.CodeWorkspaceIDE
-    export import HolocronRuntime  = HolocronRuntimeMod.HolocronRuntime
     export import PythonTransforms = PythonTransformsMod.PythonTransforms
 
     /** What `npm run build:*` tags locally. */

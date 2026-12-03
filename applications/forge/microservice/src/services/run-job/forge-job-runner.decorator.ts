@@ -1,12 +1,12 @@
 import { SetMetadata } from '@nestjs/common';
-import type { Forge, Kubes, Stdio } from '@quarry/shared/domain';
+import type { Forge, Kubes } from '@quarry/shared/domain';
 
 // The runtime type a method runs the jobs of, or adds to the pods of, read by RunJobProcessor.
 export const FORGE_JOB_RUNNER_METADATA = Symbol('quarry.forge.job-runner');
 export const FORGE_JOB_SPEC_METADATA   = Symbol('quarry.forge.job-spec');
 
 // How an attempt ended, as its runner says: Forge finishes the job with it.
-export type ForgeJobOutcome = Stdio.Payload<Forge.Runtime.Run.Response>;
+export type ForgeJobOutcome = Pick<Forge.Job.Outcome, 'status' | 'failure'>;
 
 export type ForgeJobRun = (claim: Forge.Job.Claim, kubesJob: Kubes.Job) => Promise<ForgeJobOutcome>;
 

@@ -7,7 +7,7 @@ import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db } from '@quarry/platform-kernel/db/pool';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
-import { DurableEventHandle, DurableQueueHandle, DurableQueueInternalController, DurableQueues } from '@quarry/platform-kernel/infra/durable';
+import { DurableEventHandle, DurableQueueHandle, DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { MainServerHarness } from '../support/main-server-fixtures';
@@ -182,14 +182,6 @@ describe('durable events', () => {
             await domain.happen(SERVICE, [{ n: 1, eventId: 'e1' }]);
 
             await domain.takeAsA(SERVICE, ['e1']);
-
-            expect((await getOutbox()).map((row) => row.queue_name)).toEqual([ListenerB.name]);
-        });
-
-        it('acks through the internal API, for a listener without a take step', async () => {
-            await domain.happen(SERVICE, [{ n: 1, eventId: 'e1' }]);
-
-            await harness.get(DurableQueueInternalController).ack(ListenerA.name, { jobId: 'e1' });
 
             expect((await getOutbox()).map((row) => row.queue_name)).toEqual([ListenerB.name]);
         });

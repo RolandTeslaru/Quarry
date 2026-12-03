@@ -8,7 +8,4 @@ export namespace Env {
 
     /** The runtime images' tag (QUARRY_IMAGE_TAG): the server's release, so the two always match. */
     export const IMAGE_TAG = process.env.QUARRY_IMAGE_TAG ?? Images.DEFAULT_TAG;
-
-    /** The server as a job's pod reaches it (FORGE_JOB_SERVER_URL): its runtime calls the server here. */
-    export const JOB_SERVER_URL = (process.env.FORGE_JOB_SERVER_URL ?? 'http://host.docker.internal:4000').replace(/\/$/, '');
 }

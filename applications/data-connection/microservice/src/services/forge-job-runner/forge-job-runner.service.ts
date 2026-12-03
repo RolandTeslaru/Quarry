@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DataConnection, Forge, Images, type Dataset, type Keychain, type Kubes } from '@quarry/shared/domain';
+import { DataConnection, Forge, Images, type Dataset, type Kubes } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StderrTailMiddleware, StdioApp } from '@quarry/platform-kernel/infra/stdio';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
@@ -96,7 +96,7 @@ export class ForgeJobRunnerService {
                     rid:        source.rid,
                     config:     source.config,
                     credential: source.credentialRid
-                        ? { rid: source.credentialRid, values: credential as Keychain.Credential.Values }
+                        ? { rid: source.credentialRid, values: credential! }
                         : null,
                 },
             },
