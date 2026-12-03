@@ -15,7 +15,6 @@ import { PublisherService } from '../publisher/publisher.service';
 
 import CI = CodeWorkspace.CI;
 import CheckRun = CI.Check.Run;
-import Internal = CI.API.Internal;
 
 const WORKER = Principal.SELF('code-workspace.check-worker');
 const SWEEP = Principal.SELF('code-workspace.sweep.check-runs');
@@ -123,7 +122,7 @@ export class CIService {
         return checkRun;
     }
 
-    public async start(rid: CheckRun.Rid): Promise<Internal.CheckRun.Start.Response> {
+    public async start(rid: CheckRun.Rid): Promise<CI.Check.Taken> {
         const checkRun = await this.repository.start(WORKER, rid);
 
         if (!checkRun)
@@ -137,7 +136,7 @@ export class CIService {
         return { checkRun, steps: config.steps, token };
     }
 
-    public async reportStep(rid: CheckRun.Rid, index: number, report: Internal.CheckRun.Step.Request): Promise<CheckRun> {
+    public async reportStep(rid: CheckRun.Rid, index: number, report: CI.Check.Run.StepReport): Promise<CheckRun> {
         const current = await this.repository.get(WORKER, rid);
 
         if (current?.status !== 'running')
@@ -162,7 +161,7 @@ export class CIService {
         return updated;
     }
 
-    public async finish(rid: CheckRun.Rid, outcome: Internal.CheckRun.Finish.Request): Promise<CheckRun> {
+    public async finish(rid: CheckRun.Rid, outcome: CI.Check.Run.Outcome): Promise<CheckRun> {
         const current = await this.repository.get(WORKER, rid);
 
         if (current?.status !== 'running')

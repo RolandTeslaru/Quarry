@@ -47,4 +47,12 @@ export namespace Check {
         })
     }
     export type Config = z.infer<typeof Config.Schema>
+
+    /** A scheduled run, taken by RunCheckProcessor (once): what to run, and a token acting as the pusher. */
+    export const Taken = z.object({
+        checkRun: Run.Schema,
+        steps:    Config.Step.array(),                  // quarry-ci.yml's, in order
+        token:    z.string().min(1),
+    })
+    export type  Taken = z.infer<typeof Taken>
 }

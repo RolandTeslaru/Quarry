@@ -9,8 +9,8 @@ import { CodeWorkspaceHarness, MAIN, QUARRY_CI, commitFiles, createWorkspace } f
 
 import CI = CodeWorkspace.CI;
 import CheckRun = CI.Check.Run;
-import StepReport = CI.API.Internal.CheckRun.Step.Request;
-import Outcome = CI.API.Internal.CheckRun.Finish.Request;
+import StepReport = CI.Check.Run.StepReport;
+import Outcome = CI.Check.Run.Outcome;
 
 const MANIFEST = { transforms: [] };
 

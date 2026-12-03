@@ -54,7 +54,7 @@ export class ObjectDatabaseService {
 
 
 
-    public async openGeneration(objectType: ObjectType, jobRid: Forge.Job.Rid): Promise<Holocron.API.Generation.Open.Response> {
+    public async openGeneration(objectType: ObjectType, jobRid: Forge.Job.Rid): Promise<Holocron.Generation.Open.Response> {
 
         const key    = this.getKey(objectType.rid);
         const family = this.getFamily(objectType.rid);

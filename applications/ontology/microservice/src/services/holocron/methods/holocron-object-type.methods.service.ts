@@ -93,7 +93,7 @@ export class ObjectTypeMethods {
     // The next generation's empty table, a login that may only INSERT into it, and its lease: what its commit or abort
     // brings back.
     @SecurityGate('write')
-    public async openGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<Holocron.API.Generation.Open.Response> {
+    public async openGeneration(principal: Principal.User, objectTypeRid: ObjectType.Rid): Promise<Holocron.Generation.Open.Response> {
 
         const jobRid = this.requireJob(principal);
 
@@ -110,7 +110,7 @@ export class ObjectTypeMethods {
     public async commitGeneration(
         principal:     Principal.User,
         objectTypeRid: ObjectType.Rid,
-        request:       Holocron.API.Generation.Commit.Request,
+        request:       Holocron.Generation.Commit.Request,
     ): Promise<void> {
 
         const { lease, source } = request;

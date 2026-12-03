@@ -6,7 +6,7 @@ import { CodeWorkspaceHarness, MAIN, QUARRY_CI, commitFiles, createWorkspace } f
 
 import CI = CodeWorkspace.CI;
 import CheckRun = CI.Check.Run;
-import Outcome = CI.API.Internal.CheckRun.Finish.Request;
+import Outcome = CI.Check.Run.Outcome;
 
 type Transform = CI.Manifest.Transform;
 

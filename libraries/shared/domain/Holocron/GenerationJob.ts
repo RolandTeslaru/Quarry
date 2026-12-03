@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { ColumnSchema } from "../Catalog/ColumnSchema"
 import { Property } from "../Ontology/Property"
-import { Generation } from "./api/generation"
+import { Generation } from "./Generation"
 
 // A generation job, as Ontology's runner runs it in the Python transforms image: Quarry's own module, given its
 // handoff on stdin, loads the object type's merged dataset into the generation its runner opened, then exits. The
