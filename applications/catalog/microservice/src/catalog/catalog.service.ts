@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Catalog, Dataset, Foundations, Library, type Platform } from '@quarry/shared/domain';
-import { identifier, literal, scan } from '@quarry/integrations/core/duckdb';
+import { identifier, literal, scan, toColumnType } from '@quarry/integrations/core/duckdb';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { Sweep } from '@quarry/platform-kernel/infra/sweep';
@@ -336,6 +336,47 @@ export class CatalogService {
 
 
 
+    // One file read on its own, as its format says: a raw dataset has no schema to read its files as one table.
+    // Parquet and CSV: rows, with the columns DuckDB reads (a CSV sniffed). JSON: its text, the first MAX_TEXT_CHARS.
+    @Audit('read', (path: string, limit: number) => ({ op: 'preview-file', path, limit }))
+    @SecurityGate('read')
+    public async previewFile(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        path:       string,
+        limit:      number,
+    ): Promise<Catalog.API.Dataset.PreviewFile.Response> {
+
+        const view  = await this.transaction.resolveView(principal, datasetRid, BRANCH);
+        const files = Object.fromEntries(view.files.map(file => [file.logicalPath, file]));
+        const file  = files[path];
+
+        if (!file)
+            throw new NotFoundException(`This dataset has no file ${path}`);
+
+        const url = literal(this.lake.url(file.key));
+
+        if (file.format === 'json') {
+            const max   = Catalog.API.Dataset.PreviewFile.MAX_TEXT_CHARS;
+            const [row] = await this.readRows(`SELECT substr(content, 1, ${max}), length(content) > ${max} FROM read_text(${url})`);
+
+            return {
+                format:    'json',
+                text:      String(row![0]),
+                truncated: row![1] === true,
+            };
+        }
+
+        const table = file.format === 'parquet' ? `read_parquet(${url})` : `read_csv(${url})`;
+
+        return {
+            format: file.format,
+            ...await this.readTable(`SELECT * FROM ${table} LIMIT ${limit}`),
+        };
+    }
+
+
+
     // Each column's nulls and approximate distinct values, in one pass over every file.
     @Audit('read', () => ({ op: 'column-stats' }))
     @SecurityGate('read')
@@ -423,6 +464,27 @@ export class CatalogService {
             const result = await connection.runAndReadAll(query);
 
             return result.getRowsJson();
+        });
+    }
+
+
+
+    // Rows with the columns they came with, typed as datasets type them.
+    private readTable(query: string) {
+        return this.duckdb.with(async (connection) => {
+            const result = await connection.runAndReadAll(query);
+            const types  = result.columnTypes();
+
+            const columns: ColumnSchema.Column[] = result.columnNames().map((name, index) => ({
+                name,
+                type:     toColumnType(types[index]!.toString()),
+                nullable: true,
+            }));
+
+            return {
+                columns,
+                rows: result.getRowsJson(),
+            };
         });
     }
 

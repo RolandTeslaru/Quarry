@@ -1,10 +1,10 @@
 import { Library } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { LibrarySDK } from '../../../sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { ListView } from '@/components/ListView'
 import { RESOURCE_TYPE_LABELS } from '@/routes/shell.layout/components/apps'
 import { matchesQuery, useLibraryExplorer, type ViewSize } from '../root'
 import { LibraryContextMenu } from '../context-menus'
@@ -15,12 +15,6 @@ import { SIZE_STYLES } from './sizes'
 const TYPE_ORDER: Library.Resource.Type[] = ['project', 'folder', 'dataset', 'source', 'workspace', 'lineage-exploration']
 
 const SKELETON_CARDS = [0, 1, 2, 3, 4, 5, 6, 7]
-
-// Plain cells, not Table.Head: Finder's header is the values' size in grey, not the smaller column-header role.
-const LIST_HEAD = 'relative px-2 text-left text-muted-foreground'
-
-// A short line between two column headers, not a full-height rule.
-const LIST_DIVIDER = 'before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-border'
 
 interface Props {
     /** Overrides the size chosen with the size dropdown: a picker's `sm`. */
@@ -124,20 +118,18 @@ function Items({ resources, pending, error, onRetry, emptyText, size = 'default'
     const groups = groupByType(matching)
     const styles = SIZE_STYLES[size]
 
-    // One table, in the sections' order, as Finder's list: striped rows, no rules, no box.
+    // One list, in the sections' order.
     if (showAs === 'list') {
         return (
             <LibraryContextMenu>
                 <div className={className}>
-                    <Table.Root className='table-fixed'>
-                        <Table.Header className='[&_tr]:border-0'>
-                            <Table.Row className='hover:bg-transparent'>
-                                <th className={cn(LIST_HEAD, styles.listRow, styles.listHead)}>Name</th>
-                                <th className={cn(LIST_HEAD, styles.listRow, styles.listHead, LIST_DIVIDER, styles.kindColumn)}>Kind</th>
-                                <th className={cn(LIST_HEAD, styles.listRow, styles.listHead, LIST_DIVIDER, styles.dateColumn)}>Date modified</th>
-                            </Table.Row>
-                        </Table.Header>
-                        <Table.Body>
+                    <ListView.Root size={size}>
+                        <ListView.Header>
+                            <ListView.Column>Name</ListView.Column>
+                            <ListView.Column className={styles.kindColumn}>Kind</ListView.Column>
+                            <ListView.Column className={styles.dateColumn}>Date modified</ListView.Column>
+                        </ListView.Header>
+                        <ListView.Body>
                             {groups.flatMap(([, group]) => group).map(resource => (
                                 <ItemRow
                                     key={resource.rid}
@@ -147,8 +139,8 @@ function Items({ resources, pending, error, onRetry, emptyText, size = 'default'
                                     onOpen={() => open(resource)}
                                 />
                             ))}
-                        </Table.Body>
-                    </Table.Root>
+                        </ListView.Body>
+                    </ListView.Root>
                 </div>
             </LibraryContextMenu>
         )

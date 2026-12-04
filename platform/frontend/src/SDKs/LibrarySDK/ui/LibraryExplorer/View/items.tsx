@@ -1,7 +1,7 @@
 import { Library } from '@quarry/shared/domain'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { RESOURCE_TYPE_LABELS } from '@/routes/shell.layout/components/apps'
 import type { ViewSize } from '../root'
@@ -38,35 +38,24 @@ export function ItemCard({ resource, size, disabled, onOpen }: Props) {
     )
 }
 
-/**
- * One resource as a row of the list: its icon and name, its kind, when it last changed. Clicking the row opens
- * it. Every other row is white on the content's grey, rounded at its ends, as Finder's stripes; the cells carry it, as a row can't round.
- */
+/** One resource as a row of the list: its icon and name, its kind, when it last changed. Clicking the row opens it. */
 export function ItemRow({ resource, size, disabled, onOpen }: Props) {
-    const styles = SIZE_STYLES[size]
-
     return (
-        <Table.Row
+        <ListView.Row
             data-library-item={resource.type}
             data-library-rid={resource.rid}
-            aria-disabled={disabled}
+            disabled={disabled}
             title={resource.description ?? resource.name}
-            className={cn(
-                'cursor-pointer border-0 select-none hover:bg-transparent',
-                'odd:[&>td]:surface hover:[&>td]:bg-highlight',
-                '[&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md',
-                disabled && 'cursor-default opacity-50',
-            )}
-            onClick={disabled ? undefined : onOpen}
+            onClick={onOpen}
         >
-            <Table.Cell className={cn('px-2 py-0', styles.listRow, styles.listText)}>
+            <ListView.Cell>
                 <span className='flex min-w-0 items-center gap-2'>
-                    <ResourceIcon type={resource.type} size={styles.rowIcon} />
+                    <ResourceIcon type={resource.type} size={SIZE_STYLES[size].rowIcon} />
                     <span className='truncate'>{resource.name}</span>
                 </span>
-            </Table.Cell>
-            <Table.Cell className={cn('truncate px-2 py-0 text-muted-foreground', styles.listRow, styles.listText)}>{RESOURCE_TYPE_LABELS[resource.type]}</Table.Cell>
-            <Table.Cell className={cn('truncate px-2 py-0 text-muted-foreground', styles.listRow, styles.listText)}><DateTime value={resource.updatedAt} /></Table.Cell>
-        </Table.Row>
+            </ListView.Cell>
+            <ListView.Cell secondary>{RESOURCE_TYPE_LABELS[resource.type]}</ListView.Cell>
+            <ListView.Cell secondary><DateTime value={resource.updatedAt} /></ListView.Cell>
+        </ListView.Row>
     )
 }

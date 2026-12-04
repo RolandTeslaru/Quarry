@@ -77,6 +77,15 @@ export class CatalogController {
         return this.catalog.previewWithSchema(principal, rid, body.schema, body.limit);
     }
 
+    @Get(':rid/files/preview')
+    previewFile(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', DatasetRidParam) rid: Dataset.Rid,
+        @Query(new ZodPipe(API.Dataset.PreviewFile.Query)) query: API.Dataset.PreviewFile.Query,
+    ): Promise<API.Dataset.PreviewFile.Response> {
+        return this.catalog.previewFile(principal, rid, query.path, query.limit);
+    }
+
     /** Parquet bytes, not JSON: types survive. The temp file goes once it's sent. */
     @Get(':rid/sample')
     async sample(

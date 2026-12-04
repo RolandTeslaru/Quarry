@@ -57,6 +57,13 @@ export class CatalogSDKImpl extends BaseSDK<CatalogSDK.State> {
             staleTime: 0,
         }),
 
+        /** One raw file, under the preview's key: whatever refreshes the preview refreshes it. */
+        filePreview: (rid: Dataset.Rid, path: string) => ({
+            queryKey: ['catalog', 'preview', rid, 'file', path] as const,
+            queryFn: () => this.actions.dataset.previewFile(rid, path),
+            staleTime: 0,
+        }),
+
         /** When, by whom and how the latest version was written. */
         latestTransaction: (rid: Dataset.Rid) => ({
             queryKey: ['catalog', 'transaction', 'latest', rid] as const,

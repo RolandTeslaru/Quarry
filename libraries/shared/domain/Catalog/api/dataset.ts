@@ -103,6 +103,33 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
+    /**
+     * One file of the latest view, read on its own: a raw dataset has no schema to read its files as one table.
+     * Parquet and CSV: the first rows, with the columns as DuckDB reads them. JSON: its text, the first
+     * MAX_TEXT_CHARS of it. 404 if the view has no file at that path. Needs read.
+     */
+    export namespace PreviewFile {
+        export const MAX_TEXT_CHARS = 1_000_000
+
+        export const Query = z.object({
+            path:  z.string().min(1),                               // the file's logical path in the view
+            limit: z.coerce.number().int().min(1).max(1000).default(100),
+        })
+        export type  Query = z.infer<typeof Query>
+
+        const Rows = {
+            columns: ColumnSchema.Column.array(),
+            rows:    z.unknown().array().array(),                   // one array per row, in column order, JSON-safe
+        }
+
+        export const Response = z.discriminatedUnion("format", [
+            z.object({ format: z.literal("parquet"), ...Rows }),
+            z.object({ format: z.literal("csv"),     ...Rows }),
+            z.object({ format: z.literal("json"),    text: z.string(), truncated: z.boolean() }),
+        ])
+        export type  Response = z.infer<typeof Response>
+    }
+
     /** An app opening the dataset's page: the dataset and its latest view, the open recorded (audit). Rows aren't in it — the page reads its preview itself. Needs read. */
     export namespace Open {
         /** Which app opened it — recorded with the open. */
@@ -192,6 +219,11 @@ export namespace Dataset {
     export async function previewWithSchema(api: AxiosInstance, rid: DatasetD.Rid, req: z.input<typeof PreviewWithSchema.Request>): Promise<PreviewWithSchema.Response> {
         const { data } = await api.post(`/api/catalog/datasets/${rid}/preview`, req)
         return PreviewWithSchema.Response.parse(data)
+    }
+
+    export async function previewFile(api: AxiosInstance, rid: DatasetD.Rid, query: z.input<typeof PreviewFile.Query>): Promise<PreviewFile.Response> {
+        const { data } = await api.get(`/api/catalog/datasets/${rid}/files/preview`, { params: query })
+        return PreviewFile.Response.parse(data)
     }
 
     export async function setSchema(api: AxiosInstance, rid: DatasetD.Rid, req: SetSchema.Request): Promise<SetSchema.Response> {

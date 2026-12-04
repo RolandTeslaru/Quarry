@@ -129,7 +129,7 @@ function LibrarySelectorDialog({ dialog, accept, initialCwd, onSelect }: Props) 
                     </Dialog.Description>
                 </Dialog.Header>
 
-                <LibraryExplorer.View.Breadcrumbs size='sm' className='px-2 pt-1' />
+                <LibraryExplorer.View.Breadcrumbs className='px-2 pt-1' />
 
                 <Dialog.Body className='flex-1'>
                     <LibraryExplorer.View />

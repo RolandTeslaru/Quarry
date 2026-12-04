@@ -52,6 +52,11 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
         return Catalog.API.Dataset.preview(api, rid)
     }
 
+    /** One raw file on its own: rows for Parquet and CSV, text for JSON. */
+    public previewFile(rid: Dataset.Rid, path: string): Promise<Catalog.API.Dataset.PreviewFile.Response> {
+        return Catalog.API.Dataset.previewFile(api, rid, { path })
+    }
+
     public getLatestTransaction(rid: Dataset.Rid): Promise<Catalog.API.Dataset.GetLatestTransaction.Response> {
         return Catalog.API.Dataset.getLatestTransaction(api, rid)
     }

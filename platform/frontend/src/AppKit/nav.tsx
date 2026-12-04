@@ -78,11 +78,14 @@ function Cols({ className, ...props }: ComponentProps<'div'>) {
     )
 }
 
-/** Where the resource is; children are `Breadcrumb.Item`s, the last usually holding `App.Nav.Title`. */
+/**
+ * Where the resource is; children are `Breadcrumb.Item`s, the last usually holding `App.Nav.Title`. The title
+ * here is one crumb among the others, their size and weight, dark as the current one.
+ */
 function Breadcrumbs({ className, children, ...props }: ComponentProps<'nav'>) {
     return (
         <Breadcrumb.Root data-slot='app-nav-breadcrumbs' className={cn('min-w-0', className)} {...props}>
-            <Breadcrumb.List className='flex-nowrap text-xs'>
+            <Breadcrumb.List >
                 {children}
             </Breadcrumb.List>
         </Breadcrumb.Root>
