@@ -13,8 +13,9 @@ import { GitRepos } from '../git/git-repos';
 import { getErrorMessage, getLogTail, getParseFailedSteps, layOutSteps, readCheckConfig } from './check-config';
 import { PublisherService } from '../publisher/publisher.service';
 
-import CI = CodeWorkspace.CI;
+import CI       = CodeWorkspace.CI;
 import CheckRun = CI.Check.Run;
+import Event    = CodeWorkspace.Event;
 
 const WORKER = Principal.SELF('code-workspace.check-worker');
 const SWEEP = Principal.SELF('code-workspace.sweep.check-runs');
@@ -80,14 +81,14 @@ export class CIService {
         const queued = await this.repository.queue(principal, rid, runs);
 
         for (const checkRun of queued.canceled)
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
+            this.realtime.emitEvent(Event.checkRunUpdated(checkRun));
 
         for (const checkRun of queued.queued)
             if (checkRun.rid !== queued.scheduled?.rid)
-                this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
+                this.realtime.emitEvent(Event.checkRunUpdated(checkRun));
 
         if (queued.scheduled) {
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(queued.scheduled));
+            this.realtime.emitEvent(Event.checkRunUpdated(queued.scheduled));
             await this.runCheckQueue.relay();
         }
 
@@ -128,7 +129,7 @@ export class CIService {
         if (!checkRun)
             throw new ConflictException("This check run isn't scheduled");
 
-        this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
+        this.realtime.emitEvent(Event.checkRunUpdated(checkRun));
 
         const config = await readCheckConfig(this.gitRepos, checkRun.workspaceRid, checkRun.commit);
         const token = await this.identity.mintUserToken(checkRun.pushedBy!, 'check');
@@ -156,7 +157,7 @@ export class CIService {
         if (!updated)
             throw new ConflictException("This check run isn't running");
 
-        this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(updated));
+        this.realtime.emitEvent(Event.checkRunUpdated(updated));
 
         return updated;
     }
@@ -212,10 +213,10 @@ export class CIService {
         if (!finished)
             throw new ConflictException("This check run isn't running");
 
-        this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(finished.run));
+        this.realtime.emitEvent(Event.checkRunUpdated(finished.run));
 
         if (finished.scheduled) {
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(finished.scheduled));
+            this.realtime.emitEvent(Event.checkRunUpdated(finished.scheduled));
             await this.runCheckQueue.relay();
         }
 
@@ -231,10 +232,10 @@ export class CIService {
         });
 
         for (const checkRun of failed)
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
+            this.realtime.emitEvent(Event.checkRunUpdated(checkRun));
 
         for (const checkRun of scheduled)
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
+            this.realtime.emitEvent(Event.checkRunUpdated(checkRun));
 
         if (scheduled.length > 0)
             await this.runCheckQueue.relay();

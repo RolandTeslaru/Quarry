@@ -9,6 +9,7 @@ import { KubesService } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
 
 import PythonTransforms = Images.PythonTransforms;
+import Recipe           = Forge.Recipe;
 
 const CODE_WORKSPACE = Principal.SELF('code-workspace');
 
@@ -68,7 +69,7 @@ export class ForgeJobRunnerService {
         // ─── 5. Run ────────────────────────────────────────────────────────────────────────────────────────────────
         // Its stdio served: its outputs through Catalog, their transactions committed if it exits 0; the end of what
         // it prints on stderr kept, for why it failed. All of it goes to the server's log too.
-        const openings = Forge.Recipe.getDatasetOutputs(recipe);
+        const openings = Recipe.getDatasetOutputs(recipe);
         const stderr   = new StderrTailMiddleware();
 
         const stream = await this.kubes.job.stream(CODE_WORKSPACE, kubesJob, PythonTransforms.Command.Run);
