@@ -5,6 +5,7 @@ import { Forge, Kubes } from '@quarry/shared/domain';
 import { JobProcessor } from '@quarry/shared/server/queue';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { KubesService } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
 import { ForgeService } from '../forge/forge.service';
@@ -36,7 +37,7 @@ type RuntimeType = Forge.Runtime.Config['type'];
 //   onModuleInit  finds the `@ForgeJobRunner` and `@ForgeJobSpec` methods
 //   handle        claims it (queued → running, with its recipe and the job's token), runs it, finishes it;
 //                 `skipped` if it isn't waiting to be claimed, or was canceled while it ran
-//   runJob        its Kubes job, and its runner's answer
+//   runJob        the principal it acts as (its token, verified once), its Kubes job, and its runner's answer
 @Processor(Forge.Queue.RunJob.Definition.name, { concurrency: Env.JOB_SLOTS })
 export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Definition> implements OnModuleInit {
 
@@ -51,6 +52,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
     constructor(
         private readonly forge:     ForgeService,
         private readonly kubes:     KubesService,
+        private readonly identity:  IdentityService,
         private readonly discovery: DiscoveryService,
         private readonly scanner:   MetadataScanner,
         private readonly reflector: Reflector,
@@ -73,10 +75,10 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
                 const adds = this.reflector.get<RuntimeType | undefined>(FORGE_JOB_SPEC_METADATA, instance[name]);
 
                 if (runs)
-                    this.runners[runs] = (claim, kubesJob) => instance[name](claim, kubesJob);
+                    this.runners[runs] = (claim, principal, kubesJob) => instance[name](claim, principal, kubesJob);
 
                 if (adds)
-                    this.specs[adds] = (claim) => instance[name](claim);
+                    this.specs[adds] = (claim, principal) => instance[name](claim, principal);
             }
         }
     }
@@ -130,9 +132,12 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
         try {
             const { type } = claimed.recipe.runtimeConfig;
 
+            // Who the job acts as: its build's starter, scoped to the job, as its token says.
+            const principal = await this.identity.verifyUserToken(claimed.token);
+
             // Forge's spec, and whatever the type's runner adds to it: its files, setup and environment.
             const spec     = Forge.Runtime.getJobSpec(claimed.recipe, Env.IMAGE_TAG);
-            const addition = await this.specs[type]?.(claimed);
+            const addition = await this.specs[type]?.(claimed, principal);
 
             kubesJob = await this.kubes.job.create(FORGE, {
                 ...spec,
@@ -145,7 +150,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
             if (!runner)
                 throw new Error(`Nothing runs ${type} jobs: no @ForgeJobRunner('${type}')`);
 
-            return await runner(claimed, kubesJob);
+            return await runner(claimed, principal, kubesJob);
         }
         finally {
             clearInterval(heartbeats);

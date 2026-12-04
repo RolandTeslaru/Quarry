@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { DataConnection, Forge, Images, type Kubes } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StderrTailMiddleware, StdioApp } from '@quarry/platform-kernel/infra/stdio';
-import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 import {
@@ -25,13 +24,12 @@ const DATA_CONNECTION = Principal.SELF('data-connection');
 
 // A sync's Forge job: its source's connector template, with the sync's file rendered in, written into the Kubes job
 // Forge creates and its environment set up there (getJobSpec); then the sync's transform run with the source revealed,
-// its dataset written through Catalog (handle). Both act as the job's token: its build's starter, scoped to the job.
+// its dataset written through Catalog (handle). Both act as the job's principal: its build's starter, scoped to the job.
 @Injectable()
 export class ForgeJobRunnerService {
 
     constructor(
         private readonly kubes:          KubesService,
-        private readonly identity:       IdentityService,
         private readonly catalog:        CatalogService,
         private readonly dataConnection: DataConnectionService,
     ) {}
@@ -39,14 +37,13 @@ export class ForgeJobRunnerService {
 
 
     @ForgeJobSpec('data-connection')
-    public async getJobSpec(claim: Forge.Job.Claim): Promise<ForgeJobSpecAddition> {
+    public async getJobSpec(claim: Forge.Job.Claim, principal: Principal.User): Promise<ForgeJobSpecAddition> {
 
-        const { recipe, token } = claim;
+        const { recipe } = claim;
         const { sourceRid, syncRid, syncConfig, outputDatasetRid } = recipe.runtimeConfig as RuntimeConfig.DataConnection;
 
-        const principal = await this.identity.verifyUserToken(token);
-        const source    = await this.dataConnection.sources.get(principal, sourceRid);
-        const template  = await ConnectorTemplate.load(source.definitionId);
+        const source   = await this.dataConnection.sources.get(principal, sourceRid);
+        const template = await ConnectorTemplate.load(source.definitionId);
 
         const files = {
             ...RepositoryTemplate.renderWorkspace(template, { SOURCE_RID: sourceRid }),
@@ -68,12 +65,11 @@ export class ForgeJobRunnerService {
 
 
     @ForgeJobRunner('data-connection')
-    public async handle(claim: Forge.Job.Claim, kubesJob: Kubes.Job): Promise<ForgeJobOutcome> {
+    public async handle(claim: Forge.Job.Claim, principal: Principal.User, kubesJob: Kubes.Job): Promise<ForgeJobOutcome> {
 
-        const { job, recipe, token } = claim;
+        const { job, recipe } = claim;
         const { sourceRid, syncRid, outputDatasetRid } = recipe.runtimeConfig as RuntimeConfig.DataConnection;
 
-        const principal = await this.identity.verifyUserToken(token);
         const openings  = Recipe.getDatasetOutputs(recipe);
         const transform = `connector.syncs.${Sync.getSafeRid(syncRid)}.sync`;
 

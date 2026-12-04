@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { CodeWorkspace, Forge, Images, Kubernetes, Kubes } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StderrTailMiddleware, StdioApp } from '@quarry/platform-kernel/infra/stdio';
-import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeJobRunner, type ForgeJobOutcome } from '@quarry/forge-microservice';
@@ -25,7 +24,6 @@ export class ForgeJobRunnerService {
 
     constructor(
         private readonly kubes:    KubesService,
-        private readonly identity: IdentityService,
         private readonly catalog:  CatalogService,
         private readonly keychain: KeychainService,
     ) {}
@@ -33,7 +31,7 @@ export class ForgeJobRunnerService {
 
 
     @ForgeJobRunner('code-workspace')
-    public async handle(claim: Forge.Job.Claim, kubesJob: Kubes.Job): Promise<ForgeJobOutcome> {
+    public async handle(claim: Forge.Job.Claim, principal: Principal.User, kubesJob: Kubes.Job): Promise<ForgeJobOutcome> {
 
         const { recipe, token } = claim;
         const { workspaceRid, commit, transform, outputMapping } = recipe.runtimeConfig as CodeWorkspaceRuntimeConfig;
@@ -64,9 +62,8 @@ export class ForgeJobRunnerService {
             await this.exec(kubesJob, command.join(' '), { command });
 
         // ─── 4. Handoff ────────────────────────────────────────────────────────────────────────────────────────────
-        // Everything from here acts as the job's token: its build's starter, scoped to the job.
-        const principal = await this.identity.verifyUserToken(token);
-        const handoff   = await this.getHandoff(claim, principal);
+        // Everything from here acts as the job's principal: its build's starter, scoped to the job.
+        const handoff = await this.getHandoff(claim, principal);
 
         // ─── 5. Run ────────────────────────────────────────────────────────────────────────────────────────────────
         // Its stdio served: its outputs through Catalog, their transactions committed if it exits 0; the end of what

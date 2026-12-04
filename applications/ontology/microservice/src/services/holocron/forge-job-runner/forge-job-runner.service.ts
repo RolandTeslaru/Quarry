@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { type Dataset, type Forge, Holocron, type Kubes } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StderrTailMiddleware, StdioApp } from '@quarry/platform-kernel/infra/stdio';
-import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeJobRunner, type ForgeJobOutcome } from '@quarry/forge-microservice';
 import { KubesService } from '@quarry/kubes-microservice';
@@ -17,13 +16,12 @@ type HolocronRuntimeConfig = Extract<Forge.Runtime.Config, { type: 'holocron' }>
 
 // A generation job: the object type's next generation opened here, loaded in the Kubes job Forge created by Quarry's
 // own Python (GenerationJob), then committed here with the version it was loaded from, or aborted. All as the job's
-// token: its build's starter (Holocron's account), scoped to the job.
+// principal: its build's starter (Holocron's account), scoped to the job.
 @Injectable()
 export class ForgeJobRunnerService {
 
     constructor(
         private readonly kubes:    KubesService,
-        private readonly identity: IdentityService,
         private readonly catalog:  CatalogService,
         private readonly holocron: HolocronService,
     ) {}
@@ -31,12 +29,10 @@ export class ForgeJobRunnerService {
 
 
     @ForgeJobRunner('holocron')
-    public async handle(claim: Forge.Job.Claim, kubesJob: Kubes.Job): Promise<ForgeJobOutcome> {
+    public async handle(claim: Forge.Job.Claim, principal: Principal.User, kubesJob: Kubes.Job): Promise<ForgeJobOutcome> {
 
-        const { job, recipe, token } = claim;
+        const { job, recipe } = claim;
         const { objectTypeRid, properties } = recipe.runtimeConfig as HolocronRuntimeConfig;
-
-        const principal = await this.identity.verifyUserToken(token);
 
         // Its one input: the merged dataset, at the version pinned at the claim.
         const [[datasetRid, sequence]] = Object.entries(job.inputs!) as [Dataset.Rid, Dataset.Sequence][];

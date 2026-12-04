@@ -38,8 +38,10 @@ export class SyncService {
             description: `Raw copy written by sync "${request.name}"`,
         });
 
+        const syncRid = DataConnection.Sync.createRid();
+
         const row = await this.repository.create(principal, sourceRid, dataset.rid, {
-            rid:      DataConnection.Sync.createRid(),
+            rid:      syncRid,
             name:     request.name,
             config,
             schedule: request.schedule,
