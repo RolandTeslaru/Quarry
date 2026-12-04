@@ -36,7 +36,7 @@ import { Route as ForgeIndexRouteImport } from './apps/forge/routes/index'
 import { Route as KeychainIndexRouteImport } from './apps/keychain/routes/index'
 import { Route as LayoutDemoIndexRouteImport } from './apps/layout-demo/routes/index'
 import { Route as LibraryIndexRouteImport } from './apps/library/routes/index'
-import { Route as LibraryRidRouteImport } from './apps/library/routes/$rid'
+import { Route as LibraryExplorerRouteImport } from './apps/library/routes/_explorer'
 import { Route as LineageExplorerIndexRouteImport } from './apps/lineage-explorer/routes/index'
 import { Route as LineageExplorerRidRouteImport } from './apps/lineage-explorer/routes/$rid'
 import { Route as MinimalDemoIndexRouteImport } from './apps/minimal-demo/routes/index'
@@ -49,6 +49,9 @@ import { Route as CodeWorkspacesRidSettingsRouteImport } from './apps/code-works
 import { Route as DataConnectionSourcesDotridRouteImport } from './apps/data-connection/routes/sources.$rid'
 import { Route as DirectoryUsersDotridRouteImport } from './apps/directory/routes/users.$rid'
 import { Route as ForgeBuildsDotridRouteImport } from './apps/forge/routes/builds.$rid'
+import { Route as LibraryExplorerRidRouteImport } from './apps/library/routes/_explorer/$rid'
+import { Route as LibraryExplorerCloudRouteImport } from './apps/library/routes/_explorer/cloud'
+import { Route as LibraryExplorerTrashRouteImport } from './apps/library/routes/_explorer/trash'
 import { Route as OntologyStudioLinkTypesDotridRouteImport } from './apps/ontology-studio/routes/link-types.$rid'
 import { Route as OntologyStudioObjectTypesDotridRouteImport } from './apps/ontology-studio/routes/object-types.$rid'
 
@@ -187,9 +190,8 @@ const LibraryIndexRoute = LibraryIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LibraryRouteRoute,
 } as any)
-const LibraryRidRoute = LibraryRidRouteImport.update({
-  id: '/$rid',
-  path: '/$rid',
+const LibraryExplorerRoute = LibraryExplorerRouteImport.update({
+  id: '/_explorer',
   getParentRoute: () => LibraryRouteRoute,
 } as any)
 const LineageExplorerIndexRoute = LineageExplorerIndexRouteImport.update({
@@ -256,6 +258,21 @@ const ForgeBuildsDotridRoute = ForgeBuildsDotridRouteImport.update({
   path: '/builds/$rid',
   getParentRoute: () => ForgeRouteRoute,
 } as any)
+const LibraryExplorerRidRoute = LibraryExplorerRidRouteImport.update({
+  id: '/$rid',
+  path: '/$rid',
+  getParentRoute: () => LibraryExplorerRoute,
+} as any)
+const LibraryExplorerCloudRoute = LibraryExplorerCloudRouteImport.update({
+  id: '/cloud',
+  path: '/cloud',
+  getParentRoute: () => LibraryExplorerRoute,
+} as any)
+const LibraryExplorerTrashRoute = LibraryExplorerTrashRouteImport.update({
+  id: '/trash',
+  path: '/trash',
+  getParentRoute: () => LibraryExplorerRoute,
+} as any)
 const OntologyStudioLinkTypesDotridRoute =
   OntologyStudioLinkTypesDotridRouteImport.update({
     id: '/link-types/$rid',
@@ -288,7 +305,6 @@ export interface FileRoutesByFullPath {
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
   '/datasets/$rid': typeof DatasetsRidRoute
-  '/library/$rid': typeof LibraryRidRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
   '/code-workspaces/': typeof CodeWorkspacesIndexRoute
   '/data-connection/': typeof DataConnectionIndexRoute
@@ -308,6 +324,9 @@ export interface FileRoutesByFullPath {
   '/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
   '/directory/users/$rid': typeof DirectoryUsersDotridRoute
   '/forge/builds/$rid': typeof ForgeBuildsDotridRoute
+  '/library/$rid': typeof LibraryExplorerRidRoute
+  '/library/cloud': typeof LibraryExplorerCloudRoute
+  '/library/trash': typeof LibraryExplorerTrashRoute
   '/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/code-workspaces/$rid/': typeof CodeWorkspacesRidIndexRoute
@@ -319,7 +338,7 @@ export interface FileRoutesByTo {
   '/playground/blueprint': typeof playgroundBlueprintIndexRoute
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/datasets/$rid': typeof DatasetsRidRoute
-  '/library/$rid': typeof LibraryRidRoute
+  '/library': typeof LibraryIndexRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
   '/code-workspaces': typeof CodeWorkspacesIndexRoute
   '/data-connection': typeof DataConnectionIndexRoute
@@ -328,7 +347,6 @@ export interface FileRoutesByTo {
   '/forge': typeof ForgeIndexRoute
   '/keychain': typeof KeychainIndexRoute
   '/layout-demo': typeof LayoutDemoIndexRoute
-  '/library': typeof LibraryIndexRoute
   '/lineage-explorer': typeof LineageExplorerIndexRoute
   '/minimal-demo': typeof MinimalDemoIndexRoute
   '/ontology-studio': typeof OntologyStudioIndexRoute
@@ -339,6 +357,9 @@ export interface FileRoutesByTo {
   '/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
   '/directory/users/$rid': typeof DirectoryUsersDotridRoute
   '/forge/builds/$rid': typeof ForgeBuildsDotridRoute
+  '/library/$rid': typeof LibraryExplorerRidRoute
+  '/library/cloud': typeof LibraryExplorerCloudRoute
+  '/library/trash': typeof LibraryExplorerTrashRoute
   '/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/code-workspaces/$rid': typeof CodeWorkspacesRidIndexRoute
@@ -364,7 +385,7 @@ export interface FileRoutesById {
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/_shell/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
   '/_shell/datasets/$rid': typeof DatasetsRidRoute
-  '/_shell/library/$rid': typeof LibraryRidRoute
+  '/_shell/library/_explorer': typeof LibraryExplorerRouteWithChildren
   '/_shell/lineage-explorer/$rid': typeof LineageExplorerRidRoute
   '/_shell/code-workspaces/': typeof CodeWorkspacesIndexRoute
   '/_shell/data-connection/': typeof DataConnectionIndexRoute
@@ -384,6 +405,9 @@ export interface FileRoutesById {
   '/_shell/data-connection/sources/$rid': typeof DataConnectionSourcesDotridRoute
   '/_shell/directory/users/$rid': typeof DirectoryUsersDotridRoute
   '/_shell/forge/builds/$rid': typeof ForgeBuildsDotridRoute
+  '/_shell/library/_explorer/$rid': typeof LibraryExplorerRidRoute
+  '/_shell/library/_explorer/cloud': typeof LibraryExplorerCloudRoute
+  '/_shell/library/_explorer/trash': typeof LibraryExplorerTrashRoute
   '/_shell/ontology-studio/link-types/$rid': typeof OntologyStudioLinkTypesDotridRoute
   '/_shell/ontology-studio/object-types/$rid': typeof OntologyStudioObjectTypesDotridRoute
   '/_shell/code-workspaces/$rid/': typeof CodeWorkspacesRidIndexRoute
@@ -409,7 +433,6 @@ export interface FileRouteTypes {
     | '/playground/standard'
     | '/code-workspaces/$rid'
     | '/datasets/$rid'
-    | '/library/$rid'
     | '/lineage-explorer/$rid'
     | '/code-workspaces/'
     | '/data-connection/'
@@ -429,6 +452,9 @@ export interface FileRouteTypes {
     | '/data-connection/sources/$rid'
     | '/directory/users/$rid'
     | '/forge/builds/$rid'
+    | '/library/$rid'
+    | '/library/cloud'
+    | '/library/trash'
     | '/ontology-studio/link-types/$rid'
     | '/ontology-studio/object-types/$rid'
     | '/code-workspaces/$rid/'
@@ -440,7 +466,7 @@ export interface FileRouteTypes {
     | '/playground/blueprint'
     | '/playground/standard'
     | '/datasets/$rid'
-    | '/library/$rid'
+    | '/library'
     | '/lineage-explorer/$rid'
     | '/code-workspaces'
     | '/data-connection'
@@ -449,7 +475,6 @@ export interface FileRouteTypes {
     | '/forge'
     | '/keychain'
     | '/layout-demo'
-    | '/library'
     | '/lineage-explorer'
     | '/minimal-demo'
     | '/ontology-studio'
@@ -460,6 +485,9 @@ export interface FileRouteTypes {
     | '/data-connection/sources/$rid'
     | '/directory/users/$rid'
     | '/forge/builds/$rid'
+    | '/library/$rid'
+    | '/library/cloud'
+    | '/library/trash'
     | '/ontology-studio/link-types/$rid'
     | '/ontology-studio/object-types/$rid'
     | '/code-workspaces/$rid'
@@ -484,7 +512,7 @@ export interface FileRouteTypes {
     | '/playground/standard'
     | '/_shell/code-workspaces/$rid'
     | '/_shell/datasets/$rid'
-    | '/_shell/library/$rid'
+    | '/_shell/library/_explorer'
     | '/_shell/lineage-explorer/$rid'
     | '/_shell/code-workspaces/'
     | '/_shell/data-connection/'
@@ -504,6 +532,9 @@ export interface FileRouteTypes {
     | '/_shell/data-connection/sources/$rid'
     | '/_shell/directory/users/$rid'
     | '/_shell/forge/builds/$rid'
+    | '/_shell/library/_explorer/$rid'
+    | '/_shell/library/_explorer/cloud'
+    | '/_shell/library/_explorer/trash'
     | '/_shell/ontology-studio/link-types/$rid'
     | '/_shell/ontology-studio/object-types/$rid'
     | '/_shell/code-workspaces/$rid/'
@@ -709,11 +740,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryIndexRouteImport
       parentRoute: typeof LibraryRouteRoute
     }
-    '/_shell/library/$rid': {
-      id: '/_shell/library/$rid'
-      path: '/$rid'
-      fullPath: '/library/$rid'
-      preLoaderRoute: typeof LibraryRidRouteImport
+    '/_shell/library/_explorer': {
+      id: '/_shell/library/_explorer'
+      path: ''
+      fullPath: '/library'
+      preLoaderRoute: typeof LibraryExplorerRouteImport
       parentRoute: typeof LibraryRouteRoute
     }
     '/_shell/lineage-explorer/': {
@@ -799,6 +830,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/forge/builds/$rid'
       preLoaderRoute: typeof ForgeBuildsDotridRouteImport
       parentRoute: typeof ForgeRouteRoute
+    }
+    '/_shell/library/_explorer/$rid': {
+      id: '/_shell/library/_explorer/$rid'
+      path: '/$rid'
+      fullPath: '/library/$rid'
+      preLoaderRoute: typeof LibraryExplorerRidRouteImport
+      parentRoute: typeof LibraryExplorerRoute
+    }
+    '/_shell/library/_explorer/cloud': {
+      id: '/_shell/library/_explorer/cloud'
+      path: '/cloud'
+      fullPath: '/library/cloud'
+      preLoaderRoute: typeof LibraryExplorerCloudRouteImport
+      parentRoute: typeof LibraryExplorerRoute
+    }
+    '/_shell/library/_explorer/trash': {
+      id: '/_shell/library/_explorer/trash'
+      path: '/trash'
+      fullPath: '/library/trash'
+      preLoaderRoute: typeof LibraryExplorerTrashRouteImport
+      parentRoute: typeof LibraryExplorerRoute
     }
     '/_shell/ontology-studio/link-types/$rid': {
       id: '/_shell/ontology-studio/link-types/$rid'
@@ -931,13 +983,29 @@ const LayoutDemoRouteRouteWithChildren = LayoutDemoRouteRoute._addFileChildren(
   LayoutDemoRouteRouteChildren,
 )
 
+interface LibraryExplorerRouteChildren {
+  LibraryExplorerRidRoute: typeof LibraryExplorerRidRoute
+  LibraryExplorerCloudRoute: typeof LibraryExplorerCloudRoute
+  LibraryExplorerTrashRoute: typeof LibraryExplorerTrashRoute
+}
+
+const LibraryExplorerRouteChildren: LibraryExplorerRouteChildren = {
+  LibraryExplorerRidRoute: LibraryExplorerRidRoute,
+  LibraryExplorerCloudRoute: LibraryExplorerCloudRoute,
+  LibraryExplorerTrashRoute: LibraryExplorerTrashRoute,
+}
+
+const LibraryExplorerRouteWithChildren = LibraryExplorerRoute._addFileChildren(
+  LibraryExplorerRouteChildren,
+)
+
 interface LibraryRouteRouteChildren {
-  LibraryRidRoute: typeof LibraryRidRoute
+  LibraryExplorerRoute: typeof LibraryExplorerRouteWithChildren
   LibraryIndexRoute: typeof LibraryIndexRoute
 }
 
 const LibraryRouteRouteChildren: LibraryRouteRouteChildren = {
-  LibraryRidRoute: LibraryRidRoute,
+  LibraryExplorerRoute: LibraryExplorerRouteWithChildren,
   LibraryIndexRoute: LibraryIndexRoute,
 }
 

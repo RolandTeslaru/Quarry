@@ -4,8 +4,9 @@ import { Header as TreeHeader, SearchInput as TreeSearchInput } from './Tree/hea
 import { Content as ViewContent, ContentSkeleton } from './View/content'
 import { Breadcrumbs, Header as ViewHeader, SearchInput as ViewSearchInput } from './View/breadcrumbs'
 import { CreateBtn } from './View/create-button'
+import { ViewOptions } from './View/view-options'
 
-export { matchesQuery, useLibraryExplorer, type Cwd } from './root'
+export { matchesQuery, useLibraryExplorer, type Cwd, type ShowAs, type ViewSize } from './root'
 export { LibraryContextMenu } from './context-menus'
 
 /**
@@ -24,6 +25,7 @@ export const LibraryExplorer = {
         Breadcrumbs,
         SearchInput: ViewSearchInput,
         CreateBtn,
+        ViewOptions,
         Skeleton:    ContentSkeleton,
     }),
 }
