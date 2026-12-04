@@ -12,7 +12,7 @@ A **Code Workspace** is a Git repository of Python transforms plus its environme
 | [workbench-bridge.md](workbench-bridge.md) | The IDE asking Quarry's page (pick a dataset in the Library selector) and getting the answer as a command's result |
 | [ide-proxy.md](ide-proxy.md) | How the browser reaches VS Code: the secret path, the HTTP and WebSocket proxy |
 | [authorization.md](authorization.md) | Every entry point and what Gatekeeper / RLS check there; tokens and their reach |
-| [preview.md](preview.md) | Running a transform: the button → the runtime in the session → samples → the panel |
+| [preview.md](preview.md) | Running a transform: the button → the runner the extension spawns → samples → the panel |
 | [extension.md](extension.md) | The Quarry VS Code extension inside each session |
 | [checks.md](checks.md) | CI on push — `quarry-ci.yml`, check runs in Kubes jobs, publishing recipes |
 
@@ -63,8 +63,9 @@ flowchart LR
 | Process | Package | Talks to |
 |---|---|---|
 | Server | `platform/server`, with Code Workspaces' module (`applications/code-workspace/microservice`) | Postgres, Redis (check runs from `code-workspace.run-check`), object storage, the bare repositories on disk, Kubernetes (sessions and check runs, through Kubes). Serves the API (4000) and the IDE proxy (`CODE_WORKSPACE_IDE_PROXY_PORT`, 4103 — for browsers) |
-| Session pod | `docker/code-workspace-ide` (image `quarry/code-workspace-ide:dev`) | The server, as the user (git, previews, the extension) |
+| Session pod | `images/code-workspace-ide` (image `quarry/code-workspace-ide:dev`) | The server, as the user (git, previews, the extension) |
 | Check pod | the same image, one per check run | The server, as the pusher (git, the manifest) |
+| Forge job pod | `images/python-transforms` (`quarry/python-transforms:dev`), one per job attempt | Nothing: driven by the server's execs; its outputs go straight to object storage by signed URLs |
 | Browser | `platform/frontend` (`apps/code-workspaces`, `SDKs/CodeWorkspaceSDK`) | The server (REST), the IDE proxy (the IDE iframe) |
 
 **Where the code is**
@@ -78,7 +79,8 @@ flowchart LR
 | Session tokens | `IdentityService.mintUserToken` (`platform/kernel/services/Identity/`) |
 | Sessions, IDE proxy | `applications/code-workspace/microservice/src/services/ide-session/` (`IDESessionService`, `IDEProxy`), `src/domain/ide-session.ts` (`IDESession`: key, secret, spec) |
 | Checks | `applications/code-workspace/microservice/src/services/ci/` (`CIService`, `check-run/`: `RunCheckProcessor`) |
-| IDE image | `docker/code-workspace-ide/` (Dockerfile, `bin/quarry-session-ide`, `bin/quarry-session-setup`) |
-| Python library | `applications/code-workspace/transforms-python/src/quarry/transforms/` |
+| Forge jobs | `applications/code-workspace/microservice/src/services/forge-job-runner/` (`@ForgeJobRunner('code-workspace')`: clone, `uv sync`, the transform in `quarry/python-transforms` — [forge-runtimes.md](../forge-runtimes.md)) |
+| IDE image | `images/code-workspace-ide/` (Dockerfile, `bin/quarry-session-ide`, `bin/quarry-session-setup`) |
+| Python library | `libraries/quarry-python/src/quarry/transforms/` (also baked into `quarry/python-transforms`, the image Forge jobs run) |
 | VS Code extension | `applications/code-workspace/vscode-extension/` |
 | Frontend | `frontend/src/apps/code-workspaces/`, `frontend/src/SDKs/CodeWorkspaceSDK/` |

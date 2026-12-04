@@ -1,6 +1,6 @@
 # Quarry today — the system as built
 
-_A snapshot: since then Quarry was split into services and, on 2026-11-15, merged back into one server — the current shape is in [architecture-split.md §12](architecture-split.md#12-back-to-one-process-2026-11-15). Since 2026-12-02 every worker and agent below is gone: containers run on Kubernetes through Kubes ([kubes.md](kubes.md))._
+_A snapshot: since then Quarry was split into services and, on 2026-11-15, merged back into one server — the current shape is in [architecture-split.md §12](architecture-split.md#12-back-to-one-process-2026-11-15). Since 2026-12-02 every worker and agent below is gone: containers run on Kubernetes through Kubes ([kubes.md](kubes.md)). Since 2026-12-04 the `code-workspace-runtime` and `holocron-runtime` images and the `/api/internal/…` routes are gone too: Forge jobs run on `quarry/python-transforms`, driven by their application's runner ([forge-runtimes.md](forge-runtimes.md))._
 
 _Written 2026-10-31 from the code, as the baseline for deciding how to split the architecture. What runs, what each part reads and writes, how identity and permissions are checked, and every channel between processes. No proposals here — those come after. Older design: [architecture.md](architecture.md) (layer 1, 2026-10-13). The plan to split it: [architecture-split.md](architecture-split.md)._
 

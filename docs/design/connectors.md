@@ -9,13 +9,13 @@ A **connector** is one source type (PostgreSQL, MySQL, S3, …). It's made of tw
 
 1. **A definition, in TypeScript** (`libraries/integrations/<System>/`): what the forms ask for (the credential's
    fields, the source's settings, what a sync copies) and how the server validates it. It never opens a connection.
-2. **A repository template, in Python** (`repository-templates/<definition id>/`): the code that reads the system.
-   Creating a source creates a hidden code workspace from it, owned by Data Connection's account; each sync adds one
-   file to that workspace; running a sync is a Forge build of that file's transform, as the user who starts it. Its
-   probes (Test, Explore, Preview) run from the template itself, in one environ per connector type (§5).
+2. **A repository template, in Python** (`repository-templates/data-connectors/<definition id>/`): the code that reads
+   the system. Running a sync is a Forge build: its job's pod gets the template's files with the sync's file rendered
+   in, and runs that file's transform, as the user who starts it. Its probes (Test, Explore, Preview) run from the
+   template too, in one environ per connector type (§5).
 
-Nobody edits a source's workspace: everything a connector does lives in the template, and every source of that type
-gets the same code.
+Everything a connector does lives in the template, and every source of that type gets the same code. Nothing is kept
+per source but its settings and its credential.
 
 ---
 
@@ -28,11 +28,10 @@ libraries/integrations/MySQL/credential.ts           the login: host, port, data
 libraries/integrations/MySQL/source-definition.ts    id 'mysql', settings, sync config (table | query)
 libraries/integrations/definitions.ts                one line in SOURCE_DEFINITIONS
 
-repository-templates/mysql/                          copied from repository-templates/postgres/
+repository-templates/data-connectors/mysql/          copied from repository-templates/data-connectors/postgres/
   template.yml                                       id: mysql, displayName, description
   pyproject.toml                                     name mysql-connector, the driver
   uv.lock                                            `uv lock`
-  quarry-ci.yml                                      unchanged
   README.md                                          one paragraph
   src/connector/__init__.py                          unchanged
   src/connector/source.py                            unchanged
@@ -46,17 +45,16 @@ repository-templates/mysql/                          copied from repository-temp
   tests/test_mysql.py                                the pure helpers: query building, quoting, the URI, types
 ```
 
-The template's folder name **is** the definition's id: `DataConnection.getCodeWorkspaceTemplateDirectory('mysql')`
-is `repository-templates/mysql`. Everything else is found by convention: the package is always `connector`, the
+The template's folder name **is** the definition's id: `DataConnection.getTemplateDirectory('mysql')`
+is `repository-templates/data-connectors/mysql`. Everything else is found by convention: the package is always `connector`, the
 probes are always in `src/connector/probe.py`, the syncs always in `src/connector/syncs/`.
 
 ---
 
 ## 2. The definition (TypeScript)
 
-Copy `libraries/integrations/Postgres/credential.ts` and `source-definition.ts`. Don't write a `runtime.ts`: that's
-the TypeScript runtime the templates replace (`runtimes.ts`, the Data Connection runtime image), kept only until
-it's removed.
+Copy `libraries/integrations/Postgres/credential.ts` and `source-definition.ts`. There's no `runtime.ts` any more:
+the templates replaced the TypeScript runtimes (deleted 2026-12-02).
 
 **The credential** (`defineCredential`): everything needed to log in, so one credential can back several sources.
 Its `Fields` keys are exactly the keys the Python code reads (`source.credential["host"]`). Mark secrets with
@@ -104,24 +102,23 @@ params:
     - SYNC_CONFIG
 ```
 
-The params are fixed: `ConnectorService` gives exactly these values, and rendering fails if the list doesn't match
+The params are fixed: Data Connection gives exactly these values (its runner, rendering a sync's job), and rendering fails if the list doesn't match
 them, or if a file uses a `$$NAME$$` that has no value. `$$NAME$$` is replaced as text, everywhere in a file and in paths.
 
 | Param | Value | Used in |
 | --- | --- | --- |
-| `SOURCE_RID` | the source's RID | `source.py`, once, when the source is created |
+| `SOURCE_RID` | the source's RID | `source.py` |
 | `SYNC_SAFE_RID` | the sync's RID with `.` and `-` as `_` (a valid module name) | the sync file's name |
 | `SYNC_RID` | the sync's RID | the sync file's header comment |
 | `OUTPUT_RID` | the dataset the sync writes | `Output("$$OUTPUT_RID$$")` |
 | `SYNC_CONFIG` | the sync's config as JSON | `json.loads(r"""$$SYNC_CONFIG$$""")` |
 
-Bump `version` whenever a workspace file changes. What picks a change up:
+Bump `version` whenever a template file changes. What picks a change up:
 
 - **Probes, at once:** the probe environ is rebuilt on the next probe whenever the template's files change (its spec's
   hash), version bump or not; a bump also gives it a new environ (`mysql:2`).
-- **Syncs of new sources:** their workspace is created from the template as it is.
-- **Syncs of existing sources: not yet.** Their workspaces keep the files they were created with (open in
-  [data-connection.md](data-connection.md) §11).
+- **Syncs, at their next run:** every job renders the template as it is in Quarry's repository. A recipe records the
+  version it was published with, unchecked for now ([data-connection.md](data-connection.md) §11).
 
 ### The files
 
@@ -140,14 +137,12 @@ Bump `version` whenever a workspace file changes. What picks a change up:
   goes in the connector's module.
 - **`src/connector/<system>.py`**: all of the connector's logic. See §4.
 - **`src/connector/probe.py`**: the three probes. See §5.
-- **`quarry-ci.yml`**: `uv sync --frozen`, `pytest -q`, then `quarry/publish-transforms`. Unchanged: every commit
-  Data Connection makes runs it, and a failing test stops the syncs from publishing.
 
 ### Dependencies
 
 Add the driver to `pyproject.toml` and run `uv lock` in the template folder. Checks and builds install from the lock
 (`uv sync --frozen --no-dev`), each connector with its own packages. `quarry.transforms`, `quarry.data_connection`
-and `quarry.foundations` come with the runtime image: don't list them. Prefer a driver that returns Arrow:
+and `quarry.foundations` come with the Python transforms image: don't list them. Prefer a driver that returns Arrow:
 
 | Kind | Driver |
 | --- | --- |
@@ -231,8 +226,8 @@ A click on Explore, for a MySQL source:
 1. **`ProbeService`** (Data Connection) checks the user's `read` on the source (gated and audited), and reveals its
    credential as Data Connection's account, as a sync job's is.
 2. **The probe environ:** `kubes.environ.ensure(DATA_CONNECTION, 'mysql:1', spec)`, a Kubes environ keyed by the
-   template's id and version. The first probe of the type materializes it: the runtime image, the template's workspace
-   files in `/work/connector`, `uv venv` and `uv sync --frozen` (the venv in `/work/connector/.venv`, on the environ's
+   template's id and version. The first probe of the type materializes it: the Python transforms image, the template's own
+   files (all but the sync file) in `/work/connector`, `uv venv` and `uv sync --frozen` (the venv in `/work/connector/.venv`, on the environ's
    volume), as `transform`. Every later probe, for any MySQL source, reuses it; it sleeps after ten idle minutes and
    wakes in about two seconds. Its spec is `DataConnection.Probe.getEnvironSpec` (requests 0.1 CPU and 0.25 GB, limits
    2 CPUs and 1 GB): change it there.
@@ -253,17 +248,17 @@ after it about 4 s, then about 1.4 s a probe, almost all of it Python importing 
 
 **Unit tests, no system needed** (`tests/test_<system>.py`): query building, identifier quoting, the connection URI's
 escaping and options, type conversion. `tests/test_pipeline.py` and `tests/test_probe.py` are the same for every
-connector. These run in every source workspace's check, so they must pass without a network.
+connector. Nothing runs them for you: run them before committing a template change, without a network.
 
-**Against a real system**, copy the template into a scratch folder, as the probe environ gets it (the workspace
-files, not the sync file), and run the tests and probes there:
+**Against a real system**, copy the template into a scratch folder, as the probe environ gets it (the template's
+own files, not the sync file), and run the tests and probes there:
 
 ```sh
 mkdir -p /tmp/connector && rsync -a --exclude .venv --exclude __pycache__ \
-    --exclude 'syncs/$$SYNC_SAFE_RID$$.py' repository-templates/mysql/ /tmp/connector/
+    --exclude 'syncs/$$SYNC_SAFE_RID$$.py' repository-templates/data-connectors/mysql/ /tmp/connector/
 
 cd /tmp/connector
-TP=~/Desktop/Quarry/applications/code-workspace/transforms-python
+TP=~/Desktop/Quarry/libraries/quarry-python
 uv run --project $TP --group dev --with <the driver> python -m pytest -q tests
 echo '<request>' | uv run --project $TP --with <the driver> python -m quarry.data_connection.run explore
 ```
@@ -276,10 +271,11 @@ there; loading skips `.venv` and `__pycache__`, but it's noise).
 **In the app**, after restarting the server (definitions are code, loaded once):
 
 1. Keychain: create a credential of the new template.
-2. Data Connection: create a source with it. This creates the hidden workspace and runs its first check.
+2. Data Connection: create a source with it.
 3. Test and Explore on its page. The first probe materializes the type's environ (Kubernetes must be on: Docker
    Desktop → Settings → Kubernetes).
-4. Add a sync, wait for its commit's check to publish, run it, and open the dataset.
+4. Add a sync, run it, and open the dataset. Its job pod uses the `python-transforms` image: `npm run
+   build:python-transforms` if it isn't built yet.
 
 ---
 
@@ -287,6 +283,4 @@ there; loading skips `.venv` and `__pycache__`, but it's noise).
 
 - **Append syncs.** `sync.Config` may offer an incremental column, but no template reads by it or keeps state yet
   ([data-connection.md](data-connection.md) §7). Offer snapshots only until it's built.
-- **Template updates for existing sources' syncs** (§3, `version`). Probes pick changes up on their own.
-- **"Computed by"** shows the source's hidden workspace on a sync's dataset ([data-connection.md](data-connection.md)
-  §11).
+- **Checking a sync's template version** at run time (§3, `version`).

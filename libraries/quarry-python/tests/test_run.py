@@ -3,6 +3,8 @@ import os
 import subprocess
 import sys
 import textwrap
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pyarrow as pa
@@ -23,8 +25,40 @@ PIPELINE = """
 """
 
 
-def run_job(root: Path, name: str, body: str) -> tuple[subprocess.CompletedProcess[str], list[dict]]:
-    """`python -m quarry.transforms.run` in the workspace's root, as the runtime runs it: the job on stdin, its events on a pipe."""
+class Storage:
+    """Object storage on a local port: keeps what's PUT, by path."""
+
+    def __init__(self):
+        files = self.files = {}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_PUT(self):
+                files[self.path] = self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self._server.server_port}"
+
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self._server.shutdown()
+
+
+@pytest.fixture
+def storage():
+    storage = Storage()
+    yield storage
+    storage.close()
+
+
+def run_job(root: Path, storage: Storage, name: str, body: str) -> tuple[subprocess.CompletedProcess[str], list[dict]]:
+    """`python -m quarry.transforms.run` in the workspace's root, as its runner runs it: the handoff on stdin's first
+    line, its messages on a pipe, each write-url request answered on stdin with a URL on the local storage."""
     transform = textwrap.indent(textwrap.dedent(body).strip(), "    ")
     files = {
         "src/sales/__init__.py": "",
@@ -48,46 +82,70 @@ def run_job(root: Path, name: str, body: str) -> tuple[subprocess.CompletedProce
     pq.write_table(pa.table({"id": [1, 2]}), part_0)
     pq.write_table(pa.table({"id": [3]}), part_1)
 
-    job = {
-        "jobRid":    "ri.forge.main.job.x",
-        "transform": name,
-        "inputs":    {
+    handoff = {
+        "jobRid":      "ri.forge.main.job.x",
+        "transform":   name,
+        "inputs":      {
             "raw": {
                 "rid":      "ri.catalog.main.dataset.raw",
                 "sequence": 4,
                 "files":    [str(part_0), str(part_1)],
                 "schema":   None,
+                "lastRun":  None,
             },
         },
-        "outputs":   {
+        "outputs":     {
             "out": {
                 "rid":       "ri.catalog.main.dataset.out",
                 "directory": str(root / "out" / "out"),
             },
         },
+        "credentials": {},
+        "sources":     {},
     }
 
     read, write = os.pipe()
+    stdout, stderr = root / "stdout", root / "stderr"
 
-    result = subprocess.run(
-        [sys.executable, "-m", "quarry.transforms.run"],
-        input=json.dumps(job),
-        cwd=root,
-        env={**os.environ, "PYTHONPATH": str(SRC), "QUARRY_EVENTS_FD": str(write)},
-        pass_fds=(write,),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    with stdout.open("w") as out, stderr.open("w") as err:
+        process = subprocess.Popen(
+            [sys.executable, "-m", "quarry.transforms.run"],
+            stdin=subprocess.PIPE,
+            stdout=out,
+            stderr=err,
+            cwd=root,
+            env={**os.environ, "PYTHONPATH": str(SRC), "QUARRY_EVENTS_FD": str(write)},
+            pass_fds=(write,),
+            text=True,
+        )
 
     os.close(write)
 
-    with os.fdopen(read) as events:
-        return result, [json.loads(line) for line in events]
+    process.stdin.write(json.dumps(handoff) + "\n")
+    process.stdin.flush()
+
+    messages = []
+
+    with os.fdopen(read) as lines:
+        for line in lines:
+            message = json.loads(line)
+            messages.append(message)
+
+            if message["type"] == "request":
+                url = f"{storage.url}/{message['output']}/{message['file']}"
+
+                process.stdin.write(json.dumps({"type": "response", "id": message["id"], "url": url}) + "\n")
+                process.stdin.flush()
+
+    process.stdin.close()
+
+    result = subprocess.CompletedProcess(process.args, process.wait(), stdout.read_text(), stderr.read_text())
+
+    return result, messages
 
 
-def test_runs_the_transform_and_announces_each_file_it_writes(tmp_path):
-    result, events = run_job(tmp_path, "sales.datasets.orders.clean", """
+def test_runs_the_transform_and_uploads_each_file_it_writes(tmp_path, storage):
+    result, messages = run_job(tmp_path, storage, "sales.datasets.orders.clean", """
         print(f"rows {raw.polars(lazy=True).collect().height}")
         out.write_table(raw.polars(lazy=True))
     """)
@@ -95,63 +153,64 @@ def test_runs_the_transform_and_announces_each_file_it_writes(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["rows 3", "Ran sales.datasets.orders.clean"]
 
-    written = tmp_path / "out" / "out" / "part-0.parquet"
+    uploaded = storage.files["/out/part-0.parquet"]
 
-    assert events == [{"type": "event", "event": "file-ready", "output": "out", "path": str(written)}]
-    assert pq.read_table(written).num_rows == 3
+    assert messages == [
+        {"type": "request", "id": 1, "pattern": "write-url", "output": "out", "file": "part-0.parquet"},
+        {"type": "event", "event": "file-uploaded", "output": "out", "file": "part-0.parquet", "bytes": len(uploaded)},
+    ]
+    assert pq.read_table(pa.BufferReader(uploaded)).num_rows == 3
+    assert list((tmp_path / "out" / "out").iterdir()) == []
 
 
-def test_fails_when_an_output_isnt_written(tmp_path):
-    result, events = run_job(tmp_path, "sales.datasets.orders.clean", "pass")
+def test_fails_when_an_output_isnt_written(tmp_path, storage):
+    result, messages = run_job(tmp_path, storage, "sales.datasets.orders.clean", "pass")
 
     assert result.returncode == 1
     assert "sales.datasets.orders.clean didn't write out" in result.stderr
-    assert events == []
+    assert messages == []
 
 
-def test_fails_on_a_transform_the_commit_doesnt_have(tmp_path):
-    result, _ = run_job(tmp_path, "sales.datasets.orders.gone", "pass")
+def test_fails_on_a_transform_the_commit_doesnt_have(tmp_path, storage):
+    result, _ = run_job(tmp_path, storage, "sales.datasets.orders.gone", "pass")
 
     assert result.returncode == 1
     assert "No transform named sales.datasets.orders.gone at this commit" in result.stderr
 
 
-class Events:
-    """Stands in for the events pipe: collects what's announced."""
+class Uploads:
+    """Stands in for the uploads thread: collects each complete part."""
 
     def __init__(self):
-        self.lines = []
+        self.parts = []
 
-    def write(self, line):
-        self.lines.append(json.loads(line))
-
-    def flush(self):
-        pass
+    def add(self, output, path):
+        self.parts.append((output, path))
 
 
 def test_rolls_an_output_into_several_files(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "FILE_BYTES", 1)                  # every batch starts a new file
-    events = Events()
-    write = run.file_writer("out", tmp_path, events)
+    uploads = Uploads()
+    write = run.file_writer("out", tmp_path, uploads)
 
     write(pa.table({"id": list(range(5))}).to_reader(max_chunksize=2))
 
-    paths = [event["path"] for event in events.lines]
+    paths = [path for _, path in uploads.parts]
 
-    assert paths == [str(tmp_path / f"part-{index}.parquet") for index in range(3)]
+    assert paths == [tmp_path / f"part-{index}.parquet" for index in range(3)]
     assert [pq.read_table(path).num_rows for path in paths] == [2, 2, 1]
     assert list(tmp_path.glob("*.tmp")) == []
 
 
 def test_writes_an_empty_output_as_one_file_with_its_columns(tmp_path):
-    events = Events()
-    write = run.file_writer("out", tmp_path, events)
+    uploads = Uploads()
+    write = run.file_writer("out", tmp_path, uploads)
 
     write(pa.table({"id": pa.array([], pa.int64())}).to_reader())
 
     written = pq.read_table(tmp_path / "part-0.parquet")
 
-    assert len(events.lines) == 1
+    assert uploads.parts == [("out", tmp_path / "part-0.parquet")]
     assert written.num_rows == 0
     assert written.schema.names == ["id"]
 

@@ -1,6 +1,6 @@
 # Transforms — Code Workspaces and Builds
 
-_Draft, 2026-10-24. Nothing here is built yet. The datasets transforms read and write are in [catalog.md](catalog.md); permissions in [gatekeeper.md](gatekeeper.md); queues in [jobs.md](jobs.md); the raw datasets they start from in [data-connection.md](data-connection.md). The API mirrors Foundry's `transforms.api` (Python lightweight transforms), and a Code Workspace is Foundry's Code Repository — so both read familiar to anyone who knows Foundry._
+_Draft, 2026-10-24, kept as the design record: the iterations below were built since, and much of their plumbing replaced — the worker by Kubes ([kubes.md](kubes.md)), the job runtime by Forge's runners ([forge-runtimes.md](forge-runtimes.md)), `transforms-python` by `libraries/quarry-python`, `docker/` by `images/`. At the time, nothing here was built yet. The datasets transforms read and write are in [catalog.md](catalog.md); permissions in [gatekeeper.md](gatekeeper.md); queues in [jobs.md](jobs.md); the raw datasets they start from in [data-connection.md](data-connection.md). The API mirrors Foundry's `transforms.api` (Python lightweight transforms), and a Code Workspace is Foundry's Code Repository — so both read familiar to anyone who knows Foundry._
 
 Transforms turn datasets into datasets: raw copies from syncs into clean, joined, business-ready tables. It's the **second layer** of the platform, on top of Data Connection; the ontology comes later and reads what transforms write.
 

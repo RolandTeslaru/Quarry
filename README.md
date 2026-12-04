@@ -13,7 +13,7 @@ npm run dev                     # the server and the frontend at http://localhos
 
 The first login with `QUARRY_BOOTSTRAP_ADMIN_EMAIL` becomes the workspace admin.
 
-Everything Quarry runs in a container (builds, checks, IDE sessions, connector probes) runs on Kubernetes, through Kubes ([kubes.md](docs/design/kubes.md)). Locally: Docker Desktop → Settings → Kubernetes → Enable (kubeadm), then build the images pods run: `npm run build:code-workspace-ide`, `npm run build:code-workspace-runtime`, `npm run build:holocron-runtime`.
+Everything Quarry runs in a container (builds, checks, IDE sessions, connector probes) runs on Kubernetes, through Kubes ([kubes.md](docs/design/kubes.md)). Locally: Docker Desktop → Settings → Kubernetes → Enable (kubeadm), then build the images pods run (`images/`): `npm run build:code-workspace-ide`, `npm run build:python-transforms`.
 
 Open [http://localhost:5173](http://localhost:5173), create an account with that email,
 then create a project. Add a PostgreSQL credential in Keychain, connect a source
@@ -42,17 +42,20 @@ Quarry's CRUD backend is **one server process**. Each application's backend (`ap
 | `applications/catalog/microservice` | Datasets, their storage and DuckDB — `CatalogService` for other applications |
 | `applications/forge/microservice` | Recipes, builds and jobs, each job run in a Kubes job (`RunJobProcessor`) — `ForgeService` for other applications |
 | `applications/kubes/microservice` | Kubes: containers on Kubernetes for the other applications — environs (kept, asleep when idle) and jobs — `KubesService` |
-| `applications/data-connection/microservice` | Sources and syncs (each a file in the source's connector workspace, run as a Forge build), and probes in the connector's Kubes environ |
-| `applications/code-workspace/{microservice,runtime,vscode-extension,transforms-python}` | Workspaces, Git and checks; IDE sessions and check runs on Kubes, and the IDE proxy; the runtime in a session or a job; the VS Code extension; the Python transforms library |
+| `applications/data-connection/microservice` | Sources and syncs (each published as a Forge recipe, run by its job runner from the connector's template), and probes in Kubes jobs |
+| `applications/code-workspace/{microservice,vscode-extension}` | Workspaces, Git and checks; IDE sessions and check runs on Kubes, the IDE proxy, and the runner of transforms' Forge jobs; the VS Code extension (previews included) |
 | `applications/lineage-explorer/microservice` | Saved lineage explorations |
-| `applications/ontology/{microservice,holocron-runtime}` | Object and link types, and Holocron's index; the runtime that loads an index in a job's container |
+| `applications/ontology/microservice` | Object and link types, and Holocron's index (its generation jobs' runner) |
 | `libraries/shared` | Domain types + API contracts (zod), server helpers |
+| `libraries/quarry-python` | The `quarry` Python package baked into `python-transforms`: `quarry.transforms` (run, preview, manifest), `quarry.data_connection` (connector syncs and probes) and `quarry.holocron` (generations) |
+| `repository-templates/` | Repository templates: the Python workspace's, and each Data Connection connector's (`data-connectors/<id>`) |
+| `images/{python-transforms,code-workspace-ide}` | The images Kubes pods run |
 | `libraries/standard-ui` | Shared React components, theme styles, icons, and DialogSDK |
 | `libraries/integrations` | One folder per external system (Postgres, …): source definition and credential template |
 
 ## Application logs
 
-The server and the runtimes use `System.log` from `@quarry/shared/server/system`.
+The server uses `System.log` from `@quarry/shared/server/system`.
 Each process sets its name at startup; services use `System.log.withContext('ServiceName')`.
 The logger writes colored console output with a timestamp, level, process name, and service context.
 Calls accept optional metadata; a numeric `ms` field renders as a trailing duration.

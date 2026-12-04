@@ -1,8 +1,8 @@
 # The IDE: what runs in the browser, what runs in the container
 
-_Written 2026-10-31 against the code as built (phase 5 of [forge-runtimes.md](../forge-runtimes.md): previews on the runtime). How the session's VS Code is split, what each half exposes, and every channel between the pieces — including the ones that don't exist._
+_Written 2026-10-31 against the code as built; updated 2026-12-04, when the runtime went: the extension runs previews itself, and sessions are Kubes environs ([sessions.md](sessions.md)). How the session's VS Code is split, what each half exposes, and every channel between the pieces — including the ones that don't exist._
 
-VS Code in a session is **two halves of one program**. openvscode-server ships both: the **workbench** (the UI) runs in the browser, inside Quarry's iframe; the **server** (files, terminals, language servers, the extension host) runs in the session container. They talk over WebSockets through the worker's [IDE proxy](ide-proxy.md). Quarry's own page sits next to the workbench in the same tab; besides the iframe's URL, the only link between them is the [workbench bridge](workbench-bridge.md).
+VS Code in a session is **two halves of one program**. openvscode-server ships both: the **workbench** (the UI) runs in the browser, inside Quarry's iframe; the **server** (files, terminals, language servers, the extension host) runs in the session container. They talk over WebSockets through the server's [IDE proxy](ide-proxy.md). Quarry's own page sits next to the workbench in the same tab; besides the iframe's URL, the only link between them is the [workbench bridge](workbench-bridge.md).
 
 ## The pieces and the channels
 
@@ -22,14 +22,13 @@ flowchart TB
     subgraph Host["Host processes"]
         api["Quarry server :4000<br/>REST, git, realtime socket"]
         proxy["IDE proxy :4103<br/>in the server"]
-        worker["Worker API :4104<br/>SessionManager"]
+        kubes["Kubes<br/>IDESessionService"]
     end
 
-    subgraph Container["Session container — user quarry"]
+    subgraph Container["Session pod — user quarry"]
         vss["openvscode-server<br/>static workbench, files, search,<br/>pty host, extension management"]
         exthost["Extension host — Node<br/>Quarry extension"]
         lsp["basedpyright, git, terminals"]
-        rt["runtime.js<br/>describe, preview, cancel"]
         py["python -m quarry.transforms.preview<br/>from /workspace .venv"]
         wc[("/workspace<br/>working copy volume")]
     end
@@ -37,16 +36,15 @@ flowchart TB
     page -- "src = /s/secret/" --> wb
     wb <-. "workbench bridge: postMessage ask and answer" .-> page
     page -- "REST + /socket" --> api
-    api -- "open or restart session" --> worker
-    worker -- "docker run, exec quarry-session-setup" --> Container
+    api -- "open or restart session" --> kubes
+    kubes -- "environ, exec quarry-session-setup" --> Container
     wb -- "HTTP + WebSockets" --> proxy
     proxy -- "same paths, unchanged" --> vss
     vss -- "RPC over the extension host connection" --> exthost
     wb -. "postMessage, relayed by the workbench" .- wv
     vss --> lsp
     vss --> wc
-    exthost -- "stdio, JSON lines" --> rt
-    rt -- "spawn, stdout JSON" --> py
+    exthost -- "spawn, stdout JSON" --> py
     exthost -- "HTTP, Bearer session token" --> api
     py -- "by-path, sample, Bearer" --> api
     lsp -- "git push and pull, Bearer" --> api
@@ -62,7 +60,7 @@ flowchart TB
 | **Container** | **openvscode-server**: serves the workbench, reads and writes `/workspace`, search (ripgrep), terminals (pty host), installs extensions | Node, as `quarry` |
 | **Container** | **Extension host**: every extension, including Quarry's — hover, diagnostics, commands, the Preview panel's logic | Node, a child of openvscode-server |
 | **Container** | **Language servers and tools**: basedpyright, git, the shells behind terminals | Their own processes |
-| **Container** | **The runtime** and the Python it spawns | Node (`runtime.js`), then Python from the working copy's `.venv` |
+| **Container** | **Previews**: the Python the extension spawns | Python from the working copy's `.venv` (`quarry.transforms.preview`) |
 
 ## The channels
 
@@ -75,11 +73,10 @@ flowchart TB
 | Workbench ↔ extension host | VS Code's RPC (`MainThread*` in the browser ⇄ `ExtHost*` in the container), over the extension host connection | Every `vscode.*` call that touches the UI: an extension asks, the workbench draws and answers | VS Code |
 | Workbench ↔ webview | `postMessage` between frames; the workbench relays to the extension host | The Preview panel's messages (`domain/PreviewMessage.ts`) | `preview-view.ts`, `webviews/preview/` |
 | Extension host → Quarry server | HTTP, `Bearer` from `~/.quarry/session.json` | Resolving references (`by-path`, `path`) | `quarry.ts` |
-| Extension host ↔ runtime | stdio, one JSON line per message (`Stdio`) | `describe`, `preview`, `cancel`; the runtime's `ready` and `log` events | `session-runtime.ts`, `pipeline.ts`; `applications/code-workspace/runtime/src/preview.controller.ts` |
-| Runtime → Python | spawn; the result JSON on stdout | One preview, or the transform list | `preview.controller.ts` |
+| Extension host → Python | spawn; the result JSON on stdout; cancel kills it | One preview, or the transform list (`--list`) | `DatasetTransformPreview/pipeline.ts` |
 | Python → Quarry server | HTTP, `Bearer` (the session's token, in its env) | Resolving inputs, downloading samples | `quarry/transforms/preview.py` |
 | git → Quarry server | git over HTTP, `Bearer` | Clone, pull, push | [sessions.md](sessions.md) |
-| Worker → container | `docker run`, `docker exec` | Starting it; `quarry-session-setup` (clone, venv, `session.json`) | `session-manager.ts` |
+| Server → pod | Kubes: the environ, an exec | Starting it; `quarry-session-setup` (clone, venv, `session.json`) | `ide-session.service.ts` |
 
 ## What each side exposes
 
@@ -95,7 +92,6 @@ flowchart TB
 - **HTTP on the session's path** (`/s/<secret>/`, behind the proxy): the workbench's assets, `vscode-remote-resource` (files the editor shows), the WebSockets above. Guarded by the path's secret and VS Code's connection token.
 - **To extensions:** the container half of the extension API — `workspace.fs`, documents, `languages.*` providers, commands, tasks, terminals — plus all of Node (`fs`, `child_process`, `net`).
 - **The Quarry extension contributes:** commands `quarry.preview`, `quarry.build` (picks a transform; building isn't wired up), `quarry.openInQuarry`, `quarry.useRid`; hovers and diagnostics on dataset references; the Preview panel. See [extension.md](extension.md).
-- **The runtime exposes:** `CodeWorkspace.Runtime` — `describe`, `preview`, `cancel` — to whoever starts it (here the extension; in a job's pod, Forge's `run` to the server's `RunJobProcessor`).
 
 ## What isn't there
 

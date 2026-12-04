@@ -8,7 +8,7 @@ keeps the environ, and the browser's path names the session.
 | | |
 |---|---|
 | Identity | the environ's key, `ide-session:<workspace rid>:<user rid>` (`IDESession.getEnvironKey`) |
-| Environ | `kubes-environ-<hash>`: a StatefulSet from `CODE_WORKSPACE_IDE_IMAGE`, its pod running `tini -- quarry-session-ide` (openvscode-server) |
+| Environ | `kubes-environ-<hash>`: a StatefulSet from `quarry/code-workspace-ide` at `QUARRY_IMAGE_TAG` (`Env.IDE_IMAGE`), its pod running `tini -- quarry-session-ide` (openvscode-server) |
 | Volume | the environ's own, mounted at `/workspace`: the working copy (`/workspace/repo`), its venv and uv's cache survive sleeping |
 | Secret | `<workspace uuid>-<user uuid>-<signature>` (`IDESession.getSecret`): the IDE's path `/s/<secret>/` and VS Code's connection token. The signature is an HMAC of the two RIDs with `QUARRY_INTERNAL_TOKEN`, so the same session always gets the same secret, and the IDE proxy reads whose session it is from the path alone (`IDESession.readSecret`) |
 | Port | VS Code's 3000, exposed by a NodePort Service; the IDE proxy reaches it at `getAddress` |
@@ -49,7 +49,7 @@ asleep, and only the setup while awake.
 ## Restarting one
 
 `POST /api/code-workspaces/:rid/session/restart` → the IDE's URL. It replaces the session's pod with a fresh one from
-the current `CODE_WORKSPACE_IDE_IMAGE`, the way to pick up a rebuilt IDE image (the Quarry extension and its themes
+the current IDE image (`Env.IDE_IMAGE`), the way to pick up a rebuilt IDE image (the Quarry extension and its themes
 included) or to recover a wedged one: `kubes.environ.restart`, then setup as on an open. The volume stays — the working
 copy, uncommitted files and uv's cache. The secret, so the URL, doesn't change.
 

@@ -161,7 +161,7 @@ export class DatasetRepository extends Repository(CatalogDB.database) {
     ├── migrations/<schema>/001_initial.sql
     └── src/
         ├── api.ts, main-server.module.ts, load-env.ts (ENV_FILE override, then root .env)
-        ├── auth/       principal.ts · auth.guard.ts · current-principal.ts (@Public, @Internal)
+        ├── auth/       principal.ts · auth.guard.ts · current-principal.ts (@Public)
         ├── db/         repository.ts (Repository, @Transactional, @AllowTrashed) · pool.ts · migrator.ts · errors.ts · table.ts
         ├── infra/      redis.ts · queue.ts (producer only) · file-storage.ts
         └── services/

@@ -1,18 +1,18 @@
 # Data Connection — Sources and Syncs
 
-_Design, 2026-11-29: connectors as code workspace templates. Not built. It replaces the TypeScript and DuckDB
-runtimes (`libraries/integrations/*/runtime.ts`, the data-connection runtime image); what's built today is in §10, and
-the previous draft is in git history. Datasets: [catalog.md](catalog.md). Builds and recipes: [forge.md](forge.md).
-Schedules: [schedules.md](schedules.md). Credentials: [keychain.md](keychain.md). Workspaces and their templates:
-[transforms.md](transforms.md)._
+_Design, 2026-11-29: connectors as Python templates, replacing the TypeScript and DuckDB runtimes. Built 2026-11-30 to
+12-02 with a hidden code workspace per source; **since 2026-12-04 a source has no workspace**: a sync's job renders its
+template straight into its pod, and Data Connection publishes its recipe itself (§10). Datasets:
+[catalog.md](catalog.md). Builds and recipes: [forge.md](forge.md). Jobs and their runners:
+[forge-runtimes.md](forge-runtimes.md). Schedules: [schedules.md](schedules.md). Credentials: [keychain.md](keychain.md)._
 
 Data Connection gets raw data from external systems into datasets. It's the **first layer** of the platform:
 transforms, ontology mapping and indexing only consume the datasets it writes.
 
-**A connector is Python**, in a code workspace template under `repository-templates/<system>/`, like Holocron's
-`holocron-pipelines`. Every source has a workspace of its own, made from its system's template and hidden from users.
-A sync is one transform in it, and a run is an ordinary Forge build. Test connection and table browsing are functions in
-the same workspace. Adding a system is adding a template folder.
+**A connector is Python**, a repository template under `repository-templates/data-connectors/<system>/`. A sync is one
+transform rendered from it, and a run is an ordinary Forge build: its job's pod gets the template's files with the
+sync's file rendered in, and runs that transform. Test connection and table browsing are functions in the same
+template, run in the system's probe environ. Adding a system is adding a template folder.
 
 ---
 
@@ -21,48 +21,53 @@ the same workspace. Adding a system is adding a template folder.
 Ana connects **Fleet DB**, a Postgres database, and syncs its `public.tools` table into `/Fleet/raw/tools`.
 
 1. **She creates the source.** In the Data Connection app she fills in the form: host `fleet-db.internal`, port
-   `5432`, database `fleet`, and her credential **Fleet DB login**. Clicking Create saves the source, and Data
-   Connection creates its workspace from `repository-templates/postgres/` as its own account, in its own project. The
-   first commit holds the connector code and the source's RID.
-2. **She tests it.** The source page's **Test connection** runs the workspace's `test()` in a container. It connects
-   and disconnects: "Connected". **Explore** runs `explore()` the same way and lists the tables.
+   `5432`, database `fleet`, and her credential **Fleet DB login**. Clicking Create saves the source, and grants Data
+   Connection's account what it needs on it (§8). Nothing else is made.
+2. **She tests it.** The source page's **Test connection** runs the template's `test()` in Postgres's probe environ: a
+   Kubes environ with the template's files and their environment, shared by every Postgres source. It connects and
+   disconnects: "Connected". **Explore** runs `explore()` the same way and lists the tables.
 3. **She creates a sync** of `public.tools` into `/Fleet/raw/tools`, every 6 hours. Data Connection creates the empty
-   dataset, commits `syncs/tools.py` to the workspace, and creates the Forge schedule (§9). The commit's check
-   publishes the recipe for `tools`, with Fleet DB as its input: the sync is ready a few seconds later.
+   dataset, publishes the source's recipes again (one per sync, Fleet DB as their producer and input), and creates the
+   Forge schedule (§9). The sync can run at once.
 4. **It runs.** At 06:00 the schedule starts a build of `tools`, **as Ana**, so the dataset says "Updated by Ana", as
-   in Foundry. Its one job is a code-workspace job like any other: the runtime checks out the commit, asks Data
-   Connection for Fleet DB's config and credential with the job's token, and runs the transform, which reads
-   `public.tools` and writes the dataset.
+   in Foundry. Its one job is a `data-connection` job: Data Connection's runner writes the template's files into the
+   job's pod, the sync's file rendered in, and runs `uv sync`; it reveals Fleet DB for the job, and streams the sync's
+   transform, which reads `public.tools` and writes the dataset.
 
 Ana never has a grant on Fleet DB login, the credential: **the source is her permission**, and its credential is
 reached through it (§8).
 
-The workspace's files after step 3:
+The job pod's `/work/code` for that run:
 
 ```
-src/connector/postgres.py      the connector: connect, read a table, read a query, explore     (the template's)
-src/connector/probes.py        test, explore, preview                                           (the template's)
-src/connector/source.py        SOURCE_RID = "ri.data-connection.main.source.…"                  (rendered per source)
-src/connector/syncs/tools.py   the sync's transform                                             (rendered per sync)
-pyproject.toml, uv.lock, quarry-ci.yml, tests/                                                  (the template's)
+src/connector/postgres.py                    the connector: connect, read a table or a query, explore
+src/connector/probe.py                       test, explore, preview
+src/connector/pipeline.py                    finds the syncs' transforms
+src/connector/source.py                      SOURCE_RID = "ri.data-connection.main.source.…"    (rendered per source)
+src/connector/syncs/ri_data_connection_….py  the sync's transform                                (rendered per sync)
+pyproject.toml, uv.lock, tests/
 ```
 
-`syncs/tools.py`, rendered:
+The sync's file, rendered (its module is named after the sync's RID, `DataConnection.Sync.getSafeRid`):
 
 ```python
-from quarry.data_connection import Source
-from quarry.transforms import Output, transform
+import json
 
-from connector.postgres import read_table
+from quarry.data_connection import RevealedSource, Source
+from quarry.transforms import Output, TransformOutput, transform
+
+from connector.postgres import read
 from connector.source import SOURCE_RID
+
+CONFIG = json.loads(r"""{"kind": "table", "schema": "public", "table": "tools"}""")
 
 
 @transform.using(
     source=Source(SOURCE_RID),
     out=Output("ri.catalog.main.dataset.…"),
 )
-def tools(source, out):
-    out.write_table(read_table(source, schema="public", table="tools"))
+def sync(source: RevealedSource, out: TransformOutput):
+    out.write_table(read(source, CONFIG))
 ```
 
 The function gets the source **revealed**: `source.config` (host, port, database) and `source.credential` (its
@@ -76,7 +81,6 @@ values, as `source.credential["password"]`). The source's config isn't in the co
 | --- | --- | --- | --- |
 | **Source** | `ri.data-connection.main.source.…` | **yes**: in a folder, grants, trash | How to reach one external system |
 | **Sync** | `ri.data-connection.main.sync.…` | no: its source's | What to copy, into which dataset |
-| **The source's workspace** | `ri.code-workspace.main.workspace.…` | yes, in Data Connection's project | The connector's code and one transform per sync. Hidden |
 | Output dataset | `ri.catalog.main.dataset.…` | yes (Catalog's) | The raw dataset a sync writes, written by its sync only |
 
 A **run** is a Forge build of the sync's dataset. Its history, logs and retries are Forge's; Data Connection stores
@@ -89,7 +93,6 @@ Source {
     config:          { host, port, database },      // the definition's Config, given to its code revealed
     credentialRid:   Credential.Rid | null,         // null iff the definition takes none
     outputFolderRid: Resource.Rid | null,           // where its syncs' datasets go by default
-    workspaceRid:    CodeWorkspace.Rid,             // new: its hidden workspace
 }
 
 Sync {
@@ -111,27 +114,27 @@ cleaning rule is fixed by rebuilding, never by pulling from the source again.
 
 ## 3. Connector templates
 
-One folder per system, a repository template like Holocron's ([holocron.md](holocron.md)): real files with `$$NAME$$`
-placeholders, and a `template.yml` that says which files are rendered once per **instance**. A source's workspace
-is rendered once, from its config; each sync is an instance.
+One folder per system, a repository template (`RepositoryTemplate`, `libraries/shared/server/repository-template.ts`):
+real files with `$$NAME$$` placeholders, and a `template.yml` that says which files are rendered once per
+**instance**. The template's own files are rendered once per source; each sync is an instance.
 
 ```yaml
-# repository-templates/postgres/template.yml
+# repository-templates/data-connectors/postgres/template.yml
 id: postgres
 version: 1
-displayName: Postgres
-description: Tables and queries from a PostgreSQL database.
+displayName: PostgreSQL connector
 
 instance:
-  - src/connector/syncs/$$SYNC_NAME$$.py
+  - src/connector/syncs/$$SYNC_SAFE_RID$$.py
 
 params:
   workspace: [SOURCE_RID]
-  instance:  [SYNC_NAME, OUTPUT_RID, SYNC_CONFIG]       # SYNC_CONFIG: the sync's config, as JSON
+  instance:  [SYNC_SAFE_RID, SYNC_RID, OUTPUT_RID, SYNC_CONFIG]      # SYNC_CONFIG: the sync's config, as JSON
 ```
 
-The connector code is the template's, not the user's: Holocron-style, Data Connection rewrites it. Bumping a
-template's `version` commits its shared files to every source's workspace, as Holocron does for its pipelines.
+The connector code is Quarry's, not the user's, and nobody edits it per source. A job renders the template as it is in
+Quarry's repository when it runs, and the probe environ of a new `version` is made fresh. A sync's recipe records the
+version it was published with (`templateVersion`).
 
 **The source definitions stay** (`libraries/integrations/*/definition.ts` and `credential.ts`): the forms are rendered
 from them (the Config, the sync Config and the credential template, as JSON Schema), and the server validates
@@ -144,16 +147,15 @@ dlt for REST and SaaS sources (Apache 2.0). Airbyte's connectors aren't used: mo
 
 ## 4. Creating a source
 
-`POST /sources` as before, then:
+`POST /sources`:
 
-1. Validate the config against the definition, check `read` on the credential, and save the source.
-2. Grant Data Connection's account `write` on the credential, which revealing it takes (§8).
-3. Create the workspace (`CodeWorkspaceService.createFromRepositoryTemplate`) as Data Connection's account, at
-   `DataConnection.FS.getCodeWorkspacePath(source.rid)` in its project, with the source's RID. Save the workspace's
-   RID on the source.
+1. Validate the config against the definition, check `read` on the credential, assert `write` on the parent folder.
+2. Save the source.
+3. Grant Data Connection's account `editor` on the source and `viewer` on its credential: it reads the credential,
+   still encrypted, for the source's probes and jobs (§8).
 
-The source is **created first, probed after**: Test connection and Explore are on the source page, once its
-workspace exists. Editing a source's config or credential changes the source only: its code reads them when it runs.
+The source is **created first, probed after**: Test connection and Explore are on the source page. Editing a source's
+config or credential changes the source only: its code reads them when it runs.
 
 ---
 
@@ -163,41 +165,39 @@ workspace exists. Editing a source's config or credential changes the source onl
 
 1. Validate the config against the definition's sync Config, and create the empty output dataset (`write` on its
    folder).
-2. Render the template's instance file with the sync's name, its dataset's RID and its config, and commit it to the
-   workspace as Data Connection's account (`commitFiles`).
-3. The commit's check runs: `uv sync`, the tests, then publishing. The recipe's input is the source, a new
-   `forge.recipe_input` kind, `source`, at `write` ([forge.md](forge.md)). Publishing needs the pusher, Data
-   Connection's account, to have `write` on the source: it's granted that on every source when the source is created.
+2. Save the sync, then publish the source's recipes again (`PublisherService`): Forge replaces a producer's recipes as
+   a set, so it's always all of the source's enabled syncs. Each recipe:
+   - `runtimeConfig`: `{ type: 'data-connection', sourceRid, syncRid, syncConfig, templateVersion }`;
+   - its producer and only input is the source, at `write` (`forge.recipe_input` kind `source`): the dataset's
+     lineage, and its "Computed by", name the source;
+   - its output is the sync's dataset, written whole (a `snapshot`);
+   - its compute is fixed, 1 CPU and 2 GB: a copy mostly waits on the source and storage.
 
-Until that check has published the recipe, the sync shows as **publishing**, and a run waits for it. A check that
-fails shows on the sync with its message.
+The sync can run as soon as it's saved. Editing and deleting syncs aren't built yet; both will publish the set again.
 
 **Running one** is building its dataset: `POST /sources/:rid/syncs/:syncRid/run` starts a Forge build of the output
 dataset as the caller, forced (a sync reads no dataset, so Forge never sees it as out of date). Forge checks the
-caller has `write` on the dataset and on the source, the recipe's input. The job is a code-workspace job: its
-recipe's producer is the workspace, its input the source, its output the dataset, and its token the caller's, scoped
-to those.
+caller has `write` on the dataset and on the source, the recipe's input, and mints the job's token: the caller's,
+scoped to those. Data Connection's runner (`services/forge-job-runner/`) then runs the job:
 
-**The source, revealed.** Before starting the Python, the runtime calls
-`POST /api/data-connection/sources/:rid/reveal` with the job's token. Data Connection:
+1. **Its pod** (`@ForgeJobSpec('data-connection')`): the template's files with the sync's file rendered in, under
+   `/work/code`, and `uv venv` plus `uv sync --frozen` as its setup, all before the runner gets it.
+2. **The source, revealed** (`DataConnectionService.getJobConnection`): for a job's own token only — a user's token
+   is refused, so having a source never shows anyone its credential's values — and only for a source its scope has
+   `write` on, which it has only if its recipe reads the source. The credential is read as Data Connection's account
+   and decrypted in the server.
+3. **The run:** the sync's transform (`connector.syncs.<safe rid>.sync`) streamed with its handoff — no inputs, its
+   dataset as `out`, the revealed source as `source` — and served by `StdioApp` with `DatasetsOutputMiddleware`, which
+   commits the dataset if it exits 0 ([forge-runtimes.md](forge-runtimes.md)).
 
-1. accepts **job tokens only** (`via: 'forge-job'`): a user's own token is refused, so having the source never
-   shows anyone its credential's values;
-2. checks the token has `write` on the source: the job's scope has it only if its recipe reads the source;
-3. reveals the source's credential as its own account, and returns the source's config and the credential's values.
-
-The runtime passes them to the transform as its `Source` parameter; the Python never gets the token. Keychain audits
-the reveal as Data Connection's account, with the job in its `via`.
-
-**Editing a sync** re-renders and commits its file. **Deleting one** commits the file's deletion, so its recipe stops
-being published.
+The Python never gets the token: it gets the source's config and its credential's values, for this one run.
 
 ---
 
 ## 6. Probes
 
 A probe asks the source something while a user waits: test the connection, list its tables, preview one. Probes are
-functions in the workspace, in the template's `probes.py`, declared like transforms but with
+functions in the template's `probe.py`, declared like transforms but with
 `quarry.data_connection`'s `@probe`, and given the source revealed, as a sync is:
 
 ```python
@@ -226,8 +226,9 @@ def preview(source, schema: str, table: str, limit: int):
 
 1. Data Connection checks the caller has `read` on the source, then reveals the source as its own account. A probe
    has no job token, so Data Connection reveals it directly, as `SourceProbes` decrypts it today.
-2. It runs probe `explore` in the type's probe environ: a Kubes environ from the runtime image, with the connector
-   template's files and their environment, one per template version ([connectors.md](connectors.md), [kubes.md](kubes.md)).
+2. It runs probe `explore` in the type's probe environ: a Kubes environ from the Python transforms image, with the
+   connector template's files and their environment, one per template version ([connectors.md](connectors.md),
+   [kubes.md](kubes.md)).
 3. The probe is one exec in it: `python -m quarry.data_connection.run explore`, with the arguments and the revealed
    source on stdin.
 4. The function's return value comes back as JSON on stdout: Data Connection returns it. A raised error is the answer
@@ -239,65 +240,49 @@ A probe is one process in a kept environ: about two seconds when it's asleep, le
 
 ## 7. Snapshot, append and state
 
-The definition decides from the sync's config whether a run replaces the dataset's view (`snapshot`) or adds to it
-(`append`). For Postgres: no `incrementalColumn` → snapshot, with one → append.
+Every sync is a **snapshot** for now (decided 2026-12-04): each run replaces the dataset's view with the copy it made.
 
-An append sync needs **state**: what it read up to, such as the incremental column's highest value. The transform
-returns it, Forge keeps it with the job's output, and the next build of that output passes it back in, so the
-connector stores nothing itself:
-
-```python
-@transform.using(source=Source(SOURCE_RID), out=Output("ri.catalog.main.dataset.…"))
-def tools(source, out, state: str | None):
-    rows, cursor = read_table(source, schema="public", table="tools", after=state, cursor="updated_at")
-
-    out.append_table(rows)
-
-    return cursor
-```
-
-Not in the transforms API yet: `TransformOutput.append_table`, a transform's state, and Forge keeping it per output.
-State is opaque outside the connector: a REST connector could keep a page token, a file connector the last file name.
+**Incremental syncs**, later: an `append` recipe output with its incremental column, the previous run's state (what
+it read up to, such as the column's highest value) passed in the handoff, and the run's new state reported back and
+committed with the output (Catalog already keeps incremental state on transactions). **Streaming syncs** — a process
+that never stops, reading Kafka or a database's change log into a streaming dataset — are a separate design.
 
 ---
 
 ## 8. Permissions
 
-**Data Connection's account** is an internal user, like Holocron's (`Identity.InternalUser`), and the only one
-granted on **its project**, so no member sees the workspaces: `DataConnection.ACCOUNT` and `DataConnection.PROJECT_RID`,
-seeded by its migration. It creates the workspaces, commits to them, and reveals credentials. **It never runs a
-build**: syncs run as the person who started them, or the schedule's owner, so a dataset's "Updated by" is a person.
+**Data Connection's account** is an internal user, like Holocron's (`Identity.InternalUser`). It reads sources'
+credentials, still encrypted, for their probes and jobs. **It never runs a build**: syncs run as the person who
+started them, or the schedule's owner, so a dataset's "Updated by" is a person.
 
-Who acts as whom, for Ana's Fleet DB and its `tools` sync: setting up is the account's, running is Ana's.
+Who acts as whom, for Ana's Fleet DB and its `tools` sync:
 
 ```mermaid
 sequenceDiagram
     actor Ana
     participant DC as Data Connection
-    participant CW as Code Workspace
     participant Forge
-    participant RT as Runtime job
+    participant Pod as Job pod
     participant KC as Keychain
 
-    Note over Ana,KC: Setting up, as the Data Connection account
+    Note over Ana,KC: Setting up, as Ana
     Ana->>DC: create source Fleet DB, then sync tools
     DC->>DC: checks Ana: write on folder, read on credential, write on source
-    DC->>KC: grant the account write on the credential
-    DC->>CW: as the account: create the workspace, commit syncs/tools.py
-    CW->>Forge: check run, pushed by the account: publish the recipe (input Fleet DB at write)
+    DC->>KC: grant the account viewer on the credential
+    DC->>Forge: publish the source's recipes (producer and input: Fleet DB)
 
     Note over Ana,KC: Running, as Ana
     Ana->>Forge: build tools (Run, or her schedule at 06:00)
     Forge->>Forge: checks Ana: write on tools, write on Fleet DB
-    Forge->>RT: job with Ana's token, scoped to the recipe
-    RT->>CW: fetch the commit with Ana's token (read on the workspace)
-    RT->>DC: reveal Fleet DB with the job token
+    Forge->>DC: the job, Ana's token scoped to the recipe
+    DC->>Pod: the template's files, uv sync
     DC->>DC: a job token? its scope has write on Fleet DB?
-    DC->>KC: reveal the credential, as the account
-    KC-->>DC: values
-    DC-->>RT: config and credential values
-    RT->>RT: Python transform reads public.tools (no token)
-    RT->>Forge: writes tools with Ana's token
+    DC->>KC: the credential, as the account
+    KC-->>DC: still encrypted, decrypted here
+    DC->>Pod: the sync's transform, Fleet DB revealed on its stdin
+    Pod->>Pod: reads public.tools (no token)
+    Pod-->>DC: tools' files, through signed URLs
+    DC->>Forge: committed with Ana's token
     Note over Forge: tools: Updated by Ana
 ```
 
@@ -307,14 +292,9 @@ level on the source, and its credential is revealed through it, to Quarry's code
 | Who | Needs | Why |
 | --- | --- | --- |
 | Creating a source | `write` on the folder, `read` on the credential | `read` lets Quarry's own code use a credential, as for any source |
-| Data Connection's account | `write` on each source's credential, and on each source | it reveals the credential (Keychain's `reveal` is `write`), and it pushes the commits that publish recipes reading the source at `write`. Granted when the source is created or its credential changes, while the user saving it has access |
+| Data Connection's account | `editor` on each source, `viewer` on its credential | it reads the credential, encrypted, for probes and jobs. Granted when the source is created, while the user saving it has access |
 | Running a sync, or a schedule's owner | `write` on the source and the output dataset | Forge checks the outputs, and every input at its action |
-| The same person | `read` on the workspace | the job's token is theirs, capped by the recipe's scope, which reads the producer: the runtime fetches the code with it |
 | Probing | `read` on the source | Data Connection reveals the source for the probe |
-
-**`read` on the workspace follows the source:** whoever has `write` on a source can read its workspace, so its
-syncs' jobs can fetch their code. It stays hidden: the workspace sits in Data Connection's project, which they can't
-browse. How Gatekeeper expresses it is open (§11).
 
 **`KeychainCredential` stays for user transforms** (`quarry.foundations`): a transform a user writes in their own
 workspace names a credential directly, and needs `write` on it, since their code sees the values.
@@ -344,45 +324,26 @@ its timer, Data Connection's dialog and panel create and edit it.
 
 ## 10. What changes
 
-| Today | After |
+| Before | Now |
 | --- | --- |
-| `libraries/integrations/*/runtime.ts`, `core/runtime.ts`, `core/duckdb.ts`, `runtimes.ts` | `repository-templates/<system>/`, in Python |
-| The data-connection runtime image, its Forge runtime type (`data-connection`), and Data Connection's publisher | The code-workspace runtime; recipes published by the workspace's checks |
-| `SourceProbes`: DuckDB in the server process, the credential decrypted there | Probes in the type's Kubes environ, the source revealed by Data Connection |
-| A sync's recipe reads its credential | A sync's recipe reads its source: `forge.recipe_input` kind `source` |
+| `libraries/integrations/*/runtime.ts`, `core/runtime.ts`, `core/duckdb.ts`, `runtimes.ts`, the data-connection runtime image | `repository-templates/data-connectors/<system>/`, in Python, run in the Python transforms image |
+| `SourceProbes`: DuckDB in the server process | Probes in the type's Kubes environ, the source revealed by Data Connection (2026-12-02) |
+| A hidden code workspace per source, a commit per sync, its check publishing the recipe (2026-11-30 to 12-03) | No workspace: Data Connection publishes the recipes, and the job renders the template (2026-12-04) |
+| A sync's recipe read its credential | It reads its source: `forge.recipe_input` kind `source`, and the source is its producer |
 | `Sync.schedule`, `enabled` | Forge schedules on the dataset |
-| The state an append run kept in the source runtime | A transform's state, kept by Forge (§7) |
-
-**To build, in order:**
-
-1. The transforms API: `append_table` and a transform's state, and Forge keeping state per output.
-2. The source as an input: `quarry.data_connection.Source`, the `source` recipe input kind, the reveal route
-   accepting job tokens only (nothing restricts a route by `via` today), and the runtime revealing it.
-3. Data Connection's account and project; a source's workspace, created from `repository-templates/postgres/`; a sync
-   as an instance file; the grants in §8.
-4. Probes: `@probe` in `quarry.data_connection` and its `run` entry point, run in Kubes environs (built 2026-12-02).
-5. Removing the TypeScript runtimes and the data-connection runtime image (done 2026-12-02).
+| The state an append run kept in the source runtime | Snapshots only, for now (§7) |
 
 ---
 
 ## 11. Open questions
 
-- **"Computed by" shows the hidden workspace** (seen 2026-11-29, to fix later). A sync's dataset reads "Derived
-  dataset, computed by" the source's workspace, because the check publishes with the workspace as the recipe's
-  `producer_rid`. Holocron's merge datasets already show its pipeline workspace the same way. The producer does two
-  jobs: whom the recipe belongs to (what the page shows, which recipes a publish replaces), and where the code is (the
-  job gets `read` on it). Proposed split:
-  - the producer is the owning resource: the source, the object type, or the workspace for a user's own transforms;
-  - the code stays in `runtimeConfig.workspaceRid` and `commit`, and `getJobScope` adds `read` on that workspace;
-  - the publish step takes a producer (`producer: $$SOURCE_RID$$` in the template's `quarry-ci.yml`), defaulting to
-    the workspace, and the publisher checks the pusher's `write` on it.
-- **`read` on a source's workspace for whoever has `write` on the source:** a grant Data Connection keeps in step with
-  the source's grants, or a Gatekeeper rule that one resource's access follows another's.
+- **A sync's template version** is recorded on its recipe but not checked: a job renders the template as it is now.
+  A new version should publish every source's recipes again, or the job should refuse a version it can't render.
+- **Sources from before the account's grants** (the TypeScript era) can't be read by Data Connection's account, so
+  their syncs can't be published: grant them, or recreate them.
 - **How `transform.using` takes a `Source`** without `quarry.transforms` importing `quarry.data_connection`: one
   declaration type in `quarry.foundations` (a resource input, with its kind and action) that `KeychainCredential`
   and `Source` both are, so the manifest lists them alike.
-- **A check that fails on a template update:** every source's workspace gets the commit, so one broken template
-  version breaks every sync of that system until the next.
 - **Deletes in append mode:** a soft-delete column in the source, periodic snapshot reconciliation, or CDC (Postgres
   logical replication).
 - **Schema drift:** fail the run, evolve, or record and warn. Leaning: additive changes evolve, type changes fail.

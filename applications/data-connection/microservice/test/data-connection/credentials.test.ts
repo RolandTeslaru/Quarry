@@ -77,14 +77,12 @@ describe('source credentials', () => {
 
         /**
          * What a sync job's token gives its runtime: its starter, scoped as Forge scopes the job (Forge.Recipe.getJobScope)
-         * to the recipe the sync's check publishes: the source's workspace as producer, the source as an input, the
-         * dataset as the output.
+         * to the recipe Data Connection publishes for the sync: the source as producer and input, the dataset as the
+         * output.
          */
         async function asSyncJob(starter: Principal.User, sync: DataConnection.Sync): Promise<Principal.User> {
-            const { workspaceRid } = await harness.sources.get(admin, sync.sourceRid);
-
             const scope = Forge.Recipe.getJobScope({
-                producerRid: workspaceRid,
+                producerRid: sync.sourceRid,
                 inputs:      { [sync.sourceRid]: { kind: 'source', gatekeeperAction: 'write' } },
                 outputs:     { [sync.outputDatasetRid]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
             });

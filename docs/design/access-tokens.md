@@ -16,7 +16,7 @@ Every non-user caller today holds one **shared** secret from `.env`:
 
 | Token | Held by | Opens |
 | --- | --- | --- |
-| `QUARRY_INTERNAL_TOKEN` | the server only | `/api/internal/durable-queues/…` (no caller left); the key IDE session secrets are signed with |
+| `QUARRY_INTERNAL_TOKEN` | the server only | nothing since 2026-12-04 (the last `/api/internal/…` routes went); still the key IDE session secrets are signed with |
 | ~~`FORGE_AGENT_TOKEN`~~ | ~~every ForgeAgent~~ | deleted 2026-12-02: the server runs jobs itself |
 | ~~`OS_ENVIRONMENT_NODE_TOKEN`~~ | ~~every OS Environment node~~ | deleted 2026-12-02, with OS Environment |
 
