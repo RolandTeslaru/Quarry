@@ -30,6 +30,7 @@
         "monaco-editor": "^0.58.0",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
+        "react-dropzone": "^20.2.1",
         "react-hook-form": "^7.71.1",
         "reflect-metadata": "0.2.2",
         "svgpath": "^2.6.0",

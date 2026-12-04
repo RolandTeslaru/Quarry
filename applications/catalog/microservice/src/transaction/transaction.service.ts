@@ -371,23 +371,23 @@ export class TransactionService {
 
     /** Commits these open transactions in one database transaction, each with the schema staged on it and, if incremental, how far it got. */
     public async commitBatch(
-        principal:         Principal,
-        transactions:      Record<Dataset.Rid, Catalog.Transaction.Rid>,
-        incrementalStates: Catalog.Transaction.Incremental.States = {},
+        principal:          Principal,
+        transactions:       Record<Dataset.Rid, Catalog.Transaction.Rid>,
+        incrementalCursors: Catalog.Transaction.Incremental.Cursors = {},
     ): Promise<void> {
 
         const committing = [];
 
         for (const address of this.getAddresses(transactions))
-            committing.push({ ...address, incrementalState: incrementalStates[address.datasetRid] });
+            committing.push({ ...address, incrementalCursor: incrementalCursors[address.datasetRid] });
 
         await this.repository.commitBatch(principal, committing);
         await this.durableDatasetUpdatedEvent.relay();
     }
 
-    /** How far each dataset's incremental writer got. */
-    async getIncrementalStates(principal: Principal, datasetRids: Dataset.Rid[], branch = Foundations.MAIN_BRANCH): Promise<Catalog.Transaction.Incremental.States> {
-        return this.repository.getIncrementalStates(principal, datasetRids, branch);
+    /** How far each dataset's incremental writer got: its cursor. */
+    async getIncrementalCursors(principal: Principal, datasetRids: Dataset.Rid[], branch = Foundations.MAIN_BRANCH): Promise<Catalog.Transaction.Incremental.Cursors> {
+        return this.repository.getIncrementalCursors(principal, datasetRids, branch);
     }
 
     /** Each dataset's newest committed transaction: its current version, and what wrote it. Null if it has none. */

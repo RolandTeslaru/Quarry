@@ -51,25 +51,25 @@ describe('transaction batches', () => {
 
 
 
-    describe('incremental state', () => {
+    describe('incremental cursor', () => {
 
-        // An incremental append on the dataset, committed with this mark.
-        async function appendWith(datasetRid: Dataset.Rid, incrementalState: string | null): Promise<void> {
+        // An incremental append on the dataset, committed with this cursor.
+        async function appendWith(datasetRid: Dataset.Rid, incrementalCursor: string | null): Promise<void> {
 
             const append = await openOne(datasetRid, INCREMENTAL);
 
-            await harness.transaction.commitBatch(user, { [datasetRid]: append.rid }, { [datasetRid]: incrementalState });
+            await harness.transaction.commitBatch(user, { [datasetRid]: append.rid }, { [datasetRid]: incrementalCursor });
         }
 
-        it('returns the newest committed mark, and null before there is one', async () => {
+        it('returns the newest committed cursor, and null before there is one', async () => {
             const { datasets } = await harness.createDatasets(user, ['a']);
 
-            expect(await harness.transaction.getIncrementalStates(user, [datasets.a])).toEqual({ [datasets.a]: null });
+            expect(await harness.transaction.getIncrementalCursors(user, [datasets.a])).toEqual({ [datasets.a]: null });
 
             await appendWith(datasets.a, '1');
             await appendWith(datasets.a, '2');
 
-            expect(await harness.transaction.getIncrementalStates(user, [datasets.a])).toEqual({ [datasets.a]: '2' });
+            expect(await harness.transaction.getIncrementalCursors(user, [datasets.a])).toEqual({ [datasets.a]: '2' });
         });
 
         it('ignores an open or aborted append', async () => {
@@ -81,10 +81,10 @@ describe('transaction batches', () => {
 
             await harness.transaction.abortBatch(user, { [datasets.a]: append.rid });
 
-            expect(await harness.transaction.getIncrementalStates(user, [datasets.a])).toEqual({ [datasets.a]: '1' });
+            expect(await harness.transaction.getIncrementalCursors(user, [datasets.a])).toEqual({ [datasets.a]: '1' });
         });
 
-        it('forgets the mark after a snapshot: it replaced what the mark described', async () => {
+        it('forgets the cursor after a snapshot: it replaced what the cursor described', async () => {
             const { datasets } = await harness.createDatasets(user, ['a']);
 
             await appendWith(datasets.a, '1');
@@ -93,7 +93,7 @@ describe('transaction batches', () => {
 
             await harness.transaction.commitBatch(user, { [datasets.a]: snapshot.rid });
 
-            expect(await harness.transaction.getIncrementalStates(user, [datasets.a])).toEqual({ [datasets.a]: null });
+            expect(await harness.transaction.getIncrementalCursors(user, [datasets.a])).toEqual({ [datasets.a]: null });
         });
     });
 

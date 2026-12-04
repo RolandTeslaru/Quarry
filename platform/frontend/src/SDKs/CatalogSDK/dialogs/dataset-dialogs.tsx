@@ -6,11 +6,11 @@ import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Dialog } from '@quarry/standard-ui/foundations/dialog'
 import { Form } from '@quarry/standard-ui/foundations/form'
-import { Input } from '@quarry/standard-ui/foundations/input'
-import { Select } from '@quarry/standard-ui/foundations/select'
+import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { Catalog, Dataset, type Library } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { FileDrop } from '@/components/FileDrop'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { CatalogSDK } from '../sdk'
 
@@ -32,7 +32,11 @@ interface Props {
     dialog: DialogSDK.TemplateProps
 }
 
-const ACCEPTED_FILES = '.csv,.parquet,.json,.jsonl,.ndjson'
+const ACCEPTED_FILES = {
+    'text/csv':                        ['.csv'],
+    'application/vnd.apache.parquet':  ['.parquet'],
+    'application/json':                ['.json', '.jsonl', '.ndjson'],
+}
 
 /** A new dataset from a CSV or Parquet file, in this folder; opens it when it's created. */
 export function openCreateDatasetFromFileDialog(args: { parentRid: Library.Resource.Rid }) {
@@ -95,51 +99,47 @@ function UploadDialog({ target, dialog }: Props) {
         >
             <Dialog.Header>
                 <Dialog.Title>{target.kind === 'new' ? 'New dataset from file' : 'Upload file'}</Dialog.Title>
+                {/* For screen readers only: the field says the rest. */}
+                <Dialog.Description className='sr-only'>Choose a CSV, Parquet or JSON file to upload.</Dialog.Description>
             </Dialog.Header>
-            <Dialog.Description>
-                A CSV or Parquet file, stored as uploaded, with its columns and types inferred and CSV parsing options
-                detected — or JSON (.json, .jsonl), kept as raw files with no schema, for a transform to read.
-            </Dialog.Description>
 
             <Form.Root {...form}>
                 <form onSubmit={form.handleSubmit(submit)} className='flex min-h-0 flex-col'>
                     <Dialog.Body>
                         <fieldset disabled={submitting} className='flex flex-col gap-4'>
-                            {/* A file input can't be given a value — it only reports the chosen file. */}
-                            <Form.Field control={form.control} name='file' render={({ field: { value: _file, onChange, ...field } }) => (
+                            {target.kind === 'dataset' && (
+                                <Form.Field control={form.control} name='mode' render={({ field }) => (
+                                    <Form.Item>
+                                        <Form.Label>Mode</Form.Label>
+                                        {/* On the Root: Tabs.List takes the control's ref over its own and loses its indicator. */}
+                                        <Form.Control>
+                                            <Tabs.Root value={field.value} onValueChange={field.onChange}>
+                                                <Tabs.List variant='accent' className='w-full'>
+                                                    <Tabs.Trigger value='snapshot' className='flex-1'>Snapshot: replace</Tabs.Trigger>
+                                                    <Tabs.Trigger value='append' className='flex-1'>Append: add</Tabs.Trigger>
+                                                </Tabs.List>
+                                            </Tabs.Root>
+                                        </Form.Control>
+                                        <Form.Message />
+                                    </Form.Item>
+                                )} />
+                            )}
+
+                            <Form.Field control={form.control} name='file' render={({ field }) => (
                                 <Form.Item>
                                     <Form.Label>File</Form.Label>
                                     <Form.Control>
-                                        <Input
-                                            {...field}
-                                            type='file'
+                                        <FileDrop
+                                            value={field.value}
+                                            onChange={field.onChange}
                                             accept={ACCEPTED_FILES}
-                                            onChange={event => onChange(event.target.files?.[0])}
+                                            hint='CSV, Parquet or JSON (.json, .jsonl)'
+                                            disabled={submitting}
                                         />
                                     </Form.Control>
                                     <Form.Message />
                                 </Form.Item>
                             )} />
-
-                            {target.kind === 'dataset' && (
-                                <Form.Field control={form.control} name='mode' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label>Mode</Form.Label>
-                                        <Select.Root value={field.value} onValueChange={field.onChange}>
-                                            <Form.Control>
-                                                <Select.Trigger size='default'>
-                                                    <Select.Value />
-                                                </Select.Trigger>
-                                            </Form.Control>
-                                            <Select.Content>
-                                                <Select.Item value='snapshot'>Snapshot: replace the files and schema</Select.Item>
-                                                <Select.Item value='append'>Append: add the file (same columns)</Select.Item>
-                                            </Select.Content>
-                                        </Select.Root>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )}
                         </fieldset>
 
                         <ErrorNotice error={form.formState.errors.root?.message ?? null} />

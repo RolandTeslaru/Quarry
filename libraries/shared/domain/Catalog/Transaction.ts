@@ -28,17 +28,18 @@ export namespace Transaction {
 
 
     // ─── Incremental ────────────────────────────────────────────────────────
-    // How far an incremental writer got. Set when it commits, so a failed run leaves the mark where it was.
+    // How far an incremental writer got: its cursor, where the next run continues from. Set when it commits, so a
+    // failed run leaves the cursor where it was.
     export namespace Incremental {
 
         export const Schema = z.object({
             column: z.string().min(1),          // what it reads by
-            state:  z.string().nullable(),      // that column's last value, opaque to Catalog
+            cursor: z.string().nullable(),      // that column's last value, opaque to Catalog
         })
 
-        // Each dataset's mark.
-        export const States = z.record(Dataset.Rid, Schema.shape.state)
-        export type  States = z.infer<typeof States>
+        // Each dataset's cursor.
+        export const Cursors = z.record(Dataset.Rid, Schema.shape.cursor)
+        export type  Cursors = z.infer<typeof Cursors>
     }
     export type Incremental = z.infer<typeof Incremental.Schema>
 

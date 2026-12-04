@@ -44,7 +44,7 @@ describe('a build of several dependent datasets', () => {
         const [a] = await harness.transactions.openBatch(runnerA, Forge.Recipe.getDatasetOutputs(A.recipe));
         const [b] = await harness.transactions.openBatch(runnerB, Forge.Recipe.getDatasetOutputs(B.recipe));
 
-        expect(a).toMatchObject({ datasetRid: datasets.a, type: 'append', incremental: { column: 'updated_at', state: null } });
+        expect(a).toMatchObject({ datasetRid: datasets.a, type: 'append', incremental: { column: 'updated_at', cursor: null } });
         expect(a.provenance).toEqual({ type: 'forge-job', buildRid: build.rid, jobRid: jobs.A.rid });
         expect(b).toMatchObject({ datasetRid: datasets.b, type: 'snapshot' });
 

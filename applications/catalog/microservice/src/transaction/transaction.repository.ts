@@ -90,7 +90,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
                 branch,
                 type:        value.type,
                 provenance:  json(value.provenance),
-                incremental: value.incrementalColumn ? json({ column: value.incrementalColumn, state: null }) : null,
+                incremental: value.incrementalColumn ? json({ column: value.incrementalColumn, cursor: null }) : null,
                 started_by:  Principal.actorOf(principal),
                 expires_at:  LEASE_FROM_NOW,
             })))
@@ -178,7 +178,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
     @Transactional()
     async commitBatch(
         principal:    Principal,
-        transactions: { rid: Catalog.Transaction.Rid; datasetRid: Dataset.Rid; incrementalState?: string | null }[],
+        transactions: { rid: Catalog.Transaction.Rid; datasetRid: Dataset.Rid; incrementalCursor?: string | null }[],
     ): Promise<void> {
         for (const transaction of transactions) {
             const { schema, incremental } = await this.requireOpen(transaction.datasetRid, transaction.rid);
@@ -186,7 +186,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             if (incremental)
                 await this.trx
                     .updateTable('catalog.transaction')
-                    .set({ incremental: json({ ...incremental, state: transaction.incrementalState ?? null }) })
+                    .set({ incremental: json({ ...incremental, cursor: transaction.incrementalCursor ?? null }) })
                     .where('rid', '=', transaction.rid)
                     .execute();
 
@@ -195,15 +195,15 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
     }
 
     /**
-     * Each dataset's newest committed mark, since its newest snapshot — a snapshot replaced what any earlier mark
+     * Each dataset's newest committed cursor, since its newest snapshot — a snapshot replaced what any earlier cursor
      * described — in one query; null if it has none. Datasets are a list here, so their liveness is checked here.
      */
     @Transactional()
-    async getIncrementalStates(principal: Principal, datasetRids: Dataset.Rid[], branch: Foundations.Branch): Promise<Catalog.Transaction.Incremental.States> {
-        const states: Catalog.Transaction.Incremental.States = {};
+    async getIncrementalCursors(principal: Principal, datasetRids: Dataset.Rid[], branch: Foundations.Branch): Promise<Catalog.Transaction.Incremental.Cursors> {
+        const cursors: Catalog.Transaction.Incremental.Cursors = {};
 
         if (datasetRids.length === 0)
-            return states;
+            return cursors;
 
         const live = await liveResources(this.trx, datasetRids);
 
@@ -227,12 +227,12 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             .execute();
 
         for (const datasetRid of datasetRids)
-            states[datasetRid] = null;
+            cursors[datasetRid] = null;
 
         for (const row of rows)
-            states[row.dataset_rid] = row.incremental?.state ?? null;
+            cursors[row.dataset_rid] = row.incremental?.cursor ?? null;
 
-        return states;
+        return cursors;
     }
 
     /** Each dataset's newest committed transaction on the branch, in one query; null if it has none. Liveness checked here, as above. */
