@@ -108,10 +108,10 @@ export class ForgeJobRunnerService {
 
             inputs[parameter] = {
                 rid:     datasetRid,
-                version: await this.catalog.getSignedReadUrls(principal, datasetRid, job.inputs![datasetRid]),
+                version: await this.catalog.datasets.getSignedReadUrls(principal, datasetRid, job.inputs![datasetRid]),
                 lastRun: lastRun === undefined
                     ? null
-                    : await this.catalog.getSignedReadUrls(principal, datasetRid, lastRun),
+                    : await this.catalog.datasets.getSignedReadUrls(principal, datasetRid, lastRun),
             };
         }
 

@@ -30,14 +30,14 @@ export class PublisherService {
             const sourceMapping: Record<CodeWorkspace.Transform.Parameter, DataConnection.Source.Rid> = {};
 
             for (const [parameter, reference] of Foundations.getEntries(transform.inputs)) {
-                const dataset = await this.catalog.getByReference(principal, reference);
+                const dataset = await this.catalog.datasets.getByReference(principal, reference);
 
                 inputMapping[parameter] = dataset.rid;
                 recipeInputs[dataset.rid] = { kind: 'dataset', gatekeeperAction: 'read' };
             }
 
             for (const [parameter, reference] of Foundations.getEntries(transform.outputs)) {
-                const dataset = await this.catalog.getOrCreateByReference(principal, reference);
+                const dataset = await this.catalog.datasets.getOrCreateByReference(principal, reference);
 
                 outputMapping[parameter] = dataset.rid;
                 recipeOutputs[dataset.rid] = { kind: 'dataset', transaction: { type: 'snapshot' } };

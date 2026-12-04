@@ -80,7 +80,7 @@ export namespace PythonTransforms {
         const Version = z.object({
             sequence: Dataset.Sequence,
             files:    z.string().array(),                           // signed read URLs
-            schema:   Catalog.ColumnSchema.Schema.nullable(),
+            schema:   Catalog.TabularSchema.Schema.nullable(),
         })
 
         export const Schema = z.object({

@@ -37,7 +37,7 @@ export class ForgeJobRunnerService {
         // Its one input: the merged dataset, at the version pinned at the claim.
         const [[datasetRid, sequence]] = Object.entries(job.inputs!) as [Dataset.Rid, Dataset.Sequence][];
 
-        const version = await this.catalog.getSignedReadUrls(principal, datasetRid, sequence);
+        const version = await this.catalog.datasets.getSignedReadUrls(principal, datasetRid, sequence);
 
         // ─── 1. Open ───────────────────────────────────────────────────────────────────────────────────────────────
         // The generation's empty table, a login that may only INSERT into it, and its lease.

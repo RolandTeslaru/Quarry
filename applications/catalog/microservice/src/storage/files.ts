@@ -4,7 +4,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Catalog, type Dataset, Storage } from '@quarry/shared/domain';
 import { identifier } from '@quarry/integrations/core/duckdb';
 
-import ColumnSchema = Catalog.ColumnSchema;
+import TabularSchema = Catalog.TabularSchema;
 
 // What reading a dataset's files (CatalogService) and writing them (TransactionService) both need.
 
@@ -32,7 +32,7 @@ export function requireFormat(file: IncomingFile): string {
 }
 
 
-export function assertSameFormat(view: Dataset.View, schema: ColumnSchema): void {
+export function assertSameFormat(view: Dataset.View, schema: TabularSchema): void {
 
     if (view.files.some((file) => file.format !== schema.reader.format)) {
         const message = `The dataset's files are ${view.files[0]!.format}; the schema's reader must be too`;
@@ -42,7 +42,7 @@ export function assertSameFormat(view: Dataset.View, schema: ColumnSchema): void
 }
 
 
-export function getColumnList(schema: ColumnSchema): string {
+export function getColumnList(schema: TabularSchema): string {
     return schema.columns.map((column) => identifier(column.name)).join(', ');
 }
 

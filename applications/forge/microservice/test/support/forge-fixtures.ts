@@ -13,7 +13,7 @@ import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { CatalogService } from '@quarry/catalog-microservice';
-import { TransactionService } from '@quarry/catalog-microservice/transaction/transaction.service';
+import { TransactionService } from '@quarry/catalog-microservice/services/transaction/transaction.service';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -146,7 +146,7 @@ export class ForgeHarness {
             values (${projectRid}, 'project', ${`Test ${randomUUID()}`}, ${principal.userRid})`.execute(this.owner);
 
         for (const name of names) {
-            const dataset = await this.catalog.createDataset(principal, { parentRid: projectRid, name, description: null });
+            const dataset = await this.catalog.datasets.create(principal, { parentRid: projectRid, name, description: null });
 
             datasets[name] = dataset.rid;
 
@@ -219,13 +219,13 @@ export class ForgeHarness {
     public async run(job: Forge.Job, status: 'succeeded' | 'failed' = 'succeeded'): Promise<Forge.Job> {
         const { job: claimed, recipe, token } = (await this.forge.claimJob(job.rid, job.attempt))!;
         const principal = await this.getRuntimePrincipal(token);
-        const opened    = await this.transactions.openBatch(principal, Forge.Recipe.getDatasetOutputs(recipe));
+        const opened    = await this.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
         const byDataset = Object.fromEntries(opened.map((transaction) => [transaction.datasetRid, transaction.rid]));
 
         if (status === 'succeeded')
-            await this.transactions.commitBatch(principal, byDataset);
+            await this.transactions.commitMany(principal, byDataset);
         else
-            await this.transactions.abortBatch(principal, byDataset);
+            await this.transactions.abortMany(principal, byDataset);
 
         await this.forge.finishJob(job.rid, {
             attempt: job.attempt,

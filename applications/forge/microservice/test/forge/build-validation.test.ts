@@ -194,20 +194,20 @@ describe('initializing a build', () => {
             const upload = { [datasets.out]: { type: 'append' as const, incrementalColumn: null } };
 
             // The build's lock keeps out other builds only.
-            const [opened] = await harness.transactions.openBatch(user, upload);
+            const [opened] = await harness.transactions.openMany(user, upload);
 
-            await harness.transactions.abortBatch(user, { [datasets.out]: opened.rid });
+            await harness.transactions.abortMany(user, { [datasets.out]: opened.rid });
 
             const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
             const principal = await harness.getRuntimePrincipal(token);
-            const [output]  = await harness.transactions.openBatch(principal, Forge.Recipe.getDatasetOutputs(recipe));
+            const [output]  = await harness.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
 
-            await expect(harness.transactions.openBatch(user, upload)).rejects.toMatchObject({ status: 409 });
+            await expect(harness.transactions.openMany(user, upload)).rejects.toMatchObject({ status: 409 });
 
-            await harness.transactions.commitBatch(principal, { [datasets.out]: output.rid });
+            await harness.transactions.commitMany(principal, { [datasets.out]: output.rid });
             await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
 
-            await expect(harness.transactions.openBatch(user, upload)).resolves.toMatchObject([{ datasetRid: datasets.out, status: 'open' }]);
+            await expect(harness.transactions.openMany(user, upload)).resolves.toMatchObject([{ datasetRid: datasets.out, status: 'open' }]);
         });
     });
 });

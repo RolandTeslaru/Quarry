@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest"
-import type { ColumnSchema } from "../../Catalog/ColumnSchema"
+import type { TabularSchema } from "../../Catalog/TabularSchema"
 import { LinkType } from "../LinkType"
 import { ObjectType } from "../ObjectType"
 import { Property } from "../Property"
 import { Validation } from "../Validation"
 
-const schema: ColumnSchema = {
+const schema: TabularSchema = {
     columns: [
         { name: "node_id",   type: "string",        nullable: true },
         { name: "valuation", type: "decimal(10,2)", nullable: true },

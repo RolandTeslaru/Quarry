@@ -26,7 +26,7 @@ describe('syncs', () => {
             const { source, projectRid } = await harness.createSource(user);
             const sync = await harness.createSync(user, source);
 
-            const dataset = await harness.catalog.get(user, sync.outputDatasetRid);
+            const dataset = await harness.catalog.datasets.get(user, sync.outputDatasetRid);
 
             expect(sync).toMatchObject({ sourceRid: source.rid, schedule: null, enabled: true, createdBy: user.userRid });
             expect(dataset).toMatchObject({ parentRid: projectRid, lastSequence: 0 });

@@ -36,7 +36,7 @@ export class SyncService {
         const source = await this.sources.get(principal, sourceRid);
         const config = validateSyncConfig(source, request.config);
 
-        const dataset = await this.catalog.createDataset(principal, {
+        const dataset = await this.catalog.datasets.create(principal, {
             parentRid:   request.output.parentRid,
             name:        request.output.name,
             description: `Raw copy written by sync "${request.name}"`,

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { ColumnSchema } from "../Catalog/ColumnSchema"
+import { TabularSchema } from "../Catalog/TabularSchema"
 import { Property } from "../Ontology/Property"
 import { Generation } from "./Generation"
 
@@ -12,7 +12,7 @@ export namespace GenerationJob {
 
     export const Handoff = z.object({
         files:      z.string().array(),                                          // the merged dataset's version, signed
-        schema:     ColumnSchema.Schema,                                         // how to read them
+        schema:     TabularSchema.Schema,                                         // how to read them
         properties: z.record(Property.ApiName, z.object({ column: z.string() })),     // each property ← its column
         connection: Generation.Open.Response,                                    // its table, and an insert-only login
     })

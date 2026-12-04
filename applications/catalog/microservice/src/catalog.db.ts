@@ -5,6 +5,8 @@ import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 
+import TransactionD = Catalog.Transaction;
+
 /** The `catalog` schema: datasets as versioned file sets. */
 export namespace CatalogDB {
 
@@ -35,15 +37,15 @@ export namespace CatalogDB {
 
     export namespace Transaction {
         export const Row = z.object({
-            rid:         Catalog.Transaction.Rid,
+            rid:         TransactionD.Rid,
             dataset_rid: DatasetD.Rid,
             branch:      Foundations.Branch,
-            type:        Catalog.Transaction.Type,
-            status:      Catalog.Transaction.Status,
+            type:        TransactionD.Type,
+            status:      TransactionD.Status,
             sequence:    DatasetD.Sequence.nullable(),
-            schema:      Catalog.ColumnSchema.Schema.nullable(),
-            provenance:  Catalog.Transaction.Provenance.Schema,
-            incremental: Catalog.Transaction.Incremental.Schema.nullable(),
+            schema:      Catalog.TabularSchema.Schema.nullable(),
+            provenance:  TransactionD.Provenance.Schema,
+            incremental: z.union([TransactionD.Incremental.Snapshot, TransactionD.Incremental.Append]).nullable(),
             started_by:  Identity.User.Rid.nullable(),
             started_at:  z.date(),
             expires_at:  z.date().nullable(),
@@ -51,28 +53,28 @@ export namespace CatalogDB {
         });
         export type Row = z.infer<typeof Row>;
 
-        export const toDomain = (row: Row) => Catalog.Transaction.Schema.parse({
-            rid:        row.rid,
-            datasetRid: row.dataset_rid,
-            branch:     row.branch,
-            type:       row.type,
-            status:     row.status,
-            sequence:   row.sequence,
-            schema:     row.schema,
-            provenance: row.provenance,
+        export const toDomain = (row: Row) => TransactionD.Schema.parse({
+            rid:         row.rid,
+            datasetRid:  row.dataset_rid,
+            branch:      row.branch,
+            type:        row.type,
+            status:      row.status,
+            sequence:    row.sequence,
+            schema:      row.schema,
+            provenance:  row.provenance,
             incremental: row.incremental,
-            startedBy:  row.started_by,
-            startedAt:  row.started_at,
-            expiresAt:  row.expires_at,
-            finishedAt: row.finished_at,
+            startedBy:   row.started_by,
+            startedAt:   row.started_at,
+            expiresAt:   row.expires_at,
+            finishedAt:  row.finished_at,
         });
     }
 
     export namespace TransactionChange {
         export const Row = z.object({
-            transaction_rid: Catalog.Transaction.Rid,
+            transaction_rid: TransactionD.Rid,
             logical_path:    z.string(),
-            op:              Catalog.Transaction.FileChange.Op,
+            op:              TransactionD.FileChange.Op,
             format:          Storage.File.Format.nullable(),
             key:             Storage.File.Key.nullable(),
             bytes:           z.number().int().nullable(),
@@ -80,7 +82,7 @@ export namespace CatalogDB {
         });
         export type Row = z.infer<typeof Row>;
 
-        export const fromDomain = (transactionRid: Catalog.Transaction.Rid, change: Catalog.Transaction.FileChange): Row =>
+        export const fromDomain = (transactionRid: TransactionD.Rid, change: TransactionD.FileChange): Row =>
             change.op === 'remove'
                 ? { transaction_rid: transactionRid, logical_path: change.logicalPath, op: 'remove', format: null, key: null, bytes: null, row_count: null }
                 : { transaction_rid: transactionRid, logical_path: change.logicalPath, op: 'add', format: change.format, key: change.key, bytes: change.bytes, row_count: change.rowCount };

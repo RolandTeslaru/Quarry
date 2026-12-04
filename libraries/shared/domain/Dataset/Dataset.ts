@@ -2,7 +2,7 @@ import { z } from "zod"
 import { Storage } from "../Storage"
 import { Foundations } from "../Foundations"
 import { Resource } from "../Library/Resource"
-import { ColumnSchema } from "../Catalog/ColumnSchema"
+import { TabularSchema } from "../Catalog/TabularSchema"
 import type { Transaction } from "../Catalog/Transaction"
 
 /** A versioned table: immutable files + transactions + schema. The library fields plus the catalog's own. */
@@ -37,7 +37,7 @@ export namespace Dataset {
         export const Schema = z.object({
             branch:   Foundations.Branch,
             sequence: Sequence,
-            schema:   ColumnSchema.Schema.nullable(),
+            schema:   TabularSchema.Schema.nullable(),
             files:    File.array(),
             rowCount: z.number().int().nullable(),
         })

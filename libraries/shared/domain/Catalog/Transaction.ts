@@ -2,7 +2,7 @@ import { z } from "zod"
 import { Storage } from "../Storage"
 import { Foundations } from "../Foundations"
 import { User } from "../Identity/User"
-import { ColumnSchema } from "./ColumnSchema"
+import { TabularSchema } from "./TabularSchema"
 import { Dataset } from "../Dataset/Dataset"
 
 
@@ -28,20 +28,24 @@ export namespace Transaction {
 
 
     // ─── Incremental ────────────────────────────────────────────────────────
-    // How far an incremental writer got: its cursor, where the next run continues from. Set when it commits, so a
-    // failed run leaves the cursor where it was.
+    // How far an incremental writer got: its cursor, where the next run continues from. A snapshot starts a base,
+    // naming the column it reads by; the appends after it continue that base, each with its cursor. Cursors are set
+    // when they commit, so a failed run leaves the cursor where it was.
     export namespace Incremental {
 
-        export const Schema = z.object({
-            column: z.string().min(1),          // what it reads by
+        // A snapshot that starts a base: the column, and how far its full copy got.
+        export const Snapshot = z.object({
+            column: z.string().min(1),
             cursor: z.string().nullable(),      // that column's last value, opaque to Catalog
         })
+        export type  Snapshot = z.infer<typeof Snapshot>
 
-        // Each dataset's cursor.
-        export const Cursors = z.record(Dataset.Rid, Schema.shape.cursor)
-        export type  Cursors = z.infer<typeof Cursors>
+        // An append continuing its base: how far it got. Its column is its base's.
+        export const Append = z.object({
+            cursor: z.string().nullable(),
+        })
+        export type  Append = z.infer<typeof Append>
     }
-    export type Incremental = z.infer<typeof Incremental.Schema>
 
 
 
@@ -92,12 +96,12 @@ export namespace Transaction {
     export namespace Opening {
 
         export const Snapshot = z.object({
-            type: z.literal("snapshot"),
+            type:              z.literal("snapshot"),
+            incrementalColumn: z.string().min(1).optional(),     // set: it starts an incremental base, read by this column
         })
 
         export const Append = z.object({
-            type:              z.literal("append"),
-            incrementalColumn: z.string().min(1).nullable(),     // null: not incremental
+            type: z.literal("append"),
         })
 
         export const Update = z.object({
@@ -126,7 +130,7 @@ export namespace Transaction {
         branch:     Foundations.Branch,
         status:     Status,
         sequence:   Dataset.Sequence.nullable(),         // set when it commits
-        schema:     ColumnSchema.Schema.nullable(),      // null: unchanged
+        schema:     TabularSchema.Schema.nullable(),      // null: unchanged
         provenance: Provenance.Schema,
         startedBy:  User.Rid.nullable(),
         startedAt:  z.coerce.date(),
@@ -135,8 +139,8 @@ export namespace Transaction {
     })
 
     export const Schema = z.discriminatedUnion("type", [
-        Base.extend({ type: z.literal("snapshot") }),
-        Base.extend({ type: z.literal("append"), incremental: Incremental.Schema.nullable() }),   // null: not incremental
+        Base.extend({ type: z.literal("snapshot"), incremental: Incremental.Snapshot.nullable() }),   // null: not an incremental base
+        Base.extend({ type: z.literal("append"),   incremental: Incremental.Append.nullable() }),     // null: no cursor
         Base.extend({ type: z.literal("update") }),
         Base.extend({ type: z.literal("delete") }),
     ])

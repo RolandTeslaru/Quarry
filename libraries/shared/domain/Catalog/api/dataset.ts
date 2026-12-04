@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { Resource as ResourceD } from "../../Library/Resource"
 import { Application } from "../../Platform/Application"
-import { ColumnSchema } from "../ColumnSchema"
+import { TabularSchema } from "../TabularSchema"
 import { Transaction } from "../Transaction"
 import { Dataset as DatasetD } from "../../Dataset/Dataset"
 
@@ -62,7 +62,7 @@ export namespace Dataset {
         export const Fields = z.object({ mode: z.enum(["snapshot", "append"]).default("snapshot") })
         export type  Fields = z.infer<typeof Fields>
 
-        export const Response = z.object({ dataset: DatasetD.Schema, schema: ColumnSchema.Schema.nullable() })   // null: raw files
+        export const Response = z.object({ dataset: DatasetD.Schema, schema: TabularSchema.Schema.nullable() })   // null: raw files
         export type  Response = z.infer<typeof Response>
     }
 
@@ -82,7 +82,7 @@ export namespace Dataset {
         export type  Query = z.infer<typeof Query>
 
         export const Response = z.object({
-            schema: ColumnSchema.Schema.nullable(),                 // null: nothing committed yet
+            schema: TabularSchema.Schema.nullable(),                 // null: nothing committed yet
             rows:   z.unknown().array().array(),                    // one array per row, in column order, JSON-safe
         })
         export type  Response = z.infer<typeof Response>
@@ -94,7 +94,7 @@ export namespace Dataset {
      */
     export namespace PreviewWithSchema {
         export const Request = z.object({
-            schema: ColumnSchema.Schema,
+            schema: TabularSchema.Schema,
             limit:  z.number().int().min(1).max(1000).default(50),
         })
         export type  Request = z.infer<typeof Request>
@@ -118,7 +118,7 @@ export namespace Dataset {
         export type  Query = z.infer<typeof Query>
 
         const Rows = {
-            columns: ColumnSchema.Column.array(),
+            columns: TabularSchema.Column.array(),
             rows:    z.unknown().array().array(),                   // one array per row, in column order, JSON-safe
         }
 
@@ -145,7 +145,7 @@ export namespace Dataset {
 
     /** Replaces the schema — fix an inferred type or a CSV option. A transaction that changes no files. Needs write. */
     export namespace SetSchema {
-        export const Request  = z.object({ schema: ColumnSchema.Schema })
+        export const Request  = z.object({ schema: TabularSchema.Schema })
         export type  Request  = z.infer<typeof Request>
         export const Response = z.object({ sequence: DatasetD.Sequence })
         export type  Response = z.infer<typeof Response>

@@ -5,7 +5,7 @@ import { z } from "zod"
  * source adapter maps its own types onto these; unmappable ones become
  * `string` with a warning, never a silent drop.
  */
-export namespace ColumnSchema {
+export namespace TabularSchema {
 
     export const Type = z.union([
         z.enum(["string", "integer", "long", "double", "boolean", "date", "timestamp", "binary"]),
@@ -48,4 +48,4 @@ export namespace ColumnSchema {
         reader:  Reader.Schema,
     })
 }
-export type ColumnSchema = z.infer<typeof ColumnSchema.Schema>
+export type TabularSchema = z.infer<typeof TabularSchema.Schema>

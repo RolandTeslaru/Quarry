@@ -34,7 +34,7 @@ export function DatasetColumns({ rid, view }: Props) {
     const stats = statsRequest.data
     const outdated = stats !== undefined && stats.sequence !== view.sequence
     const needle = filter.trim().toLowerCase()
-    const columns: Catalog.ColumnSchema.Column[] = []
+    const columns: Catalog.TabularSchema.Column[] = []
 
     for (const column of view.schema.columns)
         if (!needle || column.name.toLowerCase().includes(needle) || column.type.toLowerCase().includes(needle))
@@ -131,7 +131,7 @@ export function DatasetColumns({ rid, view }: Props) {
 }
 
 /** Foundry's type glyphs: quotes for text, 123 for numbers, a calendar for dates. */
-function typeIcon(type: Catalog.ColumnSchema.Type): IconName {
+function typeIcon(type: Catalog.TabularSchema.Type): IconName {
     if (type === 'string')
         return 'citation'
 

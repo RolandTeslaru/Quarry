@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { Catalog, Dataset } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { readUpload } from '../../http/multipart';
+import { readUpload } from '../http/multipart';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { CatalogService } from '../catalog.service';
 
@@ -23,7 +23,7 @@ export class CatalogController {
 
     @Get()
     async list(@CurrentPrincipal() principal: Principal.User): Promise<API.Dataset.List.Response> {
-        return { datasets: await this.catalog.list(principal) };
+        return { datasets: await this.catalog.datasets.list(principal) };
     }
 
     @Post()
@@ -31,7 +31,7 @@ export class CatalogController {
         @CurrentPrincipal() principal: Principal.User,
         @Body(new ZodPipe(API.Dataset.Create.Request)) body: API.Dataset.Create.Request,
     ): Promise<API.Dataset.Create.Response> {
-        return { dataset: await this.catalog.createDataset(principal, body) };
+        return { dataset: await this.catalog.datasets.create(principal, body) };
     }
 
     /** A new dataset from a CSV or Parquet file (multipart). Declared before :rid so "upload" isn't read as a RID. */
@@ -50,10 +50,10 @@ export class CatalogController {
     ): Promise<API.Dataset.Upload.Response> {
         const { fields, file } = await readUpload(request, API.Dataset.Upload.Fields);
 
-        const schema = await this.catalog.transaction.upload(principal, rid, fields.mode, file);
+        const schema = await this.catalog.transactions.upload(principal, rid, fields.mode, file);
 
         return {
-            dataset: await this.catalog.get(principal, rid),
+            dataset: await this.catalog.datasets.get(principal, rid),
             schema,
         };
     }
@@ -64,7 +64,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Query(new ZodPipe(API.Dataset.Preview.Query)) query: API.Dataset.Preview.Query,
     ): Promise<API.Dataset.Preview.Response> {
-        return this.catalog.preview(principal, rid, query.limit);
+        return this.catalog.datasets.preview(principal, rid, query.limit);
     }
 
     @Post(':rid/preview')
@@ -74,7 +74,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Body(new ZodPipe(API.Dataset.PreviewWithSchema.Request)) body: API.Dataset.PreviewWithSchema.Request,
     ): Promise<API.Dataset.PreviewWithSchema.Response> {
-        return this.catalog.previewWithSchema(principal, rid, body.schema, body.limit);
+        return this.catalog.datasets.previewWithSchema(principal, rid, body.schema, body.limit);
     }
 
     @Get(':rid/files/preview')
@@ -83,7 +83,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Query(new ZodPipe(API.Dataset.PreviewFile.Query)) query: API.Dataset.PreviewFile.Query,
     ): Promise<API.Dataset.PreviewFile.Response> {
-        return this.catalog.previewFile(principal, rid, query.path, query.limit);
+        return this.catalog.datasets.previewFile(principal, rid, query.path, query.limit);
     }
 
     /** Parquet bytes, not JSON: types survive. The temp file goes once it's sent. */
@@ -94,7 +94,7 @@ export class CatalogController {
         @Query(new ZodPipe(API.Dataset.Sample.Query)) query: API.Dataset.Sample.Query,
         @Res() response: Response,
     ): Promise<void> {
-        const sample = await this.catalog.sample(principal, rid, query.rows);
+        const sample = await this.catalog.datasets.sample(principal, rid, query.rows);
 
         response.setHeader('Content-Type', 'application/vnd.apache.parquet');
         response.setHeader('X-Quarry-Sequence', String(sample.sequence));
@@ -113,12 +113,12 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Body(new ZodPipe(API.Dataset.SetSchema.Request)) body: API.Dataset.SetSchema.Request,
     ): Promise<API.Dataset.SetSchema.Response> {
-        return { sequence: await this.catalog.transaction.setSchema(principal, rid, body.schema) };
+        return { sequence: await this.catalog.transactions.setSchema(principal, rid, body.schema) };
     }
 
     @Get(':rid')
     async get(@CurrentPrincipal() principal: Principal.User, @Param('rid', DatasetRidParam) rid: Dataset.Rid): Promise<API.Dataset.Get.Response> {
-        return { dataset: await this.catalog.get(principal, rid) };
+        return { dataset: await this.catalog.datasets.get(principal, rid) };
     }
 
     /** An app opened the dataset's page: the dataset and its latest view, the open recorded (audit). */
@@ -129,7 +129,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Body(new ZodPipe(API.Dataset.Open.Request)) body: API.Dataset.Open.Request,
     ): Promise<API.Dataset.Open.Response> {
-        return this.catalog.open(principal, rid, body.application);
+        return this.catalog.datasets.open(principal, rid, body.application);
     }
 
     @Get(':rid/transactions/latest')
@@ -137,7 +137,7 @@ export class CatalogController {
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
     ): Promise<API.Dataset.GetLatestTransaction.Response> {
-        return { transaction: await this.catalog.getLatestTransaction(principal, rid) };
+        return { transaction: await this.catalog.datasets.getLatestTransaction(principal, rid) };
     }
 
     @Get(':rid/column-stats')
@@ -145,7 +145,7 @@ export class CatalogController {
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
     ): Promise<API.Dataset.GetColumnStats.Response> {
-        return this.catalog.getColumnStats(principal, rid);
+        return this.catalog.datasets.getColumnStats(principal, rid);
     }
 
     @Get(':rid/view')
@@ -154,6 +154,6 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Query(new ZodPipe(API.Dataset.GetView.Query)) query: API.Dataset.GetView.Query,
     ): Promise<API.Dataset.GetView.Response> {
-        return { view: await this.catalog.view(principal, rid, query.sequence) };
+        return { view: await this.catalog.datasets.view(principal, rid, query.sequence) };
     }
 }

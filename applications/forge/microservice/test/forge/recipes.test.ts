@@ -58,7 +58,7 @@ describe('publishing recipes', () => {
 
         expect(await harness.recipes.forResource.get(user, datasets.b, [MAIN])).toBeNull();
         expect(await harness.recipes.forResource.get(user, datasets.a, [MAIN])).not.toBeNull();
-        await expect(harness.catalog.get(user, datasets.b)).resolves.toMatchObject({ rid: datasets.b });
+        await expect(harness.catalog.datasets.get(user, datasets.b)).resolves.toMatchObject({ rid: datasets.b });
     });
 
     it('an empty publish drops every pointer the producer had on the branch', async () => {

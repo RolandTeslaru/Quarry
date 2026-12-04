@@ -41,15 +41,15 @@ describe('a build of several dependent datasets', () => {
         const runnerA = await harness.getRuntimePrincipal(A.token);
         const runnerB = await harness.getRuntimePrincipal(B.token);
 
-        const [a] = await harness.transactions.openBatch(runnerA, Forge.Recipe.getDatasetOutputs(A.recipe));
-        const [b] = await harness.transactions.openBatch(runnerB, Forge.Recipe.getDatasetOutputs(B.recipe));
+        const [a] = await harness.transactions.openMany(runnerA, Forge.Recipe.getDatasetOutputs(A.recipe));
+        const [b] = await harness.transactions.openMany(runnerB, Forge.Recipe.getDatasetOutputs(B.recipe));
 
-        expect(a).toMatchObject({ datasetRid: datasets.a, type: 'append', incremental: { column: 'updated_at', cursor: null } });
+        expect(a).toMatchObject({ datasetRid: datasets.a, type: 'append', incremental: null });
         expect(a.provenance).toEqual({ type: 'forge-job', buildRid: build.rid, jobRid: jobs.A.rid });
         expect(b).toMatchObject({ datasetRid: datasets.b, type: 'snapshot' });
 
-        await harness.transactions.abortBatch(runnerA, { [datasets.a]: a.rid });
-        await harness.transactions.abortBatch(runnerB, { [datasets.b]: b.rid });
+        await harness.transactions.abortMany(runnerA, { [datasets.a]: a.rid });
+        await harness.transactions.abortMany(runnerB, { [datasets.b]: b.rid });
         await harness.forge.cancelBuild(user, build.rid);
     });
 

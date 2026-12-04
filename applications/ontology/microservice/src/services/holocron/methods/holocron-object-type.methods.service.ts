@@ -208,14 +208,14 @@ export class ObjectTypeMethods {
         const upTo = edits[edits.length - 1].sequence;
 
         const path    = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
-        const dataset = await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, path);
+        const dataset = await this.catalog.datasets.getOrCreateByReference(Holocron.ACCOUNT, path);
 
         const rows = edits.map(edit => ({
             ...edit,
             properties: JSON.stringify(edit.properties),
         }));
 
-        await this.catalog.transaction
+        await this.catalog.transactions
             .begin(Holocron.ACCOUNT, dataset.rid, 'append', { type: 'user-api' })
             .writeFromJsonToParquet(`edits-${upTo}.parquet`, rows)
             .commit();

@@ -36,12 +36,12 @@ export class DatasetsOutputMiddleware extends StdioMiddleware {
 
     public override async start(): Promise<void> {
 
-        const opened = await this.transaction.openBatch(this.principal, this.openings);
+        const opened = await this.transaction.openMany(this.principal, this.openings);
 
         this.transactions = Object.fromEntries(opened.map(transaction => [transaction.datasetRid, transaction.rid]));
 
         this.renewals = setInterval(
-            () => void this.transaction.heartbeatBatch(this.principal, this.transactions),
+            () => void this.transaction.heartbeatMany(this.principal, this.transactions),
             RENEW_INTERVAL_MS,
         );
     }
@@ -82,8 +82,8 @@ export class DatasetsOutputMiddleware extends StdioMiddleware {
         clearInterval(this.renewals);
 
         if ('exitCode' in result && result.exitCode === 0)
-            await this.transaction.commitBatch(this.principal, this.transactions);
+            await this.transaction.commitMany(this.principal, this.transactions);
 
-        await this.transaction.abortBatch(this.principal, this.transactions);
+        await this.transaction.abortMany(this.principal, this.transactions);
     }
 }

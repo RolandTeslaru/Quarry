@@ -187,15 +187,15 @@ export class PipelineService {
         const editsPath  = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
         const mergedPath = Holocron.FS.MergedDataset.getPath(objectType.ontologyRid, objectType.rid, version);
 
-        const edits = await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, editsPath);
+        const edits = await this.catalog.datasets.getOrCreateByReference(Holocron.ACCOUNT, editsPath);
 
         // Forge builds only from inputs with data, and the merge reads the edits from its first run: an empty first version.
         if (edits.lastSequence === 0)
-            await this.catalog.transaction
+            await this.catalog.transactions
                 .begin(Holocron.ACCOUNT, edits.rid, 'append', { type: 'user-api' })
                 .commit();
 
-        const merged = await this.catalog.getOrCreateByReference(Holocron.ACCOUNT, mergedPath);
+        const merged = await this.catalog.datasets.getOrCreateByReference(Holocron.ACCOUNT, mergedPath);
 
         return merged.rid;
     }

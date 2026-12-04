@@ -11,15 +11,16 @@ import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { literal, scan, toColumnType } from '@quarry/integrations/core/duckdb';
-import { DuckDb } from '../catalog/storage/duckdb';
-import { type IncomingFile, assertSameFormat, getReason, requireFormat } from '../catalog/storage/files';
-import { CatalogDB } from '../catalog/catalog.db';
+import { DuckDb } from '../../storage/duckdb';
+import { type IncomingFile, assertSameFormat, getReason, requireFormat } from '../../storage/files';
+import { CatalogDB } from '../../catalog.db';
 import { TransactionRepository } from './transaction.repository';
 import { TransactionWriter } from './transaction-writer';
 import { Write } from './write.decorator';
 
-import ColumnSchema = Catalog.ColumnSchema;
-import Transaction = Catalog.Transaction;
+import DurableEvent  = Catalog.DurableEvent;
+import TabularSchema = Catalog.TabularSchema;
+import Transaction   = Catalog.Transaction;
 
 // Datasets have no other branches yet.
 const BRANCH = Foundations.MAIN_BRANCH;
@@ -37,24 +38,21 @@ type AddedFile = Extract<Transaction.FileChange, { op: 'add' }>;
 
 interface StoredUpload {
     readonly added:  AddedFile;
-    readonly schema: ColumnSchema | null;
+    readonly schema: TabularSchema | null;
 }
 
-/**
- * The dataset write protocol: open → upload under `Dataset.getStoragePrefix` →
- * registerChanges → commit, or abort. Its own module (TransactionModule), beside Catalog;
- * other services inject TransactionService. Every write to the lake is here: a person's
- * upload, a job's files, a schema edit, another application's `writeFrom…`. Reading files
- * is CatalogService's.
- *
- * Writers only ever add files. Nothing here deletes bytes: a `remove` only
- * drops a logical path from the view, and the transaction sweep alone deletes objects.
- *
- * A transaction is always addressed through its dataset (datasetRid, then
- * transactionRid): RLS needs write on that dataset for every step, and
- * @Transactional checks it's live; the repository 404s if the transaction isn't
- * that dataset's.
- */
+// The dataset write protocol: open → upload under `Dataset.getStoragePrefix` →
+// registerChanges → commit, or abort. Reached as CatalogService's `transactions`. Every write
+// to the lake is here: a person's upload, a job's files, a schema edit, another application's
+// `writeFrom…`. Reading files is DatasetService's.
+//
+// Writers only ever add files. Nothing here deletes bytes: a `remove` only
+// drops a logical path from the view, and the transaction sweep alone deletes objects.
+//
+// A transaction is always addressed through its dataset (datasetRid, then
+// transactionRid): RLS needs write on that dataset for every step, and
+// @Transactional checks it's live; the repository 404s if the transaction isn't
+// that dataset's.
 @Injectable()
 export class TransactionService {
 
@@ -63,32 +61,32 @@ export class TransactionService {
         private readonly repository: TransactionRepository,
         private readonly lake:       Lake,
         private readonly duckdb:     DuckDb,
-        @InjectDurableEvent(Catalog.DurableEvent.DatasetUpdated)
-        private readonly durableDatasetUpdatedEvent: DurableEventHandle<typeof Catalog.DurableEvent.DatasetUpdated>,
+        @InjectDurableEvent(DurableEvent.DatasetUpdated)
+        private readonly durableDatasetUpdatedEvent: DurableEventHandle<typeof DurableEvent.DatasetUpdated>,
     ) {}
 
-    /**
-     * A transaction written as one chain, run by its commit():
-     * `begin(principal, rid, 'append', provenance).writeFromJsonToParquet(…).commit()`.
-     */
-    begin(
+    // A transaction written as one chain, run by its commit():
+    // `begin(principal, rid, 'append', provenance).writeFromJsonToParquet(…).commit()`.
+    public begin(
         principal:  Principal,
         datasetRid: Dataset.Rid,
-        type:       Catalog.Transaction.Type,
-        provenance: Catalog.Transaction.Provenance,
+        type:       Transaction.Type,
+        provenance: Transaction.Provenance,
     ): TransactionWriter {
         return new TransactionWriter(this, principal, datasetRid, type, provenance);
     }
 
-    async open(
+
+
+    public async open(
         principal:  Principal,
         datasetRid: Dataset.Rid,
-        type:       Catalog.Transaction.Type,
-        provenance: Catalog.Transaction.Provenance,
+        type:       Transaction.Type,
+        provenance: Transaction.Provenance,
         branch = Foundations.MAIN_BRANCH,
-    ): Promise<Catalog.Transaction> {
+    ): Promise<Transaction> {
         const row = await this.repository.open(principal, datasetRid, {
-            rid:        Catalog.Transaction.createRid(),
+            rid:        Transaction.createRid(),
             branch,
             type,
             provenance,
@@ -97,60 +95,64 @@ export class TransactionService {
         return CatalogDB.Transaction.toDomain(row);
     }
 
-    /**
-     * One leased transaction on each dataset, in one database transaction: all open, or none (a dataset already
-     * being written is a 409). Its writer renews them (`heartbeatBatch`) until it commits or aborts them. Their
-     * provenance is the opener's token's — a Forge job's — or else a person's, through this API.
-     */
-    public async openBatch(
+
+
+    // One leased transaction on each dataset, in one database transaction: all open, or none (a dataset already
+    // being written is a 409). Its writer renews them (`heartbeatMany`) until it commits or aborts them. Their
+    // provenance is the opener's token's — a Forge job's — or else a person's, through this API.
+    public async openMany(
         principal: Principal.User,
-        openings:  Record<Dataset.Rid, Catalog.Transaction.Opening>,
+        openings:  Record<Dataset.Rid, Transaction.Opening>,
         branch = Foundations.MAIN_BRANCH,
-    ): Promise<Catalog.Transaction[]> {
+    ): Promise<Transaction[]> {
 
         const provenance = principal.provenance ?? { type: 'user-api' };
 
-        const rows = await this.repository.openBatch(
-            principal, 
-            branch, 
-            Object.entries(openings).map(([datasetRid, opening]) => ({
-                rid:               Catalog.Transaction.createRid(),
-                datasetRid:        datasetRid as Dataset.Rid,
-                type:              opening.type,
-                provenance,
-                incrementalColumn: opening.type === 'append' ? opening.incrementalColumn : null,
-            }))
-        )
+        const values = Object.entries(openings).map(([datasetRid, opening]) => ({
+            rid:               Transaction.createRid(),
+            datasetRid:        datasetRid as Dataset.Rid,
+            type:              opening.type,
+            provenance,
+            incrementalColumn: opening.type === 'snapshot'
+                ? opening.incrementalColumn ?? null
+                : null,
+        }));
+
+        const rows = await this.repository.openMany(principal, branch, values);
 
         return rows.map(CatalogDB.Transaction.toDomain);
     }
 
 
 
-    /** Renews their leases, all or none: 409 once one has lapsed or finished. */
-    public async heartbeatBatch(principal: Principal, transactions: Record<Dataset.Rid, Catalog.Transaction.Rid>): Promise<void> {
-        await this.repository.heartbeatBatch(principal, this.getAddresses(transactions));
+    public async heartbeatMany(
+        principal:    Principal,
+        transactions: Record<Dataset.Rid, Transaction.Rid>,
+    ): Promise<void> {
+        await this.repository.heartbeatMany(principal, this.getAddresses(transactions));
     }
 
-    /** Adds stored files to the transaction (or removes logical paths from the view). */
-    async registerChanges(
+
+
+    // Adds stored files to the transaction (or removes logical paths from the view).
+    public async registerChanges(
         principal:      Principal,
         datasetRid:     Dataset.Rid,
-        transactionRid: Catalog.Transaction.Rid,
-        changes:        Catalog.Transaction.FileChange[],
+        transactionRid: Transaction.Rid,
+        changes:        Transaction.FileChange[],
     ): Promise<void> {
         await this.repository.registerChanges(principal, datasetRid, transactionRid, changes);
     }
 
-    /**
-     * Writes these values into an open transaction as one JSON Lines file (`filename`, a .jsonl name), one value per
-     * line: a raw file with no schema, which a transform reads with files().
-     */
+
+
+    // Writes these values into an open transaction as one JSON Lines file (`filename`, a .jsonl name), one value per
+    // line: a raw file with no schema, which a transform reads with files().
     @Write()
-    async writeFromJson(
+    public async writeFromJson(
         principal:      Principal,
         datasetRid:     Dataset.Rid,
-        transactionRid: Catalog.Transaction.Rid,
+        transactionRid: Transaction.Rid,
         filename:       string,
         values:         unknown[],
     ): Promise<void> {
@@ -170,16 +172,16 @@ export class TransactionService {
         }]);
     }
 
-    /**
-     * Writes these values into an open transaction as one Parquet file (`filename`, a .parquet name), its columns
-     * inferred from the values by DuckDB. An object inside a value becomes a struct with every key any value has, so
-     * a missing key reads as null: pass one whose missing keys matter (an edit's properties) as a JSON string.
-     */
+
+
+    // Writes these values into an open transaction as one Parquet file (`filename`, a .parquet name), its columns
+    // inferred from the values by DuckDB. An object inside a value becomes a struct with every key any value has, so
+    // a missing key reads as null: pass one whose missing keys matter (an edit's properties) as a JSON string.
     @Write()
-    async writeFromJsonToParquet(
+    public async writeFromJsonToParquet(
         principal:      Principal,
         datasetRid:     Dataset.Rid,
-        transactionRid: Catalog.Transaction.Rid,
+        transactionRid: Transaction.Rid,
         filename:       string,
         values:         unknown[],
     ): Promise<void> {
@@ -190,11 +192,12 @@ export class TransactionService {
 
         try {
             // JSON Lines on disk, converted to Parquet beside it, then stored and described.
-            await fs.writeFile(json, values.map(value => JSON.stringify(value)).join('\n'));
+            const lines = values.map(value => JSON.stringify(value)).join('\n');
+            const query = `COPY (SELECT * FROM read_json(${literal(json)}, format = 'newline_delimited')) `
+                        + `TO ${literal(file)} (FORMAT parquet)`;
 
-            await this.duckdb.with(connection => connection.run(
-                `COPY (SELECT * FROM read_json(${literal(json)}, format = 'newline_delimited')) TO ${literal(file)} (FORMAT parquet)`,
-            ));
+            await fs.writeFile(json, lines);
+            await this.duckdb.with(connection => connection.run(query));
 
             const stored = await this.lake.upload(key, createReadStream(file), CONTENT_TYPES.parquet);
 
@@ -205,6 +208,8 @@ export class TransactionService {
             await fs.rm(file, { force: true });
         }
     }
+
+
 
     // Files in, rows out (Foundry's model): an uploaded file is stored exactly as it came, in one transaction, and the
     // dataset's schema says how to read it. In order:
@@ -223,7 +228,7 @@ export class TransactionService {
         datasetRid: Dataset.Rid,
         mode:       'snapshot' | 'append',
         file:       IncomingFile,
-    ): Promise<ColumnSchema | null> {
+    ): Promise<TabularSchema | null> {
 
         const filename = requireFormat(file);
 
@@ -238,7 +243,8 @@ export class TransactionService {
         }
 
         try {
-            const { added, schema: inferred } = await this.storeUpload(datasetRid, transaction.rid, filename, file.stream);
+            const stored = await this.storeUpload(datasetRid, transaction.rid, filename, file.stream);
+            const { added, schema: inferred } = stored;
 
             if (mode === 'append')
                 return await this.append(principal, datasetRid, transaction.rid, added, inferred);
@@ -274,7 +280,7 @@ export class TransactionService {
 
 
     // A file a job uploaded: its footer gives its columns and rows, and proves it's Parquet.
-    async registerFile(
+    public async registerFile(
         principal:      Principal,
         datasetRid:     Dataset.Rid,
         transactionRid: Transaction.Rid,
@@ -303,7 +309,11 @@ export class TransactionService {
 
 
     // A transaction with no file changes. Reading the first rows proves the new types parse before it commits.
-    public async setSchema(principal: Principal, datasetRid: Dataset.Rid, schema: ColumnSchema): Promise<Dataset.Sequence> {
+    public async setSchema(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        schema:     TabularSchema,
+    ): Promise<Dataset.Sequence> {
 
         const view = await this.resolveView(principal, datasetRid, BRANCH);
 
@@ -312,7 +322,7 @@ export class TransactionService {
 
         assertSameFormat(view, schema);
 
-        const urls  = this.getFileUrls(view);
+        const urls  = view.files.map((file) => this.lake.url(file.key));
         const table = scan(schema, urls);
         const query = `SELECT * FROM ${table} LIMIT ${SCHEMA_CHECK_ROWS}`;
 
@@ -339,20 +349,24 @@ export class TransactionService {
 
 
 
-    /**
-     * 404 unless the transaction is this dataset's, 409 unless it's still open: a file is only ever uploaded into an
-     * open one, never over a version's.
-     */
-    async assertOpen(principal: Principal, datasetRid: Dataset.Rid, transactionRid: Catalog.Transaction.Rid): Promise<void> {
+    // 404 unless the transaction is this dataset's, 409 unless it's still open: a file is only ever uploaded into an
+    // open one, never over a version's.
+    public async assertOpen(
+        principal:      Principal,
+        datasetRid:     Dataset.Rid,
+        transactionRid: Transaction.Rid,
+    ): Promise<void> {
         await this.repository.assertOpen(principal, datasetRid, transactionRid);
     }
 
-    async commit(
+
+
+    public async commit(
         principal:      Principal,
         datasetRid:     Dataset.Rid,
-        transactionRid: Catalog.Transaction.Rid,
-        schema:         Catalog.ColumnSchema | null,
-    ): Promise<Catalog.Transaction> {
+        transactionRid: Transaction.Rid,
+        schema:         TabularSchema | null,
+    ): Promise<Transaction> {
         const committed = await this.repository.commit(principal, datasetRid, transactionRid, schema);
 
         await this.durableDatasetUpdatedEvent.relay();
@@ -360,85 +374,135 @@ export class TransactionService {
         return committed;
     }
 
-    /** Commits with the schema its files staged (registerFile, writeFromJsonToParquet): none, for raw files. */
-    async commitStaged(principal: Principal, datasetRid: Dataset.Rid, transactionRid: Catalog.Transaction.Rid): Promise<Catalog.Transaction> {
-        const committed = await this.repository.commitStaged(principal, datasetRid, transactionRid);
+
+
+    // Commits with the schema its files staged (registerFile, writeFromJsonToParquet): none, for raw files.
+    public async commitStaged(
+        principal:      Principal,
+        datasetRid:     Dataset.Rid,
+        transactionRid: Transaction.Rid,
+    ): Promise<Transaction> {
+        const committed = await this.repository.commit(principal, datasetRid, transactionRid);
 
         await this.durableDatasetUpdatedEvent.relay();
 
         return committed;
     }
 
-    /** Commits these open transactions in one database transaction, each with the schema staged on it and, if incremental, how far it got. */
-    public async commitBatch(
+
+
+    public async commitMany(
         principal:          Principal,
-        transactions:       Record<Dataset.Rid, Catalog.Transaction.Rid>,
-        incrementalCursors: Catalog.Transaction.Incremental.Cursors = {},
+        transactions:       Record<Dataset.Rid, Transaction.Rid>,
+        incrementalCursors: Record<Dataset.Rid, string | null> = {},
     ): Promise<void> {
 
-        const committing = [];
+        const committing = this.getAddresses(transactions).map((address) => ({
+            ...address,
+            cursor: incrementalCursors[address.datasetRid],
+        }));
 
-        for (const address of this.getAddresses(transactions))
-            committing.push({ ...address, incrementalCursor: incrementalCursors[address.datasetRid] });
-
-        await this.repository.commitBatch(principal, committing);
+        await this.repository.commitMany(principal, committing);
         await this.durableDatasetUpdatedEvent.relay();
     }
 
-    /** How far each dataset's incremental writer got: its cursor. */
-    async getIncrementalCursors(principal: Principal, datasetRids: Dataset.Rid[], branch = Foundations.MAIN_BRANCH): Promise<Catalog.Transaction.Incremental.Cursors> {
-        return this.repository.getIncrementalCursors(principal, datasetRids, branch);
+
+
+    public async getIncrementalCursor(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        column:     string,
+        branch = Foundations.MAIN_BRANCH,
+    ): Promise<string | null> {
+        return this.repository.getIncrementalCursor(principal, datasetRid, column, branch);
     }
 
-    /** Each dataset's newest committed transaction: its current version, and what wrote it. Null if it has none. */
-    async getLatestMany(principal: Principal, datasetRids: Dataset.Rid[], branch = Foundations.MAIN_BRANCH): Promise<Record<Dataset.Rid, Catalog.Transaction | null>> {
+
+
+    public async getIncrementalCursors(
+        principal: Principal,
+        columns:   Record<Dataset.Rid, string>,
+        branch = Foundations.MAIN_BRANCH,
+    ): Promise<Record<Dataset.Rid, string | null>> {
+
+        const datasets = Object.entries(columns).map(([datasetRid, column]) => ({
+            datasetRid: datasetRid as Dataset.Rid,
+            column,
+        }));
+
+        return this.repository.getIncrementalCursors(principal, datasets, branch);
+    }
+
+
+
+    public async getLatestMany(
+        principal:   Principal,
+        datasetRids: Dataset.Rid[],
+        branch = Foundations.MAIN_BRANCH,
+    ): Promise<Record<Dataset.Rid, Transaction | null>> {
         return this.repository.getLatestMany(principal, datasetRids, branch);
     }
 
-    /** Each dataset's current schema, as its view reads it. Null with nothing committed, for raw files, for a trashed dataset, or one the caller can't read. */
-    async getSchemas(principal: Principal, datasetRids: Dataset.Rid[], branch = Foundations.MAIN_BRANCH): Promise<Record<Dataset.Rid, Catalog.ColumnSchema | null>> {
+
+
+    public async getSchemas(
+        principal:   Principal,
+        datasetRids: Dataset.Rid[],
+        branch = Foundations.MAIN_BRANCH,
+    ): Promise<Record<Dataset.Rid, TabularSchema | null>> {
         return this.repository.getSchemas(principal, datasetRids, branch);
     }
 
-    /** Aborts the open ones among these, in one database transaction; finished ones are skipped, so it's safe to repeat. */
-    public async abortBatch(principal: Principal, transactions: Record<Dataset.Rid, Catalog.Transaction.Rid>): Promise<void> {
-        await this.repository.abortBatch(principal, this.getAddresses(transactions));
+
+
+    public async abortMany(principal: Principal, transactions: Record<Dataset.Rid, Transaction.Rid>): Promise<void> {
+        await this.repository.abortMany(principal, this.getAddresses(transactions));
     }
 
-    /** Works on a trashed dataset — aborting is how a writer cleans up after one. */
-    async abort(principal: Principal, datasetRid: Dataset.Rid, transactionRid: Catalog.Transaction.Rid): Promise<void> {
+
+
+    public async abort(principal: Principal, datasetRid: Dataset.Rid, transactionRid: Transaction.Rid): Promise<void> {
         await this.repository.abort(principal, datasetRid, transactionRid);
     }
 
-    /**
-     * The file set at `sequence` (default: the branch's head). Not gated: a user reads a view through
-     * `catalog.view`, which is; the callers here have checked already.
-     */
-    async resolveView(principal: Principal, datasetRid: Dataset.Rid, branch: Foundations.Branch, sequence?: Dataset.Sequence): Promise<Dataset.View> {
+
+
+    // Not gated: a user reads a view through `catalog.datasets.view`, which is; the callers here have checked already.
+    public async resolveView(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        branch:     Foundations.Branch,
+        sequence?:  Dataset.Sequence,
+    ): Promise<Dataset.View> {
         return this.repository.resolveView(principal, datasetRid, branch, sequence);
     }
 
-    /** Aborts transactions left open longer than `hours`; returns their RIDs. */
-    async abortStale(principal: Principal.Service, hours: number): Promise<Catalog.Transaction.Rid[]> {
+
+
+    public async abortStale(principal: Principal.Service, hours: number): Promise<Transaction.Rid[]> {
         return this.repository.abortStale(principal, hours);
     }
 
-    /** Transactions aborted within the last `days` — their storage prefixes are swept (idempotently). */
-    async getRecentlyAborted(principal: Principal.Service, days: number): Promise<Pick<CatalogDB.Transaction.Row, 'rid' | 'dataset_rid'>[]> {
-        return this.repository.recentlyAborted(principal, days);
+
+
+    public async getRecentlyAborted(
+        principal: Principal.Service,
+        days:      number,
+    ): Promise<Pick<CatalogDB.Transaction.Row, 'rid' | 'dataset_rid'>[]> {
+        return this.repository.getRecentlyAborted(principal, days);
     }
 
 
 
     // Addressed by dataset, as callers hold them; the repository matches each transaction with its dataset.
-    private getAddresses(transactions: Record<Dataset.Rid, Catalog.Transaction.Rid>): { datasetRid: Dataset.Rid; rid: Catalog.Transaction.Rid }[] {
+    private getAddresses(
+        transactions: Record<Dataset.Rid, Transaction.Rid>,
+    ): { datasetRid: Dataset.Rid; rid: Transaction.Rid }[] {
 
-        const addresses = [];
-
-        for (const [datasetRid, rid] of Object.entries(transactions))
-            addresses.push({ datasetRid: datasetRid as Dataset.Rid, rid });
-
-        return addresses;
+        return Object.entries(transactions).map(([datasetRid, rid]) => ({
+            datasetRid: datasetRid as Dataset.Rid,
+            rid,
+        }));
     }
 
 
@@ -502,8 +566,8 @@ export class TransactionService {
         datasetRid:     Dataset.Rid,
         transactionRid: Transaction.Rid,
         added:          AddedFile,
-        schema:         ColumnSchema | null,
-    ): Promise<ColumnSchema | null> {
+        schema:         TabularSchema | null,
+    ): Promise<TabularSchema | null> {
 
         await this.registerChanges(principal, datasetRid, transactionRid, [added]);
         await this.commit(principal, datasetRid, transactionRid, schema);
@@ -520,14 +584,15 @@ export class TransactionService {
         datasetRid:     Dataset.Rid,
         transactionRid: Transaction.Rid,
         added:          AddedFile,
-        schema:         ColumnSchema | null,
-    ): Promise<ColumnSchema | null> {
+        schema:         TabularSchema | null,
+    ): Promise<TabularSchema | null> {
 
         const current = await this.resolveView(principal, datasetRid, BRANCH);
         const { logicalPath, format } = added;
 
         if (current.files.some((existing) => existing.logicalPath === logicalPath)) {
-            const message = `The dataset already has a file named ${logicalPath} — upload as a snapshot to replace its files`;
+            const message = `The dataset already has a file named ${logicalPath} — `
+                          + 'upload as a snapshot to replace its files';
 
             throw new ConflictException(message);
         }
@@ -536,7 +601,8 @@ export class TransactionService {
             return this.snapshot(principal, datasetRid, transactionRid, added, schema);
 
         if (current.files.some((existing) => existing.format !== format)) {
-            const message = `${logicalPath} is ${format}, the dataset's files are ${current.files[0]!.format} — upload it as a snapshot to replace them`;
+            const message = `${logicalPath} is ${format}, the dataset's files are ${current.files[0]!.format} — `
+                          + 'upload it as a snapshot to replace them';
 
             throw new BadRequestException(message);
         }
@@ -550,7 +616,8 @@ export class TransactionService {
         }
 
         if (!sameShape(current.schema, schema)) {
-            const message = `${logicalPath} doesn't match the dataset's columns or format — upload it as a snapshot to replace the schema`;
+            const message = `${logicalPath} doesn't match the dataset's columns or format — `
+                          + 'upload it as a snapshot to replace the schema';
 
             throw new BadRequestException(message);
         }
@@ -576,15 +643,8 @@ export class TransactionService {
 
 
 
-    // A version's files, as DuckDB reads them: setSchema checks the new types against them.
-    private getFileUrls(view: Dataset.View): string[] {
-        return view.files.map((file) => this.lake.url(file.key));
-    }
-
-
-
     // A CSV's dialect and columns, as DuckDB sniffs them.
-    private sniffCsv(key: Storage.File.Key): Promise<ColumnSchema> {
+    private sniffCsv(key: Storage.File.Key): Promise<TabularSchema> {
 
         const location = this.lake.url(key);
         const query    = `SELECT Delimiter, Quote, Escape, HasHeader, Columns FROM sniff_csv(${literal(location)})`;
@@ -594,15 +654,13 @@ export class TransactionService {
             const result  = await connection.runAndReadAll(query);
             const sniffed = result.getRowObjectsJS()[0]!;
 
-            const columns: ColumnSchema.Column[] = [];
+            const sniffedColumns = sniffed.Columns as { name: string; type: string }[];
 
-            for (const column of sniffed.Columns as { name: string; type: string }[]) {
-                columns.push({
-                    name:     column.name,
-                    type:     toColumnType(column.type),
-                    nullable: true,
-                });
-            }
+            const columns: TabularSchema.Column[] = sniffedColumns.map((column) => ({
+                name:     column.name,
+                type:     toColumnType(column.type),
+                nullable: true,
+            }));
 
             return {
                 columns,
@@ -630,8 +688,9 @@ function character(value: unknown): string {
 }
 
 
-// Same format, same column names in the same order. Types may differ: appended files are read with the dataset's schema.
-function sameShape(dataset: ColumnSchema, file: ColumnSchema): boolean {
+// Same format, same column names in the same order. Types may differ: appended files are read with the dataset's
+// schema.
+function sameShape(dataset: TabularSchema, file: TabularSchema): boolean {
 
     if (dataset.reader.format !== file.reader.format)
         return false;

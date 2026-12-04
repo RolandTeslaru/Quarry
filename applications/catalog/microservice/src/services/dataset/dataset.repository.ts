@@ -6,16 +6,14 @@ import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-
 import { isLive } from '@quarry/platform-kernel/db/liveness';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
-import { CatalogDB } from './catalog.db';
-import { TransactionService } from '../transaction/transaction.service';
+import { CatalogDB } from '../../catalog.db';
 
 @Injectable()
 export class DatasetRepository extends Repository(CatalogDB.database) {
 
     constructor(
-        readonly resources:            ResourceRepository,          // @EnsureResource's
-        private readonly transactions: TransactionService,
-        private readonly audit:        AuditRepository,
+        readonly resources:     ResourceRepository,          // @EnsureResource's
+        private readonly audit: AuditRepository,
     ) {
         super();
     }
@@ -65,22 +63,19 @@ export class DatasetRepository extends Repository(CatalogDB.database) {
     }
 
     /**
-     * An app opening the dataset's page: the dataset, its latest view on `main`,
-     * and the audit `open` — one transaction, so a page is never shown
+     * An app opening the dataset's page: the dataset and the audit `open`, in one transaction, so it's never read
      * unrecorded. Null: not there, or not the user's to see (nothing recorded).
      */
     @Transactional('user')
-    async open(principal: Principal.User, rid: Dataset.Rid, application: Platform.Application.Id): Promise<{ dataset: Dataset; view: Dataset.View } | null> {
+    async open(principal: Principal.User, rid: Dataset.Rid, application: Platform.Application.Id): Promise<Dataset | null> {
         const dataset = await this.get(principal, rid);              // joins this transaction
 
         if (!dataset)
             return null;
 
-        const view = await this.transactions.resolveView(principal, rid, Foundations.MAIN_BRANCH);      // joins this transaction
-
         await this.audit.recordOpen(principal, { rid, type: 'dataset', application });   // joins this transaction
 
-        return { dataset, view };
+        return dataset;
     }
 
     /** Every live dataset the user can discover (RLS), across projects. */

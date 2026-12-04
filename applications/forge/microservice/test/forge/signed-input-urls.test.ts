@@ -55,7 +55,7 @@ describe('a job reading its inputs', () => {
     it("hands the token a signed pass for each of the pinned version's files", async () => {
         const { datasets, claimed, principal } = await claimedJob();
 
-        const input = await harness.catalog.getSignedReadUrls(principal, datasets.raw, claimed.job.inputs![datasets.raw]);
+        const input = await harness.catalog.datasets.getSignedReadUrls(principal, datasets.raw, claimed.job.inputs![datasets.raw]);
 
         expect(Object.keys(claimed.job.inputs!)).toEqual([datasets.raw]);
         expect(input).toMatchObject({ sequence: 1, files: [{ bytes: 4 }] });             // the harness's one-row CSV
@@ -65,7 +65,7 @@ describe('a job reading its inputs', () => {
     it('refuses the token a dataset outside its scope, though its user may read it: 404', async () => {
         const { datasets, principal } = await claimedJob();
 
-        await expect(harness.catalog.getSignedReadUrls(principal, datasets.other, Dataset.Sequence.parse(1)))
+        await expect(harness.catalog.datasets.getSignedReadUrls(principal, datasets.other, Dataset.Sequence.parse(1)))
             .rejects.toMatchObject({ status: 404 });
     });
 });

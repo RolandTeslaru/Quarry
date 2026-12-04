@@ -31,7 +31,7 @@ export class DuckDb implements OnModuleDestroy {
     }
 
     /** A Parquet file's columns and row count, from its footer. */
-    async describeParquet(url: string): Promise<{ schema: Catalog.ColumnSchema; rowCount: number }> {
+    async describeParquet(url: string): Promise<{ schema: Catalog.TabularSchema; rowCount: number }> {
 
         const location = literal(url);
 
@@ -40,7 +40,7 @@ export class DuckDb implements OnModuleDestroy {
             const describing = await connection.runAndReadAll(`DESCRIBE SELECT * FROM read_parquet(${location})`);
             const counting   = await connection.runAndReadAll(`SELECT count(*) AS n FROM read_parquet(${location})`);
 
-            const columns: Catalog.ColumnSchema.Column[] = [];
+            const columns: Catalog.TabularSchema.Column[] = [];
 
             for (const row of describing.getRowObjectsJS()) {
                 columns.push({

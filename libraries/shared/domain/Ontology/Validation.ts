@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { ColumnSchema } from "../Catalog/ColumnSchema"
+import type { TabularSchema } from "../Catalog/TabularSchema"
 import { Foundations } from "../Foundations"
 import type { ActionType as ActionTypeD } from "./ActionType"
 import { LinkType as LinkTypeD } from "./LinkType"
@@ -19,7 +19,7 @@ export namespace Validation {
     export type  MappingHealth = z.infer<typeof MappingHealth>
 
     /** Whether a column of this type can back a property of that type. Exact matches only, for now: a `decimal` property takes any `decimal(p,s)`. */
-    export function isCompatible(type: Property.Type, columnType: ColumnSchema.Type): boolean {
+    export function isCompatible(type: Property.Type, columnType: TabularSchema.Type): boolean {
         if (type === "decimal")
             return columnType.startsWith("decimal(")
 
@@ -27,7 +27,7 @@ export namespace Validation {
     }
 
     /** A column of a dataset's schema read as a property of this type. No schema (no data, raw files, no access) reads as missing. */
-    export function getColumnHealth(type: Property.Type, column: string, schema: ColumnSchema | null): MappingHealth {
+    export function getColumnHealth(type: Property.Type, column: string, schema: TabularSchema | null): MappingHealth {
         if (!schema)
             return "missing-column"
 
@@ -44,7 +44,7 @@ export namespace Validation {
         export const MappingHealth = z.record(Property.ApiName, Validation.MappingHealth)
         export type  MappingHealth = z.infer<typeof MappingHealth>
 
-        export function getMappingHealth(objectType: Pick<ObjectTypeD, "properties">, schema: ColumnSchema | null): MappingHealth {
+        export function getMappingHealth(objectType: Pick<ObjectTypeD, "properties">, schema: TabularSchema | null): MappingHealth {
             const health: MappingHealth = {}
 
             for (const [apiName, property] of Foundations.getEntries(objectType.properties))
@@ -57,7 +57,7 @@ export namespace Validation {
          * Why a definition can't be saved against its backing dataset's schema, one sentence each; none if it
          * can. The data itself (a unique, non-null primary key) is the indexer's business.
          */
-        export function validate(definition: Pick<ObjectTypeD, "primaryKey" | "titleProperty" | "properties">, schema: ColumnSchema | null): string[] {
+        export function validate(definition: Pick<ObjectTypeD, "primaryKey" | "titleProperty" | "properties">, schema: TabularSchema | null): string[] {
             const problems: string[] = []
 
             if (!schema)
@@ -101,7 +101,7 @@ export namespace Validation {
         /** What a link type is checked against: the object types it names that the reader can see, and its join dataset's schema. */
         export interface Context {
             objectTypes:       Record<ObjectTypeD.Rid, ObjectTypeD>
-            joinDatasetSchema: ColumnSchema | null
+            joinDatasetSchema: TabularSchema | null
         }
 
         /** What backs the link, checked against the object types and dataset it names now. One that's missing reads as missing. */

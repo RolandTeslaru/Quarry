@@ -149,7 +149,7 @@ export class LinkTypeService {
         let joinDatasetSchema: Ontology.Validation.LinkType.Context['joinDatasetSchema'] = null;
 
         if (definition.backing.kind === 'dataset') {
-            const schemas = await this.catalog.getSchemas(principal, [definition.backing.datasetRid]);
+            const schemas = await this.catalog.datasets.getSchemas(principal, [definition.backing.datasetRid]);
 
             joinDatasetSchema = schemas[definition.backing.datasetRid];
         }

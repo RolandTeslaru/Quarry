@@ -3,7 +3,7 @@ import { Catalog, Dataset, Forge } from '@quarry/shared/domain';
 import { literal } from '@quarry/integrations/core/duckdb';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
-import { DuckDb } from '@quarry/catalog-microservice/catalog/storage/duckdb';
+import { DuckDb } from '@quarry/catalog-microservice/storage/duckdb';
 import { ForgeHarness } from '../support/forge-fixtures';
 
 /**
@@ -38,7 +38,7 @@ describe('output files', () => {
         const { job, recipe, token } = (await harness.forge.claimJob(Object.values(jobs)[0].rid, 1))!;
 
         const principal = await harness.getRuntimePrincipal(token);
-        const [opened]  = await harness.transactions.openBatch(principal, Forge.Recipe.getDatasetOutputs(recipe));
+        const [opened]  = await harness.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
         const transactionRid = opened.rid;
 
         return { datasets, job, principal, transactionRid };
@@ -71,7 +71,7 @@ describe('output files', () => {
     it("refuses a transaction that isn't open any more: 409", async () => {
         const { datasets, principal, transactionRid } = await runningJob();
 
-        await harness.transactions.abortBatch(principal, { [datasets.out]: transactionRid });
+        await harness.transactions.abortMany(principal, { [datasets.out]: transactionRid });
 
         await expect(harness.transactions.getSignedWriteUrl(principal, datasets.out, transactionRid, 'part-0.parquet'))
             .rejects.toMatchObject({ status: 409 });
@@ -85,7 +85,7 @@ describe('output files', () => {
         await harness.transactions.registerFile(principal, datasets.out, transactionRid, 'part-0.parquet', 100);
         await harness.transactions.registerFile(principal, datasets.out, transactionRid, 'part-1.parquet', 100);
 
-        await harness.transactions.commitBatch(principal, { [datasets.out]: transactionRid });
+        await harness.transactions.commitMany(principal, { [datasets.out]: transactionRid });
         await harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null });
 
         const view = await harness.view(admin, datasets.out);

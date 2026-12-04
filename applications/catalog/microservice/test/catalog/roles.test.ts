@@ -50,7 +50,7 @@ describe("Catalog's database roles", () => {
     describe('as a user (catalog_user)', () => {
 
         it('creates datasets and folders in the Library', async () => {
-            const { rid } = await harness.catalog.createDataset(user, { parentRid: projectRid, name: 'orders', description: null });
+            const { rid } = await harness.catalog.datasets.create(user, { parentRid: projectRid, name: 'orders', description: null });
             const folder = await harness.library.createFolder(user, { parentRid: projectRid, name: 'raw', description: null });
 
             expect(rid).toMatch(/\.dataset\./);
@@ -74,7 +74,7 @@ describe("Catalog's database roles", () => {
         });
 
         it('trashes its own datasets', async () => {
-            const { rid } = await harness.catalog.createDataset(user, { parentRid: projectRid, name: 'scratch', description: null });
+            const { rid } = await harness.catalog.datasets.create(user, { parentRid: projectRid, name: 'scratch', description: null });
 
             await harness.library.trash(user, rid);
 

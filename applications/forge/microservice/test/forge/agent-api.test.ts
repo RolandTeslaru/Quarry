@@ -93,14 +93,14 @@ describe('claiming, heartbeating and finishing a job', () => {
         expect(await harness.openTransactions(datasetRid)).toBe(0);
 
         const principal = await harness.getRuntimePrincipal(token);
-        const [opened]  = await harness.transactions.openBatch(principal, Forge.Recipe.getDatasetOutputs(recipe));
+        const [opened]  = await harness.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
 
         expect(opened.provenance).toEqual({ type: 'forge-job', buildRid: job.buildRid, jobRid: job.rid });
 
-        await harness.transactions.commitBatch(principal, { [datasetRid]: opened.rid });
+        await harness.transactions.commitMany(principal, { [datasetRid]: opened.rid });
         await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
 
-        expect((await harness.catalog.get(user, datasetRid)).lastSequence).toBe(1);
+        expect((await harness.catalog.datasets.get(user, datasetRid)).lastSequence).toBe(1);
     });
 
     it("refuses the runtime its outputs while one is still being written by an upload: 409, and none of them opened", async () => {
@@ -111,11 +111,11 @@ describe('claiming, heartbeating and finishing a job', () => {
         const { jobs } = await harness.build(user, [datasets.free]);
         const [job] = Object.values(jobs);
 
-        await harness.transactions.openBatch(user, { [datasets.busy]: { type: 'append', incrementalColumn: null } });
+        await harness.transactions.openMany(user, { [datasets.busy]: { type: 'append' } });
 
         const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
         const principal = await harness.getRuntimePrincipal(token);
-        const opening   = harness.transactions.openBatch(principal, Forge.Recipe.getDatasetOutputs(recipe));
+        const opening   = harness.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
 
         await expect(opening).rejects.toMatchObject({ status: 409 });
         expect(await harness.openTransactions(datasets.free)).toBe(0);
