@@ -5,15 +5,18 @@ import { Repository, Transactional } from '@quarry/platform-kernel/db/repository
 import { json } from '@quarry/platform-kernel/db/table';
 import { DataConnectionDB } from '../../data-connection.db';
 
+import Source = DataConnection.Source;
+import Sync   = DataConnection.Sync;
+
 /** data_connection.sync. */
 @Injectable()
 export class SyncRepository extends Repository(DataConnectionDB.database) {
     /** Source and output dataset are top-level, so @Transactional checks both are live. */
     @Transactional()
-    async create(principal: Principal, sourceRid: DataConnection.Source.Rid, outputDatasetRid: Dataset.Rid, values: {
-        rid:      DataConnection.Sync.Rid;
+    async create(principal: Principal, sourceRid: Source.Rid, outputDatasetRid: Dataset.Rid, values: {
+        rid:      Sync.Rid;
         name:     string;
-        config:   DataConnection.Sync.Config;            // already validated against the integration's sync Config
+        config:   Sync.Config;            // already validated against the integration's sync Config
         schedule: string | null;
     }): Promise<DataConnectionDB.Sync.Row> {
         return this.trx
@@ -32,7 +35,7 @@ export class SyncRepository extends Repository(DataConnectionDB.database) {
     }
 
     @Transactional()
-    async get(principal: Principal, rid: DataConnection.Sync.Rid): Promise<DataConnectionDB.Sync.Row | null> {
+    async get(principal: Principal, rid: Sync.Rid): Promise<DataConnectionDB.Sync.Row | null> {
         const row = await this.trx
             .selectFrom('data_connection.sync')
             .selectAll()
@@ -43,7 +46,7 @@ export class SyncRepository extends Repository(DataConnectionDB.database) {
     }
 
     @Transactional()
-    async listForSource(principal: Principal, sourceRid: DataConnection.Source.Rid): Promise<DataConnectionDB.Sync.Row[]> {
+    async listForSource(principal: Principal, sourceRid: Source.Rid): Promise<DataConnectionDB.Sync.Row[]> {
         return this.trx
             .selectFrom('data_connection.sync')
             .selectAll()

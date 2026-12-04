@@ -9,6 +9,8 @@ import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { DataConnectionDB } from '../../data-connection.db';
 
+import Source = DataConnection.Source;
+
 /** data_connection.source (and its library row). */
 @Injectable()
 export class SourceRepository extends Repository(DataConnectionDB.database) {
@@ -24,15 +26,15 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
     @Transactional()
     @EnsureResource('source')
     async create(principal: Principal, values: {
-        rid:         DataConnection.Source.Rid;
+        rid:         Source.Rid;
         name:        string;
         description: string | null;
         parentRid:   Library.Resource.Rid;
-        definitionId:  DataConnection.Source.DefinitionId;
-        config:        DataConnection.Source.Config;          // already validated against the definition
+        definitionId:  Source.DefinitionId;
+        config:        Source.Config;          // already validated against the definition
         credentialRid: Keychain.Credential.Rid | null;        // already checked: live, readable, of the definition's template
         outputFolderRid: Library.Resource.Rid | null;         // already checked: a live project or folder the user can see
-    }): Promise<DataConnection.Source> {
+    }): Promise<Source> {
         const source = await this.trx
             .insertInto('data_connection.source')
             .values({
@@ -50,7 +52,7 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
 
     /** Live sources only. */
     @Transactional()
-    async get(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.Source | null> {
+    async get(principal: Principal, rid: Source.Rid): Promise<Source | null> {
         const row = await this.trx
             .selectFrom('data_connection.source as s')
             .innerJoin('library.resource as r', 'r.rid', 's.rid')
@@ -70,7 +72,7 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
 
     /** An app opening the source's page: it, and the audit `open`, in one transaction. Null: not there, or not theirs to see. */
     @Transactional('user')
-    async open(principal: Principal.User, rid: DataConnection.Source.Rid, application: Platform.Application.Id): Promise<DataConnection.Source | null> {
+    async open(principal: Principal.User, rid: Source.Rid, application: Platform.Application.Id): Promise<Source | null> {
         const source = await this.get(principal, rid);          // joins this transaction
 
         if (source)
@@ -81,7 +83,7 @@ export class SourceRepository extends Repository(DataConnectionDB.database) {
 
     /** Every live source the user can discover (RLS), across projects. */
     @Transactional()
-    async list(principal: Principal): Promise<DataConnection.Source[]> {
+    async list(principal: Principal): Promise<Source[]> {
         const rows = await this.trx
             .selectFrom('data_connection.source as s')
             .innerJoin('library.resource as r', 'r.rid', 's.rid')

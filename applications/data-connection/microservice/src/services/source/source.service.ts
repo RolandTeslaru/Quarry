@@ -9,7 +9,9 @@ import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keych
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { SourceRepository } from './source.repository';
 
+import API     = DataConnection.API;
 import ACCOUNT = DataConnection.ACCOUNT;
+import Source  = DataConnection.Source;
 
 const DATA_CONNECTION = Principal.SELF('data-connection');
 
@@ -28,7 +30,7 @@ export class SourceService {
     ) {}
 
     /** Every source type, with its config forms as JSON Schema. */
-    definitions(): Record<DataConnection.Source.DefinitionId, DataConnection.Source.Definition> {
+    definitions(): Record<Source.DefinitionId, Source.Definition> {
         return SOURCE_DEFINITIONS_WIRE;
     }
 
@@ -39,7 +41,7 @@ export class SourceService {
      * Keychain). Write on the parent is asserted (RLS checks it too, on the row): before Data Connection's account
      * is granted anything on it.
      */
-    async create(principal: Principal, request: DataConnection.API.Source.Create.Request): Promise<DataConnection.Source> {
+    async create(principal: Principal, request: API.Source.Create.Request): Promise<Source> {
         const definition = findDefinition(request.definitionId);
 
         if (!definition)
@@ -54,7 +56,7 @@ export class SourceService {
         await this.gatekeeper.assert(principal, 'write', request.parentRid);
 
         const source = await this.repository.create(principal, {
-            rid:           DataConnection.Source.createRid(),
+            rid:           Source.createRid(),
             name:          request.name,
             description:   request.description,
             parentRid:     request.parentRid,
@@ -86,7 +88,7 @@ export class SourceService {
     }
 
     /** The live source the principal can discover (RLS), or 404. */
-    async get(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.Source> {
+    async get(principal: Principal, rid: Source.Rid): Promise<Source> {
         const source = await this.repository.get(principal, rid);
 
         if (!source)
@@ -96,7 +98,7 @@ export class SourceService {
     }
 
     /** An app opening the source's page — the open recorded with the read (audit). Only users open pages. */
-    async open(principal: Principal, rid: DataConnection.Source.Rid, application: Platform.Application.Id): Promise<DataConnection.Source> {
+    async open(principal: Principal, rid: Source.Rid, application: Platform.Application.Id): Promise<Source> {
         if (principal.type !== 'user')
             throw new ForbiddenException('Only users open pages');
 
@@ -109,12 +111,12 @@ export class SourceService {
     }
 
     /** Sources the principal can discover (RLS). */
-    async list(principal: Principal): Promise<DataConnection.Source[]> {
+    async list(principal: Principal): Promise<Source[]> {
         return this.repository.list(principal);
     }
 
     /** The source's credential, encrypted — asserts the principal may use it (read). */
-    async getCredential(principal: Principal, source: DataConnection.Source): Promise<Keychain.Credential.Encrypted | null> {
+    async getCredential(principal: Principal, source: Source): Promise<Keychain.Credential.Encrypted | null> {
         return source.credentialRid ? this.keychain.getEncryptedBlob(principal, source.credentialRid) : null;
     }
 
@@ -125,7 +127,7 @@ export class SourceService {
     private async assertConfig(
         principal:  Principal,
         definition: SourceDefinition,
-        request:    DataConnection.API.Source.Create.Request,
+        request:    API.Source.Create.Request,
     ): Promise<void> {
 
         const { credentialRid, outputFolderRid } = request;

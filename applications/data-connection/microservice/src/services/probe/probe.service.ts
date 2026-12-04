@@ -11,8 +11,9 @@ import { Env } from '../../domain/env';
 import { ConnectorTemplate } from '../../domain/connector-template';
 import { SourceService } from '../source/source.service';
 
-import API   = DataConnection.API;
-import Probe = DataConnection.Probe;
+import API    = DataConnection.API;
+import Probe  = DataConnection.Probe;
+import Source = DataConnection.Source;
 
 const DATA_CONNECTION = Principal.SELF('data-connection');
 
@@ -38,7 +39,7 @@ export class ProbeService {
     // A failed test is an answer (the source said no), not an error.
     @Audit('read', () => ({ op: 'test' }))
     @SecurityGate('read')
-    public async test(principal: Principal, rid: DataConnection.Source.Rid): Promise<API.Source.Test.Response> {
+    public async test(principal: Principal, rid: Source.Rid): Promise<API.Source.Test.Response> {
         try {
             await this.runInEnviron(principal, rid, 'test', {});
 
@@ -56,7 +57,7 @@ export class ProbeService {
 
     @Audit('read', () => ({ op: 'explore' }))
     @SecurityGate('read')
-    public async explore(principal: Principal, rid: DataConnection.Source.Rid): Promise<API.Source.Explore.Response> {
+    public async explore(principal: Principal, rid: Source.Rid): Promise<API.Source.Explore.Response> {
         const tables = await this.runInEnviron(principal, rid, 'explore', {});
 
         return API.Source.Explore.Response.parse({ tables });
@@ -64,9 +65,9 @@ export class ProbeService {
 
 
 
-    @Audit('read', (table: DataConnection.Source.Table) => ({ op: 'preview', table: `${table.schema}.${table.name}` }))
+    @Audit('read', (table: Source.Table) => ({ op: 'preview', table: `${table.schema}.${table.name}` }))
     @SecurityGate('read')
-    public async previewTable(principal: Principal, rid: DataConnection.Source.Rid, table: DataConnection.Source.Table, limit: number): Promise<API.Source.PreviewTable.Response> {
+    public async previewTable(principal: Principal, rid: Source.Rid, table: Source.Table, limit: number): Promise<API.Source.PreviewTable.Response> {
         const preview = await this.runInEnviron(principal, rid, 'preview', { schema: table.schema, table: table.name, limit });
 
         return API.Source.PreviewTable.Response.parse(preview);
@@ -76,7 +77,7 @@ export class ProbeService {
 
     // In the probe environ of the source's type and template version, created the first time, shared by every source
     // of that type. The source goes in revealed, on stdin only. A probe that raises is a 424: the source failed, not Quarry.
-    private async runInEnviron(principal: Principal, rid: DataConnection.Source.Rid, probe: Probe.Name, args: Probe.Request["arguments"]): Promise<unknown> {
+    private async runInEnviron(principal: Principal, rid: Source.Rid, probe: Probe.Name, args: Probe.Request["arguments"]): Promise<unknown> {
 
         const source    = await this.sources.get(principal, rid);
         const encrypted = await this.sources.getCredential(DataConnection.ACCOUNT, source);

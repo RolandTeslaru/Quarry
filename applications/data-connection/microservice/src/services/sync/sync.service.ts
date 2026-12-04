@@ -10,6 +10,10 @@ import { PublisherService } from '../publisher/publisher.service';
 import { validateSyncConfig } from './sync-definition';
 import { SyncRepository } from './sync.repository';
 
+import API    = DataConnection.API;
+import Source = DataConnection.Source;
+import Sync   = DataConnection.Sync;
+
 /** Syncs: what to copy from a source into a dataset. Each is a recipe of its source's (PublisherService); running one is a build of its dataset. */
 @Injectable()
 export class SyncService {
@@ -28,7 +32,7 @@ export class SyncService {
      * would otherwise exist before RLS refuses the sync row.
      */
     @SecurityGate('write')
-    async create(principal: Principal, sourceRid: DataConnection.Source.Rid, request: DataConnection.API.Sync.Create.Request): Promise<DataConnection.Sync> {
+    async create(principal: Principal, sourceRid: Source.Rid, request: API.Sync.Create.Request): Promise<Sync> {
         const source = await this.sources.get(principal, sourceRid);
         const config = validateSyncConfig(source, request.config);
 
@@ -38,7 +42,7 @@ export class SyncService {
             description: `Raw copy written by sync "${request.name}"`,
         });
 
-        const syncRid = DataConnection.Sync.createRid();
+        const syncRid = Sync.createRid();
 
         const row = await this.repository.create(principal, sourceRid, dataset.rid, {
             rid:      syncRid,
@@ -55,7 +59,7 @@ export class SyncService {
     }
 
     /** Syncs are listed with discover on the source (RLS); 404 if the source is hidden. */
-    async list(principal: Principal, sourceRid: DataConnection.Source.Rid): Promise<DataConnection.Sync[]> {
+    async list(principal: Principal, sourceRid: Source.Rid): Promise<Sync[]> {
         await this.sources.get(principal, sourceRid);
 
         const rows = await this.repository.listForSource(principal, sourceRid);
@@ -64,7 +68,7 @@ export class SyncService {
     }
 
     /** The sync, if it belongs to this source and the principal can discover it (RLS) — or 404. */
-    async require(principal: Principal, sourceRid: DataConnection.Source.Rid, syncRid: DataConnection.Sync.Rid): Promise<DataConnectionDB.Sync.Row> {
+    async require(principal: Principal, sourceRid: Source.Rid, syncRid: Sync.Rid): Promise<DataConnectionDB.Sync.Row> {
         const sync = await this.repository.get(principal, syncRid);
 
         if (!sync || sync.source_rid !== sourceRid)

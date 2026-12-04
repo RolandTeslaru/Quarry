@@ -15,9 +15,9 @@ import { DataConnectionService } from '../../data-connection.service';
 import { ConnectorTemplate } from '../../domain/connector-template';
 
 import PythonTransforms = Images.PythonTransforms;
-import Recipe = Forge.Recipe;
-import RuntimeConfig = Forge.Runtime.Config;
-import Sync = DataConnection.Sync;
+import Recipe           = Forge.Recipe;
+import RuntimeConfig    = Forge.Runtime.Config;
+import Sync             = DataConnection.Sync;
 
 const DATA_CONNECTION = Principal.SELF('data-connection');
 

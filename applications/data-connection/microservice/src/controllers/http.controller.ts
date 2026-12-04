@@ -6,10 +6,11 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { DataConnectionService } from '../data-connection.service';
 
-import API = DataConnection.API;
-const SourceRidParam = new ZodPipe(DataConnection.Source.Rid);
+import API    = DataConnection.API;
+import Source = DataConnection.Source;
+const SourceRidParam = new ZodPipe(Source.Rid);
 
-/** `/api/data-connection/sources/…` for people: sources, their syncs and probes. Mirrors DataConnection.API.Source and .Sync in @quarry/shared. */
+/** `/api/data-connection/sources/…` for people: sources, their syncs and probes. Mirrors API.Source and .Sync in @quarry/shared. */
 @Controller('data-connection/sources')
 export class DataConnectionController {
 
@@ -39,33 +40,33 @@ export class DataConnectionController {
     @HttpCode(200)
     async open(
         @CurrentPrincipal() principal: Principal.User,
-        @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid,
+        @Param('rid', SourceRidParam) rid: Source.Rid,
         @Body(new ZodPipe(API.Source.Open.Request)) body: API.Source.Open.Request,
     ): Promise<API.Source.Open.Response> {
         return { source: await this.dataConnection.sources.open(principal, rid, body.application) };
     }
 
     @Get(':rid')
-    async get(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid): Promise<API.Source.Get.Response> {
+    async get(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: Source.Rid): Promise<API.Source.Get.Response> {
         return { source: await this.dataConnection.sources.get(principal, rid) };
     }
 
     /** Connects to the source's system: a refusal is an answer (`ok: false`), not an error. */
     @Post(':rid/test')
     @HttpCode(200)
-    async test(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid): Promise<API.Source.Test.Response> {
+    async test(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: Source.Rid): Promise<API.Source.Test.Response> {
         return this.dataConnection.probes.test(principal, rid);
     }
 
     @Get(':rid/explore')
-    async explore(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid): Promise<API.Source.Explore.Response> {
+    async explore(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: Source.Rid): Promise<API.Source.Explore.Response> {
         return this.dataConnection.probes.explore(principal, rid);
     }
 
     @Get(':rid/tables/:schema/:table/preview')
     async previewTable(
         @CurrentPrincipal() principal: Principal.User,
-        @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid,
+        @Param('rid', SourceRidParam) rid: Source.Rid,
         @Param('schema') schema: string,
         @Param('table') table: string,
         @Query(new ZodPipe(API.Source.PreviewTable.Query)) query: z.output<typeof API.Source.PreviewTable.Query>,
@@ -74,14 +75,14 @@ export class DataConnectionController {
     }
 
     @Get(':rid/syncs')
-    async listSyncs(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid): Promise<API.Sync.List.Response> {
+    async listSyncs(@CurrentPrincipal() principal: Principal.User, @Param('rid', SourceRidParam) rid: Source.Rid): Promise<API.Sync.List.Response> {
         return { syncs: await this.dataConnection.syncs.list(principal, rid) };
     }
 
     @Post(':rid/syncs')
     async createSync(
         @CurrentPrincipal() principal: Principal.User,
-        @Param('rid', SourceRidParam) rid: DataConnection.Source.Rid,
+        @Param('rid', SourceRidParam) rid: Source.Rid,
         @Body(new ZodPipe(API.Sync.Create.Request)) body: API.Sync.Create.Request,
     ): Promise<API.Sync.Create.Response> {
         return { sync: await this.dataConnection.syncs.create(principal, rid, body) };
