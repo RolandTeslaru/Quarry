@@ -40,9 +40,25 @@ describe('syncs', () => {
 
             expect(recipe).toMatchObject({
                 producerRid:   source.rid,
-                runtimeConfig: { type: 'data-connection', sourceRid: source.rid, syncRid: sync.rid, syncConfig: sync.config },
-                inputs:        { [source.rid]: { kind: 'source', gatekeeperAction: 'write' } },
-                outputs:       { [sync.outputDatasetRid]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
+                runtimeConfig: {
+                    type:             'data-connection',
+                    sourceRid:        source.rid,
+                    syncRid:          sync.rid,
+                    syncConfig:       sync.config,
+                    outputDatasetRid: sync.outputDatasetRid,
+                },
+                inputs: {
+                    [source.rid]: {
+                        kind:             'source',
+                        gatekeeperAction: 'write',
+                    },
+                },
+                outputs: {
+                    [sync.outputDatasetRid]: {
+                        kind:        'dataset',
+                        transaction: { type: 'snapshot' },
+                    },
+                },
             });
         });
 
@@ -51,8 +67,11 @@ describe('syncs', () => {
             const first = await harness.createSync(user, source);
             const second = await harness.createSync(user, source);
 
-            expect(await harness.getCurrentRecipe(user, first.outputDatasetRid)).toMatchObject({ runtimeConfig: { syncRid: first.rid } });
-            expect(await harness.getCurrentRecipe(user, second.outputDatasetRid)).toMatchObject({ runtimeConfig: { syncRid: second.rid } });
+            const firstRecipe  = await harness.getCurrentRecipe(user, first.outputDatasetRid);
+            const secondRecipe = await harness.getCurrentRecipe(user, second.outputDatasetRid);
+
+            expect(firstRecipe?.runtimeConfig).toMatchObject({ syncRid: first.rid });
+            expect(secondRecipe?.runtimeConfig).toMatchObject({ syncRid: second.rid });
         });
 
         it("stores the config as the integration's schema parsed it (defaults filled in)", async () => {

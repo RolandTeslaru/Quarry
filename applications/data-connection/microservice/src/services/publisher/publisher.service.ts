@@ -25,25 +25,33 @@ export class PublisherService {
     public async publish(principal: Principal, source: DataConnection.Source): Promise<void> {
 
         const template = await ConnectorTemplate.load(source.definitionId);
-        const recipes: PublishedRecipe[] = [];
+        const syncs    = await this.syncs.listForSource(principal, source.rid);
 
-        for (const sync of await this.syncs.listForSource(principal, source.rid)) {
-            if (!sync.enabled)
-                continue;
-
-            recipes.push({
+        const recipes = syncs
+            .filter(sync => sync.enabled)
+            .map((sync): PublishedRecipe => ({
                 runtimeConfig: {
-                    type:            'data-connection',
-                    sourceRid:       source.rid,
-                    syncRid:         sync.rid,
-                    syncConfig:      sync.config,
-                    templateVersion: template.definition.version,
+                    type:             'data-connection',
+                    sourceRid:        source.rid,
+                    syncRid:          sync.rid,
+                    syncConfig:       sync.config,
+                    outputDatasetRid: sync.output_dataset_rid,
+                    templateVersion:  template.definition.version,
                 },
-                inputs:        { [source.rid]: { kind: 'source', gatekeeperAction: 'write' } },
-                outputs:       { [sync.output_dataset_rid]: { kind: 'dataset', transaction: { type: 'snapshot' } } },
-                compute:       SYNC_COMPUTE,
-            });
-        }
+                inputs: {
+                    [source.rid]: {
+                        kind:             'source',
+                        gatekeeperAction: 'write',
+                    },
+                },
+                outputs: {
+                    [sync.output_dataset_rid]: {
+                        kind:        'dataset',
+                        transaction: { type: 'snapshot' },
+                    },
+                },
+                compute: SYNC_COMPUTE,
+            }));
 
         await this.forge.publishRecipes(principal, source.rid, Foundations.MAIN_BRANCH, recipes);
     }

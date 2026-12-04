@@ -46,18 +46,18 @@ describe('source credentials', () => {
     describe('who gets it', () => {
 
         it.each([['an editor', () => editor], ['a viewer', () => viewer]])('%s, who may read it, gets it encrypted', async (_, who) => {
-            const encrypted = await harness.sources.credentialOf(who(), source);
+            const encrypted = await harness.sources.getCredential(who(), source);
 
             expect(encrypted).toMatchObject({ rid: credential.rid, templateId: 'postgres' });
             expect(JSON.stringify(encrypted)).not.toContain(LOGIN.password);
         });
 
         it('a discoverer may not use it: 403', async () => {
-            await expect(harness.sources.credentialOf(discoverer, source)).rejects.toBeInstanceOf(ForbiddenException);
+            await expect(harness.sources.getCredential(discoverer, source)).rejects.toBeInstanceOf(ForbiddenException);
         });
 
         it("someone without a grant may not, and doesn't learn it exists: 404", async () => {
-            await expect(harness.sources.credentialOf(outsider, source)).rejects.toBeInstanceOf(NotFoundException);
+            await expect(harness.sources.getCredential(outsider, source)).rejects.toBeInstanceOf(NotFoundException);
         });
 
         it("a source can't be created with a credential its creator can't read: 404, nothing created", async () => {
@@ -95,8 +95,11 @@ describe('source credentials', () => {
 
             const connection = await harness.dataConnection.getJobConnection(await asSyncJob(editor, sync), source.rid);
 
-            expect(connection.source.rid).toBe(source.rid);
-            expect(connection.credential).toMatchObject({ host: LOGIN.host, password: LOGIN.password });
+            expect(connection.rid).toBe(source.rid);
+            expect(connection.credential).toMatchObject({
+                rid:    credential.rid,
+                values: { host: LOGIN.host, password: LOGIN.password },
+            });
         });
 
         it("refuses a person's own session, whatever they may read", async () => {
@@ -123,7 +126,7 @@ describe('source credentials', () => {
 
             const connection = await harness.dataConnection.getJobConnection(await asSyncJob(editor, sync), hiddenSource.rid);
 
-            expect(connection.credential).toMatchObject({ host: LOGIN.host });
+            expect(connection.credential?.values).toMatchObject({ host: LOGIN.host });
         });
     });
 

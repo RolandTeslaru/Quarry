@@ -159,7 +159,7 @@ describe('builds run in Kubes jobs', () => {
                 outputs[name] = datasets[name];
 
             recipes.push({
-                runtimeConfig:     Forge.Runtime.Config.parse({ type: 'code-workspace', ...code, transform: `pkg.${shape.name}.${shape.name}`, inputMapping: inputs, outputMapping: outputs }),
+                runtimeConfig:     Forge.Runtime.Config.Schema.parse({ type: 'code-workspace', ...code, transform: `pkg.${shape.name}.${shape.name}`, inputMapping: inputs, outputMapping: outputs }),
                 inputs:  Object.fromEntries(Object.values(inputs).map((datasetRid) => [datasetRid, { kind: 'dataset' as const, gatekeeperAction: 'read' as const }])),
                 outputs: Object.fromEntries(Object.values(outputs).map((datasetRid) => [datasetRid, { kind: 'dataset' as const, transaction: { type: 'snapshot' as const } }])),
                 compute:           { cpuCores: 1, memoryGb: 4 },

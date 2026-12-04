@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { DataConnection, type Keychain } from '@quarry/shared/domain';
+import { DataConnection, Images } from '@quarry/shared/domain';
 import { Encryption } from '@quarry/shared/server/encryption';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ProbeService } from './services/probe/probe.service';
@@ -12,7 +12,7 @@ import { SyncService } from './services/sync/sync.service';
 // The Data Connection application's facade. Sources, syncs and probes are each one service's, so they're public:
 // callers use `sources`, `syncs` and `probes` directly. What it adds is what no one of them owns:
 //
-//   getJobConnection   a running job's source and credential: the one route that hands out a secret
+//   getJobConnection   a running job's source, its credential revealed: the one place a secret is handed out
 @Injectable()
 export class DataConnectionService {
 
@@ -29,14 +29,20 @@ export class DataConnectionService {
     public async getJobConnection(
         principal: Principal.User,
         sourceRid: DataConnection.Source.Rid,
-    ): Promise<{ source: DataConnection.Source; credential: Keychain.Credential.Values | null }> {
+    ): Promise<Images.PythonTransforms.Handoff.Request['sources'][string]> {
+
         if (principal.via !== 'forge-job')
             throw new ForbiddenException('Only a running job gets a source\'s credential');
 
-        const source     = await this.sources.require(principal, sourceRid);
-        const encrypted  = await this.sources.credentialOf(DataConnection.ACCOUNT, source);
-        const credential = encrypted ? Encryption.decrypt(encrypted.blob) : null;
+        const source    = await this.sources.get(principal, sourceRid);
+        const encrypted = await this.sources.getCredential(DataConnection.ACCOUNT, source);
 
-        return { source, credential };
+        return {
+            rid:        source.rid,
+            config:     source.config,
+            credential: encrypted
+                ? { rid: encrypted.rid, values: Encryption.decrypt(encrypted.blob) }
+                : null,
+        };
     }
 }

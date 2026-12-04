@@ -79,7 +79,7 @@ export class ProbeService {
     private async runInEnviron(principal: Principal, rid: DataConnection.Source.Rid, probe: Probe.Name, args: Probe.Request["arguments"]): Promise<unknown> {
 
         const source    = await this.sources.get(principal, rid);
-        const encrypted = await this.sources.credentialOf(DataConnection.ACCOUNT, source);
+        const encrypted = await this.sources.getCredential(DataConnection.ACCOUNT, source);
 
         const template = await ConnectorTemplate.load(source.definitionId);
         const key      = Probe.getEnvironKey(template.definition.id, template.definition.version);

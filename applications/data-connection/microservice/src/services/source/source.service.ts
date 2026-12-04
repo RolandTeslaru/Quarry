@@ -66,20 +66,33 @@ export class SourceService {
 
         // Data Connection's account reads its credential for its probes and jobs. The service grants it: the source's
         // creator may not manage its credential.
-        const grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[] = [
-            { resourceRid: source.rid, subject: ACCOUNT.GrantSubject, role: 'editor' },
-        ];
+        const grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[] = [{
+            resourceRid: source.rid,
+            subject:     ACCOUNT.GrantSubject,
+            role:        'editor',
+        }];
 
-        if (source.credentialRid)
-            grants.push({ resourceRid: source.credentialRid, subject: ACCOUNT.GrantSubject, role: 'viewer' });
+        if (source.credentialRid) {
+            grants.push({
+                resourceRid: source.credentialRid,
+                subject:     ACCOUNT.GrantSubject,
+                role:        'viewer',
+            });
+        }
 
         await this.gatekeeper.grantMany(DATA_CONNECTION, grants);
 
         return source;
     }
 
+    /** The live source the principal can discover (RLS), or 404. */
     async get(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.Source> {
-        return this.require(principal, rid);
+        const source = await this.repository.get(principal, rid);
+
+        if (!source)
+            throw new NotFoundException('Not found');
+
+        return source;
     }
 
     /** An app opening the source's page — the open recorded with the read (audit). Only users open pages. */
@@ -101,18 +114,8 @@ export class SourceService {
     }
 
     /** The source's credential, encrypted — asserts the principal may use it (read). */
-    async credentialOf(principal: Principal, source: DataConnection.Source): Promise<Keychain.Credential.Encrypted | null> {
+    async getCredential(principal: Principal, source: DataConnection.Source): Promise<Keychain.Credential.Encrypted | null> {
         return source.credentialRid ? this.keychain.getEncryptedBlob(principal, source.credentialRid) : null;
-    }
-
-    /** The live source the principal can discover (RLS), or 404. */
-    async require(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.Source> {
-        const source = await this.repository.get(principal, rid);
-
-        if (!source)
-            throw new NotFoundException('Not found');
-
-        return source;
     }
 
 

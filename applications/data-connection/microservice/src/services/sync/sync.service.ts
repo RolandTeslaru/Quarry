@@ -29,7 +29,7 @@ export class SyncService {
      */
     @SecurityGate('write')
     async create(principal: Principal, sourceRid: DataConnection.Source.Rid, request: DataConnection.API.Sync.Create.Request): Promise<DataConnection.Sync> {
-        const source = await this.sources.require(principal, sourceRid);
+        const source = await this.sources.get(principal, sourceRid);
         const config = validateSyncConfig(source, request.config);
 
         const dataset = await this.catalog.createDataset(principal, {
@@ -54,7 +54,7 @@ export class SyncService {
 
     /** Syncs are listed with discover on the source (RLS); 404 if the source is hidden. */
     async list(principal: Principal, sourceRid: DataConnection.Source.Rid): Promise<DataConnection.Sync[]> {
-        await this.sources.require(principal, sourceRid);
+        await this.sources.get(principal, sourceRid);
 
         const rows = await this.repository.listForSource(principal, sourceRid);
 

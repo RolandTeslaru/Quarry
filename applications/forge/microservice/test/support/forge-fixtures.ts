@@ -171,7 +171,7 @@ export class ForgeHarness {
         code:        RecipeCode = MADE_UP_CODE,
     ): Promise<Record<string, Forge.Recipe>> {
         const recipes = await this.recipes.publish(principal, producerRid, branch, shapes.map((shape) => ({
-            runtimeConfig: Forge.Runtime.Config.parse({
+            runtimeConfig: Forge.Runtime.Config.Schema.parse({
                 type:          'code-workspace',
                 workspaceRid:  code.workspaceRid,
                 commit:        code.commit,
