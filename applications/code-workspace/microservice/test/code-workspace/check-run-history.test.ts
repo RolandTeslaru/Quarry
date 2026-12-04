@@ -157,7 +157,7 @@ describe('check run history', () => {
             const run = queued[0];
             const short = run.commit.slice(0, 7);
 
-            await checks.start(run.rid);
+            await checks.take(run.rid);
             await checks.reportStep(run.rid, 0, StepReport.parse({ status: 'running', startedAt: new Date() }));
             await checks.reportStep(run.rid, 0, StepReport.parse({ status: 'succeeded', exitCode: 0, startedAt: new Date(), finishedAt: new Date() }));
             await checks.finish(run.rid, Outcome.parse({ status: 'succeeded', manifest: MANIFEST }));
@@ -190,7 +190,7 @@ describe('check run history', () => {
             const commit = await commitFiles(harness, workspace.rid, { 'f.py': '' }, feature);
 
             await checks.queueChecksForMovedHeads(admin, workspace.rid, { [feature]: commit });
-            await checks.start(first.rid);
+            await checks.take(first.rid);
             await checks.finish(first.rid, Outcome.parse({ status: 'failed', failure: { step: 'Tests', message: 'x' } }));
 
             const events = await eventsOf(workspace.rid, 5);

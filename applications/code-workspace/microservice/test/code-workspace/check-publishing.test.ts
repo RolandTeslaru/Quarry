@@ -57,7 +57,7 @@ describe('publishing recipes', () => {
 
         const { queued } = await checks.queueChecksForMovedHeads(pusher, workspace.rid, workspace.heads);
 
-        await checks.start(queued[0].rid);
+        await checks.take(queued[0].rid);
 
         return { workspace, run: queued[0] };
     }
@@ -205,7 +205,7 @@ describe('publishing recipes', () => {
         const next = await commitFiles(harness, workspace.rid, { 'remove-b.py': '' });
         const { queued } = await checks.queueChecksForMovedHeads(admin, workspace.rid, { [MAIN]: next });
 
-        await checks.start(queued[0].rid);
+        await checks.take(queued[0].rid);
         await finishWith(queued[0], [transform('pkg.a.a', { raw: datasets.raw }, { out: datasets.a })]);
 
         expect((await harness.getCurrentRecipe(admin, datasets.a))?.runtimeConfig).toMatchObject({ commit: next });

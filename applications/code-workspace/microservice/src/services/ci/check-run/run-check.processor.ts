@@ -103,7 +103,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
     private async takeCheckRun(rid: CheckRun.Rid): Promise<CI.Check.Taken | null> {
 
         try {
-            const run = await this.codeWorkspaces.ci.start(rid);
+            const run = await this.codeWorkspaces.ci.take(rid);
 
             this.log.info(`Running ${rid}: ${run.checkRun.branch} at ${run.checkRun.commit.slice(0, 7)}`, {
                 workspace: run.checkRun.workspaceRid,

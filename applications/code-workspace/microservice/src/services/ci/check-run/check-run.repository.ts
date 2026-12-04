@@ -184,7 +184,7 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
 
     /** A worker takes it: `scheduled → running` — once — and its message acked. Null if it isn't scheduled (taken, or canceled). */
     @Transactional('service')
-    public async start(principal: Principal.Service, rid: CheckRun.Rid): Promise<CheckRun | null> {
+    public async take(principal: Principal.Service, rid: CheckRun.Rid): Promise<CheckRun | null> {
         const now = new Date();
         const row = await this.trx
             .updateTable('code_workspace.check_run')
