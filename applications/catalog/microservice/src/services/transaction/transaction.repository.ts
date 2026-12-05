@@ -139,27 +139,44 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
 
 
 
-    // Adds one file to an open transaction whose files all share one schema — a job's output: the first file's
-    // schema is staged on the transaction (committed with it by `commitMany`); a later file must have the same
-    // columns. The transaction's row lock serialises files registered at once.
+    // Adds one file to an open transaction — a job's output. Its files are all one format, since a version is read
+    // one way. Tabular ones also share one schema: the first file's is staged on the transaction (committed with it
+    // by `commitMany`); a later file must have the same columns. Raw files have none. The transaction's row lock
+    // serialises files registered at once.
     @Transactional()
     public async registerFile(
         principal:  Principal,
         datasetRid: Dataset.Rid,
         rid:        Transaction.Rid,
-        file:       Transaction.FileChange,
-        schema:     TabularSchema,
+        file:       Extract<Transaction.FileChange, { op: 'add' }>,
+        schema:     TabularSchema | null,
     ): Promise<void> {
         const transaction = await this.requireOpen(datasetRid, rid);
 
-        if (!transaction.schema) {
+        const other = await this.trx
+            .selectFrom('catalog.transaction_change')
+            .select('format')
+            .where('transaction_rid', '=', rid)
+            .where('op', '=', 'add')
+            .limit(1)
+            .executeTakeFirst();
+
+        if (other && other.format !== file.format) {
+            const message = `${file.logicalPath} is ${file.format}; the output's other files are ${other.format}`;
+
+            throw new BadRequestException(message);
+        }
+
+        const staged = transaction.schema?.columns;
+
+        if (schema && !staged) {
             await this.trx
                 .updateTable('catalog.transaction')
                 .set({ schema: json(schema) })
                 .where('rid', '=', rid)
                 .execute();
         }
-        else if (JSON.stringify(transaction.schema.columns) !== JSON.stringify(schema.columns)) {
+        else if (schema && JSON.stringify(staged) !== JSON.stringify(schema.columns)) {
             const message = `${file.logicalPath} doesn't have the same columns as the output's other files`;
 
             throw new BadRequestException(message);

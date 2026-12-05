@@ -279,7 +279,8 @@ export class TransactionService {
 
 
 
-    // A file a job uploaded: its footer gives its columns and rows, and proves it's Parquet.
+    // A file a job uploaded. Parquet: its footer gives its columns and rows, and proves it's Parquet. CSV or JSON: a
+    // raw file, stored as it came, with no schema until one is applied to the dataset.
     public async registerFile(
         principal:      Principal,
         datasetRid:     Dataset.Rid,
@@ -288,13 +289,21 @@ export class TransactionService {
         bytes:          number,
     ): Promise<void> {
 
-        const key      = Dataset.getStorageKey(datasetRid, transactionRid, filename);
-        const inferred = await this.duckdb.describeParquet(this.lake.url(key));
+        const key    = Dataset.getStorageKey(datasetRid, transactionRid, filename);
+        const format = Storage.File.formatOf(filename)!;
 
         // Unique per transaction: runs name their files alike, and a later append mustn't replace an earlier one.
         const logicalPath = `${transactionRid}/${filename}`;
 
-        const file: Transaction.FileChange = {
+        if (format !== 'parquet') {
+            const raw: AddedFile = { op: 'add', logicalPath, format, key, bytes, rowCount: null };
+
+            return this.repository.registerFile(principal, datasetRid, transactionRid, raw, null);
+        }
+
+        const inferred = await this.duckdb.describeParquet(this.lake.url(key));
+
+        const file: AddedFile = {
             op:       'add',
             logicalPath,
             format:   'parquet',
