@@ -1,14 +1,19 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { AlertDialog } from '@quarry/standard-ui/foundations/alertDialog'
 import { Dialog } from '@quarry/standard-ui/foundations/dialog'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
+import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { Library } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { ListView } from '@/components/ListView'
+import { ResourceIcon } from '@/components/ResourceIcon'
+import { RESOURCE_TYPE_LABELS } from '@/routes/shell.layout/components/apps'
 import { LibrarySDK } from '../sdk'
 
 // The rename request, with what the form says when the name is missing.
@@ -86,24 +91,169 @@ function RenameResourceDialog({ resource, dialog }: RenameResourceDialogProps) {
     )
 }
 
-/** Asks before trashing: there's no restoring from the trash yet. */
+/** Asks before trashing: what goes with it, and what stops working until it's restored. */
 export function openTrashResourceDialog(resource: Library.Resource.Base) {
-    const isContainer = Library.Resource.CONTAINERS.includes(resource.type)
-
     DialogSDK.actions.push(`trash-resource-${resource.rid}`, dialog => (
+        <TrashResourceDialog resource={resource} dialog={dialog} />
+    ))
+}
+
+/** Asks before purging, which can't be undone: what goes with them, and what stays broken. */
+export function openPurgeResourcesDialog(resources: Library.Resource.Base[], onPurged?: () => void) {
+    DialogSDK.actions.push('purge-resources', dialog => (
+        <PurgeResourcesDialog resources={resources} onPurged={onPurged} dialog={dialog} />
+    ))
+}
+
+interface TrashResourceDialogProps {
+    resource: Library.Resource.Base
+    dialog:   DialogSDK.TemplateProps
+}
+
+function TrashResourceDialog({ resource, dialog }: TrashResourceDialogProps) {
+    const [, [impactRequest]] = LibrarySDK.useWith(
+        () => null,
+        query => [query.impact([resource.rid])],
+    )
+
+    // A project or folder takes what's in it along: "they", not "it".
+    const words = Library.Resource.CONTAINERS.includes(resource.type)
+        ? { subject: 'It and everything in it leave', them: 'them', theyre: 'they’re' }
+        : { subject: 'It leaves', them: 'it', theyre: 'it’s' }
+
+    return (
         <DialogSDK.AlertTemplate
             {...dialog}
-            type='danger'
-            className='w-[min(480px,calc(100vw-32px))]'
+            type='warning'
+            className='w-[min(560px,calc(100vw-32px))]'
             approveLabel='Move to trash'
+            approveDisabled={impactRequest.isPending}
             // The action reports its own failure.
             onApprove={() => void LibrarySDK.actions.resource.trash(resource).catch(() => {})}
         >
             <AlertDialog.Title>Move “{resource.name}” to the trash?</AlertDialog.Title>
             <AlertDialog.Description>
-                {isContainer && 'Everything in it goes too. '}
-                It disappears from the Library, and it can't be restored here yet.
+                {words.subject} the Library, and nothing can use {words.them}. You can restore {words.them} from the trash
+                for {Library.Resource.TRASH_RETENTION_DAYS} days; after that, {words.theyre} purged for good.
             </AlertDialog.Description>
+
+            <ImpactLists
+                request={impactRequest}
+                roots={[resource]}
+                contentsTitle='Also moved to the trash'
+                brokenTitle='Stops working'
+                brokenNote='These use it, and break until it’s restored.'
+            />
         </DialogSDK.AlertTemplate>
-    ))
+    )
+}
+
+interface PurgeResourcesDialogProps {
+    resources: Library.Resource.Base[]
+    onPurged?: () => void
+    dialog:    DialogSDK.TemplateProps
+}
+
+function PurgeResourcesDialog({ resources, onPurged, dialog }: PurgeResourcesDialogProps) {
+    const [, [impactRequest]] = LibrarySDK.useWith(
+        () => null,
+        query => [query.impact(resources.map(resource => resource.rid))],
+    )
+
+    const subject = resources.length === 1 ? `“${resources[0].name}”` : `${resources.length} items`
+
+    return (
+        <DialogSDK.AlertTemplate
+            {...dialog}
+            type='danger'
+            className='w-[min(560px,calc(100vw-32px))]'
+            approveLabel='Purge now'
+            approveDisabled={impactRequest.isPending}
+            // The action reports its own failure.
+            onApprove={() => void LibrarySDK.actions.resource.purge(resources).then(onPurged).catch(() => {})}
+        >
+            <AlertDialog.Title>Purge {subject} now?</AlertDialog.Title>
+            <AlertDialog.Description>
+                {resources.length === 1 ? 'It' : 'They'} and everything in {resources.length === 1 ? 'it' : 'them'} are
+                deleted for good: data, files and history. This can’t be undone, and nothing purged can be restored.
+            </AlertDialog.Description>
+
+            <ImpactLists
+                request={impactRequest}
+                roots={resources}
+                contentsTitle='Also purged'
+                brokenTitle='Stays broken'
+                brokenNote='These use something being purged, and stay broken until they’re pointed elsewhere.'
+            />
+        </DialogSDK.AlertTemplate>
+    )
+}
+
+interface ImpactListsProps {
+    request:       UseQueryResult<Library.API.Resource.Impact.Response>
+    roots:         Library.Resource.Base[]
+    contentsTitle: string
+    brokenTitle:   string
+    brokenNote:    string
+}
+
+// What's under the roots, and what outside them breaks; a list only if it has something.
+function ImpactLists({ request, roots, contentsTitle, brokenTitle, brokenNote }: ImpactListsProps) {
+    if (request.isPending) {
+        return (
+            <div className='mt-4 flex items-center gap-2'>
+                <Spinner className='size-4' role='status' aria-label='Checking what goes with it' />
+                <span className='type-secondary'>Checking what goes with it…</span>
+            </div>
+        )
+    }
+
+    if (request.error)
+        return <ErrorNotice error={request.error} />
+
+    const rootRids = new Set(roots.map(root => root.rid))
+    const contents = request.data.resources.filter(resource => !rootRids.has(resource.rid))
+
+    return (
+        <div className='mt-4 flex flex-col gap-4'>
+            {contents.length > 0 && <ResourceList title={contentsTitle} resources={contents} />}
+            {request.data.broken.length > 0 && (
+                <ResourceList title={brokenTitle} note={brokenNote} resources={request.data.broken} />
+            )}
+        </div>
+    )
+}
+
+interface ResourceListProps {
+    title:     string
+    note?:     string
+    resources: Library.Resource.Base[]
+}
+
+// Its own scroll past a few rows: an alert has no scrolling body.
+function ResourceList({ title, note, resources }: ResourceListProps) {
+    return (
+        <section className='flex flex-col gap-1.5'>
+            <h3 className='type-label'>{title} ({resources.length})</h3>
+            {note && <p className='type-secondary'>{note}</p>}
+
+            <div className='max-h-40 overflow-y-auto'>
+                <ListView.Root size='sm'>
+                    <ListView.Body>
+                        {resources.map(resource => (
+                            <ListView.Row key={resource.rid}>
+                                <ListView.Cell>
+                                    <span className='flex min-w-0 items-center gap-2'>
+                                        <ResourceIcon type={resource.type} size='xs' />
+                                        <span className='truncate'>{resource.name}</span>
+                                    </span>
+                                </ListView.Cell>
+                                <ListView.Cell secondary className='w-32'>{RESOURCE_TYPE_LABELS[resource.type]}</ListView.Cell>
+                            </ListView.Row>
+                        ))}
+                    </ListView.Body>
+                </ListView.Root>
+            </div>
+        </section>
+    )
 }

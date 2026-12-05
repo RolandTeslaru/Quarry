@@ -73,6 +73,21 @@ export namespace Resource {
         export type  Request = z.infer<typeof Request>
     }
 
+    /**
+     * What trashing or purging these takes with it, and what it breaks: they and everything under them, by name; and
+     * the live resources outside them that lineage feeds from them directly (a dataset built from one), by name.
+     */
+    export namespace Impact {
+        export const Request = z.object({ rids: ResourceD.Rid.array().min(1) })
+        export type  Request = z.infer<typeof Request>
+
+        export const Response = z.object({
+            resources: ResourceD.Base.array(),
+            broken:    ResourceD.Base.array(),
+        })
+        export type  Response = z.infer<typeof Response>
+    }
+
     export async function get(api: AxiosInstance, rid: ResourceD.Rid): Promise<Get.Response> {
         const { data } = await api.get(`/api/resources/${rid}`)
         return Get.Response.parse(data)
@@ -130,5 +145,10 @@ export namespace Resource {
 
     export async function purge(api: AxiosInstance, req: Purge.Request): Promise<void> {
         await api.post("/api/resources/purge", req)
+    }
+
+    export async function getImpact(api: AxiosInstance, req: Impact.Request): Promise<Impact.Response> {
+        const { data } = await api.post("/api/resources/impact", req)
+        return Impact.Response.parse(data)
     }
 }

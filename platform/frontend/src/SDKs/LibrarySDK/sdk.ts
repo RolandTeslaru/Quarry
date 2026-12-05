@@ -43,6 +43,13 @@ export class LibrarySDKImpl extends BaseSDK<LibrarySDK.State> {
             queryFn: () => this.actions.resource.getTrash(),
         },
 
+        // Read as the dialog opens: what's under them and what uses them change without the Library knowing.
+        impact: (rids: Library.Resource.Rid[]) => ({
+            queryKey:  ['library', 'impact', rids] as const,
+            queryFn:   () => this.actions.resource.getImpact(rids),
+            staleTime: 0,
+        }),
+
         path: (rid: Library.Resource.Rid) => ({
             queryKey: ['library', 'path', rid] as const,
             queryFn: () => this.actions.resource.getPath(rid),
