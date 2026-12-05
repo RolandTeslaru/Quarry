@@ -1,40 +1,46 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
-import { Foundations, type Library, Ontology } from '@quarry/shared/domain';
+import { Foundations, Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { OntologyDB } from '../ontology/ontology.db';
 
+import Lineage    = Library.Lineage;
+import LinkType   = Ontology.LinkType;
+import ObjectType = Ontology.ObjectType;
+import Resource   = Library.Resource;
+
 /** What a link type's definition is: what creating sets and replacing changes. */
 export type LinkTypeDefinition = Ontology.API.LinkType.Replace.Request;
 
-/** ontology.link_type (and its library row). */
 @Injectable()
 export class LinkTypeRepository extends Repository(OntologyDB.database) {
 
     constructor(
-        readonly resources:      ResourceRepository,       // @EnsureResource's
+        readonly resources:       ResourceRepository,       // @EnsureResource's
         private readonly library: LibraryService,
     ) {
         super();
     }
 
-    /** Library row (via @EnsureResource), link type row, and its lineage, in one transaction. */
+
+
+    // With its lineage, in one transaction.
     @Transactional()
     @EnsureResource('link-type')
-    async create(principal: Principal, values: LinkTypeDefinition & {
-        rid:         Ontology.LinkType.Rid;
+    public async create(principal: Principal, values: LinkTypeDefinition & {
+        rid:         LinkType.Rid;
         name:        string;
         description: string | null;
-        parentRid:   Library.Resource.Rid;
+        parentRid:   Resource.Rid;
         ontologyRid: Ontology.Rid;
-    }): Promise<Ontology.LinkType> {
+    }): Promise<LinkType> {
         const row = await this.trx
             .insertInto('ontology.link_type')
             .values({
@@ -53,9 +59,11 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         return OntologyDB.LinkType.toDomain(row, this.resource);
     }
 
-    /** Replaces its sides and backing, and redeclares its lineage, in one transaction. */
+
+
+    // Replaces its sides and backing, and redeclares its lineage, in one transaction.
     @Transactional()
-    async replace(principal: Principal, rid: Ontology.LinkType.Rid, definition: LinkTypeDefinition): Promise<void> {
+    public async replace(principal: Principal, rid: LinkType.Rid, definition: LinkTypeDefinition): Promise<void> {
         requireAffected(await this.trx
             .updateTable('ontology.link_type')
             .set({
@@ -70,9 +78,11 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         await this.declareLineage(principal, rid, definition);
     }
 
-    /** Null if the principal can't read it. A trashed one — or one in something trashed — is @Transactional's 404. */
+
+
+    // Null if the principal can't read it. A trashed one — or one in something trashed — is @Transactional's 404.
     @Transactional()
-    async get(principal: Principal, rid: Ontology.LinkType.Rid): Promise<Ontology.LinkType | null> {
+    public async get(principal: Principal, rid: LinkType.Rid): Promise<LinkType | null> {
         const row = await this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
@@ -87,9 +97,11 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         return OntologyDB.LinkType.fromJoined(row);
     }
 
-    /** Every live link type the principal can read (RLS), by name. */
+
+
+    // Every live one the principal can read (RLS), by name.
     @Transactional()
-    async list(principal: Principal): Promise<Ontology.LinkType[]> {
+    public async list(principal: Principal): Promise<LinkType[]> {
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
@@ -99,7 +111,7 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
             .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
-        const linkTypes: Ontology.LinkType[] = [];
+        const linkTypes: LinkType[] = [];
 
         for (const row of rows)
             linkTypes.push(OntologyDB.LinkType.fromJoined(row));
@@ -107,20 +119,25 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         return linkTypes;
     }
 
-    /** The live link types the principal can read with this object type on either side, by name. */
+
+
+    // The live link types the principal can read with this object type on either side, by name.
     @Transactional()
-    async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
+    public async listForObjectType(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<LinkType[]> {
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
             .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
-            .where((eb) => eb.or([eb('l.a_object_type_rid', '=', objectTypeRid), eb('l.b_object_type_rid', '=', objectTypeRid)]))
+            .where((eb) => eb.or([
+                eb('l.a_object_type_rid', '=', objectTypeRid),
+                eb('l.b_object_type_rid', '=', objectTypeRid),
+            ]))
             .where(isLive('r.rid'))
             .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
-        const linkTypes: Ontology.LinkType[] = [];
+        const linkTypes: LinkType[] = [];
 
         for (const row of rows)
             linkTypes.push(OntologyDB.LinkType.fromJoined(row));
@@ -128,9 +145,11 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         return linkTypes;
     }
 
-    /** The live link types using the object type: from either side, or as their intermediary. Unordered. */
+
+
+    // The live link types using the object type: from either side, or as their intermediary. Unordered.
     @Transactional()
-    async listUsing(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
+    public async listUsing(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<LinkType[]> {
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
@@ -147,17 +166,18 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         return rows.map(OntologyDB.LinkType.fromJoined);
     }
 
-    /**
-     * The side API names other link types already give these object types, by object type — trashed ones too,
-     * as a restore would bring them back. Read it as the service (Principal.SELF): a name is taken whoever can see the link.
-     */
+
+
+    // The side API names other link types already give these object types, by object type — trashed ones too,
+    // as a restore would bring them back. Read it as the service (Principal.SELF): a name is taken whoever can see the
+    // link.
     @Transactional()
-    async getTakenApiNames(
+    public async getTakenApiNames(
         principal:      Principal,
-        objectTypeRids: Ontology.ObjectType.Rid[],
-        exceptRid:      Ontology.LinkType.Rid | null,
-    ): Promise<Record<Ontology.ObjectType.Rid, Set<string>>> {
-        const taken: Record<Ontology.ObjectType.Rid, Set<string>> = {};
+        objectTypeRids: ObjectType.Rid[],
+        exceptRid:      LinkType.Rid | null,
+    ): Promise<Record<ObjectType.Rid, Set<string>>> {
+        const taken: Record<ObjectType.Rid, Set<string>> = {};
 
         for (const objectTypeRid of objectTypeRids)
             taken[objectTypeRid] = new Set();
@@ -165,7 +185,10 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         let query = this.trx
             .selectFrom('ontology.link_type')
             .select(['rid', 'a_object_type_rid', 'b_object_type_rid', 'sides'])
-            .where((eb) => eb.or([eb('a_object_type_rid', 'in', objectTypeRids), eb('b_object_type_rid', 'in', objectTypeRids)]));
+            .where((eb) => eb.or([
+                eb('a_object_type_rid', 'in', objectTypeRids),
+                eb('b_object_type_rid', 'in', objectTypeRids),
+            ]));
 
         if (exceptRid)
             query = query.where('rid', '!=', exceptRid);
@@ -178,11 +201,38 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         return taken;
     }
 
-    // ── helpers ─────────────────────────────────────────────────────────
 
-    /** Each object type → the link type, and its join dataset or intermediary object type → the link type. Declared by the link type. */
-    private async declareLineage(principal: Principal, rid: Ontology.LinkType.Rid, definition: LinkTypeDefinition): Promise<void> {
-        const upstreams = new Set<Library.Resource.Rid>([definition.sides.a.objectTypeRid, definition.sides.b.objectTypeRid]);
+
+    // The object types it named, to re-sync their lookup indexes. None if it's gone already: a purge may run twice.
+    @Transactional('service')
+    public async delete(principal: Principal.Service, @AllowTrashed() rid: LinkType.Rid): Promise<ObjectType.Rid[]> {
+        const row = await this.trx
+            .deleteFrom('ontology.link_type')
+            .where('rid', '=', rid)
+            .returning(['a_object_type_rid', 'b_object_type_rid', 'backing'])
+            .executeTakeFirst();
+
+        if (!row)
+            return [];
+
+        const objectTypeRids = new Set<ObjectType.Rid>([row.a_object_type_rid, row.b_object_type_rid]);
+
+        if (row.backing.kind === 'object')
+            objectTypeRids.add(row.backing.objectTypeRid);
+
+        return [...objectTypeRids];
+    }
+
+
+
+    // Each object type → the link type, and its join dataset or intermediary object type → the link type. Declared by
+    // the link type.
+    private async declareLineage(
+        principal:  Principal,
+        rid:        LinkType.Rid,
+        definition: LinkTypeDefinition,
+    ): Promise<void> {
+        const upstreams = new Set<Resource.Rid>([definition.sides.a.objectTypeRid, definition.sides.b.objectTypeRid]);
 
         if (definition.backing.kind === 'dataset')
             upstreams.add(definition.backing.datasetRid);
@@ -190,12 +240,12 @@ export class LinkTypeRepository extends Repository(OntologyDB.database) {
         if (definition.backing.kind === 'object')
             upstreams.add(definition.backing.objectTypeRid);
 
-        const edges: Pick<Library.Lineage.Edge, 'upstreamRid' | 'downstreamRid'>[] = [];
+        const edges: Pick<Lineage.Edge, 'upstreamRid' | 'downstreamRid'>[] = [];
 
         for (const upstreamRid of upstreams)
             edges.push({ upstreamRid, downstreamRid: rid });
 
-        await this.library.lineage.replace(principal, rid, Foundations.MAIN_BRANCH, edges);       // joins this transaction
+        await this.library.lineage.replace(principal, rid, Foundations.MAIN_BRANCH, edges);   // joins this transaction
     }
 
 }

@@ -2,15 +2,19 @@ import { ConflictException, Injectable, NotImplementedException, type OnApplicat
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import { Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { LibraryDB } from '../../library.db';
+import { LineageService } from '../../lineage.service';
 import { ResourceRepository } from '../../resource.repository';
 import { PURGES_METADATA } from './purges.decorator';
 
 import Resource = Library.Resource;
 
 const log = System.log.withContext('Trash');
+
+const SWEEP = Principal.SELF('library.trash-sweep');
 
 type PurgeHandler = (rid: Resource.Rid) => Promise<void>;
 
@@ -29,6 +33,7 @@ export class TrashService implements OnApplicationBootstrap {
         private readonly reflector:  Reflector,
         private readonly gatekeeper: GatekeeperService,
         private readonly repository: ResourceRepository,
+        private readonly lineage:    LineageService,
     ) {}
 
 
@@ -53,6 +58,18 @@ export class TrashService implements OnApplicationBootstrap {
         const rows = await this.repository.trashed(principal);
 
         return rows.map(LibraryDB.Resource.toBase);
+    }
+
+
+
+    // For the trash and purge dialogs: what goes with these, and the live resources outside them that break.
+    public async getImpact(principal: Principal, rids: Resource.Rid[]): Promise<Library.API.Resource.Impact.Response> {
+        const rows = await this.repository.getSubtreeMany(principal, rids);
+
+        const resources = rows.map(LibraryDB.Resource.toBase);
+        const broken = await this.lineage.getDownstreamOutsideMany(principal, resources.map(resource => resource.rid));
+
+        return { resources, broken };
     }
 
 
@@ -103,6 +120,40 @@ export class TrashService implements OnApplicationBootstrap {
 
         for (const rid of rids)
             await this.purge(principal, rid);
+    }
+
+
+
+    // Each due resource purged as the system, oldest first: one that fails (a type with no handler yet under it) is
+    // logged and stays in the trash for the next run, and the others go on.
+    @Sweep(Library.Sweep.Trash.Definition)
+    public async sweepTrash(): Promise<Library.Sweep.Trash.Result> {
+
+        const now         = new Date();
+        const dueBefore   = Library.Sweep.Trash.getDueBefore(now);
+        const stuckBefore = new Date(now.getTime() - Library.Sweep.Trash.STUCK_AFTER_MS);
+
+        const rids = await this.repository.listDue(SWEEP, dueBefore, stuckBefore);
+
+        let purged = 0;
+        let failed = 0;
+
+        for (const rid of rids) {
+            try {
+                await this.purge(SWEEP, rid);
+
+                purged += 1;
+            }
+            catch (error) {
+                const reason = error instanceof Error ? error.message : String(error);
+
+                failed += 1;
+
+                log.warning(`Couldn't purge ${rid} from the trash`, { error: reason });
+            }
+        }
+
+        return { purged, failed };
     }
 
 

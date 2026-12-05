@@ -244,4 +244,70 @@ describe('purge', () => {
             expect(await getTombstone(credential)).toMatchObject({ trashed_at: null, purge_started_at: null });
         });
     });
+
+    describe('the daily sweep', () => {
+
+        // The owner's connection: trashed `days` ago.
+        async function backdate(rid: Library.Resource.Rid, days: number): Promise<void> {
+            await sql`
+                update library.resource set trashed_at = now() - make_interval(days => ${days})
+                 where rid = ${rid}`.execute(db());
+        }
+
+        it('purges what was trashed more than 30 days ago, and leaves what was trashed since', async () => {
+            const due = await createCredential();
+            const kept = await createCredential();
+
+            await backdate(due, 31);
+            await backdate(kept, 29);
+
+            await trash.sweepTrash();
+
+            expect(await getState(due)).toEqual({ hasCredentialRow: false, purgedAt: expect.any(Date) });
+            expect(await getState(kept)).toEqual({ hasCredentialRow: true, purgedAt: null });
+        });
+
+        it('purges a folder with what is under it', async () => {
+            const folder = await createFolder();
+            const inside = await createCredential({ trashed: false, parentRid: folder });
+
+            await trashResource(folder);
+            await backdate(folder, 31);
+
+            await trash.sweepTrash();
+
+            expect(await getState(inside)).toEqual({ hasCredentialRow: false, purgedAt: expect.any(Date) });
+            expect(await getTombstone(folder)).toMatchObject({ purged_at: expect.any(Date) });
+        });
+
+        it('finishes a purge that started over an hour ago and never ended, however recently it was trashed', async () => {
+            const stuck = await createCredential();
+
+            await sql`update library.resource set purge_started_at = now() - interval '2 hours' where rid = ${stuck}`.execute(db());
+
+            await trash.sweepTrash();
+
+            expect(await getState(stuck)).toEqual({ hasCredentialRow: false, purgedAt: expect.any(Date) });
+        });
+
+        it('leaves in the trash what it cannot purge yet, and purges the rest', async () => {
+            const folder = await createFolder();
+            const dataset = Dataset.createRid();
+            const due = await createCredential();
+
+            await sql`
+                insert into library.resource (rid, type, name, parent_rid, created_by)
+                values (${dataset}, 'dataset', 'Orders', ${folder}, ${owner.userRid})`.execute(db());
+
+            await trashResource(folder);
+            await backdate(folder, 31);
+            await backdate(due, 31);
+
+            const result = await trash.sweepTrash();
+
+            expect(result.failed).toBeGreaterThanOrEqual(1);
+            expect(await getTombstone(folder)).toMatchObject({ purge_started_at: null, purged_at: null });
+            expect(await getState(due)).toEqual({ hasCredentialRow: false, purgedAt: expect.any(Date) });
+        });
+    });
 });

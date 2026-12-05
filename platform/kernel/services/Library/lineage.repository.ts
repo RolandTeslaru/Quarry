@@ -141,6 +141,24 @@ export class LineageRepository extends Repository(LibraryDB.database) {
 
 
 
+    // The live, visible resources outside these that one of them feeds directly, on any branch, by name.
+    @Transactional()
+    public async getDownstreamOutsideMany(principal: Principal, rids: Resource.Rid[]): Promise<LibraryDB.Resource.Row[]> {
+        return this.trx
+            .selectFrom('library.resource as resource')
+            .selectAll('resource')
+            .where('resource.rid', 'in', (eb) => eb
+                .selectFrom('library.lineage_edge')
+                .select('downstream_rid')
+                .where('upstream_rid', 'in', rids))
+            .where('resource.rid', 'not in', rids)
+            .where(isLive('resource.rid'))
+            .orderBy('resource.name')
+            .execute();
+    }
+
+
+
     // Every branch with an edge whose ends are both live and visible.
     @Transactional()
     public async getBranches(principal: Principal): Promise<Foundations.Branch[]> {

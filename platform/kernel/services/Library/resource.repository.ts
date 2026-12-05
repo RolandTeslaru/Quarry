@@ -286,6 +286,35 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
 
 
 
+    // What the trash sweep purges, oldest first: trashed itself before `dueBefore` and not purged yet, or a purge that
+    // started before `stuckBefore` and never finished. Only under something trashed isn't due on its own: it goes with it.
+    @Transactional('service')
+    public async listDue(
+        principal:   Principal.Service,
+        dueBefore:   Date,
+        stuckBefore: Date,
+    ): Promise<Library.Resource.Rid[]> {
+        const rows = await this.trx
+            .selectFrom('library.resource')
+            .select('rid')
+            .where((eb) => eb.or([
+                eb.and([
+                    eb('trashed_at', '<', dueBefore),
+                    eb('purge_started_at', 'is', null),
+                ]),
+                eb.and([
+                    eb('purge_started_at', '<', stuckBefore),
+                    eb('purged_at', 'is', null),
+                ]),
+            ]))
+            .orderBy('trashed_at')
+            .execute();
+
+        return rows.map(row => row.rid);
+    }
+
+
+
     // All or none: one the principal can't find or write (RLS) 404s, a name a live sibling took since 409s.
     @Transactional()
     public async restore(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {
@@ -336,6 +365,22 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
             .select(['r.rid', 'r.type'])
             .where('a.ancestor_rid', '=', rid)
             .orderBy('a.depth', 'desc')
+            .execute();
+    }
+
+
+
+    // They and everything under them, live or trashed, by name: once each, though one is under another.
+    @Transactional()
+    public async getSubtreeMany(principal: Principal, rids: Library.Resource.Rid[]): Promise<LibraryDB.Resource.Row[]> {
+        return this.trx
+            .selectFrom('library.resource as r')
+            .selectAll('r')
+            .where('r.rid', 'in', (eb) => eb
+                .selectFrom('library.resource_ancestor')
+                .select('resource_rid')
+                .where('ancestor_rid', 'in', rids))
+            .orderBy('r.name')
             .execute();
     }
 

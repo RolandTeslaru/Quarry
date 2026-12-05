@@ -106,6 +106,15 @@ export class LineageService {
 
 
 
+    // What breaks when these go: the live resources outside them that one of them feeds directly, on any branch.
+    public async getDownstreamOutsideMany(principal: Principal, rids: Resource.Rid[]): Promise<Resource.Base[]> {
+        const rows = await this.repository.getDownstreamOutsideMany(principal, rids);
+
+        return rows.map(LibraryDB.Resource.toBase);
+    }
+
+
+
     // Main first, as every dataset has it, then every other branch with lineage the caller can see.
     public async getBranches(principal: Principal): Promise<Foundations.Branch[]> {
         const branches: Foundations.Branch[] = [Foundations.MAIN_BRANCH];

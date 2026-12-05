@@ -174,6 +174,15 @@ export class LibraryController {
         await this.trashService.restore(principal, body.rids);
     }
 
+    @Post('resources/impact')
+    @HttpCode(200)
+    async getImpact(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.Resource.Impact.Request)) body: API.Resource.Impact.Request,
+    ): Promise<API.Resource.Impact.Response> {
+        return this.trashService.getImpact(principal, body.rids);
+    }
+
     @Post('resources/purge')
     async purge(
         @CurrentPrincipal() principal: Principal.User,
