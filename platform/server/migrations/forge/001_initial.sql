@@ -97,7 +97,7 @@ CREATE TABLE forge.build (
     failure_strategy  jsonb NOT NULL,             -- Forge.Build.FailureStrategy: { onJobFailure, jobRetryCount }
     status            text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'succeeded', 'failed', 'canceled')),
     created_by        identity.user_rid REFERENCES identity.user(rid),   -- NULL = the system
-    schedule_rid      forge.schedule_rid REFERENCES forge.schedule(rid) ON DELETE SET NULL,   -- NULL: started by hand
+    schedule_rid      forge.schedule_rid REFERENCES library.resource (rid) ON DELETE RESTRICT,   -- NULL: started by hand; kept through a purge, the tombstone
     created_at        timestamptz NOT NULL DEFAULT now(),
     finished_at       timestamptz,
     CHECK ((status = 'running') = (finished_at IS NULL))

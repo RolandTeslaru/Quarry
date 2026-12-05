@@ -9,10 +9,10 @@ import { IdentityService } from '@quarry/platform-kernel/services/Identity/ident
 import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeRepository } from './repository/forge.repository';
-import { RecipeService, type PublishedRecipe } from '../recipe/recipe.service';
-import { StalenessService } from '../staleness/staleness.service';
-import { AGENT, JobService } from '../job/job.service';
-import type { PlannedJob } from '../job/job.repository';
+import { RecipeService, type PublishedRecipe } from './services/recipe/recipe.service';
+import { StalenessService } from './services/staleness/staleness.service';
+import { AGENT, JobService } from './services/job/job.service';
+import type { PlannedJob } from './services/job/job.repository';
 
 import API = Forge.API;
 import Build = Forge.Build;
@@ -72,7 +72,7 @@ export class ForgeService {
 
 
     // Needs write on every output and read on every input. A schedule's firing names it: its build says which started it.
-    public async initializeBuild(
+    public async startBuild(
         principal:   Principal,
         request:     API.CreateBuild.Request,
         scheduleRid: Forge.Schedule.Rid | null = null,
@@ -149,7 +149,7 @@ export class ForgeService {
 
     // A job as it is now: for another application tracking one (Holocron, a generation's opener). 404 if not visible.
     public async getJob(principal: Principal, rid: Job.Rid): Promise<Job> {
-        return this.jobs.getJob(principal, rid);
+        return this.jobs.get(principal, rid);
     }
 
     /** A producer publishing its recipes on a branch: a workspace's passing check run as its pusher, a source's syncs. */
@@ -193,7 +193,7 @@ export class ForgeService {
     // to be claimed.
     public async claimJob(rid: Job.Rid, attempt: number): Promise<Job.Claim | null> {
 
-        const waiting = await this.jobs.getJob(AGENT, rid);
+        const waiting = await this.jobs.get(AGENT, rid);
         const recipe  = await this.recipes.get(AGENT, waiting.recipeRid);
         const inputs  = await this.pinInputs(recipe);
         const lastJob = await this.getLastJob(recipe);
@@ -227,7 +227,7 @@ export class ForgeService {
 
     // False once the attempt isn't running: its build was canceled, or failed.
     public async heartbeatJob(rid: Job.Rid, attempt: number): Promise<boolean> {
-        return this.jobs.heartbeatJob(rid, attempt);
+        return this.jobs.heartbeat(rid, attempt);
     }
 
 

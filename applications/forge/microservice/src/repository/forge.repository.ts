@@ -4,9 +4,9 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { ForgeDB } from '../forge.db';
-import { BuildRepository, type NewBuild } from './build.repository';
+import { BuildRepository, type NewBuild } from '../services/build/build.repository';
 import { OutputLockRepository } from './output-lock.repository';
-import { JobRepository, type PlannedJob } from '../../job/job.repository';
+import { JobRepository, type PlannedJob } from '../services/job/job.repository';
 
 import Build = Forge.Build;
 import Job = Forge.Job;

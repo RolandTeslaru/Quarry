@@ -73,6 +73,6 @@ export class PublisherService {
             });
         }
 
-        return this.forge.publishRecipes(principal, run.workspaceRid, run.branch, recipes);
+        return this.forge.recipes.publish(principal, run.workspaceRid, run.branch, recipes);
     }
 }

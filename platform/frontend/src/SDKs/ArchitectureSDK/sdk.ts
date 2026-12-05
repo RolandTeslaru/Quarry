@@ -5,7 +5,8 @@ import type { Architecture } from '@quarry/shared/domain'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { BaseSDK } from '../core/BaseSDK'
 import { ArchitectureActions } from './actions'
-import { DEFAULT_SPACING, type SchemaMapLayout } from './ui/SchemaMap/layouts'
+import type { SchemaMapLayout } from './ui/SchemaMap/layouts'
+import { readSpacing, type Spacing } from './ui/SchemaMap/spacing'
 
 /**
  * Architecture, as the frontend sees it. The schema map is read-only and one screen's, so it stays in the query
@@ -17,7 +18,7 @@ export class ArchitectureSDKImpl extends BaseSDK<ArchitectureSDK.State> {
     public readonly useStore: BaseSDK.Store<ArchitectureSDK.State> = createWithEqualityFn(
         immer<ArchitectureSDK.State>(() => ({
             layout:        'left-to-right',
-            spacing:       DEFAULT_SPACING,
+            spacing:       readSpacing(),
             isMoving:      true,
             hiddenSchemas: new Set(),
             hiddenKinds:   new Set(),
@@ -40,7 +41,7 @@ export class ArchitectureSDKImpl extends BaseSDK<ArchitectureSDK.State> {
     public override cleanup(): void {
         this.setState({
             layout:        'left-to-right',
-            spacing:       DEFAULT_SPACING,
+            spacing:       readSpacing(),
             isMoving:      true,
             hiddenSchemas: new Set(),
             hiddenKinds:   new Set(),
@@ -55,8 +56,8 @@ export namespace ArchitectureSDK {
 
     export type State = {
         layout:        SchemaMapLayout
-        /** How far apart the layout puts tables: a multiple of its gaps, one of `SPACING_STEPS`. */
-        spacing:       number
+        /** How far apart the layout puts tables, per axis: multiples of its gaps, each one of `SPACING_STEPS`. */
+        spacing:       Spacing
         /** Dots run along the lines, showing which way each reference points. */
         isMoving:      boolean
         hiddenSchemas: Set<string>

@@ -11,6 +11,7 @@ import { CatalogModule } from '@quarry/catalog-microservice/catalog.module';
 import { CatalogService } from '@quarry/catalog-microservice/catalog.service';
 import { TransactionService } from '@quarry/catalog-microservice/services/transaction/transaction.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { FolderService } from '@quarry/platform-kernel/services/Library/services/folder/folder.service';
 
 /** Catalog on the platform, as the server runs it. */
 @Module({ imports: [KernelModule, CatalogModule] })
@@ -26,6 +27,7 @@ export class CatalogHarness {
     public readonly catalog: CatalogService;
     public readonly transaction: TransactionService;
     public readonly library: LibraryService;
+    public readonly folders: FolderService;
 
     private constructor(
         private readonly app:   INestApplicationContext,
@@ -34,6 +36,7 @@ export class CatalogHarness {
         this.catalog = app.get(CatalogService);
         this.transaction = app.get(TransactionService);
         this.library = app.get(LibraryService);
+        this.folders = app.get(FolderService);
     }
 
     public static async start(): Promise<CatalogHarness> {
@@ -93,6 +96,11 @@ export class CatalogHarness {
         const { rows } = await sql<{ status: string }>`select status from catalog.transaction where rid = ${rid}`.execute(this.owner);
 
         return rows[0]?.status;
+    }
+
+    /** Get the Nest context's other providers. */
+    public get<T>(type: new (...args: never[]) => T): T {
+        return this.app.get(type);
     }
 
     /** The owner's connection, for what a test checks past every policy. */

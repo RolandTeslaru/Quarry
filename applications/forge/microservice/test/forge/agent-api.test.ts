@@ -80,9 +80,9 @@ describe('claiming, heartbeating and finishing a job', () => {
 
         await harness.forge.claimJob(job.rid, 1);
 
-        expect(await harness.jobs.heartbeatJob(job.rid, 2)).toBe(false);
+        expect(await harness.jobs.heartbeat(job.rid, 2)).toBe(false);
         expect(await harness.forge.finishJob(job.rid, { attempt: 2, status: 'succeeded', failure: null })).toBeNull();
-        expect(await harness.jobs.heartbeatJob(job.rid, 1)).toBe(true);
+        expect(await harness.jobs.heartbeat(job.rid, 1)).toBe(true);
     });
 
     it("opens nothing when it's claimed: the runtime opens the job's outputs with its token, as the job's, and commits them before it finishes", async () => {

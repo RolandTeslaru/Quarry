@@ -11,6 +11,7 @@ import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { FolderService } from '@quarry/platform-kernel/services/Library/services/folder/folder.service';
 import { ExplorationService } from '@quarry/lineage-explorer-microservice/services/exploration/exploration.service';
 import { ExplorationModule } from '@quarry/lineage-explorer-microservice/services/exploration/exploration.module';
 
@@ -27,6 +28,7 @@ export class LineageExplorerHarness {
 
     public readonly explorations: ExplorationService;
     public readonly library:      LibraryService;
+    public readonly folders:      FolderService;
 
     private constructor(
         private readonly app:   NestExpressApplication,
@@ -34,6 +36,7 @@ export class LineageExplorerHarness {
     ) {
         this.explorations = app.get(ExplorationService);
         this.library = app.get(LibraryService);
+        this.folders = app.get(FolderService);
     }
 
     public static async start(): Promise<LineageExplorerHarness> {
@@ -87,7 +90,7 @@ export class LineageExplorerHarness {
         const folders: Record<string, Library.Folder.Rid> = {};
 
         for (const name of names) {
-            const folder = await this.library.createFolder(principal, { parentRid, name, description: null });
+            const folder = await this.folders.create(principal, { parentRid, name, description: null });
 
             folders[name] = folder.rid;
         }

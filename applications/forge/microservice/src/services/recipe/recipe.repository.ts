@@ -6,7 +6,7 @@ import { Repository, Transactional } from '@quarry/platform-kernel/db/repository
 import { json } from '@quarry/platform-kernel/db/table';
 import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { ForgeDB } from '../forge/forge.db';
+import { ForgeDB } from '../../forge.db';
 
 /** A recipe as a producer publishes it — Forge fills in the RID, branch, producer and who. */
 export interface PublishedRecipe {

@@ -17,6 +17,7 @@ export namespace AccessEvent {
         via:           z.string().nullable(),              // what acted for them (`sync:<id>`); null = the user directly
         resourceRid:   z.string(),                         // not Resource.Rid: the resource may be gone
         resourceType:  z.string(),
+        resourceName:  z.string().nullable(),              // as it was when recorded; null: no such resource then
         action:        Action,
         applicationId: Application.Id.nullable(),          // only on open
         detail:        z.record(z.string(), z.unknown()),

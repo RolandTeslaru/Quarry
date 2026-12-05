@@ -116,7 +116,7 @@ describe('delivering jobs', () => {
 
         await harness.run(jobs.A, 'failed');
 
-        expect((await harness.jobs.getJob(user, jobs.B.rid)).status).toBe('canceled');
+        expect((await harness.jobs.get(user, jobs.B.rid)).status).toBe('canceled');
         expect(await harness.getOutboxMessage(jobs.B)).toBeNull();
     });
 });

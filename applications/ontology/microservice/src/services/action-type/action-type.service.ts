@@ -1,12 +1,15 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { ActionTypeRepository } from './action-type.repository';
 
 import API = Ontology.API.ActionType;
 import ActionType = Ontology.ActionType;
+
+const ONTOLOGY = Principal.SELF('ontology.action-type');
 
 
 // Action types: the ways to change objects, created in the default ontology. When one is saved, every object type
@@ -23,7 +26,7 @@ export class ActionTypeService {
 
 
 
-    // Needs write on the parent folder (RLS, on the library row).
+    // Needs write on the parent folder (RLS).
     public async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
 
         await this.assertFitsObjectTypes(principal, request);
@@ -39,7 +42,6 @@ export class ActionTypeService {
 
 
 
-    // Every live action type the principal can read, by name.
     public async list(principal: Principal): Promise<API.List.Response> {
 
         const actionTypes = await this.repository.list(principal);
@@ -49,8 +51,10 @@ export class ActionTypeService {
 
 
 
-    // Those writing the object type that the principal can read, by name.
-    public async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.API.ObjectType.ListActionTypes.Response> {
+    public async listForObjectType(
+        principal:     Principal,
+        objectTypeRid: Ontology.ObjectType.Rid,
+    ): Promise<Ontology.API.ObjectType.ListActionTypes.Response> {
 
         const actionTypes = await this.repository.listForObjectType(principal, objectTypeRid);
 
@@ -59,7 +63,6 @@ export class ActionTypeService {
 
 
 
-    // With the object types its effects write.
     public async get(principal: Principal, rid: ActionType.Rid): Promise<API.Get.Response> {
 
         const actionType = await this.repository.get(principal, rid);
@@ -75,7 +78,7 @@ export class ActionTypeService {
 
 
 
-    // Needs write on it, asserted first: under RLS alone a reader's replace would match no row and read as not found.
+    // Asserted first: under RLS alone a reader's replace would match no row and read as not found.
     public async replace(principal: Principal, rid: ActionType.Rid, request: API.Replace.Request): Promise<API.Replace.Response> {
 
         await this.gatekeeper.assert(principal, 'write', rid);
@@ -88,8 +91,7 @@ export class ActionTypeService {
 
 
 
-    // Every object type its effects write readable (404 otherwise) and healthy, and the definition fitting them: one
-    // 400 naming every problem.
+    // One 400 naming every problem; an object type the principal can't read is a 404.
     private async assertFitsObjectTypes(principal: Principal, definition: ActionType.Definition): Promise<void> {
 
         const objectTypeRids = ActionType.getObjectTypeRids(definition);
@@ -101,5 +103,12 @@ export class ActionTypeService {
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
+    }
+
+
+
+    @Purges('action-type')
+    private async purge(rid: ActionType.Rid): Promise<void> {
+        await this.repository.delete(ONTOLOGY, rid);
     }
 }

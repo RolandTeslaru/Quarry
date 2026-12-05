@@ -9,7 +9,12 @@ import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/g
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { Audit } from '@quarry/platform-kernel/services/Audit/audit.decorator';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
+import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
 import { KeychainRepository, type StoredCredential } from './keychain.repository';
+
+import API        = Keychain.API.Credential;
+import Credential = Keychain.Credential;
+import Template   = Keychain.Credential.Template;
 
 /**
  * Credentials — library resources whose values are one encrypted blob.
@@ -37,27 +42,32 @@ export class KeychainService implements OnModuleInit {
         private readonly repository: KeychainRepository,
     ) {}
 
-    /** Without the key nothing can be stored or revealed — fail at boot, not on the first credential. */
-    onModuleInit(): void {
+
+
+    // Without the key nothing can be stored or revealed: fail at boot.
+    public onModuleInit(): void {
         Encryption.assertConfigured();
     }
 
-    /** Every template the deployment's integrations declare, with its form. */
-    templates(): Record<Keychain.Credential.Template.Id, Keychain.Credential.Template> {
+
+
+    public templates(): Record<Template.Id, Template> {
         return CREDENTIAL_TEMPLATES_WIRE;
     }
 
-    /** Credentials the principal can discover (RLS), across projects. */
-    async list(principal: Principal, templateId?: Keychain.Credential.Template.Id): Promise<Keychain.Credential[]> {
+
+
+    public async list(principal: Principal, templateId?: Template.Id): Promise<Credential[]> {
         return this.repository.list(principal, templateId);
     }
 
-    /** Write on the project or folder it goes in (RLS). The values are validated against the template, then encrypted. */
-    async create(principal: Principal, request: Keychain.API.Credential.Create.Request): Promise<Keychain.Credential> {
+
+
+    public async create(principal: Principal, request: API.Create.Request): Promise<Credential> {
         const template = requireTemplate(request.templateId);
 
         return this.repository.create(principal, {
-            rid:         Keychain.Credential.createRid(),
+            rid:         Credential.createRid(),
             name:        request.name,
             description: request.description,
             parentRid:   request.parentRid,
@@ -66,22 +76,26 @@ export class KeychainService implements OnModuleInit {
         });
     }
 
-    async get(principal: Principal, rid: Keychain.Credential.Rid): Promise<Keychain.Credential> {
+
+
+    public async get(principal: Principal, rid: Credential.Rid): Promise<Credential> {
         return (await this.require(principal, rid)).credential;
     }
 
-    /** Replaces every value — write (RLS). */
-    async updateValues(principal: Principal, rid: Keychain.Credential.Rid, values: Keychain.Credential.Values): Promise<void> {
+
+
+    public async updateValues(principal: Principal, rid: Credential.Rid, values: Credential.Values): Promise<void> {
         const { credential } = await this.require(principal, rid);
         const template = requireTemplate(credential.templateId);
 
         await this.repository.setBlob(principal, rid, Encryption.encrypt(parseValues(template, values)));
     }
 
-    /** The decrypted values — editors and owners only, and recorded (audit `reveal`). */
+
+
     @Audit('reveal')
     @SecurityGate('write')
-    async reveal(principal: Principal, rid: Keychain.Credential.Rid): Promise<Keychain.Credential.Values> {
+    public async reveal(principal: Principal, rid: Credential.Rid): Promise<Credential.Values> {
         const { blob } = await this.require(principal, rid);
 
         this.log.info(`Credential ${rid} revealed by ${Principal.actorOf(principal) ?? 'the system'}`);
@@ -89,13 +103,14 @@ export class KeychainService implements OnModuleInit {
         return Encryption.decrypt(blob);
     }
 
-    /** Each credential of a mapping (a transform's parameters → their credentials), revealed as `reveal` does. */
-    async revealFromMap(
-        principal: Principal,
-        mapping:   Record<string, Keychain.Credential.Rid>,
-    ): Promise<Record<string, Keychain.Credential.Revealed>> {
 
-        const revealed: Record<string, Keychain.Credential.Revealed> = {};
+
+    public async revealFromMap(
+        principal: Principal,
+        mapping:   Record<string, Credential.Rid>,
+    ): Promise<Record<string, Credential.Revealed>> {
+
+        const revealed: Record<string, Credential.Revealed> = {};
 
         for (const [key, rid] of Object.entries(mapping))
             revealed[key] = { rid, values: await this.reveal(principal, rid) };
@@ -103,19 +118,20 @@ export class KeychainService implements OnModuleInit {
         return revealed;
     }
 
-    /**
-     * For using it — a source naming it, a run or probe of that source: read on
-     * the credential, and still encrypted. Data Connection hands it to the worker as is.
-     */
+
+
+    // Still encrypted: Data Connection hands it to the worker as is.
     @Audit('read', () => ({ op: 'use' }))
     @SecurityGate('read')
-    async getEncryptedBlob(principal: Principal, rid: Keychain.Credential.Rid): Promise<Keychain.Credential.Encrypted> {
+    public async getEncryptedBlob(principal: Principal, rid: Credential.Rid): Promise<Credential.Encrypted> {
         const { credential, blob } = await this.require(principal, rid);
 
         return { rid, templateId: credential.templateId, blob };
     }
 
-    private async require(principal: Principal, rid: Keychain.Credential.Rid): Promise<StoredCredential> {
+
+
+    private async require(principal: Principal, rid: Credential.Rid): Promise<StoredCredential> {
         const stored = await this.repository.get(principal, rid);
 
         if (!stored)
@@ -123,9 +139,16 @@ export class KeychainService implements OnModuleInit {
 
         return stored;
     }
+
+
+
+    @Purges('credential')
+    private async purge(rid: Credential.Rid): Promise<void> {
+        await this.repository.delete(Principal.SELF('keychain.purge'), rid);
+    }
 }
 
-function requireTemplate(id: Keychain.Credential.Template.Id): CredentialTemplate {
+function requireTemplate(id: Template.Id): CredentialTemplate {
     const template = findCredentialTemplate(id);
 
     if (!template)
@@ -134,8 +157,7 @@ function requireTemplate(id: Keychain.Credential.Template.Id): CredentialTemplat
     return template;
 }
 
-/** Parsed (defaults applied) against the template's Fields — what gets encrypted. */
-function parseValues(template: CredentialTemplate, values: Keychain.Credential.Values): Keychain.Credential.Values {
+function parseValues(template: CredentialTemplate, values: Credential.Values): Credential.Values {
     const parsed = template.Fields.safeParse(values);
 
     if (!parsed.success)

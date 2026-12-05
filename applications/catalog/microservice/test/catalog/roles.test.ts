@@ -51,7 +51,7 @@ describe("Catalog's database roles", () => {
 
         it('creates datasets and folders in the Library', async () => {
             const { rid } = await harness.catalog.datasets.create(user, { parentRid: projectRid, name: 'orders', description: null });
-            const folder = await harness.library.createFolder(user, { parentRid: projectRid, name: 'raw', description: null });
+            const folder = await harness.folders.create(user, { parentRid: projectRid, name: 'raw', description: null });
 
             expect(rid).toMatch(/\.dataset\./);
             expect(folder.rid).toMatch(/\.folder\./);
@@ -65,7 +65,7 @@ describe("Catalog's database roles", () => {
         });
 
         it("can't change a folder or a project — the Library's", async () => {
-            const folder = await harness.library.createFolder(user, { parentRid: projectRid, name: 'staging', description: null });
+            const folder = await harness.folders.create(user, { parentRid: projectRid, name: 'staging', description: null });
 
             const renamed = await asCatalogUser((trx) => sql`
                 update library.resource set name = 'renamed' where rid in (${folder.rid}, ${projectRid})`.execute(trx));

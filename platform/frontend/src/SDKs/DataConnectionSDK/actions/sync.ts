@@ -38,4 +38,17 @@ export class SyncActions extends ActionGroup<DataConnectionSDKImpl> {
             throw error
         }
     }
+
+    public async delete(sync: DataConnection.Sync): Promise<void> {
+        try {
+            await DataConnection.API.Sync.remove(api, sync.sourceRid, sync.rid)
+            await this.sdk.invalidate(this.sdk.query.syncs(sync.sourceRid))
+        }
+        catch (error) {
+            this.log.error('delete failed', describeError(error))
+            NotificationSDK.toast.error(`Couldn't delete ${sync.name}`, { description: errorMessage(error) })
+
+            throw error
+        }
+    }
 }

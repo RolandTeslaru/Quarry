@@ -36,4 +36,8 @@ export namespace Sync {
         return Create.Response.parse(data)
     }
 
-    /** Queues a run (202). Deduplicated: a second request while one is waiting or running is a no-op. */}
+    /** Its output dataset stays; its recipe stops being the dataset's current one. */
+    export async function remove(api: AxiosInstance, sourceRid: SourceD.Rid, syncRid: SyncD.Rid): Promise<void> {
+        await api.delete(`/api/data-connection/sources/${sourceRid}/syncs/${syncRid}`)
+    }
+}

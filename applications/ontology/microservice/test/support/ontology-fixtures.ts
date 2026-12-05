@@ -109,6 +109,14 @@ export class OntologyHarness {
     }
 
     /** Trashes a resource whatever its type; the owner writes it here. */
+    /** How many rows of `table` have `value` in `column`; the owner reads it, past row-level security. */
+    public async countRows(table: string, column: string, value: string): Promise<number> {
+        const { rows } = await sql<{ count: string }>`
+            select count(*) from ${sql.table(table)} where ${sql.ref(column)} = ${value}`.execute(this.owner);
+
+        return Number(rows[0].count);
+    }
+
     public async trash(principal: Principal.User, rid: Library.Resource.Rid): Promise<void> {
         await sql`update library.resource set trashed_at = now(), trashed_by = ${principal.userRid} where rid = ${rid}`.execute(this.owner);
     }

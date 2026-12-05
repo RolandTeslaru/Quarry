@@ -41,10 +41,14 @@ CREATE TABLE library.resource (
     updated_at  timestamptz NOT NULL DEFAULT now(),
     trashed_by  identity.user_rid REFERENCES identity.user(rid),
     trashed_at  timestamptz,
+    purge_started_at timestamptz,                               -- a purge began: never restored again, finished by rerunning it
+    purged_at   timestamptz,                                    -- a tombstone: its content purged, this row kept (purge.md)
 
     UNIQUE (rid, type),                                         -- target for subtype FKs
     CHECK (split_part(rid, '.', 4) = type),                     -- RID type segment matches
-    CHECK ((type = 'project') = (parent_rid IS NULL))           -- projects are roots, nothing else is
+    CHECK ((type = 'project') = (parent_rid IS NULL)),          -- projects are roots, nothing else is
+    CHECK (purge_started_at IS NULL OR trashed_at IS NOT NULL), -- only what's in the trash is purged
+    CHECK (purged_at IS NULL OR purge_started_at IS NOT NULL)   -- a purge is marked started before its content goes
 );
 
 -- Names unique among live siblings (trashed resources don't block reuse)

@@ -1,8 +1,15 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { type Library, LineageExplorer, type Platform } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-principal';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
 import { ExplorationRepository } from './exploration.repository';
+
+import API         = LineageExplorer.API.Exploration;
+import Exploration = LineageExplorer.Exploration;
+
+const SERVICE = Principal.SELF('lineage-explorer.exploration');
 
 /**
  * Saved explorations: create, list, open, save. Rows are plain, so row-level security decides who may do
@@ -16,9 +23,11 @@ export class ExplorationService {
         private readonly repository: ExplorationRepository,
     ) {}
 
-    async create(principal: Principal, request: LineageExplorer.API.Exploration.Create.Request): Promise<LineageExplorer.Exploration> {
+
+
+    public async create(principal: Principal, request: API.Create.Request): Promise<Exploration> {
         return this.repository.create(principal, {
-            rid:         LineageExplorer.Exploration.createRid(),
+            rid:         Exploration.createRid(),
             name:        request.name,
             description: request.description,
             parentRid:   request.parentRid,
@@ -29,19 +38,21 @@ export class ExplorationService {
         });
     }
 
-    async list(principal: Principal): Promise<LineageExplorer.Exploration.Meta[]> {
+
+
+    public async list(principal: Principal): Promise<Exploration.Meta[]> {
         return this.repository.list(principal);
     }
 
-    /** An app opening the exploration — the open recorded with the read (audit). Only users open pages. */
-    async open(
-        principal:   Principal,
-        rid:         LineageExplorer.Exploration.Rid,
-        application: Platform.Application.Id,
-    ): Promise<LineageExplorer.API.Exploration.Open.Response> {
-        if (principal.type !== 'user')
-            throw new ForbiddenException('Only users open pages');
 
+
+    // The open recorded with the read (audit).
+    @RequireUserPrincipal('Only users open pages')
+    public async open(
+        principal:   Principal.User,
+        rid:         Exploration.Rid,
+        application: Platform.Application.Id,
+    ): Promise<API.Open.Response> {
         const exploration = await this.repository.open(principal, rid, application);
 
         if (!exploration)
@@ -56,11 +67,13 @@ export class ExplorationService {
         };
     }
 
-    async save(
+
+
+    public async save(
         principal: Principal,
-        rid:       LineageExplorer.Exploration.Rid,
-        request:   LineageExplorer.API.Exploration.Save.Request,
-    ): Promise<LineageExplorer.Exploration> {
+        rid:       Exploration.Rid,
+        request:   API.Save.Request,
+    ): Promise<Exploration> {
         await this.repository.save(principal, rid, request);
 
         const exploration = await this.repository.get(principal, rid);
@@ -69,5 +82,12 @@ export class ExplorationService {
             throw new NotFoundException('Not found');
 
         return exploration;
+    }
+
+
+
+    @Purges('lineage-exploration')
+    private async purge(rid: Exploration.Rid): Promise<void> {
+        await this.repository.delete(SERVICE, rid);
     }
 }

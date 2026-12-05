@@ -1,0 +1,148 @@
+import { ConflictException, Injectable, NotImplementedException, type OnApplicationBootstrap } from '@nestjs/common';
+import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
+import { Library } from '@quarry/shared/domain';
+import { System } from '@quarry/shared/server/system';
+import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { LibraryDB } from '../../library.db';
+import { ResourceRepository } from '../../resource.repository';
+import { PURGES_METADATA } from './purges.decorator';
+
+import Resource = Library.Resource;
+
+const log = System.log.withContext('Trash');
+
+type PurgeHandler = (rid: Resource.Rid) => Promise<void>;
+
+/**
+ * The trash: a resource trashed (it and everything under it read as absent), listed, restored, or purged: its
+ * content deleted by its type's `@Purges` handler, its Library row kept as a tombstone (purge.md).
+ */
+@Injectable()
+export class TrashService implements OnApplicationBootstrap {
+
+    private purgeHandlers: Partial<Record<Resource.Type, PurgeHandler>> = {};
+
+    constructor(
+        private readonly discovery:  DiscoveryService,
+        private readonly scanner:    MetadataScanner,
+        private readonly reflector:  Reflector,
+        private readonly gatekeeper: GatekeeperService,
+        private readonly repository: ResourceRepository,
+    ) {}
+
+
+
+    public onApplicationBootstrap(): void {
+
+        this.purgeHandlers = this.getPurgeHandlers();
+
+        log.info(`Purge handlers: ${Object.keys(this.purgeHandlers).join(', ') || 'none'}`);
+    }
+
+
+
+    public async trash(principal: Principal, rid: Resource.Rid): Promise<void> {
+        await this.repository.trash(principal, rid);
+    }
+
+
+
+    // Those trashed themselves that the principal can see (RLS), newest first; once a purge starts, gone from here.
+    public async list(principal: Principal): Promise<Resource.Base[]> {
+        const rows = await this.repository.trashed(principal);
+
+        return rows.map(LibraryDB.Resource.toBase);
+    }
+
+
+
+    public async restore(principal: Principal, rids: Resource.Rid[]): Promise<void> {
+        await this.repository.restore(principal, rids);
+    }
+
+
+
+    // One resource trashed itself, by its owner: marked started (never restored again), its type's handler, then
+    // marked purged, the tombstone. A crash in between is finished by running it again. Projects and folders, and
+    // types with no handler yet, are refused before anything changes.
+    public async purge(principal: Principal, rid: Resource.Rid): Promise<void> {
+
+        const type = Resource.getType(rid);
+
+        if (Resource.CONTAINERS.includes(type))
+            throw new NotImplementedException('Purging projects and folders isn’t built yet');
+
+        if (!this.hasPurgeHandler(type))
+            throw new NotImplementedException(`Purging a ${type} isn’t built yet`);
+
+        await this.gatekeeper.assert(principal, 'manage', rid, { allowTrashed: true });
+
+        const trashed = await this.repository.getTrashed(principal, rid);
+
+        if (!trashed)
+            throw new ConflictException('Only a resource in the trash can be purged');
+
+        await this.repository.markPurgeStarted(principal, rid);
+        await this.runPurgeHandler(rid);
+        await this.repository.markPurged(principal, rid);
+    }
+
+
+
+    // One at a time: a refusal or failure leaves those before it purged.
+    public async purgeMany(principal: Principal, rids: Resource.Rid[]): Promise<void> {
+
+        for (const rid of rids)
+            await this.purge(principal, rid);
+    }
+
+
+
+    public hasPurgeHandler(type: Resource.Type): boolean {
+        return type in this.purgeHandlers;
+    }
+
+
+
+    public async runPurgeHandler(rid: Resource.Rid): Promise<void> {
+
+        const handler = this.purgeHandlers[Resource.getType(rid)];
+
+        if (handler)
+            await handler(rid);
+    }
+
+
+
+    // A provider in two modules is found twice: same class and method, one handler.
+    private getPurgeHandlers(): Partial<Record<Resource.Type, PurgeHandler>> {
+
+        const handlers: Partial<Record<Resource.Type, PurgeHandler>> = {};
+        const sources: Partial<Record<Resource.Type, string>> = {};
+
+        for (const wrapper of this.discovery.getProviders()) {
+            const instance = wrapper.instance as Record<string, PurgeHandler> | undefined;
+
+            if (!instance || typeof instance !== 'object')
+                continue;
+
+            for (const name of this.scanner.getAllMethodNames(Object.getPrototypeOf(instance))) {
+                const type = this.reflector.get<Resource.Type | undefined>(PURGES_METADATA, instance[name]);
+
+                if (!type)
+                    continue;
+
+                const source = `${instance.constructor.name}.${name}`;
+
+                if (sources[type] && sources[type] !== source)
+                    throw new Error(`Two purge handlers for ${type}: ${sources[type]} and ${source}`);
+
+                sources[type] = source;
+                handlers[type] = (rid) => instance[name](rid);
+            }
+        }
+
+        return handlers;
+    }
+}

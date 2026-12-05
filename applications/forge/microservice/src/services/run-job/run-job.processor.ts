@@ -8,7 +8,7 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { KubesService } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
-import { ForgeService } from '../forge/forge.service';
+import { ForgeService } from '../../forge.service';
 import {
     FORGE_JOB_RUNNER_METADATA,
     FORGE_JOB_SPEC_METADATA,
@@ -167,7 +167,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
 
         const { jobRid, attempt } = message;
 
-        const running = await this.forge.heartbeatJob(jobRid, attempt);
+        const running = await this.forge.jobs.heartbeat(jobRid, attempt);
 
         if (!running && kubesJob) {
             this.log.info(`Stopping ${jobRid}: its build was canceled`);

@@ -57,7 +57,7 @@ export class JobService {
         return builtWith;
     }
 
-    public async getJob(principal: Principal, rid: Forge.Job.Rid): Promise<Forge.Job> {
+    public async get(principal: Principal, rid: Forge.Job.Rid): Promise<Forge.Job> {
         const job = await this.repository.get(principal, rid);
 
         if (!job)
@@ -67,7 +67,7 @@ export class JobService {
     }
 
     /** These jobs, by RID — those the principal can see. */
-    public async getJobs(principal: Principal, rids: Forge.Job.Rid[]): Promise<Record<Forge.Job.Rid, Forge.Job>> {
+    public async getMany(principal: Principal, rids: Forge.Job.Rid[]): Promise<Record<Forge.Job.Rid, Forge.Job>> {
         return this.repository.getMany(principal, rids);
     }
 
@@ -81,7 +81,7 @@ export class JobService {
     }
 
     /** Renews the attempt's lease. False once it isn't running: its build was canceled or failed. */
-    public async heartbeatJob(rid: Forge.Job.Rid, attempt: number): Promise<boolean> {
+    public async heartbeat(rid: Forge.Job.Rid, attempt: number): Promise<boolean> {
         const job = await this.repository.heartbeat(AGENT, rid, attempt);
 
         return job !== null;

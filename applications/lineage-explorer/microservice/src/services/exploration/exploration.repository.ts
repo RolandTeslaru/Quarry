@@ -3,12 +3,15 @@ import { type Foundations, type Library, LineageExplorer, type Platform } from '
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { LineageExplorerDB } from './lineage-explorer.db';
+
+import API         = LineageExplorer.API.Exploration;
+import Exploration = LineageExplorer.Exploration;
 
 /** lineage_explorer.exploration (and its library row). */
 @Injectable()
@@ -25,15 +28,15 @@ export class ExplorationRepository extends Repository(LineageExplorerDB.database
     @Transactional()
     @EnsureResource('lineage-exploration')
     async create(principal: Principal, values: {
-        rid:         LineageExplorer.Exploration.Rid;
+        rid:         Exploration.Rid;
         name:        string;
         description: string | null;
         parentRid:   Library.Resource.Rid;
         branch:      Foundations.Branch;
-        nodes:       LineageExplorer.Exploration['nodes'];
+        nodes:       Exploration['nodes'];
         legend:      LineageExplorer.Legend;
-        edgeType:    LineageExplorer.Exploration['edgeType'];
-    }): Promise<LineageExplorer.Exploration> {
+        edgeType:    Exploration['edgeType'];
+    }): Promise<Exploration> {
         const exploration = await this.trx
             .insertInto('lineage_explorer.exploration')
             .values({
@@ -51,7 +54,7 @@ export class ExplorationRepository extends Repository(LineageExplorerDB.database
 
     /** Live explorations only. */
     @Transactional()
-    async get(principal: Principal, rid: LineageExplorer.Exploration.Rid): Promise<LineageExplorer.Exploration | null> {
+    async get(principal: Principal, rid: Exploration.Rid): Promise<Exploration | null> {
         const row = await this.trx
             .selectFrom('lineage_explorer.exploration as e')
             .innerJoin('library.resource as r', 'r.rid', 'e.rid')
@@ -71,7 +74,7 @@ export class ExplorationRepository extends Repository(LineageExplorerDB.database
 
     /** An app opening the exploration: it, and the audit `open`, in one transaction. Null: not there, or not theirs to see. */
     @Transactional('user')
-    async open(principal: Principal.User, rid: LineageExplorer.Exploration.Rid, application: Platform.Application.Id): Promise<LineageExplorer.Exploration | null> {
+    async open(principal: Principal.User, rid: Exploration.Rid, application: Platform.Application.Id): Promise<Exploration | null> {
         const exploration = await this.get(principal, rid);     // joins this transaction
 
         if (exploration)
@@ -82,7 +85,7 @@ export class ExplorationRepository extends Repository(LineageExplorerDB.database
 
     /** Every live exploration the user can read (RLS), without its nodes. */
     @Transactional()
-    async list(principal: Principal): Promise<LineageExplorer.Exploration.Meta[]> {
+    async list(principal: Principal): Promise<Exploration.Meta[]> {
         const rows = await this.trx
             .selectFrom('lineage_explorer.exploration as e')
             .innerJoin('library.resource as r', 'r.rid', 'e.rid')
@@ -96,7 +99,7 @@ export class ExplorationRepository extends Repository(LineageExplorerDB.database
     }
 
     @Transactional()
-    async save(principal: Principal, rid: LineageExplorer.Exploration.Rid, request: LineageExplorer.API.Exploration.Save.Request): Promise<void> {
+    async save(principal: Principal, rid: Exploration.Rid, request: API.Save.Request): Promise<void> {
         requireAffected(await this.trx
             .updateTable('lineage_explorer.exploration')
             .set({
@@ -107,5 +110,14 @@ export class ExplorationRepository extends Repository(LineageExplorerDB.database
             })
             .where('rid', '=', rid)
             .executeTakeFirst());
+    }
+
+    // Gone already is fine: a purge may run twice.
+    @Transactional('service')
+    async delete(principal: Principal.Service, @AllowTrashed() rid: Exploration.Rid): Promise<void> {
+        await this.trx
+            .deleteFrom('lineage_explorer.exploration')
+            .where('rid', '=', rid)
+            .execute();
     }
 }

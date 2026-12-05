@@ -4,7 +4,8 @@ import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { QueueManager } from '@quarry/platform-kernel/infra/queue';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
-import { ForgeService } from '../forge/forge.service';
+import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
+import { ForgeService } from '../../forge.service';
 import { RecipeService } from '../recipe/recipe.service';
 import { ScheduleRepository, type ScheduleDefinition } from './schedule.repository';
 
@@ -130,10 +131,13 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
 
-    // Its timer went off: forge.fire-schedule.
+    // Its timer went off: forge.fire-schedule. Trashed, or in a trashed folder, it keeps its timer but doesn't fire.
     public async fireOnTime(rid: Schedule.Rid): Promise<void> {
 
-        const schedule = await this.get(SERVICE, rid);
+        const schedule = await this.repository.get(SERVICE, rid);
+
+        if (!schedule)
+            return;
 
         await this.fire(this.getOwner(schedule), schedule);
     }
@@ -221,7 +225,7 @@ export class ScheduleService implements OnApplicationBootstrap {
         let firing: Schedule.Firing;
 
         try {
-            const { build } = await this.forge.initializeBuild(principal, request, schedule.rid);
+            const { build } = await this.forge.startBuild(principal, request, schedule.rid);
 
             firing = {
                 at:       new Date(),
@@ -315,5 +319,15 @@ export class ScheduleService implements OnApplicationBootstrap {
         }
 
         log.info(`Reloaded ${schedules.length} schedule timer(s)`);
+    }
+
+
+
+    // Its timer first: outside Postgres, so a crash leaves the row for the rerun.
+    @Purges('schedule')
+    private async purge(rid: Schedule.Rid): Promise<void> {
+
+        await this.queues.removeScheduler(FireSchedule.Definition, rid);
+        await this.repository.delete(SERVICE, rid);
     }
 }

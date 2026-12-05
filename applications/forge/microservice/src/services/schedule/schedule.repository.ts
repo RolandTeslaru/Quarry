@@ -4,11 +4,11 @@ import { type Dataset, Forge, type Identity, type Library } from '@quarry/shared
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
-import { ForgeDB } from '../forge/forge.db';
+import { ForgeDB } from '../../forge.db';
 
 import Schedule = Forge.Schedule;
 
@@ -66,9 +66,9 @@ export class ScheduleRepository extends Repository(ForgeDB.database) {
 
 
 
-    /** Live, and the principal may read it (RLS); null otherwise. */
+    // Live, and the principal may read it (RLS); null otherwise: trashed is a null here, not @Transactional's 404.
     @Transactional()
-    public async get(principal: Principal, rid: Schedule.Rid): Promise<Forge.Schedule | null> {
+    public async get(principal: Principal, @AllowTrashed() rid: Schedule.Rid): Promise<Forge.Schedule | null> {
         const row = await this.selectJoined()
             .where('s.rid', '=', rid)
             .where(isLive('r.rid'))
@@ -133,7 +133,11 @@ export class ScheduleRepository extends Repository(ForgeDB.database) {
 
     // The firing's outcome, written as the service: whoever's build it started, the schedule records it.
     @Transactional('service')
-    public async recordFiring(principal: Principal.Service, rid: Schedule.Rid, firing: Forge.Schedule.Firing): Promise<Forge.Schedule> {
+    public async recordFiring(
+        principal: Principal.Service,
+        rid:       Schedule.Rid,
+        firing:    Forge.Schedule.Firing,
+    ): Promise<Forge.Schedule> {
         requireAffected(await this.trx
             .updateTable('forge.schedule')
             .set({ last_firing: json(firing) })
@@ -174,6 +178,17 @@ export class ScheduleRepository extends Repository(ForgeDB.database) {
             .execute();
 
         return rows.map(ForgeDB.Schedule.fromJoined);
+    }
+
+
+
+    // Its builds keep its RID: they point at its Library row, the tombstone. Gone already is fine: a purge may run twice.
+    @Transactional('service')
+    public async delete(principal: Principal.Service, @AllowTrashed() rid: Schedule.Rid): Promise<void> {
+        await this.trx
+            .deleteFrom('forge.schedule')
+            .where('rid', '=', rid)
+            .execute();
     }
 
 

@@ -1,21 +1,24 @@
 import { Injectable } from '@nestjs/common';
-import type { Foundations, Library } from '@quarry/shared/domain';
+import { type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { isLive } from '@quarry/platform-kernel/db/liveness';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { LibraryDB } from './library.db';
 
+import Lineage  = Library.Lineage;
+import Resource = Library.Resource;
+
 /** library.lineage_edge. */
 @Injectable()
 export class LineageRepository extends Repository(LibraryDB.database) {
 
-    /** Replaces everything the declarer has on the branch. */
+    // Everything the declarer has on the branch.
     @Transactional()
     public async replace(
         principal:     Principal,
-        declaredByRid: Library.Resource.Rid,
+        declaredByRid: Resource.Rid,
         branch:        Foundations.Branch,
-        edges:         Pick<Library.Lineage.Edge, 'upstreamRid' | 'downstreamRid'>[],
+        edges:         Pick<Lineage.Edge, 'upstreamRid' | 'downstreamRid'>[],
     ): Promise<LibraryDB.LineageEdge.Row[]> {
         await this.trx
             .deleteFrom('library.lineage_edge')
@@ -38,43 +41,51 @@ export class LineageRepository extends Repository(LibraryDB.database) {
             .execute();
     }
 
+
+
     @Transactional()
     public async getUpstream(
         principal: Principal,
-        rid:       Library.Resource.Rid,
+        rid:       Resource.Rid,
         branch:    Foundations.Branch,
-        walk:      Library.Lineage.Walk,
+        walk:      Lineage.Walk,
     ): Promise<LibraryDB.LineageGraph.Rows> {
         return this.walk([rid], branch, walk, 'downstream_rid', 'upstream_rid');
     }
 
-    /** What feeds any of these resources, in one walk from all of them: only through resources of these types, if given. */
+
+
+    // One walk from all of them: only through resources of these types, if given.
     @Transactional()
     public async getUpstreamOfMany(
         principal: Principal,
-        rids:      Library.Resource.Rid[],
+        rids:      Resource.Rid[],
         branch:    Foundations.Branch,
-        walk:      Library.Lineage.Walk,
-        types?:    Library.Resource.Type[],
+        walk:      Lineage.Walk,
+        types?:    Resource.Type[],
     ): Promise<LibraryDB.LineageGraph.Rows> {
         return this.walk(rids, branch, walk, 'downstream_rid', 'upstream_rid', types);
     }
 
+
+
     @Transactional()
     public async getDownstream(
         principal: Principal,
-        rid:       Library.Resource.Rid,
+        rid:       Resource.Rid,
         branch:    Foundations.Branch,
-        walk:      Library.Lineage.Walk,
+        walk:      Lineage.Walk,
     ): Promise<LibraryDB.LineageGraph.Rows> {
         return this.walk([rid], branch, walk, 'upstream_rid', 'downstream_rid');
     }
 
-    /** Edges with both ends among these, both live and visible. */
+
+
+    // Both ends among these, both live and visible.
     @Transactional()
     public async getEdgesBetween(
         principal: Principal,
-        rids:      Library.Resource.Rid[],
+        rids:      Resource.Rid[],
         branch:    Foundations.Branch,
     ): Promise<LibraryDB.LineageEdge.Row[]> {
         if (rids.length === 0)
@@ -93,11 +104,13 @@ export class LineageRepository extends Repository(LibraryDB.database) {
             .execute();
     }
 
-    /** These resources, those that are live and visible, and the edges among them. */
+
+
+    // Those that are live and visible, and the edges among them.
     @Transactional()
     public async getGraph(
         principal: Principal,
-        rids:      Library.Resource.Rid[],
+        rids:      Resource.Rid[],
         branch:    Foundations.Branch,
     ): Promise<LibraryDB.LineageGraph.Rows> {
         if (rids.length === 0)
@@ -115,7 +128,9 @@ export class LineageRepository extends Repository(LibraryDB.database) {
         return { resources, edges };
     }
 
-    /** Every branch with an edge whose ends are both live and visible. */
+
+
+    // Every branch with an edge whose ends are both live and visible.
     @Transactional()
     public async getBranches(principal: Principal): Promise<Foundations.Branch[]> {
         const rows = await this.trx
@@ -137,23 +152,21 @@ export class LineageRepository extends Repository(LibraryDB.database) {
         return branches;
     }
 
-    // ── helpers ─────────────────────────────────────────────────────────
 
-    /**
-     * Hop by hop from the resources, so a hidden or trashed resource stops the walk there. Joining both
-     * ends applies library.resource's policy to each: the edge's own policies let a declarer's editors see more.
-     */
+
+    // Hop by hop from the resources, so a hidden or trashed resource stops the walk there. Joining both ends applies
+    // library.resource's policy to each: the edge's own policies let a declarer's editors see more.
     private async walk(
-        rids:   Library.Resource.Rid[],
+        rids:   Resource.Rid[],
         branch: Foundations.Branch,
-        walk:   Library.Lineage.Walk,
+        walk:   Lineage.Walk,
         from:   'upstream_rid' | 'downstream_rid',
         to:     'upstream_rid' | 'downstream_rid',
-        types?: Library.Resource.Type[],
+        types?: Resource.Type[],
     ): Promise<LibraryDB.LineageGraph.Rows> {
         const edges: LibraryDB.LineageEdge.Row[] = [];
-        const visited = new Set<Library.Resource.Rid>(rids);
-        let frontier = new Set<Library.Resource.Rid>(rids);
+        const visited = new Set<Resource.Rid>(rids);
+        let frontier = new Set<Resource.Rid>(rids);
 
         // The resource each edge leads to: the one a type filter applies to.
         const next = to === 'upstream_rid' ? 'upstream' : 'downstream';

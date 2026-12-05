@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
+import { Icon } from '@quarry/standard-ui/icons'
 import type { DataConnection } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { DataConnectionSDK } from '../sdk'
@@ -58,6 +60,7 @@ export function SyncPanel({ source }: Props) {
                                 <Table.Head>Schedule</Table.Head>
                                 <Table.Head>Output</Table.Head>
                                 <Table.Head />
+                                <Table.Head className='w-0'><span className='sr-only'>Actions</span></Table.Head>
                             </Table.Row>
                         </Table.Header>
                         <Table.Body>
@@ -84,6 +87,9 @@ export function SyncPanel({ source }: Props) {
                                             Run now
                                         </Button>
                                     </Table.Cell>
+                                    <Table.Cell className='w-0'>
+                                        <SyncMenu sync={sync} />
+                                    </Table.Cell>
                                 </Table.Row>
                             ))}
                         </Table.Body>
@@ -93,5 +99,27 @@ export function SyncPanel({ source }: Props) {
 
             {selected && <RunHistory key={selected.rid} sync={selected} />}
         </section>
+    )
+}
+
+
+
+interface SyncMenuProps {
+    sync: DataConnection.Sync
+}
+
+function SyncMenu({ sync }: SyncMenuProps) {
+    return (
+        <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+                <Button variant='minimal' size='sm' icon='more' aria-label={`${sync.name} actions`} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align='end' className='w-48'>
+                <DropdownMenu.Item variant='destructive' onSelect={() => DataConnectionSDK.dialogs.sync.openDelete(sync)}>
+                    <Icon name='trash' />
+                    Delete…
+                </DropdownMenu.Item>
+            </DropdownMenu.Content>
+        </DropdownMenu.Root>
     )
 }

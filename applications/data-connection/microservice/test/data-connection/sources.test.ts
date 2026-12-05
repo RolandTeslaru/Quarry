@@ -69,7 +69,7 @@ describe('sources', () => {
         it('accepts a project or folder as the default output, and refuses anything else: 400', async () => {
             const projectRid = await harness.createProject(user);
             const credential = await harness.createCredential(user, projectRid);
-            const folder = await harness.library.createFolder(user, { parentRid: projectRid, name: 'Raw', description: null });
+            const folder = await harness.folders.create(user, { parentRid: projectRid, name: 'Raw', description: null });
             const request = { parentRid: projectRid, description: null, definitionId: 'postgres', config: {}, credentialRid: credential.rid };
 
             await expect(harness.sources.create(user, { ...request, name: 'Into folder', outputFolderRid: folder.rid }))

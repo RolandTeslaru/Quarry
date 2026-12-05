@@ -4,7 +4,7 @@ import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
-import { ForgeDB } from '../forge.db';
+import { ForgeDB } from '../../forge.db';
 
 /** A build as created — the database fills in its status, who and when. */
 export type NewBuild = Omit<Forge.Build, 'status' | 'createdBy' | 'createdAt' | 'finishedAt'>;

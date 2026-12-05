@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DataConnectionHarness } from '../support/data-connection-fixtures';
 
 /**
- * Syncs: creating one, with its output dataset and its recipe, published by its source, and listing them.
+ * Syncs: creating one, with its output dataset and its recipe, published by its source, listing and deleting them.
  */
 describe('syncs', () => {
 
@@ -119,6 +119,41 @@ describe('syncs', () => {
 
             expect(listed.map((sync) => sync.rid).sort()).toEqual([a.rid, b.rid].sort());
             expect(listed.map((sync) => sync.name)).toEqual([...listed.map((sync) => sync.name)].sort());
+        });
+    });
+
+    describe('deleting', () => {
+
+        it("unpublishes its recipe and keeps its dataset; the source's other syncs keep theirs", async () => {
+            const { source } = await harness.createSource(user);
+            const deleted = await harness.createSync(user, source);
+            const kept = await harness.createSync(user, source);
+
+            await harness.syncs.delete(user, source.rid, deleted.rid);
+
+            expect((await harness.syncs.list(user, source.rid)).map((sync) => sync.rid)).toEqual([kept.rid]);
+            expect(await harness.getCurrentRecipe(user, deleted.outputDatasetRid)).toBeNull();
+            expect(await harness.getCurrentRecipe(user, kept.outputDatasetRid)).not.toBeNull();
+            await expect(harness.catalog.datasets.get(user, deleted.outputDatasetRid)).resolves.toMatchObject({ rid: deleted.outputDatasetRid });
+        });
+
+        it("is for those who may write the source: a viewer is refused, and nothing changes", async () => {
+            const { source, projectRid } = await harness.createSource(user);
+            const sync = await harness.createSync(user, source);
+            const viewer = await harness.createUser('member');
+
+            await harness.grant(user, projectRid, viewer, 'viewer');
+
+            await expect(harness.syncs.delete(viewer, source.rid, sync.rid)).rejects.toBeInstanceOf(ForbiddenException);
+            expect(await harness.getCurrentRecipe(user, sync.outputDatasetRid)).not.toBeNull();
+        });
+
+        it("404s a sync of another source", async () => {
+            const { source } = await harness.createSource(user);
+            const other = await harness.createSource(user);
+            const sync = await harness.createSync(user, other.source);
+
+            await expect(harness.syncs.delete(user, source.rid, sync.rid)).rejects.toBeInstanceOf(NotFoundException);
         });
     });
 });

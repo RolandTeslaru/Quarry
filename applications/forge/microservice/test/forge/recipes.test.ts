@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Foundations } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness, MAIN } from '../support/forge-fixtures';
 
 /**
@@ -125,5 +125,45 @@ describe('publishing recipes', () => {
         expect(Object.keys(recipes).sort()).toEqual([datasets.a, datasets.b].sort());
         expect(recipes[datasets.a]).toEqual(onTesting.A);
         expect(recipes[datasets.b]).toEqual(onMain.B);
+    });
+
+    describe('removing a publisher', () => {
+
+        const PURGE = Principal.SELF('test.purge');
+
+        it("takes a trashed producer's recipes down on every branch, with its lineage; its recipes stay", async () => {
+            const testing = Foundations.Branch.parse('testing');
+            const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a', 'b']);
+
+            await harness.publish(user, projectRid, datasets, [
+                { name: 'A', inputs: ['raw'], outputs: ['a'] },
+                { name: 'B', inputs: [],      outputs: ['b'] },
+            ]);
+            await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }], testing);
+
+            await harness.trash(user, projectRid);
+            await harness.recipes.removePublisher(PURGE, projectRid);
+
+            expect(await harness.countRows('forge.current_recipe', 'resource_rid', datasets.a)).toBe(0);
+            expect(await harness.countRows('forge.current_recipe', 'resource_rid', datasets.b)).toBe(0);
+            expect(await harness.getLineage(projectRid)).toEqual([]);
+            expect(await harness.getLineage(projectRid, testing)).toEqual([]);
+            expect(await harness.countRows('forge.recipe', 'producer_rid', projectRid)).toBe(3);
+        });
+
+        it('leaves other producers alone, and runs again without failing', async () => {
+            const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a']);
+            const other = await harness.createDatasets(user, ['raw', 'a']);
+
+            await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }]);
+            await harness.publish(user, other.projectRid, other.datasets, [{ name: 'A', inputs: ['raw'], outputs: ['a'] }]);
+
+            await harness.recipes.removePublisher(PURGE, projectRid);
+            await harness.recipes.removePublisher(PURGE, projectRid);
+
+            expect(await harness.countRows('forge.current_recipe', 'resource_rid', datasets.a)).toBe(0);
+            expect(await harness.countRows('forge.current_recipe', 'resource_rid', other.datasets.a)).toBe(1);
+            expect(await harness.getLineage(other.projectRid)).toHaveLength(1);
+        });
     });
 });

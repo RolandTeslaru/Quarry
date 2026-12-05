@@ -246,7 +246,7 @@ describe('a build of several dependent datasets', () => {
         expect(await harness.getOutputLocks(build.rid)).toEqual([]);
 
         // The running job's runner hears it on its next heartbeat; a new build can write the outputs again.
-        expect(await harness.jobs.heartbeatJob(jobs.A.rid, 1)).toBe(false);
+        expect(await harness.jobs.heartbeat(jobs.A.rid, 1)).toBe(false);
         await expect(harness.build(user, [datasets.a, datasets.b])).resolves.toBeDefined();
     });
 });

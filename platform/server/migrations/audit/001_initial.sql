@@ -18,6 +18,7 @@ CREATE TABLE audit.access_event (
     via             text,                          -- what acted for them (`sync:<id>`); NULL = the user directly
     resource_rid    text        NOT NULL,          -- no FK: the record outlives the resource
     resource_type   text        NOT NULL,          -- the RID's type segment, kept: the resource may be gone
+    resource_name   text,                          -- its name when recorded, kept through renames and purges; NULL if it had none (no such resource)
     action          text        NOT NULL CHECK (action IN ('open', 'read', 'download', 'modify', 'reveal', 'denied')),
     application_id  text,                          -- Platform.Application.Id, validated by the server; only for open
     detail          jsonb       NOT NULL DEFAULT '{}',
@@ -63,11 +64,12 @@ BEGIN
         RETURN;
     END IF;
 
-    INSERT INTO audit.access_event (user_rid, via, resource_rid, resource_type, action, detail)
+    INSERT INTO audit.access_event (user_rid, via, resource_rid, resource_type, resource_name, action, detail)
     VALUES (actor,
             nullif(current_setting('app.via', true), ''),
             p_resource,
             split_part(p_resource, '.', 4),            -- ri.<service>.<instance>.<type>.<id>: library keeps it = the type
+            (SELECT name FROM library.resource WHERE rid = p_resource),   -- after the write: a rename records the new name
             'modify',
             p_detail);
 END $$;

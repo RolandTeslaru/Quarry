@@ -2,7 +2,8 @@ import { Architecture } from '@quarry/shared/domain'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { api } from '@/SDKs/api'
 import type { ArchitectureSDKImpl } from '../sdk'
-import { SPACING_STEPS, type SchemaMapLayout } from '../ui/SchemaMap/layouts'
+import type { SchemaMapLayout } from '../ui/SchemaMap/layouts'
+import { writeSpacing, type SpacingAxis } from '../ui/SchemaMap/spacing'
 
 /** `ArchitectureSDK.actions.schemaMap`: reading the map, and how the canvas shows it. */
 export class SchemaMapActions extends ActionGroup<ArchitectureSDKImpl> {
@@ -19,13 +20,12 @@ export class SchemaMapActions extends ActionGroup<ArchitectureSDKImpl> {
         })
     }
 
-    /** One step looser (`1`) or tighter (`-1`) in `SPACING_STEPS`. The toolbar stops at either end. */
-    public stepSpacing(step: 1 | -1): void {
+    public setSpacing(axis: SpacingAxis, step: number): void {
         this.sdk.setState(state => {
-            const index = SPACING_STEPS.indexOf(state.spacing) + step
-
-            state.spacing = SPACING_STEPS[index]
+            state.spacing[axis] = step
         })
+
+        writeSpacing(axis, step)
     }
 
     public toggleMoving(): void {

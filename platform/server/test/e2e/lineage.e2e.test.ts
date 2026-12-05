@@ -86,7 +86,7 @@ describe('lineage over HTTP, from publishing recipes', () => {
             compute:          { cpuCores: 1, memoryGb: 4 },
         });
 
-        await server.get(ForgeService).publishRecipes(user, projectRid, MAIN, [recipe('A', 'raw', 'a'), recipe('B', 'a', 'b')]);
+        await server.get(ForgeService).recipes.publish(user, projectRid, MAIN, [recipe('A', 'raw', 'a'), recipe('B', 'a', 'b')]);
 
         const { data } = await api.get(`/api/resources/${datasets.b}/lineage/upstream`, { params: { depth: 2, includeTrashed: false } });
 

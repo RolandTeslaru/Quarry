@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, CodeWorkspace, Forge, type Dataset, type Durable } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness, MAIN } from '../support/forge-fixtures';
 
 type Payload<E extends Durable.Event.Definition> = Durable.Event.PayloadOf<E>;
@@ -167,6 +167,19 @@ describe('Forge\'s durable events', () => {
 
             expect((await getRecipeChanges([datasets.b])).map((change) => change.recipeRid)).toEqual([expect.any(String), null]);
             expect(await getRecipeChanges([datasets.a])).toHaveLength(1);
+        });
+
+        it('a producer removed: forge:recipe:changed with no recipe, for each dataset it computed', async () => {
+            const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'a', 'b']);
+
+            await harness.publish(user, projectRid, datasets, [
+                { name: 'A', inputs: ['raw'], outputs: ['a'] },
+                { name: 'B', inputs: ['raw'], outputs: ['b'] },
+            ]);
+            await harness.recipes.removePublisher(Principal.SELF('test.purge'), projectRid);
+
+            for (const datasetRid of [datasets.a, datasets.b])
+                expect((await getRecipeChanges([datasetRid])).map((change) => change.recipeRid)).toEqual([expect.any(String), null]);
         });
     });
 });

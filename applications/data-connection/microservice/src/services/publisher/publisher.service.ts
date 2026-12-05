@@ -53,6 +53,6 @@ export class PublisherService {
                 compute: SYNC_COMPUTE,
             }));
 
-        await this.forge.publishRecipes(principal, source.rid, Foundations.MAIN_BRANCH, recipes);
+        await this.forge.recipes.publish(principal, source.rid, Foundations.MAIN_BRANCH, recipes);
     }
 }

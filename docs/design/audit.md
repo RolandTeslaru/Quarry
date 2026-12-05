@@ -58,6 +58,7 @@ CREATE TABLE audit.access_event (
     via             text,                          -- what acted for them; NULL = the user directly
     resource_rid    text        NOT NULL,
     resource_type   text        NOT NULL,          -- library.resource_type, kept: the resource may be gone
+    resource_name   text,                          -- its name when recorded; NULL: no such resource then
     action          text        NOT NULL CHECK (action IN ('open', 'read', 'download', 'modify', 'reveal', 'denied')),
     application_id  text,                          -- Platform.Application.Id; only for open
     detail          jsonb       NOT NULL DEFAULT '{}',
@@ -73,6 +74,8 @@ CREATE INDEX access_event_recent   ON audit.access_event (user_rid, application_
 ```
 
 **No foreign keys.** An audit record outlives what it records: a hard-deleted resource or a removed user must not take their history with them, or block the delete. RIDs are kept as text, with the resource type alongside.
+
+**Each event names its resource as it was.** `resource_name` is read from `library.resource` when the event is written: by `audit.record_change` for the triggers' `modify` events (after the write, so a rename carries the new name), and by `AuditRepository.store` for the queued ones. An event reads the same after the resource is renamed, purged, or its tombstone swept ([purge.md](purge.md)), and the log never joins `library.resource` to show a name. Recents still join it: they list only resources that are live now.
 
 **Application ids are not checked in SQL.** The registry is code (`Platform.Application.Id`); the server validates with zod on the way in. A `CHECK` would need a migration per new app.
 

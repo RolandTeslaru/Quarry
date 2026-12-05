@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataConnection, Dataset } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DataConnectionDB } from '../../data-connection.db';
@@ -8,34 +9,41 @@ import { DataConnectionDB } from '../../data-connection.db';
 import Source = DataConnection.Source;
 import Sync   = DataConnection.Sync;
 
-/** data_connection.sync. */
 @Injectable()
 export class SyncRepository extends Repository(DataConnectionDB.database) {
-    /** Source and output dataset are top-level, so @Transactional checks both are live. */
+
+    // Source and output dataset are top-level arguments, so @Transactional checks both are live.
     @Transactional()
-    async create(principal: Principal, sourceRid: Source.Rid, outputDatasetRid: Dataset.Rid, values: {
-        rid:      Sync.Rid;
-        name:     string;
-        config:   Sync.Config;            // already validated against the integration's sync Config
-        schedule: string | null;
-    }): Promise<DataConnectionDB.Sync.Row> {
+    public async create(
+        principal:        Principal,
+        sourceRid:        Source.Rid,
+        outputDatasetRid: Dataset.Rid,
+        values: {
+            rid:      Sync.Rid;
+            name:     string;
+            config:   Sync.Config;            // already validated against the integration's sync Config
+            schedule: string | null;
+        },
+    ): Promise<DataConnectionDB.Sync.Row> {
         return this.trx
             .insertInto('data_connection.sync')
             .values({
-                rid:               values.rid,
-                source_rid:        sourceRid,
-                name:              values.name,
-                config:            json(values.config),
+                rid:                values.rid,
+                source_rid:         sourceRid,
+                name:               values.name,
+                config:             json(values.config),
                 output_dataset_rid: outputDatasetRid,
-                schedule:          values.schedule,
-                created_by:        Principal.actorOf(principal),
+                schedule:           values.schedule,
+                created_by:         Principal.actorOf(principal),
             })
             .returningAll()
             .executeTakeFirstOrThrow();
     }
 
+
+
     @Transactional()
-    async get(principal: Principal, rid: Sync.Rid): Promise<DataConnectionDB.Sync.Row | null> {
+    public async get(principal: Principal, rid: Sync.Rid): Promise<DataConnectionDB.Sync.Row | null> {
         const row = await this.trx
             .selectFrom('data_connection.sync')
             .selectAll()
@@ -45,8 +53,10 @@ export class SyncRepository extends Repository(DataConnectionDB.database) {
         return row ?? null;
     }
 
+
+
     @Transactional()
-    async listForSource(principal: Principal, sourceRid: Source.Rid): Promise<DataConnectionDB.Sync.Row[]> {
+    public async listForSource(principal: Principal, sourceRid: Source.Rid): Promise<DataConnectionDB.Sync.Row[]> {
         return this.trx
             .selectFrom('data_connection.sync')
             .selectAll()
@@ -55,14 +65,28 @@ export class SyncRepository extends Repository(DataConnectionDB.database) {
             .execute();
     }
 
-    /** Every enabled sync with a schedule — what the BullMQ job schedulers should mirror. */
+
+
+    // Every enabled sync with a schedule: what the BullMQ job schedulers should mirror.
     @Transactional('service')
-    async listScheduled(principal: Principal.Service): Promise<Pick<DataConnectionDB.Sync.Row, 'rid' | 'schedule'>[]> {
+    public async listScheduled(principal: Principal.Service): Promise<Pick<DataConnectionDB.Sync.Row, 'rid' | 'schedule'>[]> {
         return this.trx
             .selectFrom('data_connection.sync')
             .select(['rid', 'schedule'])
             .where('enabled', '=', true)
             .where('schedule', 'is not', null)
             .execute();
+    }
+
+
+
+    // Write on its source (RLS); 404 if it isn't that source's.
+    @Transactional()
+    public async delete(principal: Principal, sourceRid: Source.Rid, rid: Sync.Rid): Promise<void> {
+        requireAffected(await this.trx
+            .deleteFrom('data_connection.sync')
+            .where('rid', '=', rid)
+            .where('source_rid', '=', sourceRid)
+            .executeTakeFirst());
     }
 }
