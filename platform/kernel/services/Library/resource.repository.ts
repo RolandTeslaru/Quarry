@@ -315,6 +315,37 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
 
 
 
+    // The tombstones, deepest first: a folder after what was in it.
+    @Transactional('service')
+    public async listPurged(principal: Principal.Service): Promise<Library.Resource.Rid[]> {
+        const rows = await this.trx
+            .selectFrom('library.resource as r')
+            .innerJoin('library.resource_ancestor as a', 'a.resource_rid', 'r.rid')
+            .select('r.rid')
+            .select((eb) => eb.fn.max('a.depth').as('depth'))
+            .where('r.purged_at', 'is not', null)
+            .groupBy('r.rid')
+            .orderBy('depth', 'desc')
+            .execute();
+
+        return rows.map(row => row.rid);
+    }
+
+
+
+    // A tombstone, for good: its grants, ancestry and lineage edges go with it (cascade). Whatever still refers to it
+    // (a recipe naming it, a child's parent) refuses, as its RESTRICT says: a 404, from the driver's error.
+    @Transactional('service')
+    public async deletePurged(principal: Principal.Service, @AllowTrashed() rid: Library.Resource.Rid): Promise<void> {
+        requireAffected(await this.trx
+            .deleteFrom('library.resource')
+            .where('rid', '=', rid)
+            .where('purged_at', 'is not', null)
+            .executeTakeFirst());
+    }
+
+
+
     // All or none: one the principal can't find or write (RLS) 404s, a name a live sibling took since 409s.
     @Transactional()
     public async restore(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {

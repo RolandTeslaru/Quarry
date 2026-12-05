@@ -310,4 +310,60 @@ describe('purge', () => {
             expect(await getState(due)).toEqual({ hasCredentialRow: false, purgedAt: expect.any(Date) });
         });
     });
+
+    describe('the weekly graveyard sweep', () => {
+
+        async function countResources(rid: Library.Resource.Rid): Promise<number> {
+            const { rows } = await sql<{ count: string }>`select count(*) from library.resource where rid = ${rid}`.execute(db());
+
+            return Number(rows[0].count);
+        }
+
+        it('deletes a tombstone nothing refers to, its grants with it', async () => {
+            const rid = await createCredential();
+
+            await trash.purgeMany(owner, [rid]);
+            await sql`
+                insert into gatekeeper.role_grant (resource_rid, user_rid, role)
+                values (${rid}, ${editor.userRid}, 'viewer')`.execute(db());
+
+            await trash.sweepGraveyard();
+
+            expect(await countResources(rid)).toBe(0);
+
+            const { rows } = await sql`select 1 from gatekeeper.role_grant where resource_rid = ${rid}`.execute(db());
+
+            expect(rows).toEqual([]);
+        });
+
+        it('deletes a purged folder in the same run as what was in it, deepest first', async () => {
+            const folder = await createFolder();
+            const inner = await createFolder(folder);
+            const inside = await createCredential({ trashed: false, parentRid: inner });
+
+            await trashResource(folder);
+            await trash.purgeMany(owner, [folder]);
+
+            await trash.sweepGraveyard();
+
+            for (const rid of [folder, inner, inside])
+                expect(await countResources(rid)).toBe(0);
+        });
+
+        it('keeps a tombstone something still refers to', async () => {
+            const folder = await createFolder();
+            const live = await createCredential({ trashed: false, parentRid: folder });
+
+            // A purged folder with something live under it: what a RESTRICT keeps, made by hand.
+            await sql`
+                update library.resource set trashed_at = now(), purge_started_at = now(), purged_at = now()
+                 where rid = ${folder}`.execute(db());
+
+            const result = await trash.sweepGraveyard();
+
+            expect(result.kept).toBeGreaterThanOrEqual(1);
+            expect(await countResources(folder)).toBe(1);
+            expect(await countResources(live)).toBe(1);
+        });
+    });
 });

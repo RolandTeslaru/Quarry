@@ -30,4 +30,25 @@ export namespace Sweep {
         export const getDueBefore = (now: Date): Date =>
             new Date(now.getTime() - Resource.TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000)
     }
+
+
+
+    /**
+     * Weekly: each tombstone deleted for good once nothing refers to it, deepest first, so a folder emptied in the run
+     * goes in it too. One that something still refers to (a recipe naming it, history Forge keeps) stays.
+     */
+    export namespace Graveyard {
+        export const Result = z.object({
+            deleted: z.number().int(),
+            kept:    z.number().int(),
+        })
+        export type  Result = z.infer<typeof Result>
+
+        export const Definition = Foundations.Sweep.define({
+            service: "library",
+            name:    "graveyard",
+            result:  Result,
+            every:   7 * 24 * 60 * 60_000,
+        })
+    }
 }

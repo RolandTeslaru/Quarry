@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotImplementedException, type OnApplicationBootstrap } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, NotImplementedException, type OnApplicationBootstrap } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import { Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
@@ -14,7 +14,8 @@ import Resource = Library.Resource;
 
 const log = System.log.withContext('Trash');
 
-const SWEEP = Principal.SELF('library.trash-sweep');
+const SWEEP     = Principal.SELF('library.trash-sweep');
+const GRAVEYARD = Principal.SELF('library.graveyard-sweep');
 
 type PurgeHandler = (rid: Resource.Rid) => Promise<void>;
 
@@ -154,6 +155,35 @@ export class TrashService implements OnApplicationBootstrap {
         }
 
         return { purged, failed };
+    }
+
+
+
+    // Each tombstone deleted once nothing refers to it, deepest first. One something still refers to (a recipe naming
+    // it, history Forge keeps) is refused by Postgres and kept; anything else going wrong is logged too.
+    @Sweep(Library.Sweep.Graveyard.Definition)
+    public async sweepGraveyard(): Promise<Library.Sweep.Graveyard.Result> {
+
+        const rids = await this.repository.listPurged(GRAVEYARD);
+
+        let deleted = 0;
+        let kept    = 0;
+
+        for (const rid of rids) {
+            try {
+                await this.repository.deletePurged(GRAVEYARD, rid);
+
+                deleted += 1;
+            }
+            catch (error) {
+                kept += 1;
+
+                if (!(error instanceof NotFoundException))
+                    log.warning(`Couldn't delete ${rid}'s tombstone`, { error: String(error) });
+            }
+        }
+
+        return { deleted, kept };
     }
 
 
