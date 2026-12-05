@@ -238,7 +238,7 @@ An example. Ana trashes the folder `Intel`, holding the object type `Entity`, th
 
 This is an exception to the platform's rule that trashed reads as absent (`@Transactional` answers 404 for a trashed RID, repositories filter with `isLive`). Ontology's reads of its own types accept trashed ones: `@AllowTrashed()` on their RID parameters, and no `isLive` filter where they serve data. Library's listings and Ontology Studio's lists still hide them. Projections of the ontology, such as a graph database, therefore see no change at trash or restore: only purge has side effects.
 
-Purge, per type: action types are built (`ActionTypeService`, `@Purges('action-type')`); link types and object types aren't. An object type's purge has to handle the link and action types that still reference it (`RESTRICT` today); Foundry deletes an object type's link types with it.
+Purge, per type ([purge.md](purge.md) §5): action types and link types are built (`@Purges('action-type')`, `@Purges('link-type')`: a link type's row, its lineage, and its object types' lookup indexes synced without its keys); object types aren't, and a folder holding one can't be purged. An object type's purge would take its link types with it, as Foundry does, and refuse while an action type writes it.
 
 ### Lineage
 

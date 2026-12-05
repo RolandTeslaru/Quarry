@@ -1,118 +1,140 @@
 # Purge
 
-_Design, 2026-11-28; references revised 2026-12-05. Not built: trash and restore work; `POST /api/resources/purge` answers 501, and nothing empties
-the trash._
+_As built, 2026-12-05. Supersedes the 2026-11-28 design (Library rows deleted at purge, references left dangling)._
 
-**Purging** deletes a trashed resource for good: its Library row, every service's rows for it, and what it keeps
-outside Postgres (files in the Lake, a Git repository, containers, index tables, timers). Trash is the reversible
-step; purge isn't. It starts in Library, which asks each service holding something for the resource to clean up its
-part, then deletes the Library row ([database.md](database.md) §4, [lineage.md](lineage.md) §7).
+**Purging** deletes a trashed resource for good: every service's rows for it, and what it keeps outside Postgres
+(files in the Lake, a Git repository, containers, timers, recipes it published). Trash is the reversible step; purge
+isn't.
+
+Its `library.resource` row stays, marked `purged_at`: a **tombstone**. Recipes, builds, jobs, audit events and other
+resources may still name it, through foreign keys that never move; the weekly **graveyard sweep** deletes a tombstone
+once nothing refers to it any more. Purge never blocks on a reference, and never deletes history.
 
 ## 1. An example
 
-Ana trashes the folder `Raw`: the datasets `orders` and `customers`, and the source `Warehouse` that syncs into them.
-Everything under `Raw` reads as absent at once. Thirty days later the daily trash sweep finds `Raw` past its
-retention and purges it, children first:
+Ana trashes the folder `Raw` on 1 March. It holds the source `Warehouse`, with one sync writing the dataset `orders`,
+and a sub-folder `Old` with the dataset `customers_2024`. Everything under `Raw` reads as absent at once; only `Raw`
+is in the trash list.
 
-1. `Warehouse` (source): Data Connection deletes its syncs and the source. The recipes it published stay, as Forge's
-   history.
-2. `orders`, `customers` (datasets): Catalog deletes each one's files in the Lake (`<dataset rid>/`), then its rows.
-3. `Raw` (folder): nothing outside the Library.
-4. Each one's Library row goes, deepest first. Its grants, lineage edges, current recipe and output lock cascade.
+On 31 March the daily trash sweep finds `Raw` past its 30 days and purges it:
 
-Had a live transform elsewhere still read `orders`, the purge would go ahead all the same (§4): the transform's recipe
-keeps `orders`' RID with nothing behind it, and its builds keep failing, as they have since `Raw` was trashed.
+1. **Checked first.** Every type under `Raw` has a handler (source, dataset; folders need none). Had one been an
+   object type, the whole purge would be refused, nothing changed, and `Raw` left in the trash for the next run.
+2. **Marked started.** `Raw`, `Warehouse`, `orders`, `Old` and `customers_2024` get `purge_started_at`; the four under
+   `Raw` also get its `trashed_at` and `trashed_by`. From here none of them can be restored or listed in the trash.
+3. **Handlers, deepest first:** `customers_2024` (its Lake prefix, then its Catalog rows), then `Warehouse` (its recipes
+   taken down, then its row and its sync's), `orders`, and the folders, which have nothing of their own.
+4. **Marked purged.** All five get `purged_at`. They're tombstones now.
+
+`orders` keeps the recipes that once wrote it, and its builds and jobs, as Forge's history: `forge.recipe_output`
+still points at its tombstone. A week later the graveyard sweep deletes `customers_2024`'s tombstone (nothing names
+it), then `Old`'s (now empty), and keeps `orders`', `Warehouse`'s and `Raw`'s, which recipes or children still name.
 
 ## 2. Terms
 
 | Term | Meaning |
 |---|---|
 | **Trash** | `trashed_at` set on a resource: it and everything under it read as absent. Restorable |
-| **Retention** | How long a trashed resource stays restorable: `Library.Resource.TRASH_RETENTION_DAYS`, 30, one global setting |
 | **Root** | A resource trashed itself, not just under a trashed folder: what the trash lists, and what a purge starts from |
-| **Handler** | A service's method that purges one resource type's own data: `@Purges(type)` |
-| **Reference** | A row outside the purge pointing at a resource in it: a recipe reading a dataset, a source logging in with a credential. It keeps the RID after the purge (§4) |
-| **Dangling reference** | A reference whose resource was purged: the RID stays, nothing is behind it |
+| **Retention** | How long a root stays restorable: `Library.Resource.TRASH_RETENTION_DAYS`, 30, one global setting |
+| **Handler** | A service's private method that purges one resource type's own data: `@Purges(type)` |
+| **Tombstone** | A purged resource's `library.resource` row: `purged_at` set, kept while anything refers to it |
+| **Graveyard** | The tombstones. The weekly sweep deletes those nothing refers to |
 
-## 3. How it runs
+## 3. How a purge runs
 
-```mermaid
-flowchart TB
-    sweep["library.sweep.trash<br/>daily: roots past retention"] --> purge
-    now["Purge now (trash tab)<br/>owner only"] --> purge
+`TrashService` (Library, in the kernel) owns the trash: trash, list, restore, purge, and both sweeps. Callers reach it
+through `POST /api/resources/purge` (the trash tab's **Purge**, `purgeMany`) and the daily sweep.
 
-    purge["PurgeService.purge(root)"] --> tree["the root and everything under it<br/>(library.resource_ancestor), deepest first"]
-    tree --> each{"each resource"}
-    each --> handler["its type's handler<br/>@Purges(type): rows and storage"]
-    handler --> row["its Library row deleted<br/>grants, lineage, pointers cascade"]
-    row --> each
-```
+`TrashService.purge(principal, rid)`:
 
-- **`@Purges(Library.Resource.Type.enum.dataset)`** marks a service's method `(rid) => Promise<void>` that deletes the
-  type's rows in its own schema and its storage outside Postgres. It runs as the service: the owner's check happened
-  when the purge was asked for. **It must be safe to run twice**: a purge that fails half-way is retried whole.
-- **`PurgeService`** (Library, in the kernel) finds the handlers on boot, as `SweepService` finds sweeps (Nest's
-  `DiscoveryService`), one per type; a type with none (folder, project) only loses its Library row.
-- **Order:** deepest first, so a folder goes after what's in it (`library.resource.parent_rid` is `RESTRICT`).
-  References don't order anything: none of them is a foreign key (§4).
-- **One resource at a time.** A failure stops that root's purge where it is: nothing above the failed resource goes,
-  and the next sweep tries again.
-- **Triggers:** the daily sweep `library.sweep.trash` ([jobs.md](jobs.md) §4), for roots trashed more than 30 days ago;
-  and **Purge now** from the trash tab, for a resource's owner ([gatekeeper.md](gatekeeper.md): purge is an owner
-  action). Both go through `PurgeService.purge`.
+1. **Refusals, before anything changes.** A type with no handler: 501 (projects and folders need none). Not `manage`
+   on it (an owner action, [gatekeeper.md](gatekeeper.md)): 403. Not trashed itself: 409. Then the whole subtree
+   (`getSubtree`, from `library.resource_ancestor`, deepest first): any type in it with no handler refuses the purge,
+   501.
+2. **Started** (`markPurgeStartedMany`): every resource in the subtree gets `purge_started_at`, kept on a retry. Those
+   only under the root take its `trashed_at` and `trashed_by`, so every tombstone is trashed itself (the schema's
+   check, `purge_started_at` only with `trashed_at`); one trashed itself earlier keeps its own time. From here none is
+   listed in the trash (`trashed`) or restored (`restore`): both skip a started purge.
+3. **Handlers, deepest first** (`runPurgeHandler`), so a folder comes after what's in it. A project or folder has none:
+   its row is all it has.
+4. **Purged** (`markPurgedMany`): every one gets `purged_at`, kept on a retry.
 
-## 4. References: kept, pointing at nothing
+**A crash is finished by running it again.** Handlers must be safe to run twice; the marks keep their first times.
+Nothing lists a started purge, so the daily sweep reruns any started more than an hour ago and never finished.
 
-A purge deletes only what's in the trash, never anything outside it. A row elsewhere that points at a purged resource
-keeps the RID with nothing behind it, a dangling reference. The resource holding it is broken the way trash already
-broke it, shows the reference as deleted, and stays that way until someone points it elsewhere or purges it. Nothing
-blocks a purge. Recipes, builds and jobs are never deleted: they're Forge's history.
+**Handlers** (`@Purges(type)`, `services/trash/purges.decorator.ts`) are private methods at the bottom of the service
+owning the type, `(rid) => Promise<void>`. `TrashService` finds them on boot (Nest's `DiscoveryService`, as
+`SweepService` finds sweeps); two different handlers for one type fail the boot. Each runs as its service
+(`Principal.SELF`): the owner was checked when the purge was asked for. Each deletes outside Postgres first, then its
+rows, with `@AllowTrashed()` on the repository's `delete`: a crash leaves the rows for the rerun.
 
-These columns are `RESTRICT` foreign keys today. Each drops its foreign key and keeps its RID-format `CHECK`:
+**Another application's data** goes through that application's facade, outside the handler's transaction, before its
+rows: a source's and a workspace's recipes (`forge.recipes.removePublisher`), a workspace's IDE sessions
+(`kubes.environs.deleteMany`), a link type's lookup indexes (Holocron's `syncLookupIndexes`). Lineage edges a resource
+declared go through `library.lineage.removeAll`, as the owner: an application's service role can't delete them.
 
-| Column | Points at | Once it's purged |
+## 4. References keep pointing at the tombstone
+
+Every foreign key to `library.resource` stays as it is. A purge deletes the resource's own rows and storage; a row
+elsewhere that names it keeps naming it, and the tombstone answers. Recipes, builds, jobs and audit events are never
+deleted: they're history.
+
+| Column | Points at | After the purge |
 |---|---|---|
-| `forge.recipe_input.resource_rid` | a dataset a recipe reads, a credential its runtime connects with, a source its code connects to | the recipe's builds fail |
-| `forge.recipe_output.resource_rid` | the dataset a recipe writes | the recipe stays as history; the dataset's current-recipe pointer cascaded |
-| `forge.recipe.producer_rid` | the workspace or source that published it | the recipe, its builds and jobs stay, with a deleted producer |
-| `data_connection.source.credential_rid` | the credential a source logs in with | the source's syncs fail until it's given another credential. Not `SET NULL`: null means its type takes none |
-| `data_connection.sync.output_dataset_rid` | the dataset a sync writes | the sync fails until it's pointed at another dataset |
+| `forge.recipe.producer_rid` | the workspace or source that published it | the recipe, its builds and jobs stay, their producer a tombstone |
+| `forge.recipe_input.resource_rid`, `recipe_output.resource_rid` | what a recipe read and wrote | the recipe stays as history. A purged producer's recipes are taken down first (`removePublisher`): no dataset's current recipe is a purged producer's |
+| `forge.build.schedule_rid` | the schedule that started a build | the build keeps its schedule's RID |
+| `data_connection.source.credential_rid` | the credential a source logs in with | the source can't connect until it's given another |
 | `ontology.object_type.backing_dataset_rid` | the dataset backing an object type | the object type can't be indexed |
-| `ontology.link_type.a_object_type_rid`, `b_object_type_rid` | the object types a link type joins | the link type is broken |
-| `ontology.action_type_object_type.object_type_rid` | an object type an action type writes | the action type is broken |
+| `library.resource.parent_rid` | the folder or project it's in | a child's tombstone keeps its folder's |
 
-The others cascade: grants, lineage edges, the current-recipe pointer, output locks, Holocron's rows.
-
-Reading one: a query that joins a dangling column to `library.resource` loses the row, so readers that show the
-holder join it `left` and show the reference as deleted, with its RID. Gatekeeper finds no grants on a purged RID, so
-any check against one fails.
-
-**Warning at trash.** Trash is where the holders break, so trashing warns first: the dialog lists the live resources
-outside the trashed subtree that reference anything in it, from the columns above ("Trashing `Prod DB` breaks: source
-`Warehouse`"). The user can trash it anyway.
+The rest cascade when a tombstone is finally deleted: grants, ancestry, lineage edges, Holocron's rows. Audit events
+hold no foreign key: each stores its resource's name as it was ([audit.md](audit.md)).
 
 ## 5. What each type's handler cleans
 
-| Type | Its rows | Outside Postgres | Also |
+| Type | Service | Outside Postgres, first | Its rows |
 |---|---|---|---|
-| **dataset** (Catalog) | `catalog.dataset`: its branches, transactions and file changes cascade | its Lake prefix, `<dataset rid>/` (`Lake.deletePrefix`), first | — |
-| **workspace** (Code Workspaces) | `code_workspace.*`, its check runs | its Git repository (`GitRepos.remove`); its IDE sessions' containers and volumes (the worker) | its published recipes stay (§4) |
-| **source** (Data Connection) | the source, its syncs | — | its published recipes stay (§4) |
-| **credential** (Keychain) | the credential | — | — |
-| **object type** (Ontology, Holocron) | `ontology.object_type`; Holocron's rows cascade | its generation tables and loader logins on the index server | Holocron's folder for it (`/Holocron/<ontology>/Object types/<rid>`: its pipeline workspace, `edits`, merged datasets), purged as Holocron's account |
-| **link type**, **action type** (Ontology) | their rows | — | — |
-| **schedule** (Forge) | `forge.schedule`; its builds keep a null `schedule_rid` | its BullMQ timer | — |
-| **lineage exploration** | its row | — | — |
-| **folder**, **project** | none: only the Library row | — | — |
+| **dataset** | `DatasetService` (Catalog) | its Lake prefix, `<dataset rid>/` (`Lake.deletePrefix`) | `catalog.dataset`: its branches, transactions and file changes cascade |
+| **source** | `SourceService` (Data Connection) | its recipes taken down on every branch, and its lineage (`PublisherService.unpublish`) | the source; its syncs cascade |
+| **workspace** | `CodeWorkspaceService` | every user's IDE session, with its volume (`IDESessionService.deleteAll`); its Git repository (`GitRepos.remove`); its recipes and lineage (`PublisherService.unpublish`) | `code_workspace.workspace`; its check runs cascade |
+| **credential** | `KeychainService` | — | the credential |
+| **schedule** | `ScheduleService` (Forge) | its BullMQ timer | `forge.schedule` |
+| **lineage exploration** | `ExplorationService` | — | its row |
+| **action type** | `ActionTypeService` (Ontology) | — | its row; its object types cascade |
+| **link type** | `LinkTypeService` (Ontology) | its lineage, then, after its row, its object types' lookup indexes synced without its keys | its row |
+| **folder**, **project** | none | — | none: only its Library row, the tombstone |
+| **object type** | not built: refused (501), and so is a folder holding one | | |
 
-Each one deletes outside Postgres first, then its rows: a failure leaves the rows, so the retry knows what's left.
+A running check run on a purged workspace finds its row gone at its next report and stops as a canceled one does; a
+trashed workspace can't publish what it finishes.
 
-## 6. Open questions
+**Object types** are open. A purge would take its link types with it (on either side, or as their intermediary), and
+refuse while an action type writes it: an action type with one effect gone is a different action someone should
+decide on. It would drop its generation tables and loader logins on the index server, its Holocron records, its
+generation recipe, and Holocron's hidden pipeline workspace and datasets for it ([holocron.md](holocron.md)). Each
+object type's index is its own: none needs reindexing when another goes.
 
-- **Where a failure is kept.** A failed purge should say so in the trash tab: a reason and when it was
-  last tried, on the Library row (`purge_error`, `purge_attempted_at`) or in a table of its own.
-- **Holocron's hidden resources.** An object type's folder in Holocron's project isn't under the object type: its
-  handler purges it, as Holocron's account, which owns it.
-- **Live state elsewhere:** a running build or a check run on a resource being purged. Trash already makes it read as
-  absent, so they fail; a purge waits until nothing is running for it.
+## 6. Sweeps
+
+| Sweep | Every | What it does |
+|---|---|---|
+| `library.sweep.trash` (`TrashService.sweepTrash`) | day | Purges, oldest first, each root trashed more than 30 days ago, and each purge started more than an hour ago (`STUCK_AFTER_MS`) and never finished. One that fails (a type with no handler under it) is logged and stays for the next run |
+| `library.sweep.graveyard` (`TrashService.sweepGraveyard`) | week | Deletes each tombstone, deepest first, in its own transaction: a folder emptied in the run goes in it too. One something still refers to is refused by its `RESTRICT` and kept |
+
+Both run as the system (`Principal.SELF`), which Gatekeeper treats as owner of everything. `ResourceRepository.listDue`
+and `listPurged` pick their resources. Like every `@Sweep`, each fires its first tick when the server starts.
+
+What the graveyard keeps for good: anything Forge's history names. A workspace or source that published a recipe, and
+a dataset a recipe read or wrote, stay tombstones; explorations, credentials, schedules, action and link types, unused
+datasets and the folders they leave empty are deleted.
+
+## 7. Open questions
+
+- **Where a failure is kept.** A purge the sweep can't finish says so only in the log. The trash tab could show a reason
+  and when it was last tried (`purge_error`, `purge_attempted_at`).
+- **Object types** (§5).
+- **A hidden descendant.** The subtree is read as the person purging; grants pass down from the folder, so an owner
+  sees everything under it. A resource they couldn't see would be left under a purged folder rather than block it.
 - **Restore after purge:** none. The trash tab says when each root will be purged (`getPurgeAt`).

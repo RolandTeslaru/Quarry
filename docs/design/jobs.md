@@ -112,10 +112,11 @@ sweep is produced and consumed by the same server.
 | `audit.record` | `Audit.Queue.Record` (durable: `Audit.DurableQueue.Record`) | server (`AuditRecordProcessor`, concurrency 4) | `AuditRepository.record` / `recordOpen`, in the access's transaction | the record's: stored once |
 | `holocron.recipe-changed`, `holocron.backing-dataset-updated`, `holocron.job-failed`, `holocron.build-canceled` | `Holocron.EventListener.*` | server (Holocron) | Forge's and Catalog's durable events ([durable-queues.md](durable-queues.md)) | the event's id |
 | `forge.schedule-dataset-updated`, `forge.schedule-job-succeeded` | `Forge.EventListener.*` | server (`ScheduleService`) | Catalog's `DatasetUpdated`, Forge's `JobSucceeded` | the event's id |
-| `forge.sweep.silent-jobs`, `catalog.sweep.transactions`, `code-workspace.sweep.check-runs`, `durable.sweep.outbox`, `holocron.sweep.edit-queues` | `<Service>.Sweep.*` | server (`SweepService`) | each sweep's job scheduler (§4) | — |
+| `forge.sweep.silent-jobs`, `catalog.sweep.transactions`, `code-workspace.sweep.check-runs`, `durable.sweep.outbox`, `holocron.sweep.edit-queues`, `library.sweep.trash`, `library.sweep.graveyard` | `<Service>.Sweep.*` | server (`SweepService`) | each sweep's job scheduler (§4) | — |
 
-Library has no queue yet. Its first will be `library.purge`: when trashed resources pass their retention, ask each
-owning service to purge its subtype rows and storage, then delete the library row.
+Library's two sweeps empty the trash ([purge.md](purge.md) §6): `library.sweep.trash`, daily, purges roots past their
+30 days and finishes purges that never ended; `library.sweep.graveyard`, weekly, deletes the tombstones nothing refers
+to any more.
 
 ---
 

@@ -234,8 +234,8 @@ Against a throwaway Postgres (port 55432) + redis-server (56379), no Docker:
 1. Commit the current state (user's call) — nothing is committed.
 2. Verify a full sync run's S3 write path against SeaweedFS (`npm run infra`).
 3. `UnrecoverableError` for permission/not-found failures in job processors.
-4. Restore and purge flows (first real users of `@AllowTrashed()`); a purge
-   counterpart to `@EnsureResource`.
+4. ~~Restore and purge flows (first real users of `@AllowTrashed()`); a purge
+   counterpart to `@EnsureResource`.~~ Built (2026-12-05): `@Purges(type)`, [purge.md](purge.md).
 5. ~~Outbox: switch polling to `LISTEN catalog_outbox`.~~ The Catalog outbox was removed (2026-10-29).
 6. Undecided idea: replace `workspace_role` with grants on a workspace root.
 7. Later: transforms/pipelines, then the Ontology layer (objects backed by
