@@ -71,7 +71,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
     }
 
     /** With everything under it: out of every list, path and lineage read, into the trash until it's purged. */
-    public async trash(resource: Library.Resource.Base): Promise<void> {
+    public async trash(resource: Pick<Library.Resource.Base, 'rid' | 'name' | 'parentRid'>): Promise<void> {
         try {
             await Library.API.Resource.trash(api, resource.rid)
 

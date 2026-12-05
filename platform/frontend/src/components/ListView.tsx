@@ -1,4 +1,5 @@
 import { createContext, useContext, type ComponentProps } from 'react'
+import { Collapsible as CollapsiblePrimitive } from '@quarry/standard-ui/foundations/collapsible'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
@@ -14,8 +15,17 @@ const SIZES: Record<ListViewSize, { head: string, text: string, row: string }> =
 
 const SizeContext = createContext<ListViewSize>('default')
 
+// On a card the stripe is a translucent dark (--list-stripe), as the card is already the page stripe's colour; a list
+// inside a striped row darkens again.
+const OnCardContext = createContext(false)
+
+// In a Group, the group carries the stripe and the rounding, not each row.
+const GroupContext = createContext(false)
+
 interface RootProps extends ComponentProps<'table'> {
     size?: ListViewSize
+    /** On a card (`surface`), as a home's sections, or inside another list's row: its stripes darken what's under them. */
+    onCard?: boolean
 }
 
 /**
@@ -34,11 +44,23 @@ interface RootProps extends ComponentProps<'table'> {
  *           </ListView.Row>
  *       </ListView.Body>
  *   </ListView.Root>
+ *
+ * A row that opens something under it (a run's steps) is a Collapsible, in place of the Body: the row and what it opens
+ * are one stripe and one rounded block, it slides open and shut, and the stripes below don't shift.
+ *
+ *   <ListView.Collapsible.Root key={…}>
+ *       <ListView.Collapsible.Trigger>
+ *           <ListView.Cell>…</ListView.Cell>
+ *       </ListView.Collapsible.Trigger>
+ *       <ListView.Collapsible.Content colSpan={…}>…</ListView.Collapsible.Content>
+ *   </ListView.Collapsible.Root>
  */
-function Root({ size = 'default', className, ...props }: RootProps) {
+function Root({ size = 'default', onCard = false, className, ...props }: RootProps) {
     return (
         <SizeContext.Provider value={size}>
-            <Table.Root className={cn('table-fixed', className)} {...props} />
+            <OnCardContext.Provider value={onCard}>
+                <Table.Root className={cn('table-fixed', className)} {...props} />
+            </OnCardContext.Provider>
         </SizeContext.Provider>
     )
 }
@@ -75,25 +97,90 @@ function Body(props: ComponentProps<'tbody'>) {
     return <Table.Body {...props} />
 }
 
+// Its own tbody: groups alternate as rows do, counted among the tbodies (the header's thead left out).
+function Group({ className, ...props }: ComponentProps<'tbody'>) {
+    const onCard = useContext(OnCardContext)
+
+    return (
+        <GroupContext.Provider value={true}>
+            <tbody
+                className={cn(
+                    onCard ? '[&:nth-of-type(even)>tr>td]:bg-list-stripe' : '[&:nth-of-type(odd)>tr>td]:surface',
+                    '[&>tr:first-child>td:first-child]:rounded-tl-md [&>tr:first-child>td:last-child]:rounded-tr-md',
+                    '[&>tr:last-child>td:first-child]:rounded-bl-md [&>tr:last-child>td:last-child]:rounded-br-md',
+                    // A shut row (a closed collapsible's: its content hidden) leaves the one above it as the block's end.
+                    '[&>tr:has(+tr>td>[hidden])>td:first-child]:rounded-bl-md [&>tr:has(+tr>td>[hidden])>td:last-child]:rounded-br-md',
+                    className,
+                )}
+                {...props}
+            />
+        </GroupContext.Provider>
+    )
+}
+
 interface RowProps extends ComponentProps<'tr'> {
     disabled?: boolean
 }
 
 // The cells carry the stripe and the hover, as a row can't round its ends.
 function Row({ disabled = false, onClick, className, ...props }: RowProps) {
+    const onCard = useContext(OnCardContext)
+    const inGroup = useContext(GroupContext)
+
     return (
         <Table.Row
             aria-disabled={disabled || undefined}
             className={cn(
                 'border-0 select-none hover:bg-transparent',
-                'odd:[&>td]:surface [&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md',
-                onClick && !disabled && 'cursor-pointer hover:[&>td]:bg-highlight',
+                // On a card the darker stripe goes on even rows, so the first row is the lighter one, as on the page.
+                !inGroup && (onCard ? 'even:[&>td]:bg-list-stripe' : 'odd:[&>td]:surface'),
+                !inGroup && '[&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md',
+                // Important: a stripe's colour can come later in the stylesheet than the hover, and would win.
+                onClick && !disabled && 'cursor-pointer hover:[&>td]:bg-highlight!',
                 disabled && 'opacity-50',
                 className,
             )}
             onClick={disabled ? undefined : onClick}
             {...props}
         />
+    )
+}
+
+type CollapsibleRootProps = ComponentProps<typeof CollapsiblePrimitive.Root>
+
+// A Group, opening and shutting.
+function CollapsibleRoot({ children, ...props }: CollapsibleRootProps) {
+    return (
+        <CollapsiblePrimitive.Root asChild {...props}>
+            <Group>{children}</Group>
+        </CollapsiblePrimitive.Root>
+    )
+}
+
+// The row that opens it: clicking it opens or shuts what's under it.
+function CollapsibleTrigger(props: RowProps) {
+    return (
+        <CollapsiblePrimitive.Trigger asChild>
+            <Row {...props} />
+        </CollapsiblePrimitive.Trigger>
+    )
+}
+
+interface CollapsibleContentProps {
+    /** The list's column count: what it opens spans them all. */
+    colSpan:    number
+    className?: string
+    children:   React.ReactNode
+}
+
+// A row can't animate its height: its cell holds what slides.
+function CollapsibleContent({ colSpan, className, children }: CollapsibleContentProps) {
+    return (
+        <tr>
+            <td colSpan={colSpan} className='p-0'>
+                <CollapsiblePrimitive.Content className={className}>{children}</CollapsiblePrimitive.Content>
+            </td>
+        </tr>
     )
 }
 
@@ -118,6 +205,12 @@ export const ListView = {
     Header,
     Column,
     Body,
+    Group,
     Row,
     Cell,
+    Collapsible: {
+        Root:    CollapsibleRoot,
+        Trigger: CollapsibleTrigger,
+        Content: CollapsibleContent,
+    },
 }

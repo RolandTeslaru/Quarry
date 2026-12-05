@@ -68,6 +68,15 @@ const preset: Config = {
                     from: { height: 'var(--radix-accordion-content-height)' },
                     to: { height: '0' },
                 },
+                // Collapsible animations
+                'collapsible-down': {
+                    from: { height: '0' },
+                    to: { height: 'var(--radix-collapsible-content-height)' },
+                },
+                'collapsible-up': {
+                    from: { height: 'var(--radix-collapsible-content-height)' },
+                    to: { height: '0' },
+                },
                 'pulse-pink': {
                     '0%, 100%': { backgroundColor: 'var(--accent-pink)' },
                     '50%': { backgroundColor: 'color-mix(in srgb, var(--accent-pink) 40%, transparent)' },
@@ -138,6 +147,9 @@ const preset: Config = {
                 // Accordion animations
                 'accordion-down': 'accordion-down 0.2s ease-out',
                 'accordion-up': 'accordion-up 0.2s ease-out',
+                // Collapsible animations
+                'collapsible-down': 'collapsible-down 0.2s ease-out',
+                'collapsible-up': 'collapsible-up 0.2s ease-out',
                 'pulse-pink': 'pulse-pink 2s linear infinite',
                 'border-ping': 'border-ping 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
                 'bg-ping': 'bg-ping 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
@@ -173,6 +185,7 @@ const preset: Config = {
                     DEFAULT: 'var(--highlight)',
                     foreground: 'var(--highlight-foreground)',
                 },
+                'list-stripe': 'var(--list-stripe)',
                 destructive: {
                     DEFAULT: 'var(--destructive)',
                 },

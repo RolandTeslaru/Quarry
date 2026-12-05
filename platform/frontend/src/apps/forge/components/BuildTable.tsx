@@ -1,50 +1,44 @@
-import { Link } from '@tanstack/react-router'
-import { Table } from '@quarry/standard-ui/foundations/table'
+import { useNavigate } from '@tanstack/react-router'
 import type { Forge, Library } from '@quarry/shared/domain'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { ResourceLink } from '@/components/ResourceLink'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
 
 interface BuildTableProps {
     builds: Forge.Build[]
 }
 
+/** Builds, newest first: each row opens the build's page, its jobs live (and when it finished). */
 export function BuildTable({ builds }: BuildTableProps) {
+    const navigate = useNavigate()
+
     return (
-        <Table.Root>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Status</Table.Head>
-                    <Table.Head>Builds</Table.Head>
-                    <Table.Head>Branch</Table.Head>
-                    <Table.Head>Started</Table.Head>
-                    <Table.Head>Finished</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column className='w-32'>Status</ListView.Column>
+                <ListView.Column>Builds</ListView.Column>
+                <ListView.Column className='w-24'>Branch</ListView.Column>
+                <ListView.Column className='w-44'>Started</ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {builds.map(build => (
-                    <Table.Row key={build.rid}>
-                        <Table.Cell>
+                    <ListView.Row key={build.rid} onClick={() => void navigate({ to: '/forge/builds/$rid', params: { rid: build.rid } })}>
+                        <ListView.Cell>
                             <BuildStatus status={build.status} />
-                        </Table.Cell>
-                        <Table.Cell>
-                            <div className='flex flex-wrap gap-x-3 gap-y-1'>
+                        </ListView.Cell>
+                        <ListView.Cell>
+                            <div className='flex gap-x-3'>
                                 {build.target.resourceRids.map(rid => <TargetResource key={rid} rid={rid} />)}
                             </div>
-                        </Table.Cell>
-                        <Table.Cell>{build.branch}</Table.Cell>
-                        <Table.Cell className='whitespace-nowrap'>
-                            {/* The build's page: its jobs, live. */}
-                            <Link to='/forge/builds/$rid' params={{ rid: build.rid }} className='text-primary hover:underline'>
-                                <DateTime value={build.createdAt} />
-                            </Link>
-                        </Table.Cell>
-                        <Table.Cell className='whitespace-nowrap'><DateTime value={build.finishedAt} /></Table.Cell>
-                    </Table.Row>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{build.branch}</ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={build.createdAt} /></ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
     )
 }
 
@@ -52,7 +46,10 @@ interface TargetResourceProps {
     rid: Library.Resource.Rid
 }
 
-/** A target by name, linking to it — its library path is fetched once and cached. */
+/**
+ * A target by name, linking to it — its library path is fetched once and cached. In a clickable row, following it
+ * doesn't also open the row.
+ */
 export function TargetResource({ rid }: TargetResourceProps) {
     const [resource] = LibrarySDK.useWith(
         state => state.resources[rid],
@@ -62,5 +59,9 @@ export function TargetResource({ rid }: TargetResourceProps) {
     if (!resource)
         return <span className='text-slate-500'>…</span>
 
-    return <ResourceLink resource={resource} />
+    return (
+        <span onClick={event => event.stopPropagation()}>
+            <ResourceLink resource={resource} />
+        </span>
+    )
 }

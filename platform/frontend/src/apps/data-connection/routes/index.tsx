@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { DataConnectionIllustration } from '@quarry/standard-ui/icons'
 import type { DataConnection } from '@quarry/shared/domain'
@@ -9,8 +8,10 @@ import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { DataConnectionSDK } from '@/SDKs/DataConnectionSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { ResourceLink } from '@/components/ResourceLink'
+import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
+import { resourceRoute } from '@/routes/shell.layout/components/apps'
 
 /** The home's tabs: Recent is the default; All sources lives in `?view=all`. */
 type HomeView = 'recent' | 'all'
@@ -127,26 +128,29 @@ interface SourcesTableProps {
 
 /** Sources, with their source type and when they last changed — the same table for both tabs. */
 function SourcesTable({ sources, definitions }: SourcesTableProps) {
+    const navigate = useNavigate()
+
     return (
-        <Table.Root>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Name</Table.Head>
-                    <Table.Head>Source type</Table.Head>
-                    <Table.Head>Last updated</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column>Name</ListView.Column>
+                <ListView.Column className='w-48'>Source type</ListView.Column>
+                <ListView.Column className='w-56'>Last updated</ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {sources.map(source => (
-                    <Table.Row key={source.rid}>
-                        <Table.Cell>
-                            <ResourceLink resource={source} />
-                        </Table.Cell>
-                        <Table.Cell>{definitions[source.definitionId]?.displayName ?? source.definitionId}</Table.Cell>
-                        <Table.Cell><DateTime value={source.updatedAt} /></Table.Cell>
-                    </Table.Row>
+                    <ListView.Row key={source.rid} onClick={() => void navigate(resourceRoute(source.type, source.rid))}>
+                        <ListView.Cell>
+                            <span className='flex min-w-0 items-center gap-2'>
+                                <ResourceIcon type={source.type} size='sm' />
+                                <span className='truncate'>{source.name}</span>
+                            </span>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{definitions[source.definitionId]?.displayName ?? source.definitionId}</ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={source.updatedAt} /></ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
     )
 }

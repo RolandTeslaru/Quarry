@@ -31,40 +31,43 @@ function ChecksTab() {
     const rids = history?.rids ?? []
     const runs = rids.map(checkRunRid => checkRuns[checkRunRid])
 
+    // The whole content area scrolls, its scrollbar at the page's edge; the column inside is centred.
     return (
-        <div className='mx-auto flex min-h-0 w-full max-w-[1200px] flex-1 flex-col gap-4 overflow-auto p-8'>
-            <App.Content.Title>Checks</App.Content.Title>
+        <div className='min-h-0 flex-1 overflow-auto'>
+            <div className='mx-auto flex w-full max-w-[1200px] flex-col gap-4 p-8'>
+                <App.Content.Title>Checks</App.Content.Title>
 
-            <ErrorNotice error={checkRunsRequest.error ?? older.error} />
+                <ErrorNotice error={checkRunsRequest.error ?? older.error} />
 
-            {checkRunsRequest.isPending && <Spinner className='size-6' role='status' aria-label='Loading' />}
+                {checkRunsRequest.isPending && <Spinner className='size-6' role='status' aria-label='Loading' />}
 
-            {checkRunsRequest.isSuccess && runs.length === 0 && (
-                <Empty
-                    icon='tick-circle'
-                    title='No checks yet'
-                    description='Commit and push a change: its check runs quarry-ci.yml, and shows up here as it goes.'
-                />
-            )}
+                {checkRunsRequest.isSuccess && runs.length === 0 && (
+                    <Empty
+                        icon='tick-circle'
+                        title='No checks yet'
+                        description='Commit and push a change: its check runs quarry-ci.yml, and shows up here as it goes.'
+                    />
+                )}
 
-            {runs.length > 0 && (
-                <>
-                    <Card.Root className='shrink-0 py-0'>
-                        <CheckRunTable checkRuns={runs} />
-                    </Card.Root>
+                {runs.length > 0 && (
+                    <>
+                        <Card.Root className='shrink-0 py-0'>
+                            <CheckRunTable checkRuns={runs} />
+                        </Card.Root>
 
-                    {history?.nextBefore && (
-                        <Button
-                            className='self-center'
-                            variant='outlined'
-                            loading={older.pending}
-                            onClick={withOlder(() => CodeWorkspaceSDK.actions.checkRun.loadOlder(rid))}
-                        >
-                            Load older
-                        </Button>
-                    )}
-                </>
-            )}
+                        {history?.nextBefore && (
+                            <Button
+                                className='self-center'
+                                variant='outlined'
+                                loading={older.pending}
+                                onClick={withOlder(() => CodeWorkspaceSDK.actions.checkRun.loadOlder(rid))}
+                            >
+                                Load older
+                            </Button>
+                        )}
+                    </>
+                )}
+            </div>
         </div>
     )
 }

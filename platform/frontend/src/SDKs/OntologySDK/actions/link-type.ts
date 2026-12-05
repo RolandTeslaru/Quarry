@@ -40,4 +40,11 @@ export class LinkTypeActions extends ActionGroup<OntologySDKImpl> {
             throw error
         }
     }
+
+    /** Into the Library's trash, which reports how it went; then out of every list of link types. */
+    public async trash(linkType: Ontology.LinkType): Promise<void> {
+        await LibrarySDK.actions.resource.trash(linkType)
+
+        await this.sdk.invalidate({ queryKey: ['ontology', 'linkTypes'] })
+    }
 }

@@ -1,15 +1,16 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import type { Library } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { LineageExplorerSDK } from '@/SDKs/LineageExplorerSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { ResourceLink } from '@/components/ResourceLink'
+import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
+import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { lineageExplorerApp } from '../definition'
 
 /** The home's tabs: Recent is the default; All explorations lives in `?view=all`. */
@@ -105,24 +106,27 @@ interface ExplorationsTableProps {
 
 /** Explorations, and when they last changed — the same table for both tabs. */
 function ExplorationsTable({ explorations }: ExplorationsTableProps) {
+    const navigate = useNavigate()
+
     return (
-        <Table.Root>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Name</Table.Head>
-                    <Table.Head>Last updated</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column>Name</ListView.Column>
+                <ListView.Column className='w-56'>Last updated</ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {explorations.map(exploration => (
-                    <Table.Row key={exploration.rid}>
-                        <Table.Cell>
-                            <ResourceLink resource={exploration} />
-                        </Table.Cell>
-                        <Table.Cell><DateTime value={exploration.updatedAt} /></Table.Cell>
-                    </Table.Row>
+                    <ListView.Row key={exploration.rid} onClick={() => void navigate(resourceRoute(exploration.type, exploration.rid))}>
+                        <ListView.Cell>
+                            <span className='flex min-w-0 items-center gap-2'>
+                                <ResourceIcon type={exploration.type} size='sm' />
+                                <span className='truncate'>{exploration.name}</span>
+                            </span>
+                        </ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={exploration.updatedAt} /></ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
     )
 }

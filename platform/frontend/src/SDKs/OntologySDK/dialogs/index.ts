@@ -1,7 +1,7 @@
 import { openExecuteActionDialog, openTrashActionTypeDialog } from './action-type-dialogs'
 import { openCreateActionTypeDialog } from './ActionTypeWizard'
-import { openCreateLinkTypeDialog } from './link-type-dialogs'
-import { openCreateObjectTypeDialog, openEditObjectTypePropertiesDialog } from './object-type-dialogs'
+import { openCreateLinkTypeDialog, openTrashLinkTypeDialog } from './link-type-dialogs'
+import { openCreateObjectTypeDialog, openEditObjectTypePropertiesDialog, openTrashObjectTypeDialog } from './object-type-dialogs'
 
 // By what they're about, as the actions are: OntologySDK.dialogs.objectType.openCreate().
 export function _createOntologyDialogs_() {
@@ -9,9 +9,11 @@ export function _createOntologyDialogs_() {
         objectType: {
             openCreate:         openCreateObjectTypeDialog,
             openEditProperties: openEditObjectTypePropertiesDialog,
+            openTrash:          openTrashObjectTypeDialog,
         },
         linkType: {
             openCreate: openCreateLinkTypeDialog,
+            openTrash:  openTrashLinkTypeDialog,
         },
         actionType: {
             openCreate:  openCreateActionTypeDialog,

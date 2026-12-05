@@ -2,12 +2,12 @@ import { Link } from '@tanstack/react-router'
 import { Badge } from '@quarry/standard-ui/foundations/Badge'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { Icon } from '@quarry/standard-ui/icons'
 import type { Forge } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { getTriggerLabel } from '@/SDKs/ForgeSDK/ui/scheduleTriggers'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { TargetResource } from './BuildTable'
 
@@ -15,56 +15,51 @@ interface ScheduleTableProps {
     schedules: Forge.Schedule[]
 }
 
-/** Schedules by name: when each fires, what it builds, whether it's on, how its last firing went, and what it offers. */
+/**
+ * Schedules by name, a paused one marked: when each fires, what it builds, how its last firing went, and what it
+ * offers. A schedule has no page: its row opens its editor, if the editor can build its target (see ScheduleMenu).
+ */
 export function ScheduleTable({ schedules }: ScheduleTableProps) {
     return (
-        <Table.Root>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Name</Table.Head>
-                    <Table.Head>Fires</Table.Head>
-                    <Table.Head>Builds</Table.Head>
-                    <Table.Head>Status</Table.Head>
-                    <Table.Head>Last fired</Table.Head>
-                    <Table.Head className='w-0'><span className='sr-only'>Actions</span></Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column>Name</ListView.Column>
+                <ListView.Column className='w-44'>Fires</ListView.Column>
+                <ListView.Column>Builds</ListView.Column>
+                <ListView.Column className='w-44'>Last fired</ListView.Column>
+                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {schedules.map(schedule => (
-                    <Table.Row key={schedule.rid}>
-                        <Table.Cell>
-                            {/* A link's look; a schedule has no page, so it opens its editor. */}
-                            <button
-                                type='button'
-                                className='resource-link cursor-pointer text-primary hover:underline'
-                                onClick={() => ForgeSDK.dialogs.schedule.openEdit(schedule)}
-                            >
-                                <ResourceIcon type='schedule' />
-                                {schedule.name}
-                            </button>
-                        </Table.Cell>
-                        <Table.Cell>{getTriggerLabel(schedule.trigger)}</Table.Cell>
-                        <Table.Cell>
-                            <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
+                    <ListView.Row
+                        key={schedule.rid}
+                        onClick={schedule.target.type === 'connecting' ? undefined : () => ForgeSDK.dialogs.schedule.openEdit(schedule)}
+                    >
+                        <ListView.Cell>
+                            <span className='flex min-w-0 items-center gap-2'>
+                                <ResourceIcon type='schedule' size='sm' />
+                                <span className='truncate'>{schedule.name}</span>
+                                {schedule.paused && <Badge variant='secondary'>Paused</Badge>}
+                            </span>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{getTriggerLabel(schedule.trigger)}</ListView.Cell>
+                        <ListView.Cell>
+                            <div className='flex items-center gap-x-3'>
                                 {schedule.target.resourceRids.map(rid => <TargetResource key={rid} rid={rid} />)}
                                 {schedule.target.type === 'upstream' && <span className='type-secondary'>and upstream</span>}
                             </div>
-                        </Table.Cell>
-                        <Table.Cell>
-                            {schedule.paused
-                                ? <Badge variant='secondary'>Paused</Badge>
-                                : <Badge variant='success'>Active</Badge>}
-                        </Table.Cell>
-                        <Table.Cell className='whitespace-nowrap'>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>
                             <LastFiring firing={schedule.lastFiring} />
-                        </Table.Cell>
-                        <Table.Cell className='w-0'>
+                        </ListView.Cell>
+                        {/* The menu's clicks reach the row through its portal: they stop here. */}
+                        <ListView.Cell onClick={event => event.stopPropagation()}>
                             <ScheduleMenu schedule={schedule} />
-                        </Table.Cell>
-                    </Table.Row>
+                        </ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
     )
 }
 
@@ -136,8 +131,14 @@ function LastFiring({ firing }: LastFiringProps) {
     if (!firing.buildRid)
         return <DateTime value={firing.at} />
 
+    // Following it doesn't also open the row.
     return (
-        <Link to='/forge/builds/$rid' params={{ rid: firing.buildRid }} className='text-primary hover:underline'>
+        <Link
+            to='/forge/builds/$rid'
+            params={{ rid: firing.buildRid }}
+            className='text-primary hover:underline'
+            onClick={event => event.stopPropagation()}
+        >
             <DateTime value={firing.at} />
         </Link>
     )

@@ -63,7 +63,7 @@ function KeychainApp() {
                                 onClick={() => void credentialsRequest.refetch()}
                             />
                             <Button
-                                intent='primary'
+                                intent='success'
                                 icon='plus'
                                 disabled={Object.keys(templates).length === 0}
                                 onClick={() => KeychainSDK.dialogs.credential.openGallery()}

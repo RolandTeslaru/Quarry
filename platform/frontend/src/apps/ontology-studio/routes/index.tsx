@@ -3,7 +3,6 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { Ontology } from '@quarry/shared/domain'
@@ -13,6 +12,7 @@ import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { NextPage } from '@/components/NextPage'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
 import { BACKING_LABELS, KIND_LABELS } from '../constants'
 
 // Every ontology query's key starts with it: what Refresh reloads, and what its spinner watches.
@@ -208,39 +208,43 @@ interface ObjectTypesTableProps {
 
 /** Object types: what they're called in apps and in code, how many properties they have, and when they last changed. */
 function ObjectTypesTable({ objectTypes }: ObjectTypesTableProps) {
+    const navigate = useNavigate()
+
     if (objectTypes.length === 0)
         return <p className='text-sm text-muted-foreground'>No object types yet.</p>
 
     return (
-        <Table.Root className='whitespace-nowrap'>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Name</Table.Head>
-                    <Table.Head>API name</Table.Head>
-                    <Table.Head>Properties</Table.Head>
-                    <Table.Head>Last updated</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column>Name</ListView.Column>
+                <ListView.Column className='w-36'>API name</ListView.Column>
+                <ListView.Column className='w-24'>Properties</ListView.Column>
+                <ListView.Column className='w-44'>Last updated</ListView.Column>
+                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {objectTypes.map(objectType => (
-                    <Table.Row key={objectType.rid}>
-                        <Table.Cell>
-                            <Link
-                                to='/ontology-studio/object-types/$rid'
-                                params={{ rid: objectType.rid }}
-                                className='flex items-center gap-2 hover:underline'
-                            >
+                    <ListView.Row
+                        key={objectType.rid}
+                        onClick={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid: objectType.rid } })}
+                    >
+                        <ListView.Cell>
+                            <span className='flex min-w-0 items-center gap-2'>
                                 <TypeIcon ui={objectType.ui} />
-                                {objectType.name}
-                            </Link>
-                        </Table.Cell>
-                        <Table.Cell className='text-muted-foreground'>{objectType.apiName}</Table.Cell>
-                        <Table.Cell>{objectType.propertyCount}</Table.Cell>
-                        <Table.Cell><DateTime value={objectType.updatedAt} /></Table.Cell>
-                    </Table.Row>
+                                <span className='truncate'>{objectType.name}</span>
+                            </span>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{objectType.apiName}</ListView.Cell>
+                        <ListView.Cell secondary>{objectType.propertyCount}</ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={objectType.updatedAt} /></ListView.Cell>
+                        {/* The menu's clicks reach the row through its portal: they stop here. */}
+                        <ListView.Cell onClick={event => event.stopPropagation()}>
+                            <ObjectTypeMenu objectType={objectType} />
+                        </ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
     )
 }
 
@@ -251,38 +255,42 @@ interface LinkTypesTableProps {
 
 /** Link types: the object types they join (which name them), what backs them, and when they last changed. */
 function LinkTypesTable({ linkTypes, objectTypes }: LinkTypesTableProps) {
+    const navigate = useNavigate()
+
     if (linkTypes.length === 0)
         return <p className='text-sm text-muted-foreground'>No link types yet.</p>
 
     return (
-        <Table.Root className='whitespace-nowrap'>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Between</Table.Head>
-                    <Table.Head>Backed by</Table.Head>
-                    <Table.Head>Last updated</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column>Between</ListView.Column>
+                <ListView.Column className='w-40'>Backed by</ListView.Column>
+                <ListView.Column className='w-44'>Last updated</ListView.Column>
+                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {linkTypes.map(linkType => (
-                    <Table.Row key={linkType.rid}>
-                        <Table.Cell>
-                            <Link
-                                to='/ontology-studio/link-types/$rid'
-                                params={{ rid: linkType.rid }}
-                                className='flex items-center gap-2 hover:underline'
-                            >
+                    <ListView.Row
+                        key={linkType.rid}
+                        onClick={() => void navigate({ to: '/ontology-studio/link-types/$rid', params: { rid: linkType.rid } })}
+                    >
+                        <ListView.Cell>
+                            <span className='flex min-w-0 items-center gap-2'>
                                 <ObjectTypeName objectType={objectTypes[linkType.sides.a.objectTypeRid]} />
                                 <span className='text-muted-foreground'>↔</span>
                                 <ObjectTypeName objectType={objectTypes[linkType.sides.b.objectTypeRid]} />
-                            </Link>
-                        </Table.Cell>
-                        <Table.Cell>{BACKING_LABELS[linkType.backing.kind]}</Table.Cell>
-                        <Table.Cell><DateTime value={linkType.updatedAt} /></Table.Cell>
-                    </Table.Row>
+                            </span>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{BACKING_LABELS[linkType.backing.kind]}</ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={linkType.updatedAt} /></ListView.Cell>
+                        {/* The menu's clicks reach the row through its portal: they stop here. */}
+                        <ListView.Cell onClick={event => event.stopPropagation()}>
+                            <LinkTypeMenu linkType={linkType} />
+                        </ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
     )
 }
 
@@ -291,51 +299,105 @@ interface ActionTypesTableProps {
     objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>
 }
 
-/** Action types: the object types each writes and how, how many parameters its form has, and when it last changed. */
+/** Action types: the object types each writes and how, and when it last changed. */
 function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
     if (actionTypes.length === 0)
         return <p className='text-sm text-muted-foreground'>No action types yet.</p>
 
     return (
-        <Table.Root className='whitespace-nowrap'>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Name</Table.Head>
-                    <Table.Head>API name</Table.Head>
-                    <Table.Head>Object types</Table.Head>
-                    <Table.Head>Action</Table.Head>
-                    <Table.Head>Parameters</Table.Head>
-                    <Table.Head>Last updated</Table.Head>
-                    <Table.Head><span className='sr-only'>Actions</span></Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column>Name</ListView.Column>
+                <ListView.Column className='w-36'>Object types</ListView.Column>
+                <ListView.Column className='w-28'>Action</ListView.Column>
+                <ListView.Column className='w-44'>Last updated</ListView.Column>
+                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {actionTypes.map(actionType => (
-                    <Table.Row key={actionType.rid}>
-                        <Table.Cell>
+                    <ListView.Row key={actionType.rid}>
+                        <ListView.Cell>
                             <span className='flex items-center gap-2'>
                                 <TypeIcon ui={actionType.ui} />
                                 {actionType.name}
                             </span>
-                        </Table.Cell>
-                        <Table.Cell className='text-muted-foreground'>{actionType.apiName}</Table.Cell>
-                        <Table.Cell>
+                        </ListView.Cell>
+                        <ListView.Cell>
                             <span className='flex items-center gap-3'>
                                 {Ontology.ActionType.getObjectTypeRids(actionType).map(rid => (
                                     <ObjectTypeName key={rid} objectType={objectTypes[rid]} />
                                 ))}
                             </span>
-                        </Table.Cell>
-                        <Table.Cell>{actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}</Table.Cell>
-                        <Table.Cell>{Object.keys(actionType.parameters).length}</Table.Cell>
-                        <Table.Cell><DateTime value={actionType.updatedAt} /></Table.Cell>
-                        <Table.Cell className='w-0'>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}</ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={actionType.updatedAt} /></ListView.Cell>
+                        <ListView.Cell>
                             <ActionTypeMenu actionType={actionType} />
-                        </Table.Cell>
-                    </Table.Row>
+                        </ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
+    )
+}
+
+interface ObjectTypeMenuProps {
+    objectType: Ontology.ObjectType.Meta
+}
+
+/** What a row offers: opening it, and trashing it. */
+function ObjectTypeMenu({ objectType }: ObjectTypeMenuProps) {
+    const navigate = useNavigate()
+
+    return (
+        <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+                <Button variant='minimal' size='sm' icon='more' aria-label={`${objectType.name} actions`} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align='end' className='w-48'>
+                <DropdownMenu.Item
+                    onSelect={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid: objectType.rid } })}
+                >
+                    <Icon name='document-open' />
+                    Open
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.objectType.openTrash(objectType)}>
+                    <Icon name='trash' />
+                    Move to trash
+                </DropdownMenu.Item>
+            </DropdownMenu.Content>
+        </DropdownMenu.Root>
+    )
+}
+
+interface LinkTypeMenuProps {
+    linkType: Ontology.LinkType
+}
+
+/** What a row offers: opening it, and trashing it. */
+function LinkTypeMenu({ linkType }: LinkTypeMenuProps) {
+    const navigate = useNavigate()
+
+    return (
+        <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+                <Button variant='minimal' size='sm' icon='more' aria-label={`${linkType.name} actions`} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align='end' className='w-48'>
+                <DropdownMenu.Item
+                    onSelect={() => void navigate({ to: '/ontology-studio/link-types/$rid', params: { rid: linkType.rid } })}
+                >
+                    <Icon name='document-open' />
+                    Open
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.linkType.openTrash(linkType)}>
+                    <Icon name='trash' />
+                    Move to trash
+                </DropdownMenu.Item>
+            </DropdownMenu.Content>
+        </DropdownMenu.Root>
     )
 }
 
