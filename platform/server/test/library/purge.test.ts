@@ -61,25 +61,50 @@ describe('purge', () => {
             values (${projectRid}, ${member.userRid}, ${role})`.execute(db());
     }
 
-    // The owner's connection: a credential in the project, trashed unless asked not to be.
-    async function createCredential(options: { trashed: boolean } = { trashed: true }): Promise<Keychain.Credential.Rid> {
+    // The owner's connection: a credential in the project (or a folder), trashed unless asked not to be.
+    async function createCredential(
+        options: { trashed?: boolean; parentRid?: Library.Resource.Rid } = {},
+    ): Promise<Keychain.Credential.Rid> {
+        const { trashed = true, parentRid = projectRid } = options;
         const rid = Keychain.Credential.createRid();
 
         await sql`
             insert into library.resource (rid, type, name, parent_rid, created_by)
-            values (${rid}, 'credential', 'Prod DB', ${projectRid}, ${owner.userRid})`.execute(db());
+            values (${rid}, 'credential', ${`Prod DB ${randomUUID()}`}, ${parentRid}, ${owner.userRid})`.execute(db());
 
         await sql`
             insert into keychain.credential (rid, template_id, blob)
             values (${rid}, 'postgres', '00000000:00:00:00')`.execute(db());
 
-        if (options.trashed) {
+        if (trashed) {
             await sql`
                 update library.resource set trashed_at = now(), trashed_by = ${owner.userRid}
                  where rid = ${rid}`.execute(db());
         }
 
         return rid;
+    }
+
+    // The owner's connection: a folder under `parentRid`.
+    async function createFolder(parentRid: Library.Resource.Rid = projectRid): Promise<Library.Folder.Rid> {
+        const rid = Library.Folder.createRid();
+
+        await sql`
+            insert into library.resource (rid, type, name, parent_rid, created_by)
+            values (${rid}, 'folder', ${`Folder ${randomUUID()}`}, ${parentRid}, ${owner.userRid})`.execute(db());
+
+        return rid;
+    }
+
+    async function trashResource(rid: Library.Resource.Rid): Promise<void> {
+        await sql`update library.resource set trashed_at = now(), trashed_by = ${owner.userRid} where rid = ${rid}`.execute(db());
+    }
+
+    async function getTombstone(rid: Library.Resource.Rid) {
+        const { rows } = await sql<{ trashed_at: Date | null; purge_started_at: Date | null; purged_at: Date | null }>`
+            select trashed_at, purge_started_at, purged_at from library.resource where rid = ${rid}`.execute(db());
+
+        return rows[0];
     }
 
     async function getState(rid: Keychain.Credential.Rid) {
@@ -159,9 +184,64 @@ describe('purge', () => {
         expect((await getState(rid)).hasCredentialRow).toBe(true);
     });
 
-    it('refuses projects, folders, and types without a handler yet', async () => {
-        await expect(trash.purgeMany(owner, [projectRid])).rejects.toBeInstanceOf(NotImplementedException);
-        await expect(trash.purgeMany(owner, [Library.Folder.createRid()])).rejects.toBeInstanceOf(NotImplementedException);
+    it('refuses a type without a handler yet', async () => {
         await expect(trash.purgeMany(owner, [Dataset.createRid()])).rejects.toBeInstanceOf(NotImplementedException);
+    });
+
+    describe('a folder', () => {
+
+        it("purges everything under it, its folders' contents too, and leaves each a tombstone trashed with it", async () => {
+            const folder = await createFolder();
+            const inner = await createFolder(folder);
+            const top = await createCredential({ trashed: false, parentRid: folder });
+            const deep = await createCredential({ trashed: false, parentRid: inner });
+
+            await trashResource(folder);
+            await trash.purgeMany(owner, [folder]);
+
+            const trashedAt = (await getTombstone(folder)).trashed_at;
+
+            for (const rid of [top, deep])
+                expect(await getState(rid)).toEqual({ hasCredentialRow: false, purgedAt: expect.any(Date) });
+
+            for (const rid of [folder, inner, top, deep]) {
+                expect(await getTombstone(rid)).toEqual({
+                    trashed_at:       trashedAt,
+                    purge_started_at: expect.any(Date),
+                    purged_at:        expect.any(Date),
+                });
+            }
+
+            expect((await trash.list(owner)).map(resource => resource.rid)).not.toContain(folder);
+        });
+
+        it('keeps the time something under it was trashed itself, before the folder was', async () => {
+            const folder = await createFolder();
+            const earlier = await createCredential({ parentRid: folder });
+            const before = (await getTombstone(earlier)).trashed_at;
+
+            await trashResource(folder);
+            await trash.purgeMany(owner, [folder]);
+
+            expect((await getTombstone(earlier)).trashed_at).toEqual(before);
+        });
+
+        it('refuses it, before changing anything, when something under it has a type with no handler yet', async () => {
+            const folder = await createFolder();
+            const credential = await createCredential({ trashed: false, parentRid: folder });
+            const dataset = Dataset.createRid();
+
+            await sql`
+                insert into library.resource (rid, type, name, parent_rid, created_by)
+                values (${dataset}, 'dataset', 'Orders', ${folder}, ${owner.userRid})`.execute(db());
+
+            await trashResource(folder);
+
+            await expect(trash.purgeMany(owner, [folder])).rejects.toBeInstanceOf(NotImplementedException);
+
+            expect(await getState(credential)).toEqual({ hasCredentialRow: true, purgedAt: null });
+            expect(await getTombstone(folder)).toMatchObject({ purge_started_at: null });
+            expect(await getTombstone(credential)).toMatchObject({ trashed_at: null, purge_started_at: null });
+        });
     });
 });

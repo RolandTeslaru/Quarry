@@ -63,18 +63,13 @@ export class TrashService implements OnApplicationBootstrap {
 
 
 
-    // One resource trashed itself, by its owner: marked started (never restored again), its type's handler, then
-    // marked purged, the tombstone. A crash in between is finished by running it again. Projects and folders, and
-    // types with no handler yet, are refused before anything changes.
+    // One resource trashed itself, by its owner, with everything under it: all marked started (never restored again),
+    // each one's handler run, deepest first (a project or folder has none: its row is all it has), then all marked
+    // purged, the tombstones. A crash in between is finished by running it again. A type with no handler yet, the
+    // resource's or anything's under it, refuses the purge before anything changes.
     public async purge(principal: Principal, rid: Resource.Rid): Promise<void> {
 
-        const type = Resource.getType(rid);
-
-        if (Resource.CONTAINERS.includes(type))
-            throw new NotImplementedException('Purging projects and folders isn’t built yet');
-
-        if (!this.hasPurgeHandler(type))
-            throw new NotImplementedException(`Purging a ${type} isn’t built yet`);
+        this.assertPurgeable(Resource.getType(rid));
 
         await this.gatekeeper.assert(principal, 'manage', rid, { allowTrashed: true });
 
@@ -83,9 +78,22 @@ export class TrashService implements OnApplicationBootstrap {
         if (!trashed)
             throw new ConflictException('Only a resource in the trash can be purged');
 
-        await this.repository.markPurgeStarted(principal, rid);
-        await this.runPurgeHandler(rid);
-        await this.repository.markPurged(principal, rid);
+        const subtree = await this.repository.getSubtree(principal, rid);
+
+        for (const resource of subtree)
+            this.assertPurgeable(resource.type);
+
+        const rids = subtree.map(resource => resource.rid);
+
+        await this.repository.markPurgeStartedMany(principal, rids, {
+            at: trashed.trashed_at!,
+            by: trashed.trashed_by,
+        });
+
+        for (const resourceRid of rids)
+            await this.runPurgeHandler(resourceRid);
+
+        await this.repository.markPurgedMany(principal, rids);
     }
 
 
@@ -111,6 +119,18 @@ export class TrashService implements OnApplicationBootstrap {
 
         if (handler)
             await handler(rid);
+    }
+
+
+
+    // A project or folder is purged with what's under it; anything else needs its type's handler.
+    private assertPurgeable(type: Resource.Type): void {
+
+        if (Resource.CONTAINERS.includes(type))
+            return;
+
+        if (!this.hasPurgeHandler(type))
+            throw new NotImplementedException(`Purging a ${type} isn’t built yet`);
     }
 
 

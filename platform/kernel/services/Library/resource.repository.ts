@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
-import { Library, type Platform } from '@quarry/shared/domain';
+import { type Identity, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { isLive, liveResources } from '@quarry/platform-kernel/db/liveness';
@@ -324,28 +324,59 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
 
 
 
-    // Marked before its content goes: from now on it's never restored. The first start kept on a retry.
+    // It and everything under it, deepest first: a purge's order, each folder after what's in it.
     @Transactional()
-    public async markPurgeStarted(principal: Principal, @AllowTrashed() rid: Library.Resource.Rid): Promise<void> {
-        requireAffected(await this.trx
+    public async getSubtree(
+        principal:      Principal,
+        @AllowTrashed() rid: Library.Resource.Rid,
+    ): Promise<Pick<LibraryDB.Resource.Row, 'rid' | 'type'>[]> {
+        return this.trx
+            .selectFrom('library.resource_ancestor as a')
+            .innerJoin('library.resource as r', 'r.rid', 'a.resource_rid')
+            .select(['r.rid', 'r.type'])
+            .where('a.ancestor_rid', '=', rid)
+            .orderBy('a.depth', 'desc')
+            .execute();
+    }
+
+
+
+    // Marked before their content goes: from now on never restored. What's only under the trashed one takes its trash
+    // stamp, so every tombstone is trashed itself. The first start, and an earlier trashing, kept on a retry.
+    @Transactional()
+    public async markPurgeStartedMany(
+        principal: Principal,
+        rids:      Library.Resource.Rid[],
+        trashed:   { at: Date; by: Identity.User.Rid | null },
+    ): Promise<void> {
+        const result = await this.trx
             .updateTable('library.resource')
-            .set({ purge_started_at: sql`coalesce(purge_started_at, now())` })
-            .where('rid', '=', rid)
-            .where('trashed_at', 'is not', null)
-            .executeTakeFirstOrThrow());
+            .set({
+                trashed_at:       sql`coalesce(trashed_at, ${trashed.at})`,
+                trashed_by:       sql`case when trashed_at is null then ${trashed.by} else trashed_by end`,
+                purge_started_at: sql`coalesce(purge_started_at, now())`,
+            })
+            .where('rid', 'in', rids)
+            .executeTakeFirstOrThrow();
+
+        if (Number(result.numUpdatedRows) !== rids.length)
+            throw new NotFoundException('Not found');
     }
 
 
 
     // The first purge's time kept on a retry.
     @Transactional()
-    public async markPurged(principal: Principal, @AllowTrashed() rid: Library.Resource.Rid): Promise<void> {
-        requireAffected(await this.trx
+    public async markPurgedMany(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {
+        const result = await this.trx
             .updateTable('library.resource')
             .set({ purged_at: sql`coalesce(purged_at, now())` })
-            .where('rid', '=', rid)
-            .where('trashed_at', 'is not', null)
-            .executeTakeFirstOrThrow());
+            .where('rid', 'in', rids)
+            .where('purge_started_at', 'is not', null)
+            .executeTakeFirstOrThrow();
+
+        if (Number(result.numUpdatedRows) !== rids.length)
+            throw new NotFoundException('Not found');
     }
 
 
