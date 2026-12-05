@@ -32,6 +32,13 @@ export class LineageService {
 
 
 
+    // On every branch, for a producer that's gone. Trashed is fine.
+    public async removeAll(principal: Principal, declaredByRid: Resource.Rid): Promise<void> {
+        await this.repository.removeAll(principal, declaredByRid);
+    }
+
+
+
     public async getUpstream(
         principal: Principal,
         rid:       Resource.Rid,

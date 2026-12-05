@@ -72,7 +72,7 @@ export class ForgeJobRunnerService {
         const openings = Recipe.getDatasetOutputs(recipe);
         const stderr   = new StderrTailMiddleware();
 
-        const stream = await this.kubes.job.stream(CODE_WORKSPACE, kubesJob, PythonTransforms.Command.Run);
+        const stream = await this.kubes.jobs.stream(CODE_WORKSPACE, kubesJob, PythonTransforms.Command.Run);
 
         const app = new StdioApp(stream, [
             this.catalog.createDatasetsOutputMiddleware(principal, outputMapping, openings),
@@ -133,7 +133,7 @@ export class ForgeJobRunnerService {
     // stderr.
     private async exec(kubesJob: Kubes.Job, name: string, request: Kubernetes.Exec.Request): Promise<void> {
 
-        const result = await this.kubes.job.exec(CODE_WORKSPACE, kubesJob, {
+        const result = await this.kubes.jobs.exec(CODE_WORKSPACE, kubesJob, {
             ...request,
             env:            { ...PythonTransforms.ENV, ...request.env },
             timeoutSeconds: PythonTransforms.SETUP_TIMEOUT_MINUTES * 60,

@@ -1,16 +1,17 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
-import { type Catalog, type Dataset, Forge, type Foundations, Library } from '@quarry/shared/domain';
+import { Catalog, type Dataset, Forge, type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { CatalogService } from '@quarry/catalog-microservice';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { CatalogService } from '@quarry/catalog-microservice';
 import { type BuiltWith, JobService } from '../job/job.service';
 import { RecipeService } from '../recipe/recipe.service';
 
-import Build = Forge.Build;
-import Recipe = Forge.Recipe;
-import Lineage = Library.Lineage;
-import Resource = Library.Resource;
+import Build       = Forge.Build;
+import Recipe      = Forge.Recipe;
+import Lineage     = Library.Lineage;
+import Resource    = Library.Resource;
+import Transaction = Catalog.Transaction;
 
 
 // Whether datasets are what their recipes would compute now. Worked out on every read, never stored. get() in order:
@@ -35,7 +36,11 @@ export class StalenessService {
 
 
 
-    public async get(principal: Principal, datasetRids: Dataset.Rid[], branches: Foundations.Branch[]): Promise<Record<Dataset.Rid, Lineage.Staleness>> {
+    public async get(
+        principal:   Principal,
+        datasetRids: Dataset.Rid[],
+        branches:    Foundations.Branch[],
+    ): Promise<Record<Dataset.Rid, Lineage.Staleness>> {
 
         const graph = await this.library.lineage.getUpstreamOfMany(
             principal,
@@ -105,7 +110,12 @@ export class StalenessService {
 
 
     // What no recipe builds is never stale; a version no job built was never built by its recipe.
-    private getReasons(rid: Dataset.Rid, recipe: Recipe | undefined, built: BuiltWith | undefined, changedInputs: Dataset.Rid[]): Lineage.Staleness.Reason[] {
+    private getReasons(
+        rid:           Dataset.Rid,
+        recipe:        Recipe | undefined,
+        built:         BuiltWith | undefined,
+        changedInputs: Dataset.Rid[],
+    ): Lineage.Staleness.Reason[] {
 
         if (!recipe)
             return [];
@@ -130,14 +140,18 @@ export class StalenessService {
 
 
     // The inputs whose newest version isn't the one the job that built it pinned.
-    private getChangedInputs(recipe: Recipe | undefined, built: BuiltWith | undefined, versions: Record<Dataset.Rid, Catalog.Transaction | null>): Dataset.Rid[] {
+    private getChangedInputs(
+        recipe:   Recipe | undefined,
+        built:    BuiltWith | undefined,
+        versions: Record<Dataset.Rid, Transaction | null>,
+    ): Dataset.Rid[] {
 
         if (!recipe || !built)
             return [];
 
         const changed: Dataset.Rid[] = [];
 
-        for (const input of Forge.Recipe.getDatasetInputs(recipe)) {
+        for (const input of Recipe.getDatasetInputs(recipe)) {
             const pinned = built.job.inputs?.[input];
 
             // Its own output read back isn't an input that moved; one it didn't read then is new logic.

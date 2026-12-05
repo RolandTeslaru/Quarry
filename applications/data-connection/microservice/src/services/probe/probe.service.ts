@@ -86,7 +86,7 @@ export class ProbeService {
         const key      = Probe.getEnvironKey(template.definition.id, template.definition.version);
         const spec     = Probe.getEnvironSpec(Env.PROBE_IMAGE, template.workspace);
 
-        const environ = await this.kubes.environ.ensure(DATA_CONNECTION, key, spec);
+        const environ = await this.kubes.environs.ensure(DATA_CONNECTION, key, spec);
 
         const request: Probe.Request = {
             source: {
@@ -97,7 +97,7 @@ export class ProbeService {
             arguments: args,
         };
 
-        const { exitCode, stdout, stderr } = await this.kubes.environ.exec(DATA_CONNECTION, environ, {
+        const { exitCode, stdout, stderr } = await this.kubes.environs.exec(DATA_CONNECTION, environ, {
             command: Probe.getCommand(probe),
             stdin:   JSON.stringify(request),
         });

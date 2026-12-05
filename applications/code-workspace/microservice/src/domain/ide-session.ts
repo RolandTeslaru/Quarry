@@ -38,7 +38,11 @@ export namespace IDESession {
     }
 
     export const getEnvironKey = (workspaceRid: CodeWorkspace.Rid, userRid: Identity.User.Rid): Kubes.Environ.Key =>
-        `ide-session:${workspaceRid}:${userRid}`;
+        `${getEnvironKeyPrefix(workspaceRid)}${userRid}`;
+
+    /** What every user's session on the workspace starts its key with. */
+    export const getEnvironKeyPrefix = (workspaceRid: CodeWorkspace.Rid): string =>
+        `ide-session:${workspaceRid}:`;
 
     /** `<workspace uuid>-<user uuid>-<signature>`: the same session always gets the same one. */
     export const getSecret = (workspaceRid: CodeWorkspace.Rid, userRid: Identity.User.Rid): string =>

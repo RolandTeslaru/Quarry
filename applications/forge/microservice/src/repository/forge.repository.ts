@@ -3,21 +3,21 @@ import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
+import { JobRepository, type PlannedJob } from '../services/job/job.repository';
 import { ForgeDB } from '../forge.db';
 import { BuildRepository, type NewBuild } from '../services/build/build.repository';
 import { OutputLockRepository } from './output-lock.repository';
-import { JobRepository, type PlannedJob } from '../services/job/job.repository';
 
-import Build = Forge.Build;
-import Job = Forge.Job;
-import RunJob = Forge.Queue.RunJob;
+import Build    = Forge.Build;
+import Job      = Forge.Job;
+import Recipe   = Forge.Recipe;
+import RunJob   = Forge.Queue.RunJob;
 import Resource = Library.Resource;
 
 
 // The `forge` schema's writes that span builds and jobs. Each is one method here, so it's one transaction: the
-// sub-repositories' calls join it. `build` exposes only what's safe on its own (get, list); the pieces of these
-// writes (insert, lock, end, …) stay private, so a service can't commit half. Jobs on their own are JobService's,
-// recipes RecipeService's.
+// sub-repositories' calls join it. The pieces of these writes (insert, lock, end, …) stay private, so a service can't
+// commit half. Builds, jobs and recipes on their own are BuildService's, JobService's and RecipeService's.
 //
 // Jobs reach ForgeAgents through a durable queue (docs/design/durable-queues.md): a job's message is added in the
 // transaction that schedules it, and acked in the one that claims it or ends its build.
@@ -26,8 +26,6 @@ import Resource = Library.Resource;
 // at once each see the other's outcome.
 @Injectable()
 export class ForgeRepository extends Repository(ForgeDB.database) {
-
-    public readonly build: Pick<BuildRepository, 'get' | 'list'>;
 
     constructor(
         private readonly builds:      BuildRepository,
@@ -47,8 +45,6 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
         private readonly buildCanceledEvent: DurableEventHandle<typeof Forge.DurableEvent.BuildCanceled>,
     ) {
         super();
-
-        this.build = builds;
     }
 
 
@@ -176,7 +172,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
     public async finishJob(
         principal: Principal,
         rid:       Job.Rid,
-        outcome:   Forge.Job.Outcome,
+        outcome:   Job.Outcome,
     ): Promise<{ job: Job; queued: Job[] } | null> {
 
         const build = await this.builds.lockForJob(principal, rid);
@@ -218,7 +214,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
     private async retryJob(
         principal: Principal,
         rid:       Job.Rid,
-        outcome:   Forge.Job.Outcome,
+        outcome:   Job.Outcome,
     ): Promise<{ job: Job; queued: Job[] } | null> {
 
         const job = await this.jobs.retry(principal, rid, outcome);
@@ -273,7 +269,7 @@ export class ForgeRepository extends Repository(ForgeDB.database) {
 
         const jobs = await this.jobs.listByBuild(principal, finished.buildRid);
 
-        const succeeded = new Set<Forge.Recipe.Rid>();
+        const succeeded = new Set<Recipe.Rid>();
 
         for (const job of jobs)
             if (job.status === 'succeeded')

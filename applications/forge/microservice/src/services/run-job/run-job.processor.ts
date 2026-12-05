@@ -139,7 +139,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
             const spec     = Forge.Runtime.getJobSpec(claimed.recipe, Env.IMAGE_TAG);
             const addition = await this.specs[type]?.(claimed, principal);
 
-            kubesJob = await this.kubes.job.create(FORGE, {
+            kubesJob = await this.kubes.jobs.create(FORGE, {
                 ...spec,
                 ...addition,
                 env: { ...spec.env, ...addition?.env },
@@ -156,7 +156,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
             clearInterval(heartbeats);
 
             if (kubesJob)
-                await this.kubes.job.delete(FORGE, kubesJob);
+                await this.kubes.jobs.delete(FORGE, kubesJob);
         }
     }
 
@@ -171,7 +171,7 @@ export class RunJobProcessor extends JobProcessor<typeof Forge.Queue.RunJob.Defi
 
         if (!running && kubesJob) {
             this.log.info(`Stopping ${jobRid}: its build was canceled`);
-            await this.kubes.job.delete(FORGE, kubesJob);
+            await this.kubes.jobs.delete(FORGE, kubesJob);
         }
     }
 }

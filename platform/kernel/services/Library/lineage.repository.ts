@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { LibraryDB } from './library.db';
 
 import Lineage  = Library.Lineage;
@@ -38,6 +38,17 @@ export class LineageRepository extends Repository(LibraryDB.database) {
                 declared_by_rid: declaredByRid,
             })))
             .returningAll()
+            .execute();
+    }
+
+
+
+    // Everything the declarer has, on every branch: a purged producer's. Gone already is fine: a purge may run twice.
+    @Transactional()
+    public async removeAll(principal: Principal, @AllowTrashed() declaredByRid: Resource.Rid): Promise<void> {
+        await this.trx
+            .deleteFrom('library.lineage_edge')
+            .where('declared_by_rid', '=', declaredByRid)
             .execute();
     }
 

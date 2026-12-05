@@ -1,13 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
-import { Forge, Library } from '@quarry/shared/domain';
+import { Forge } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
 import { ForgeDB } from '../../forge.db';
 
-/** A build as created — the database fills in its status, who and when. */
-export type NewBuild = Omit<Forge.Build, 'status' | 'createdBy' | 'createdAt' | 'finishedAt'>;
+import API   = Forge.API;
+import Build = Forge.Build;
+import Job   = Forge.Job;
+
+/** A build as created: the database fills in its status, who and when. */
+export type NewBuild = Omit<Build, 'status' | 'createdBy' | 'createdAt' | 'finishedAt'>;
 
 /** forge.build. Writes that also touch its jobs belong on ForgeRepository. */
 @Injectable()
@@ -31,8 +35,10 @@ export class BuildRepository extends Repository(ForgeDB.database) {
             .execute();
     }
 
+
+
     @Transactional()
-    public async get(principal: Principal, rid: Forge.Build.Rid): Promise<Forge.Build | null> {
+    public async get(principal: Principal, rid: Build.Rid): Promise<Build | null> {
         const row = await this.trx
             .selectFrom('forge.build')
             .selectAll()
@@ -42,9 +48,11 @@ export class BuildRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Build.toDomain(row) : null;
     }
 
-    /** Newest first; with a resource, only builds targeting it; with a schedule, only those it started. */
+
+
+    // Newest first; with a resource, only builds targeting it; with a schedule, only those it started.
     @Transactional()
-    public async list(principal: Principal, filter: Forge.API.ListBuilds.Query): Promise<Forge.Build[]> {
+    public async list(principal: Principal, filter: API.ListBuilds.Query): Promise<Build[]> {
         let query = this.trx
             .selectFrom('forge.build')
             .selectAll()
@@ -62,9 +70,11 @@ export class BuildRepository extends Repository(ForgeDB.database) {
         return rows.map(ForgeDB.Build.toDomain);
     }
 
-    /** Holds the build's row until the transaction ends, so its jobs finishing at once take turns. Returns the build, as locked. */
+
+
+    // Holds the build's row until the transaction ends, so its jobs finishing at once take turns.
     @Transactional()
-    public async lock(principal: Principal, rid: Forge.Build.Rid): Promise<Forge.Build> {
+    public async lock(principal: Principal, rid: Build.Rid): Promise<Build> {
         const row = await this.trx
             .selectFrom('forge.build')
             .selectAll()
@@ -75,9 +85,11 @@ export class BuildRepository extends Repository(ForgeDB.database) {
         return ForgeDB.Build.toDomain(row);
     }
 
-    /** `lock`, for the build of this job. */
+
+
+    // `lock`, for the build of this job.
     @Transactional()
-    public async lockForJob(principal: Principal, jobRid: Forge.Job.Rid): Promise<Forge.Build> {
+    public async lockForJob(principal: Principal, jobRid: Job.Rid): Promise<Build> {
         const row = await this.trx
             .selectFrom('forge.build')
             .selectAll()
@@ -88,12 +100,14 @@ export class BuildRepository extends Repository(ForgeDB.database) {
         return ForgeDB.Build.toDomain(row);
     }
 
-    /** A running build ends with `status`. False if it had already ended. */
+
+
+    // A running build ends with `status`. False if it had already ended.
     @Transactional()
     public async end(
         principal:  Principal,
-        rid:        Forge.Build.Rid,
-        status:     Exclude<Forge.Build.Status, 'running'>,
+        rid:        Build.Rid,
+        status:     Exclude<Build.Status, 'running'>,
         finishedAt: Date,
     ): Promise<boolean> {
         const result = await this.trx

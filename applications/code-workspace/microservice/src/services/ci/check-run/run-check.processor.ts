@@ -94,7 +94,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
         }
         finally {
             if (job)
-                await this.kubes.job.delete(CODE_WORKSPACE, job).catch(() => undefined);
+                await this.kubes.jobs.delete(CODE_WORKSPACE, job).catch(() => undefined);
         }
     }
 
@@ -129,7 +129,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
         const { checkRun, steps } = run;
 
         try {
-            const job = await this.kubes.job.create(CODE_WORKSPACE, CI.Check.Job.getSpec(steps, Env.IDE_IMAGE));
+            const job = await this.kubes.jobs.create(CODE_WORKSPACE, CI.Check.Job.getSpec(steps, Env.IDE_IMAGE));
 
             return { ...job, runRid: checkRun.rid };
         }
@@ -145,7 +145,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
         const { checkRun, token } = run;
 
-        const setup = await this.kubes.job.exec(CODE_WORKSPACE, job, {
+        const setup = await this.kubes.jobs.exec(CODE_WORKSPACE, job, {
             command:        ['quarry-check-setup'],
             env:            {
                 QUARRY_TOKEN:   token,
@@ -196,7 +196,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
         let result: Kubernetes.Exec.Result;
 
         try {
-            result = await this.kubes.job.exec(CODE_WORKSPACE, job, {
+            result = await this.kubes.jobs.exec(CODE_WORKSPACE, job, {
                 command:        ['sh', '-c', script],
                 env:            { QUARRY_TOKEN: token, QUARRY_SERVER_URL: Env.SESSION_SERVER_URL },
                 timeoutSeconds: step.timeoutMinutes * 60,

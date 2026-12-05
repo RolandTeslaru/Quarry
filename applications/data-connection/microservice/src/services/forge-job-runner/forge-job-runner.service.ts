@@ -91,7 +91,7 @@ export class ForgeJobRunnerService {
         // failed.
         const stderr = new StderrTailMiddleware();
 
-        const stream = await this.kubes.job.stream(DATA_CONNECTION, kubesJob, PythonTransforms.Command.Run);
+        const stream = await this.kubes.jobs.stream(DATA_CONNECTION, kubesJob, PythonTransforms.Command.Run);
 
         const app = new StdioApp(stream, [
             this.catalog.createDatasetsOutputMiddleware(principal, { out: outputDatasetRid }, openings),

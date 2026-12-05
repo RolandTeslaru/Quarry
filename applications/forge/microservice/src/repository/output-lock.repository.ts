@@ -1,8 +1,12 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { Forge, Library } from '@quarry/shared/domain';
+import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { ForgeDB } from '../forge.db';
+
+import Build    = Forge.Build;
+import Job      = Forge.Job;
+import Resource = Library.Resource;
 
 /**
  * forge.output_lock: which job will write each resource on a branch. A build takes all its outputs' when it's
@@ -12,14 +16,14 @@ import { ForgeDB } from '../forge.db';
 @Injectable()
 export class OutputLockRepository extends Repository(ForgeDB.database) {
 
-    /** Each resource locked for the job that writes it. 409 naming those another build holds, and none is taken. */
+    // Each resource locked for the job that writes it. 409 naming those another build holds, and none is taken.
     @Transactional()
     public async take(
         principal: Principal,
-        build:     Pick<Forge.Build, 'rid' | 'branch'>,
-        writers:   Record<Library.Resource.Rid, Forge.Job.Rid>,
+        build:     Pick<Build, 'rid' | 'branch'>,
+        writers:   Record<Resource.Rid, Job.Rid>,
     ): Promise<void> {
-        const resourceRids = Object.keys(writers) as Library.Resource.Rid[];
+        const resourceRids = Object.keys(writers) as Resource.Rid[];
 
         if (resourceRids.length === 0)
             return;
@@ -41,7 +45,7 @@ export class OutputLockRepository extends Repository(ForgeDB.database) {
         for (const row of taken)
             takenRids.add(row.resource_rid);
 
-        const held: Library.Resource.Rid[] = [];
+        const held: Resource.Rid[] = [];
 
         for (const resourceRid of resourceRids)
             if (!takenRids.has(resourceRid))
@@ -52,13 +56,14 @@ export class OutputLockRepository extends Repository(ForgeDB.database) {
             throw new ConflictException(`Already being built: ${held.join(', ')}`);
     }
 
-    /** These jobs' locks, released. */
+
+
     @Transactional()
-    public async release(principal: Principal, jobs: Pick<Forge.Job, 'rid'>[]): Promise<void> {
+    public async release(principal: Principal, jobs: Pick<Job, 'rid'>[]): Promise<void> {
         if (jobs.length === 0)
             return;
 
-        const jobRids: Forge.Job.Rid[] = [];
+        const jobRids: Job.Rid[] = [];
 
         for (const job of jobs)
             jobRids.push(job.rid);

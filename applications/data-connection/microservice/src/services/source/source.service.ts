@@ -8,6 +8,8 @@ import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
+import { PublisherService } from '../publisher/publisher.service';
 import { SourceRepository } from './source.repository';
 
 import API        = DataConnection.API.Source;
@@ -29,6 +31,7 @@ export class SourceService {
         private readonly gatekeeper: GatekeeperService,
         private readonly keychain:   KeychainService,
         private readonly library:    LibraryService,
+        private readonly publisher:  PublisherService,
         private readonly repository: SourceRepository,
     ) {}
 
@@ -169,5 +172,14 @@ export class SourceService {
             if (!Resource.CONTAINERS.includes(folder.type))
                 throw new BadRequestException('A source\'s output folder must be a project or folder');
         }
+    }
+
+
+
+    // Its recipes taken down first, outside Postgres's transaction: a crash leaves the row for the rerun.
+    @Purges('source')
+    private async purge(rid: Source.Rid): Promise<void> {
+        await this.publisher.unpublish(DATA_CONNECTION, rid);
+        await this.repository.delete(DATA_CONNECTION, rid);
     }
 }
