@@ -106,7 +106,6 @@ Each domain declares its own beside its queue: `<Service>.DurableQueue.<Name>`.
 | `@InjectDurableQueue(def)` | `@InjectQueue(name)` | a handle on one durable queue: `add`, `ack`, `relay` |
 | `DurableQueues` | — | the same three, for any registered queue |
 | `DurableQueueRelay` | — | sends, marks, logs; a send that fails stays unsent |
-| `DurableQueueInternalController` | — | `POST /api/internal/durable-queues/:name/ack { jobId }`, for consumers outside the server |
 
 ```ts
 interface DurableQueue.Handle<Job> {
@@ -129,7 +128,7 @@ One sweep in the server, `durable.sweep.outbox` (`Durable.Sweep.Outbox`, `@Sweep
 
 ### Acks without a take step
 
-A consumer whose work has no domain row to move on (an event, a notification) acks through the generic endpoint, `POST /api/internal/durable-queues/:name/ack { jobId }`, after it's done — so a crash mid-work means the message comes back.
+A consumer whose work has no domain row to move on (an event, a notification) acks with the handle's `ack` after it's done — so a crash mid-work means the message comes back. (Until 2026-12-04 there was a generic `POST /api/internal/durable-queues/:name/ack` for consumers outside the server; none were left, and it went with the other internal routes.)
 
 ## 4. Example: sending invitation emails
 

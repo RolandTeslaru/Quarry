@@ -104,7 +104,7 @@ sequenceDiagram
 |---|---|---|
 | **Edit queue** | `holocron.edit_queue`: every edit not yet drained, in order. `holocron.edit_counter`: each type's last sequence (§3) | main database, `holocron` schema |
 | **Pipeline** | per object type: a Code Workspace (`Pipeline`) with one file per pipeline version, its `edits` dataset, and a merged dataset per version (`v<N>/merged`). `holocron.pipeline` holds its latest version, the version the index serves, and the latest run's status | Holocron's project, `/Holocron/<ontology>/Object types/<object type>/`, which only Holocron's account can see ([lineage.md](lineage.md) §3) |
-| **Recipes** | **merge** (Python, `holocron-pipelines`): backing dataset + `edits` → `v<N>/merged`, published by the workspace's check run. **generation** (Holocron's runtime): `v<N>/merged` → the object type, published by `PipelineService` | Forge |
+| **Recipes** | **merge** (Python, `holocron-pipelines`): backing dataset + `edits` → `v<N>/merged`, published by the workspace's check run. **generation** (Holocron's runner, loading in `python-transforms`): `v<N>/merged` → the object type, published by `PipelineService` | Forge |
 | **Object database** | `ObjectDatabaseService`: each object type's index. Tabular only, for now: a Postgres table per generation | the index database (`postgres-ontology-index`), apart from the main one |
 | **Generations** | `Holocron.Generation`, in `holocron.generation`: each build of a type, numbered per type and never reused, its status (`open`, `live`, `retired`, `aborted`), the open one's lease, the job that opened it and the dataset version it was built from. `GenerationService` | main database, `holocron` schema |
 | **Generation tables** | `objects.ot_<uuid>_g<n>`: generation *n*'s objects in the tabular index. The index server holds nothing else: its `tabular_index` schema keeps only its migrations' history | the index database |
@@ -214,27 +214,30 @@ A job of an older run, or of a build no pipeline runs, changes nothing.
 
 ## 5. Generations
 
-A generation job's runtime (`holocron-runtime`, `generation-transform.ts`) calls the server with the job's token. Each
-call needs write on the object type, and refuses a person's session: only a running job builds an index.
+Since 2026-12-04 a generation job is driven by Holocron's runner (`holocron/forge-job-runner/`, `@ForgeJobRunner('holocron')`,
+[forge-runtimes.md](forge-runtimes.md)): it opens the generation in-process, hands the load to Quarry's own Python in
+the job's pod (`python -m quarry.holocron.generation`, `Holocron.GenerationJob`) on stdin, and commits or aborts by its
+exit code. Each step runs as the job's token: it needs write on the object type, and refuses a person's session (only a
+running job builds an index).
 
 `ObjectDatabaseService` runs each step, `GenerationService` keeps the records and the **family lock**: an advisory lock
 on (type, branch) in the main database, taken first by an open, a commit, an abort and an action's apply, so they
 never cross. The index server's work runs in its own transactions inside the lock's: what it changes in the main
 database lands when the lock's transaction commits.
 
-| Step | Route | What happens |
+| Step | Who | What happens |
 |---|---|---|
-| **Open** | `POST …/:rid/generations/open` | An open generation still there was given up on (next paragraph): ended first. Then the type's next number (never reused, so it can skip one aborted), recorded as `open` with the job and a new **lease**; its empty table `ot_…_g<n>`, a column per property, keyed by the primary key; a login that may only `INSERT` into it, valid for 6 hours. Returns the connection and the lease |
-| **Load** | — | DuckDB attaches the index database with that login and runs one `INSERT … SELECT` from the merged dataset's Parquet (signed URLs) |
-| **Commit** | `POST …/:rid/generations/commit` `{ lease, source }` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), a Postgres lookup index on each key its link types keep in its objects (a foreign key on its side, an intermediary's two: `LinkTypeService.getKeyProperties`), so following a link backwards is an index lookup, `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Once that's committed, every other table of the type dropped: the old one, and any a crash left |
-| **Abort** | `POST …/:rid/generations/abort` `{ lease }` | 409 unless the lease is the open generation's. The record `aborted`, its loader cut off, its table and login dropped. The live generation stays live. Works on a type trashed meanwhile |
+| **Open** | the runner, `openGeneration` | An open generation still there was given up on (next paragraph): ended first. Then the type's next number (never reused, so it can skip one aborted), recorded as `open` with the job and a new **lease**; its empty table `ot_…_g<n>`, a column per property, keyed by the primary key; a login that may only `INSERT` into it, valid for 6 hours. Returns the connection and the lease |
+| **Load** | the job's pod, `quarry.holocron.generation` | DuckDB (its postgres extension baked into the image) attaches the index database with that login and runs one `INSERT … SELECT` from the merged dataset's Parquet (signed URLs, in the handoff) |
+| **Commit** | the runner, on exit 0: `commitGeneration` `{ lease, source }` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), a Postgres lookup index on each key its link types keep in its objects (a foreign key on its side, an intermediary's two: `LinkTypeService.getKeyProperties`), so following a link backwards is an index lookup, `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Once that's committed, every other table of the type dropped: the old one, and any a crash left |
+| **Abort** | the runner, on a non-zero exit or a broken stream: `abortGeneration` `{ lease }` | 409 unless the lease is the open generation's. The record `aborted`, its loader cut off, its table and login dropped. The live generation stays live. Works on a type trashed meanwhile |
 
 **An open generation an open finds** can only be left by a job Forge has given up on: the generation job's build
 holds the object type's output lock, so two builds of a type never run at once. The newcomer takes over:
 
 1. If the opener is another job Forge still runs, that broke: the open is refused, loudly. The same job on a later
    attempt is a retry of itself.
-2. The old record goes `aborted`: its lease no longer answers, so the old runtime's late `commit` or `abort` is a 409.
+2. The old record goes `aborted`: its lease no longer answers, so the old runner's late commit or abort is a 409.
 3. Its login is refused (`NOLOGIN`, committed first, so it can't reconnect), then its sessions are ended
    (`pg_terminate_backend`, which needs `pg_signal_backend`): a load still running rolls back and lets go of the
    table's lock.
@@ -246,9 +249,9 @@ stateDiagram-v2
     Open --> Loading: DuckDB attaches with the login
     Loading --> Live: commit with the lease, catch-up edits applied under the lock
     Live --> Retired: a newer generation goes live, its table dropped
-    Loading --> Aborted: load or commit throws, the runtime aborts with its lease
-    Open --> Aborted: the runtime died, the next open replaces it
-    Loading --> Aborted: the runtime died, the next open replaces it, its sessions ended
+    Loading --> Aborted: the load exits non-zero, the runner aborts with its lease
+    Open --> Aborted: the runner died, the next open replaces it
+    Loading --> Aborted: the runner died, the next open replaces it, its sessions ended
     note right of Aborted
         Its lease no longer answers,
         so a late commit or abort is a 409.
@@ -257,8 +260,8 @@ stateDiagram-v2
     Retired --> [*]
 ```
 
-The runtime aborts by itself when its load or commit throws: the `catch` around them calls `abort` with its lease,
-then fails the job.
+The runner aborts by itself when the load exits non-zero (the job fails with the end of its stderr) or the stream
+breaks (it rethrows, and Forge fails the attempt).
 
 **Lookup indexes follow link types.** A generation's lookup indexes are named after their column,
 `ot_…_g<n>_k<hash>` (the column's SHA-1, 8 characters), so the indexes a table has say which keys they cover. A link
@@ -279,8 +282,8 @@ a type never indexed on the branch.
 | An action's apply on the index | the action's edits queued (the append commits first), none applied: the apply is one transaction | the action's call fails, but its edits stay queued, and the next indexation takes them in |
 | The drain, between committing `edits` and deleting from the queue | the edits in both | appended again next run; the merge drops duplicate RIDs |
 | The merge job | no generation opened | the pipeline `failed`; the live generation keeps serving |
-| The load or the commit, runtime alive | the runtime aborts the open generation | the pipeline `failed`; the live generation keeps serving |
-| The generation runtime dies (agent crash, a machine asleep) | the open generation and its login, until the type's next open | the silent-jobs sweep fails the job ([forge.md](forge.md) §4) and the pipeline goes `failed`. The next open replaces the generation (§5); a runtime that comes back gets a 409 for its commit or abort |
+| The load, runner alive | the runner aborts the open generation | the pipeline `failed`; the live generation keeps serving |
+| The server dies mid-job (and the runner with it) | the open generation and its login, until the type's next open | the silent-jobs sweep fails the job ([forge.md](forge.md) §4) and the pipeline goes `failed`. The next open replaces the generation (§5) |
 | A generation job retried (`jobRetryCount > 0`) | the failed attempt's open generation | the next attempt's open replaces it |
 | The commit, after the main database's records moved | the old table | dropped by the type's next commit, which drops every table but the live one |
 
@@ -292,5 +295,5 @@ a type never indexed on the branch.
   so a link type saved while a generation commits can leave that generation without the new index. Each is settled
   by the type's next commit.
 - **Which edits a generation holds** isn't recorded: only the `edits-<N>.parquet` file name says where its drain ended.
-- **A dead runtime's generation lingers** until the type's next open: nothing ends it sooner. Its login stops working
+- **A dead runner's generation lingers** until the type's next open: nothing ends it sooner. Its login stops working
   after 6 hours.

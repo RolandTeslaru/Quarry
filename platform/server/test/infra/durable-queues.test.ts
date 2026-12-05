@@ -8,7 +8,7 @@ import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db } from '@quarry/platform-kernel/db/pool';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
-import { DurableQueueHandle, DurableQueueInternalController, DurableQueues } from '@quarry/platform-kernel/infra/durable';
+import { DurableQueueHandle, DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { QueueManager } from '@quarry/platform-kernel/infra/queue';
@@ -265,16 +265,6 @@ describe('durable queues', () => {
             await durableQueues.sweep();
 
             expect(await getWaiting()).toEqual([]);
-        });
-
-        it('acks through the internal API, for consumers without a take step', async () => {
-            const controller = harness.get(DurableQueueInternalController);
-
-            await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
-            await controller.ack(TestQueue.name, { jobId: 'a' });
-
-            expect(await getOutbox()).toEqual([]);
-            await expect(controller.ack(Foundations.Queue.Name.parse('test.unregistered'), { jobId: 'a' })).rejects.toBeInstanceOf(NotFoundException);
         });
     });
 });

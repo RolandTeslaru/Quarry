@@ -48,7 +48,7 @@ export class StalenessService {
         const upstream = Object.keys(graph.resources) as Dataset.Rid[];
 
         const recipes   = await this.recipes.forResource.getMany(principal, upstream, branches);
-        const versions  = await this.catalog.getLatestTransactions(principal, upstream);
+        const versions  = await this.catalog.datasets.getLatestTransactions(principal, upstream);
         const builtWith = await this.jobs.getBuiltWith(principal, versions);
 
         const reasons:       Record<Resource.Rid, Lineage.Staleness.Reason[]> = {};

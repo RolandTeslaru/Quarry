@@ -7,9 +7,9 @@ import { type Catalog, type Dataset, Identity, Library } from '@quarry/shared/do
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
-import { CatalogModule } from '@quarry/catalog-microservice/catalog/catalog.module';
-import { CatalogService } from '@quarry/catalog-microservice/catalog/catalog.service';
-import { TransactionService } from '@quarry/catalog-microservice/transaction/transaction.service';
+import { CatalogModule } from '@quarry/catalog-microservice/catalog.module';
+import { CatalogService } from '@quarry/catalog-microservice/catalog.service';
+import { TransactionService } from '@quarry/catalog-microservice/services/transaction/transaction.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 
 /** Catalog on the platform, as the server runs it. */
@@ -76,7 +76,7 @@ export class CatalogHarness {
         const datasets: Record<string, Dataset.Rid> = {};
 
         for (const name of names)
-            datasets[name] = (await this.catalog.createDataset(principal, { parentRid: projectRid, name, description: null })).rid;
+            datasets[name] = (await this.catalog.datasets.create(principal, { parentRid: projectRid, name, description: null })).rid;
 
         return { projectRid, datasets };
     }

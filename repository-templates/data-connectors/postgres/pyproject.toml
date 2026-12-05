@@ -23,3 +23,5 @@ pythonpath = ["src"]
 
 [tool.basedpyright]
 typeCheckingMode = "standard"
+# The editor's view of quarry.*: jobs get it from the image (a venv with --system-site-packages).
+extraPaths = ["../../../libraries/quarry-python/src"]

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { ColumnSchema } from "../Catalog/ColumnSchema"
+import type { TabularSchema } from "../Catalog/TabularSchema"
 import { Foundations } from "../Foundations"
 
 /** A field of an object type, mapped from a column of its backing dataset (docs/design/ontology.md §4). Part of its object type, not a resource. */
@@ -24,7 +24,7 @@ export namespace Property {
     export type  Value = z.infer<typeof Value>
 
     /** The type of property a column of this type backs; none for `binary`. */
-    export function getTypeOf(columnType: ColumnSchema.Type): Type | null {
+    export function getTypeOf(columnType: TabularSchema.Type): Type | null {
         if (columnType.startsWith("decimal("))
             return "decimal"
 

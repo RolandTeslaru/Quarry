@@ -40,6 +40,13 @@ export namespace Credential {
     export const Values = z.record(z.string(), z.unknown())
     export type  Values = z.infer<typeof Values>
 
+    /** A credential with its values, revealed: what a transform is given. */
+    export const Revealed = z.object({
+        rid:    Rid,
+        values: Values,
+    })
+    export type  Revealed = z.infer<typeof Revealed>
+
     /** What the Data Connection service receives for a job or a probe: still encrypted — it decrypts with the workspace key. */
     export const Encrypted = z.object({
         rid:        Rid,

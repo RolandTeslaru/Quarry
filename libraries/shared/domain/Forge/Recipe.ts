@@ -51,7 +51,7 @@ export namespace Recipe {
         rid:               Rid,
         producerRid:       Resource.Rid,
         branch:            Foundations.Branch,
-        runtimeConfig:     RuntimeConfig,
+        runtimeConfig:     RuntimeConfig.Schema,
         inputs:            z.record(Resource.Rid, Input),                   // each resource it needs, and the action it needs on it
         outputs:           z.record(Resource.Rid, Output)                   // each resource it writes, and how a job writes it
             .refine((outputs) => Object.keys(outputs).length > 0, "A recipe writes at least one resource"),

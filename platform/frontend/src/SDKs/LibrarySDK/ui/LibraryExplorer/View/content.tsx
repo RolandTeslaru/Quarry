@@ -4,33 +4,35 @@ import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { LibrarySDK } from '../../../sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { ListView } from '@/components/ListView'
 import { RESOURCE_TYPE_LABELS } from '@/routes/shell.layout/components/apps'
-import { matchesQuery, useLibraryExplorer } from '../root'
+import { matchesQuery, useLibraryExplorer, type ViewSize } from '../root'
 import { LibraryContextMenu } from '../context-menus'
-import { ItemCard } from './items'
+import { ItemCard, ItemRow } from './items'
+import { SIZE_STYLES } from './sizes'
 
 // Sections in this order; anything else the server lists comes after.
 const TYPE_ORDER: Library.Resource.Type[] = ['project', 'folder', 'dataset', 'source', 'workspace', 'lineage-exploration']
 
 const SKELETON_CARDS = [0, 1, 2, 3, 4, 5, 6, 7]
 
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2'
-
 interface Props {
+    /** Overrides the size chosen with the size dropdown: a picker's `sm`. */
+    size?:      ViewSize
     className?: string
 }
 
-/** The open folder's contents — or the workspace's projects — as cards, grouped by type. */
-export function Content({ className }: Props) {
-    const { cwd } = useLibraryExplorer()
+/** The open folder's contents — or the workspace's projects — as cards grouped by type, or as a list. */
+export function Content({ size, className }: Props) {
+    const { cwd, viewSize } = useLibraryExplorer()
 
     if (cwd === null)
-        return <ProjectsContent className={className} />
+        return <ProjectsContent size={size ?? viewSize} className={className} />
 
-    return <FolderContent rid={cwd} className={className} />
+    return <FolderContent rid={cwd} size={size ?? viewSize} className={className} />
 }
 
-function ProjectsContent({ className }: Props) {
+function ProjectsContent({ size, className }: Props) {
     const [projects, [projectsRequest]] = LibrarySDK.useWith(
         LibrarySDK.selectors.projects,
         query => [query.projects],
@@ -43,6 +45,7 @@ function ProjectsContent({ className }: Props) {
             error={projectsRequest.error}
             onRetry={() => void projectsRequest.refetch()}
             emptyText='No projects yet.'
+            size={size}
             className={className}
         />
     )
@@ -52,7 +55,7 @@ interface FolderContentProps extends Props {
     rid: Library.Resource.Rid
 }
 
-function FolderContent({ rid, className }: FolderContentProps) {
+function FolderContent({ rid, size, className }: FolderContentProps) {
     const [children, [childrenRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.children(state, rid),
         query => [query.children(rid)],
@@ -65,6 +68,7 @@ function FolderContent({ rid, className }: FolderContentProps) {
             error={childrenRequest.error}
             onRetry={() => void childrenRequest.refetch()}
             emptyText='This folder is empty.'
+            size={size}
             className={className}
         />
     )
@@ -78,8 +82,8 @@ interface ItemsProps extends Props {
     emptyText: string
 }
 
-function Items({ resources, pending, error, onRetry, emptyText, className }: ItemsProps) {
-    const { setCwd, onItemClick, isItemDisabled, searchQuery } = useLibraryExplorer()
+function Items({ resources, pending, error, onRetry, emptyText, size = 'default', className }: ItemsProps) {
+    const { setCwd, onItemClick, isItemDisabled, searchQuery, showAs } = useLibraryExplorer()
 
     function open(resource: Library.Resource.Base) {
         if (Library.Resource.CONTAINERS.includes(resource.type)) {
@@ -92,7 +96,7 @@ function Items({ resources, pending, error, onRetry, emptyText, className }: Ite
     }
 
     if (pending && resources.length === 0)
-        return <ContentSkeleton className={className} />
+        return <ContentSkeleton size={size} className={className} />
 
     if (error) {
         return (
@@ -111,20 +115,52 @@ function Items({ resources, pending, error, onRetry, emptyText, className }: Ite
     if (matching.length === 0)
         return <p className={cn('text-sm text-muted-foreground', className)}>Nothing matches “{searchQuery}”.</p>
 
+    const groups = groupByType(matching)
+    const styles = SIZE_STYLES[size]
+
+    // One list, in the sections' order.
+    if (showAs === 'list') {
+        return (
+            <LibraryContextMenu>
+                <div className={className}>
+                    <ListView.Root size={size}>
+                        <ListView.Header>
+                            <ListView.Column>Name</ListView.Column>
+                            <ListView.Column className={styles.kindColumn}>Kind</ListView.Column>
+                            <ListView.Column className={styles.dateColumn}>Date modified</ListView.Column>
+                        </ListView.Header>
+                        <ListView.Body>
+                            {groups.flatMap(([, group]) => group).map(resource => (
+                                <ItemRow
+                                    key={resource.rid}
+                                    resource={resource}
+                                    size={size}
+                                    disabled={isItemDisabled?.(resource) ?? false}
+                                    onOpen={() => open(resource)}
+                                />
+                            ))}
+                        </ListView.Body>
+                    </ListView.Root>
+                </div>
+            </LibraryContextMenu>
+        )
+    }
+
     return (
         <LibraryContextMenu>
             <div className={cn('flex flex-col gap-5', className)}>
-                {groupByType(matching).map(([type, group]) => (
+                {groups.map(([type, group]) => (
                     <section key={type} className='flex flex-col gap-2'>
                         <h2 className='type-column-header'>
                             {group.length} {RESOURCE_TYPE_LABELS[type]}{group.length === 1 ? '' : 's'}
                         </h2>
 
-                        <div className={GRID}>
+                        <div className={cn('grid', styles.grid)}>
                             {group.map(resource => (
                                 <ItemCard
                                     key={resource.rid}
                                     resource={resource}
+                                    size={size}
                                     disabled={isItemDisabled?.(resource) ?? false}
                                     onOpen={() => open(resource)}
                                 />
@@ -138,15 +174,17 @@ function Items({ resources, pending, error, onRetry, emptyText, className }: Ite
 }
 
 /** Placeholder cards while a folder loads. Exported as `LibraryExplorer.View.Skeleton`. */
-export function ContentSkeleton({ className }: Props) {
+export function ContentSkeleton({ size = 'default', className }: Props) {
+    const styles = SIZE_STYLES[size]
+
     return (
         <div className={cn('flex flex-col gap-2', className)}>
             <Skeleton className='h-3 w-20' />
 
-            <div className={GRID}>
+            <div className={cn('grid', styles.grid)}>
                 {SKELETON_CARDS.map(card => (
                     <div key={card} className='flex flex-col items-center gap-1.5 p-2'>
-                        <Skeleton className='size-16 rounded-lg' />
+                        <Skeleton className={cn('rounded-lg', styles.cardSkeleton)} />
                         <Skeleton className='h-3.5 w-20' />
                         <Skeleton className='h-3 w-12' />
                     </div>

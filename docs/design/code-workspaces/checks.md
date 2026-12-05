@@ -71,7 +71,7 @@ await serveGit(request, response, {
 - `CIService.queueChecksForMovedHeads` → `CodeWorkspaceRepository.queueCheckRuns`, as the pusher, one transaction: cancel the branches' unfinished runs (acking their messages), insert a `waiting` run per head.
 - **Deleted branches** run nothing. Their recipes stay until branch deletion is designed (open question).
 - **The template's first commit** doesn't pass through the controller (`git-repos.ts` pushes straight to the bare repository); creating a workspace calls `ci.queueChecksForMovedHeads` for `main` itself.
-- **Push on commit**: `docker/code-workspace-ide/configuration-defaults.json` gets `"git.postCommitCommand": "push"`. `git commit` in the terminal still needs a `git push` — ordinary Git.
+- **Push on commit**: `images/code-workspace-ide/configuration-defaults.json` gets `"git.postCommitCommand": "push"`. `git commit` in the terminal still needs a `git push` — ordinary Git.
 
 ## 2. `quarry-ci.yml`
 
@@ -137,7 +137,7 @@ Scheduling takes a transaction-scoped advisory lock on the workspace, so two tra
 
 1. **Take** a message when a slot is free.
 2. **Start**: `ci.start(rid)` → `{ checkRun, steps, token }` — the file's steps, and a token for the pusher. Accepted once: `scheduled → running`, its message acked in the same transaction; else a 409 (taken, or canceled), and the runner drops it.
-3. **Job**: a Kubes job from the IDE image (`CODE_WORKSPACE_IDE_IMAGE`), sized and timed for the run (`CI.Check.Job.getSpec`: requests 1 CPU and 1 GB, limits 2 and 4; a lifetime of its setup and every step at their timeouts, plus 5 minutes), uv's cache volume shared by every check (`quarry-cache-code-workspace`). Then `quarry-check-setup`: git's auth header, `git clone`, `git checkout --detach <commit>`, `uv venv --system-site-packages`. A failed setup fails the run (`failure.step: "Set up"`).
+3. **Job**: a Kubes job from the IDE image (`Env.IDE_IMAGE`), sized and timed for the run (`CI.Check.Job.getSpec`: requests 1 CPU and 1 GB, limits 2 and 4; a lifetime of its setup and every step at their timeouts, plus 5 minutes), uv's cache volume shared by every check (`quarry-cache-code-workspace`). Then `quarry-check-setup`: git's auth header, `git clone`, `git checkout --detach <commit>`, `uv venv --system-site-packages`. A failed setup fails the run (`failure.step: "Set up"`).
 4. **Steps**, in order: reported as each starts (`running`) and ends (`succeeded`/`failed`, exit code, times, the last 64 KB of output). `run` is `sh -c` in the checkout, stderr merged into stdout, the venv activated, killed at its timeout. `uses: quarry/publish-transforms` runs `python -m quarry.transforms.manifest`: stdout is the manifest, stderr its log.
 5. **Finish**: `ci.finish(rid, { status, failure, manifest })`.
 6. Always: the job deleted. A **409** on any report means the run was canceled (superseded) or taken back: the runner stops.
@@ -158,7 +158,7 @@ Each failed run's workspace gets its next run scheduled. A `scheduled` run waits
 
 ## 4. The manifest
 
-`quarry/publish-transforms` runs `python -m quarry.transforms.manifest` (new in `transforms-python`, sharing `load_pipeline` with `preview.py`): import `src/<package>/pipeline.py`, describe every transform. It reads no data and resolves nothing.
+`quarry/publish-transforms` runs `python -m quarry.transforms.manifest` (in `libraries/quarry-python`, sharing `load_pipeline` with `preview.py`): import `src/<package>/pipeline.py`, describe every transform. It reads no data and resolves nothing.
 
 ```json
 {

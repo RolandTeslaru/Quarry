@@ -52,6 +52,11 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
         return Catalog.API.Dataset.preview(api, rid)
     }
 
+    /** One raw file on its own: rows for Parquet and CSV, text for JSON. */
+    public previewFile(rid: Dataset.Rid, path: string): Promise<Catalog.API.Dataset.PreviewFile.Response> {
+        return Catalog.API.Dataset.previewFile(api, rid, { path })
+    }
+
     public getLatestTransaction(rid: Dataset.Rid): Promise<Catalog.API.Dataset.GetLatestTransaction.Response> {
         return Catalog.API.Dataset.getLatestTransaction(api, rid)
     }
@@ -61,12 +66,12 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
     }
 
     /** The first rows read with a draft schema; nothing is saved. */
-    public previewWithSchema(rid: Dataset.Rid, schema: Catalog.ColumnSchema): Promise<Catalog.API.Dataset.PreviewWithSchema.Response> {
+    public previewWithSchema(rid: Dataset.Rid, schema: Catalog.TabularSchema): Promise<Catalog.API.Dataset.PreviewWithSchema.Response> {
         return Catalog.API.Dataset.previewWithSchema(api, rid, { schema, limit: 20 })
     }
 
     /** Saves the schema as a new version — same files, read this way from now on — and refreshes what reads it. */
-    public async setSchema(rid: Dataset.Rid, schema: Catalog.ColumnSchema): Promise<Catalog.API.Dataset.SetSchema.Response> {
+    public async setSchema(rid: Dataset.Rid, schema: Catalog.TabularSchema): Promise<Catalog.API.Dataset.SetSchema.Response> {
         const data = await Catalog.API.Dataset.setSchema(api, rid, { schema })
 
         await Promise.all([

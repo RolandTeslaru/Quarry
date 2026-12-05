@@ -1,6 +1,8 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
+import { DiscoveryModule } from '@nestjs/core';
 import { Forge } from '@quarry/shared/domain';
+import { IdentityModule } from '@quarry/platform-kernel/services/Identity/identity.module';
 import { KubesModule } from '@quarry/kubes-microservice';
 import { ForgeModule } from '../forge/forge.module';
 import { RunJobProcessor } from './run-job.processor';
@@ -12,6 +14,8 @@ import { RunJobProcessor } from './run-job.processor';
  */
 @Module({
     imports:   [
+        DiscoveryModule,
+        IdentityModule,
         ForgeModule,
         KubesModule,
         BullModule.registerQueue({ name: Forge.Queue.RunJob.Definition.name }),

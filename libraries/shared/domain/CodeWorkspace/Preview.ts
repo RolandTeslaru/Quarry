@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { Dataset } from "../Dataset/Dataset"
-import { ColumnSchema } from "../Catalog/ColumnSchema"
+import { TabularSchema } from "../Catalog/TabularSchema"
 import { Transform } from "./Transform"
 import { ModuleFunctionPath } from "./ModuleFunctionPath"
 
@@ -13,7 +13,7 @@ export namespace Preview {
 
     /** One output's first rows, typed as datasets are. */
     export const Output = z.object({
-        columns:  z.object({ name: z.string(), type: ColumnSchema.Type }).array(),
+        columns:  z.object({ name: z.string(), type: TabularSchema.Type }).array(),
         rows:     z.unknown().array().array(),       // one array per row, in column order, JSON-safe
         rowCount: z.number().int(),                  // all of them, not just the rows sent
     })

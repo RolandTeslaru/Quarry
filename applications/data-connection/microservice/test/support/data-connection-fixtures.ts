@@ -1,7 +1,4 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import * as path from 'node:path';
-import { promisify } from 'node:util';
 import { Module } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
@@ -184,16 +181,6 @@ export class DataConnectionHarness {
         const [job] = Object.values(jobs);
 
         return (await this.app.get(ForgeService).claimJob(job.rid, job.attempt))!.job;
-    }
-
-    /** The sync's file in its source's workspace, on main, as Data Connection committed it. */
-    public async getSyncFile(source: DataConnection.Source, sync: DataConnection.Sync): Promise<string> {
-        const repository = path.join(requireEnv('QUARRY_GIT_ROOT'), `${source.workspaceRid}.git`);
-        const file       = `src/connector/syncs/${sync.rid.replaceAll(/[.-]/g, '_')}.py`;
-
-        const { stdout } = await promisify(execFile)('git', ['-C', repository, 'show', `${Foundations.MAIN_BRANCH}:${file}`]);
-
-        return stdout;
     }
 
     /** What computes the dataset on main — Forge's HTTP API, as the user; null if nothing does. */

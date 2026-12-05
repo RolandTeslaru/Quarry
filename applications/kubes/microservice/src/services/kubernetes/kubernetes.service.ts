@@ -18,10 +18,14 @@ import StatefulSet           = Kubernetes.StatefulSet;
 const MERGE_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.MergePatch);
 const APPLY_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.ServerSideApply);
 
-/** A process running in a pod, as it runs: its stdin to write to, its stdout's lines as they're printed, its exit. */
+/**
+ * A process running in a pod, as it runs: its stdin to write to, its stdout's and its stderr's lines as they're
+ * printed, its exit.
+ */
 export interface ExecStream {
     readonly stdin:  Writable;
     readonly lines:  AsyncIterable<string>;
+    readonly stderr: AsyncIterable<string>;
     readonly exited: Promise<number>;
     close(): void;
 }
@@ -335,8 +339,8 @@ export class PodMethods {
 
 
     /**
-     * Its stdout's lines come as they're printed, and end when it exits, or the connection drops. Its stderr goes to
-     * the server's own, as a child process's would.
+     * Its stdout's and its stderr's lines come as they're printed, and end when it exits, or the connection drops.
+     * Its stderr also goes to the server's own, as a child process's would: a line nobody reads isn't lost.
      */
     public async stream(name: Pod.Name, container: Pod.Container.Name, command: string[]): Promise<ExecStream> {
 
@@ -367,12 +371,14 @@ export class PodMethods {
 
         socket.on('close', () => {
             stdout.end();
+            stderr.end();
             fail(new Error('exec: the connection closed'));
         });
 
         return {
             stdin,
             lines:  readline.createInterface({ input: stdout, crlfDelay: Infinity }),
+            stderr: readline.createInterface({ input: stderr, crlfDelay: Infinity }),
             exited,
             close:  () => socket.close(),
         };

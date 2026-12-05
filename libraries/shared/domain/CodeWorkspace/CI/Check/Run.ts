@@ -90,5 +90,30 @@ export namespace Run {
 
     /** Where the worker's step `index` (the file's steps, from 0) is in `steps`: after Parse. */
     export const getStepPosition = (index: number): number => index + 1
+
+    /** A step starting (`running`) or ending, as RunCheckProcessor reports it; `index` counts quarry-ci.yml's from 0. */
+    export const StepReport = z.object({
+        status:     z.enum(REPORTED_STEP_STATUSES),
+        exitCode:   z.number().int().nullable().default(null),
+        startedAt:  z.coerce.date(),
+        finishedAt: z.coerce.date().nullable().default(null),
+        log:        z.string().default(""),           // the server keeps the last LOG_TAIL_BYTES
+    })
+    export type  StepReport = z.infer<typeof StepReport>
+    export type  StepReportInput = z.input<typeof StepReport>
+
+    /** How it ended, as RunCheckProcessor reports it: succeeded with its manifest, or failed at a step. */
+    export const Outcome = z.discriminatedUnion("status", [
+        z.object({
+            status:   z.literal("succeeded"),
+            manifest: z.unknown().nullable().default(null),     // quarry/publish-transforms' output; checked by the server
+        }),
+        z.object({
+            status:  z.literal("failed"),
+            failure: Failure,
+        }),
+    ])
+    export type  Outcome = z.infer<typeof Outcome>
+    export type  OutcomeInput = z.input<typeof Outcome>
 }
 export type Run = z.infer<typeof Run.Schema>

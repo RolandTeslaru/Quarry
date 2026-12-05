@@ -3,7 +3,6 @@ import type { AxiosInstance } from "axios"
 import { Foundations } from "../../../Foundations"
 import { Workspace as WorkspaceD } from "../../Workspace"
 import { Run as CheckRunD } from "../Check/Run"
-import * as InternalMod from "./internal"
 
 /** CI's HTTP surface — the check-run endpoints of code-workspace.controller. */
 export namespace API {
@@ -38,7 +37,4 @@ export namespace API {
         const { data } = await api.get(`/api/code-workspaces/${rid}/check-runs/${checkRunRid}`)
         return GetCheckRun.Response.parse(data)
     }
-
-    /** What RunCheckProcessor reports to CIService as a check run runs. */
-    export import Internal = InternalMod.Internal
 }

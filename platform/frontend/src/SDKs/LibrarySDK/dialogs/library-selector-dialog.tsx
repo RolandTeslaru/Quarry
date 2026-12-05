@@ -97,13 +97,14 @@ function LibrarySelectorDialog({ dialog, accept, initialCwd, onSelect }: Props) 
         !Library.Resource.CONTAINERS.includes(resource.type) && !accepts(resource.type)
 
     return (
-        <LibraryExplorer.Root cwd={cwd} setCwd={setCwd} onItemClick={select} isItemDisabled={isItemDisabled}>
+        <LibraryExplorer.Root storageKey='picker' cwd={cwd} setCwd={setCwd} onItemClick={select} isItemDisabled={isItemDisabled}>
             <DialogSDK.SplitTemplate
                 {...dialog}
                 // The sidebar unpadded: its tree scrolls edge to edge, its padding inside — so the scrollbar sits at the edge.
                 className='h-[min(600px,calc(100vh-64px))]'
                 sidebarClassName='flex w-64 shrink-0 flex-col gap-0 p-0'
-                contentClassName='w-[520px] shrink-0'
+                // The wizards' width, beside the 256px tree; narrower only when the window is.
+                contentClassName='w-[min(720px,calc(100vw-256px-32px))] shrink-0'
                 sidebarRenderer={() => (
                     <>
                         {/* Just the input: Tree.Header is the app sidebar's opaque band, not this translucent one. */}
@@ -116,23 +117,25 @@ function LibrarySelectorDialog({ dialog, accept, initialCwd, onSelect }: Props) 
                     </>
                 )}
             >
-                <Dialog.Header>
+                <Dialog.Header className='p-2! border-b' >
                     <div className='flex items-center gap-2'>
                         <Dialog.Title className='text-sm'>{titleOf(accept)}</Dialog.Title>
                         <LibraryExplorer.View.SearchInput className='ml-auto w-48' />
+                        <LibraryExplorer.View.ViewOptions />
                         <LibraryExplorer.View.CreateBtn />
                     </div>
                     <Dialog.Description className='sr-only'>
                         Open projects and folders to find what you need, then choose it.
                     </Dialog.Description>
-                    <LibraryExplorer.View.Breadcrumbs size='sm' />
                 </Dialog.Header>
+
+                <LibraryExplorer.View.Breadcrumbs className='px-2 pt-1' />
 
                 <Dialog.Body className='flex-1'>
                     <LibraryExplorer.View />
                 </Dialog.Body>
 
-                <Dialog.Footer>
+                <Dialog.Footer className='p-2!'>
                     <Dialog.Cancel>Cancel</Dialog.Cancel>
                     {current && accepts(current.type) && (
                         <Dialog.Action intent='primary' icon='folder-open' onClick={() => select(current)}>

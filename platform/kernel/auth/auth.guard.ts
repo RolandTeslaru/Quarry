@@ -4,17 +4,12 @@ import {
     type CanActivate,
     type ExecutionContext,
 } from '@nestjs/common';
-import { timingSafeEqual } from 'node:crypto';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
-import { INTERNAL, PUBLIC } from './current-principal';
+import { PUBLIC } from './current-principal';
 
-/**
- * Authentication: the service token on /internal endpoints, a member's token everywhere else
- * (IdentityService.verifyUserToken).
- */
+/** Authentication: a member's token on every route but the public ones (IdentityService.verifyUserToken). */
 @Injectable()
 export class AuthGuard implements CanActivate {
 
@@ -33,23 +28,8 @@ export class AuthGuard implements CanActivate {
         if (scheme !== 'Bearer' || !token)
             throw new UnauthorizedException('No token');
 
-        // Worker endpoints: the service token only. A user's JWT never opens them, and the token opens nothing else.
-        if (this.reflector.getAllAndOverride<boolean>(INTERNAL, [context.getHandler(), context.getClass()])) {
-            if (!this.isToken(token, 'QUARRY_INTERNAL_TOKEN'))
-                throw new UnauthorizedException('Invalid service token');
-
-            return true;
-        }
-
         request.principal = await this.identity.verifyUserToken(token);
 
         return true;
-    }
-
-    private isToken(token: string, name: 'QUARRY_INTERNAL_TOKEN'): boolean {
-        const expected = Buffer.from(requireEnv(name));
-        const given = Buffer.from(token);
-
-        return given.length === expected.length && timingSafeEqual(given, expected);
     }
 }

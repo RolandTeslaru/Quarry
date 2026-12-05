@@ -3,7 +3,7 @@ import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from '@quarry/platform-kernel/auth/auth.guard';
 import { HealthController } from '@quarry/platform-kernel/http/health.controller';
-import { DurableModule, DurableQueueInternalController } from '@quarry/platform-kernel/infra/durable';
+import { DurableModule } from '@quarry/platform-kernel/infra/durable';
 import { InfraModule } from '@quarry/platform-kernel/infra/infra.module';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/platform-kernel/infra/redis';
 import { SweepModule } from '@quarry/platform-kernel/infra/sweep';
@@ -37,8 +37,6 @@ import { RealtimeModule } from '@quarry/platform-kernel/services/Realtime/realti
     ],
     controllers: [
         HealthController,
-        // /api/internal/… — service token only: acks from consumers without a take step of their own
-        DurableQueueInternalController,
     ],
     providers: [
         { provide: APP_GUARD, useClass: AuthGuard },

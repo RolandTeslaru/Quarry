@@ -1,6 +1,6 @@
 # Quarry — Architecture & File Structure
 
-_Since 2026-11-15 Quarry runs as **one server** (`platform/server`) with every application's module, and since 2026-12-02 its containers run on Kubernetes through Kubes ([kubes.md](kubes.md)), with no workers or agents beside it — the current shape, packages and boundaries are in [architecture-split.md §12](architecture-split.md#12-back-to-one-process-2026-11-15) and the [README](../../README.md). This draft predates the split and much since; [architecture-today.md](architecture-today.md) is the 2026-10-31 snapshot._
+_Since 2026-11-15 Quarry runs as **one server** (`platform/server`) with every application's module, and since 2026-12-02 its containers run on Kubernetes through Kubes ([kubes.md](kubes.md)), with no workers or agents beside it; since 2026-12-04 each Forge job is driven by its application's runner through execs ([forge-runtimes.md](forge-runtimes.md)), and no `/api/internal/…` routes or `@Internal()` are left — the current shape, packages and boundaries are in [architecture-split.md §12](architecture-split.md#12-back-to-one-process-2026-11-15) and the [README](../../README.md). This draft predates the split and much since; [architecture-today.md](architecture-today.md) is the 2026-10-31 snapshot._
 
 _Draft, 2026-10-13. Scope: layer 1 — Identity, Library, Gatekeeper, Keychain (credentials), Catalog (datasets), Data Connection (sources → syncs). Ontology, transforms and builds come later and aren't laid out here._
 

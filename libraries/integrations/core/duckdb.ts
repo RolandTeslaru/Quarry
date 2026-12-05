@@ -7,7 +7,7 @@ export const literal = (value: string) => `'${value.replace(/'/g, "''")}'`;
 export const identifier = (value: string) => `"${value.replace(/"/g, '""')}"`;
 
 /** DuckDB's view of a column type → the dataset type system. Unknown types become string, never dropped. */
-export function toColumnType(duckType: string): Catalog.ColumnSchema.Type {
+export function toColumnType(duckType: string): Catalog.TabularSchema.Type {
     const type = duckType.toUpperCase();
     const decimal = /^DECIMAL\((\d+),\s*(\d+)\)$/.exec(type);
 
@@ -24,7 +24,7 @@ export function toColumnType(duckType: string): Catalog.ColumnSchema.Type {
 }
 
 /** The dataset type system → the DuckDB type to read a column as (CSV columns are cast to it). */
-export function fromColumnType(type: Catalog.ColumnSchema.Type): string {
+export function fromColumnType(type: Catalog.TabularSchema.Type): string {
     const decimal = /^decimal\((\d+),(\d+)\)$/.exec(type);
 
     if (decimal)
@@ -39,7 +39,7 @@ export function fromColumnType(type: Catalog.ColumnSchema.Type): string {
 }
 
 /** A DuckDB table expression reading these files with this schema — CSV columns cast to the schema's types. */
-export function scan(schema: Catalog.ColumnSchema, urls: string[]): string {
+export function scan(schema: Catalog.TabularSchema, urls: string[]): string {
     const files = `[${urls.map(literal).join(', ')}]`;
 
     if (schema.reader.format === 'parquet')

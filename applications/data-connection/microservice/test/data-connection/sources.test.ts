@@ -89,7 +89,6 @@ describe('sources', () => {
             const { source } = await harness.createSource(user);
 
             await expect(harness.sources.get(user, source.rid)).resolves.toEqual(source);
-            await expect(harness.sources.require(user, source.rid)).resolves.toEqual(source);
         });
 
         it('lists it among the sources the user can see', async () => {

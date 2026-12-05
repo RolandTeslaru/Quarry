@@ -331,7 +331,7 @@ export class ForgeService {
             if (!outputs.has(input))
                 external.push(input);
 
-        await this.catalog.assertNotEmpty(principal, external);
+        await this.catalog.datasets.assertNotEmpty(principal, external);
     }
 
 
@@ -405,7 +405,7 @@ export class ForgeService {
         const inputs: NonNullable<Job['inputs']> = {};
 
         for (const rid of Recipe.getDatasetInputs(recipe)) {
-            const dataset = await this.catalog.get(AGENT, rid);
+            const dataset = await this.catalog.datasets.get(AGENT, rid);
 
             inputs[rid] = dataset.lastSequence;
         }
@@ -422,7 +422,7 @@ export class ForgeService {
 
         const outputRids = Object.keys(recipe.outputs) as Dataset.Rid[];
 
-        const versions  = await this.catalog.getLatestTransactions(AGENT, outputRids);
+        const versions  = await this.catalog.datasets.getLatestTransactions(AGENT, outputRids);
         const builtWith = await this.jobs.getBuiltWith(AGENT, versions);
 
         const [built] = Object.values(builtWith);

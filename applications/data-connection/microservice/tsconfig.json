@@ -10,9 +10,6 @@
             "@quarry/catalog-microservice": [
                 "../../catalog/microservice/src/index.ts"
             ],
-            "@quarry/code-workspace-microservice": [
-                "../../code-workspace/microservice/src/index.ts"
-            ],
             "@quarry/kubes-microservice": [
                 "../../kubes/microservice/src/index.ts"
             ],

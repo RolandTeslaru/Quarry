@@ -4,7 +4,8 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
 
-import CI = CodeWorkspace.CI;
+import CI     = CodeWorkspace.CI;
+import Recipe = Forge.Recipe;
 
 /** A passing run's manifest → its branch's recipes, as the pusher. Missing outputs are created empty. */
 @Injectable()
@@ -15,7 +16,7 @@ export class PublisherService {
         private readonly forge:   ForgeService,
     ) {}
 
-    public async publish(run: CI.Check.Run, rawManifest: unknown): Promise<Forge.Recipe[]> {
+    public async publish(run: CI.Check.Run, rawManifest: unknown): Promise<Recipe[]> {
         const manifest = CI.Manifest.Schema.parse(rawManifest);
         const principal = Principal.delegate(run.pushedBy!, `check-run:${run.rid}`);
         const recipes: PublishedRecipe[] = [];
@@ -23,20 +24,20 @@ export class PublisherService {
         for (const transform of manifest.transforms) {
             const inputMapping: Record<CodeWorkspace.Transform.Parameter, Dataset.Rid> = {};
             const outputMapping: Record<CodeWorkspace.Transform.Parameter, Dataset.Rid> = {};
-            const recipeInputs: Forge.Recipe['inputs'] = {};
-            const recipeOutputs: Forge.Recipe['outputs'] = {};
+            const recipeInputs: Recipe['inputs'] = {};
+            const recipeOutputs: Recipe['outputs'] = {};
             const credentialMapping: Record<CodeWorkspace.Transform.Parameter, Keychain.Credential.Rid> = {};
             const sourceMapping: Record<CodeWorkspace.Transform.Parameter, DataConnection.Source.Rid> = {};
 
             for (const [parameter, reference] of Foundations.getEntries(transform.inputs)) {
-                const dataset = await this.catalog.getByReference(principal, reference);
+                const dataset = await this.catalog.datasets.getByReference(principal, reference);
 
                 inputMapping[parameter] = dataset.rid;
                 recipeInputs[dataset.rid] = { kind: 'dataset', gatekeeperAction: 'read' };
             }
 
             for (const [parameter, reference] of Foundations.getEntries(transform.outputs)) {
-                const dataset = await this.catalog.getOrCreateByReference(principal, reference);
+                const dataset = await this.catalog.datasets.getOrCreateByReference(principal, reference);
 
                 outputMapping[parameter] = dataset.rid;
                 recipeOutputs[dataset.rid] = { kind: 'dataset', transaction: { type: 'snapshot' } };

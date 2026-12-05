@@ -36,8 +36,8 @@ describe('raw files', () => {
 
         expect(schema).toBeNull();
         expect(view).toMatchObject({ sequence: 1, schema: null, rowCount: null, files: [{ logicalPath: 'entities.ftm.json', format: 'json', rowCount: null }] });
-        expect(await harness.catalog.preview(user, datasets.a, 10)).toEqual({ schema: null, rows: [] });
-        await expect(harness.catalog.sample(user, datasets.a, 10)).rejects.toThrow(/raw files/);
+        expect(await harness.catalog.datasets.preview(user, datasets.a, 10)).toEqual({ schema: null, rows: [] });
+        await expect(harness.catalog.datasets.sample(user, datasets.a, 10)).rejects.toThrow(/raw files/);
     });
 
     it('appends more raw files of the same format — and refuses a CSV among them', async () => {

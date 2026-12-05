@@ -20,13 +20,11 @@ export function Header({ className, children }: HeaderProps) {
 }
 
 interface BreadcrumbsProps {
-    /** `sm` for tight spots like an app header. */
-    size?:      'default' | 'sm'
     className?: string
 }
 
 /** "Library › project › folder": every step opens that folder; the last is the open one. */
-export function Breadcrumbs({ size = 'default', className }: BreadcrumbsProps) {
+export function Breadcrumbs({ className }: BreadcrumbsProps) {
     const { cwd, setCwd } = useLibraryExplorer()
 
     const [path] = LibrarySDK.useWith(
@@ -39,10 +37,10 @@ export function Breadcrumbs({ size = 'default', className }: BreadcrumbsProps) {
 
     return (
         <Breadcrumb.Root className={cn('min-w-0', className)}>
-            <Breadcrumb.List className={cn('flex-nowrap', size === 'sm' && 'text-xs')}>
+            <Breadcrumb.List className='flex-nowrap'>
                 <Breadcrumb.Item>
                     {cwd === null
-                        ? <Breadcrumb.Page className='font-semibold text-foreground'>Library</Breadcrumb.Page>
+                        ? <Breadcrumb.Page>Library</Breadcrumb.Page>
                         : <StepButton label='Library' onClick={() => setCwd(null)} />}
                 </Breadcrumb.Item>
 
@@ -59,7 +57,7 @@ export function Breadcrumbs({ size = 'default', className }: BreadcrumbsProps) {
                     <>
                         <Breadcrumb.Separator />
                         <Breadcrumb.Item>
-                            <Breadcrumb.Page className='truncate font-semibold text-foreground'>{current.name}</Breadcrumb.Page>
+                            <Breadcrumb.Page className='truncate'>{current.name}</Breadcrumb.Page>
                         </Breadcrumb.Item>
                     </>
                 )}

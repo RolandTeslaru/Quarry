@@ -46,7 +46,7 @@ export class ObjectTypeService {
     async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
-        const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
+        const schemas = await this.catalog.datasets.getSchemas(principal, [request.backingDatasetRid]);
         const schema = schemas[request.backingDatasetRid];
         const problems = Validation.validate(request, schema);
 
@@ -140,7 +140,7 @@ export class ObjectTypeService {
         const all         = Object.values(objectTypes);
         const datasetRids = all.map(objectType => objectType.backingDatasetRid);
 
-        const schemas = await this.catalog.getSchemas(principal, datasetRids);
+        const schemas = await this.catalog.datasets.getSchemas(principal, datasetRids);
 
         return Object.fromEntries(
             all.map(objectType => [
@@ -164,7 +164,7 @@ export class ObjectTypeService {
         if (options.includeMappingHealth === false)
             return { objectType };
 
-        const schemas = await this.catalog.getSchemas(principal, [objectType.backingDatasetRid]);
+        const schemas = await this.catalog.datasets.getSchemas(principal, [objectType.backingDatasetRid]);
 
         return { 
             objectType, 
@@ -180,7 +180,7 @@ export class ObjectTypeService {
         await this.gatekeeper.assert(principal, 'write', rid);
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
-        const schemas = await this.catalog.getSchemas(principal, [request.backingDatasetRid]);
+        const schemas = await this.catalog.datasets.getSchemas(principal, [request.backingDatasetRid]);
         const schema = schemas[request.backingDatasetRid];
         const problems = Validation.validate(request, schema);
 

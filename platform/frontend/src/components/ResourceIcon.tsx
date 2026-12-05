@@ -6,10 +6,10 @@ import { App } from '@/AppKit'
 import { resourceGlyph } from '@/routes/shell.layout/components/apps'
 import { resourceIcon } from './ResourceLink'
 
-/** xs: inline — rows, links, the tree, pickers. sm: a little larger — dialog headers, recents. lg: cards. */
-export type ResourceIconSize = 'xs' | 'sm' | 'lg'
+/** xs: inline — rows, links, the tree, pickers. sm: a little larger — dialog headers, recents. md: small cards. lg: cards. */
+export type ResourceIconSize = 'xs' | 'sm' | 'md' | 'lg'
 
-const PIXELS: Record<ResourceIconSize, number> = { xs: 16, sm: 20, lg: 64 }
+const PIXELS: Record<ResourceIconSize, number> = { xs: 16, sm: 20, md: 40, lg: 64 }
 
 type Mark = (pixels: number, className: string) => ReactNode
 
@@ -21,16 +21,19 @@ const MARKS: Partial<Record<Library.Resource.Type, Partial<Record<ResourceIconSi
     // The brick, shaded from the front, small and on cards; flat inline (the app's glyph).
     workspace: {
         sm: (pixels, className) => <CodeWorkspaceFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
+        md: (pixels, className) => <CodeWorkspaceFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
         lg: (pixels, className) => <CodeWorkspaceFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
     },
     // The full sheet on cards; flat inline and small (the app's glyph), where its thin border would vanish.
     dataset: {
+        md: (pixels, className) => <DatasetIllustration className={className} style={{ width: pixels, height: pixels }} />,
         lg: (pixels, className) => <DatasetIllustration className={className} style={{ width: pixels, height: pixels }} />,
     },
     // The disc stack: flat inline, simpler small, shaded on cards (also the app's own glyph).
     source: {
         xs: (pixels, className) => <DataConnectionFlatIllustration className={className} style={{ width: pixels, height: pixels }} />,
         sm: (pixels, className) => <DataConnectionFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
+        md: (pixels, className) => <DataConnectionIllustration className={className} style={{ width: pixels, height: pixels }} />,
         lg: (pixels, className) => <DataConnectionIllustration className={className} style={{ width: pixels, height: pixels }} />,
     },
 }
@@ -39,6 +42,7 @@ const MARKS: Partial<Record<Library.Resource.Type, Partial<Record<ResourceIconSi
 const PROJECT_MARKS: Record<ResourceIconSize, Mark> = {
     xs: (pixels, className) => <BoxFlatIllustration className={className} style={{ width: pixels, height: pixels }} />,
     sm: (pixels, className) => <BoxFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
+    md: (pixels, className) => <BoxIllustration className={className} style={{ width: pixels, height: pixels }} />,
     lg: (pixels, className) => <BoxIllustration className={className} style={{ width: pixels, height: pixels }} />,
 }
 
@@ -46,6 +50,7 @@ const PROJECT_MARKS: Record<ResourceIconSize, Mark> = {
 const FOLDER_MARKS: Record<ResourceIconSize, Mark> = {
     xs: (pixels, className) => <FolderFlatIllustration className={className} style={{ width: pixels, height: pixels }} />,
     sm: (pixels, className) => <FolderFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
+    md: (pixels, className) => <FolderIllustration className={className} style={{ width: pixels, height: pixels }} />,
     lg: (pixels, className) => <FolderIllustration className={className} style={{ width: pixels, height: pixels }} />,
 }
 

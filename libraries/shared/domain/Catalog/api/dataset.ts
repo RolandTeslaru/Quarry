@@ -2,8 +2,7 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { Resource as ResourceD } from "../../Library/Resource"
 import { Application } from "../../Platform/Application"
-import { ColumnSchema } from "../ColumnSchema"
-import { SignedUrl } from "../SignedUrl"
+import { TabularSchema } from "../TabularSchema"
 import { Transaction } from "../Transaction"
 import { Dataset as DatasetD } from "../../Dataset/Dataset"
 
@@ -63,7 +62,7 @@ export namespace Dataset {
         export const Fields = z.object({ mode: z.enum(["snapshot", "append"]).default("snapshot") })
         export type  Fields = z.infer<typeof Fields>
 
-        export const Response = z.object({ dataset: DatasetD.Schema, schema: ColumnSchema.Schema.nullable() })   // null: raw files
+        export const Response = z.object({ dataset: DatasetD.Schema, schema: TabularSchema.Schema.nullable() })   // null: raw files
         export type  Response = z.infer<typeof Response>
     }
 
@@ -83,7 +82,7 @@ export namespace Dataset {
         export type  Query = z.infer<typeof Query>
 
         export const Response = z.object({
-            schema: ColumnSchema.Schema.nullable(),                 // null: nothing committed yet
+            schema: TabularSchema.Schema.nullable(),                 // null: nothing committed yet
             rows:   z.unknown().array().array(),                    // one array per row, in column order, JSON-safe
         })
         export type  Response = z.infer<typeof Response>
@@ -95,12 +94,39 @@ export namespace Dataset {
      */
     export namespace PreviewWithSchema {
         export const Request = z.object({
-            schema: ColumnSchema.Schema,
+            schema: TabularSchema.Schema,
             limit:  z.number().int().min(1).max(1000).default(50),
         })
         export type  Request = z.infer<typeof Request>
 
         export const Response = Preview.Response
+        export type  Response = z.infer<typeof Response>
+    }
+
+    /**
+     * One file of the latest view, read on its own: a raw dataset has no schema to read its files as one table.
+     * Parquet and CSV: the first rows, with the columns as DuckDB reads them. JSON: its text, the first
+     * MAX_TEXT_CHARS of it. 404 if the view has no file at that path. Needs read.
+     */
+    export namespace PreviewFile {
+        export const MAX_TEXT_CHARS = 1_000_000
+
+        export const Query = z.object({
+            path:  z.string().min(1),                               // the file's logical path in the view
+            limit: z.coerce.number().int().min(1).max(1000).default(100),
+        })
+        export type  Query = z.infer<typeof Query>
+
+        const Rows = {
+            columns: TabularSchema.Column.array(),
+            rows:    z.unknown().array().array(),                   // one array per row, in column order, JSON-safe
+        }
+
+        export const Response = z.discriminatedUnion("format", [
+            z.object({ format: z.literal("parquet"), ...Rows }),
+            z.object({ format: z.literal("csv"),     ...Rows }),
+            z.object({ format: z.literal("json"),    text: z.string(), truncated: z.boolean() }),
+        ])
         export type  Response = z.infer<typeof Response>
     }
 
@@ -119,7 +145,7 @@ export namespace Dataset {
 
     /** Replaces the schema — fix an inferred type or a CSV option. A transaction that changes no files. Needs write. */
     export namespace SetSchema {
-        export const Request  = z.object({ schema: ColumnSchema.Schema })
+        export const Request  = z.object({ schema: TabularSchema.Schema })
         export type  Request  = z.infer<typeof Request>
         export const Response = z.object({ sequence: DatasetD.Sequence })
         export type  Response = z.infer<typeof Response>
@@ -145,39 +171,6 @@ export namespace Dataset {
             columns:  z.record(z.string(), Column),                    // by column name
         })
         export type  Response = z.infer<typeof Response>
-    }
-
-    /**
-     * Each dataset's files at a version, as signed read URLs: read straight from storage, without credentials — a job's
-     * runtime reading its pinned inputs, with its scoped token. Needs read on each.
-     */
-    export namespace GetSignedReadUrls {
-        export const Request = z.object({ versions: z.record(DatasetD.Rid, DatasetD.Sequence) })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = z.object({ datasets: z.record(DatasetD.Rid, SignedUrl.Read.Schema) })
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** A file written straight into an open transaction: plain, and Parquet. */
-    export const TransactionFilename = z.string().regex(/^[A-Za-z0-9._-]+\.parquet$/, "a file name like part-0.parquet")
-
-    /** A URL that PUTs one file into an open transaction, without credentials — a job writing its output. Needs write. */
-    export namespace GetSignedWriteUrl {
-        export const Request = z.object({ filename: TransactionFilename })
-        export type  Request = z.infer<typeof Request>
-
-        export const Response = SignedUrl.Write.Schema
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** A file uploaded to a signed write URL, registered on its open transaction: its footer read, it joins the next version. Needs write. */
-    export namespace RegisterFile {
-        export const Request = z.object({
-            filename: TransactionFilename,
-            bytes:    z.number().int().nonnegative(),
-        })
-        export type  Request = z.infer<typeof Request>
     }
 
     export async function list(api: AxiosInstance): Promise<List.Response> {
@@ -228,6 +221,11 @@ export namespace Dataset {
         return PreviewWithSchema.Response.parse(data)
     }
 
+    export async function previewFile(api: AxiosInstance, rid: DatasetD.Rid, query: z.input<typeof PreviewFile.Query>): Promise<PreviewFile.Response> {
+        const { data } = await api.get(`/api/catalog/datasets/${rid}/files/preview`, { params: query })
+        return PreviewFile.Response.parse(data)
+    }
+
     export async function setSchema(api: AxiosInstance, rid: DatasetD.Rid, req: SetSchema.Request): Promise<SetSchema.Response> {
         const { data } = await api.put(`/api/catalog/datasets/${rid}/schema`, req)
         return SetSchema.Response.parse(data)
@@ -243,19 +241,7 @@ export namespace Dataset {
         return GetColumnStats.Response.parse(data)
     }
 
-    export async function getSignedReadUrls(api: AxiosInstance, req: GetSignedReadUrls.Request): Promise<GetSignedReadUrls.Response> {
-        const { data } = await api.post(`/api/catalog/datasets/signed-read-urls`, req)
-        return GetSignedReadUrls.Response.parse(data)
-    }
 
-    export async function getSignedWriteUrl(api: AxiosInstance, rid: DatasetD.Rid, transactionRid: Transaction.Rid, req: GetSignedWriteUrl.Request): Promise<GetSignedWriteUrl.Response> {
-        const { data } = await api.post(`/api/catalog/datasets/${rid}/transactions/${transactionRid}/signed-write-url`, req)
-        return GetSignedWriteUrl.Response.parse(data)
-    }
-
-    export async function registerFile(api: AxiosInstance, rid: DatasetD.Rid, transactionRid: Transaction.Rid, req: RegisterFile.Request): Promise<void> {
-        await api.post(`/api/catalog/datasets/${rid}/transactions/${transactionRid}/files`, req)
-    }
 
     /** Fields first, then the file — the server reads them in that order. */
     function formData(fields: Record<string, unknown>, file: Blob, filename: string): FormData {

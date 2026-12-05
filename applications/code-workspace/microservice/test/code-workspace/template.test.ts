@@ -7,14 +7,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { CodeWorkspace } from '@quarry/shared/domain';
 import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
-import { RepositoryTemplate } from '@quarry/code-workspace-microservice/templates/repository-template';
+import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 
 import CI = CodeWorkspace.CI;
 
 const run = promisify(execFile);
 
-/** quarry.transforms and the engines, as the runtime image has them — transforms-python's own environment. */
-const TRANSFORMS = path.resolve(__dirname, '../../../transforms-python');
+/** quarry.transforms and the engines, as the runtime image has them — quarry-python's own environment. */
+const TRANSFORMS = path.resolve(__dirname, '../../../../../libraries/quarry-python');
 const PYTHON = path.join(TRANSFORMS, '.venv/bin/python');
 
 const TEMPLATE_DIRECTORY = path.join(REPOSITORY_ROOT, 'repository-templates/python-transforms');
@@ -50,7 +50,7 @@ async function getFiles({ example }: { example: boolean }): Promise<RepositoryTe
  * The python-transforms template's first commit passes its own checks
  * (docs/design/code-workspaces/checks.md §2): its quarry-ci.yml is valid, its
  * tests pass, and its manifest is one the server accepts — with or without the
- * example. Rendered into a temporary directory and run with transforms-python's
+ * example. Rendered into a temporary directory and run with quarry-python's
  * environment (no `uv lock`, no container).
  */
 describe('the python-transforms template', () => {
@@ -87,7 +87,7 @@ describe('the python-transforms template', () => {
         expect(config.steps.at(-1)).toMatchObject({ uses: 'quarry/publish-transforms' });
     });
 
-    describe.skipIf(!existsSync(PYTHON))('run as a check would (needs applications/code-workspace/transforms-python/.venv: `uv sync` there)', () => {
+    describe.skipIf(!existsSync(PYTHON))('run as a check would (needs libraries/quarry-python/.venv: `uv sync` there)', () => {
 
         it.each([['with', WITH_EXAMPLE], ['without', WITHOUT_EXAMPLE]])('passes its own tests (%s the example)', async (_, params) => {
             const directory = await render(params);

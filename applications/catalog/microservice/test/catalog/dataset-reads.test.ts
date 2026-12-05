@@ -27,12 +27,12 @@ describe('a dataset\'s page reads', () => {
     it('the latest transaction: none before the first commit, then the newest — its type, who and how', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
 
-        expect(await harness.catalog.getLatestTransaction(user, datasets.a)).toBeNull();
+        expect(await harness.catalog.datasets.getLatestTransaction(user, datasets.a)).toBeNull();
 
         await harness.transaction.upload(user, datasets.a, 'snapshot', csv('part-0.csv', 'n\n1\n'));
         await harness.transaction.upload(user, datasets.a, 'append', csv('part-1.csv', 'n\n2\n'));
 
-        expect(await harness.catalog.getLatestTransaction(user, datasets.a)).toMatchObject({
+        expect(await harness.catalog.datasets.getLatestTransaction(user, datasets.a)).toMatchObject({
             type:      'append',
             status:    'committed',
             sequence:  2,
@@ -46,7 +46,7 @@ describe('a dataset\'s page reads', () => {
         await harness.transaction.upload(user, datasets.a, 'snapshot', csv('part-0.csv', 'id,country\n1,PAN\n2,\n3,PAN\n'));
         await harness.transaction.upload(user, datasets.a, 'append', csv('part-1.csv', 'id,country\n4,HKG\n'));
 
-        expect(await harness.catalog.getColumnStats(user, datasets.a)).toEqual({
+        expect(await harness.catalog.datasets.getColumnStats(user, datasets.a)).toEqual({
             sequence: 2,
             rowCount: 4,
             columns:  {
@@ -59,7 +59,7 @@ describe('a dataset\'s page reads', () => {
     it('column stats before any data: no rows, no columns', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
 
-        expect(await harness.catalog.getColumnStats(user, datasets.a)).toEqual({ sequence: 0, rowCount: 0, columns: {} });
+        expect(await harness.catalog.datasets.getColumnStats(user, datasets.a)).toEqual({ sequence: 0, rowCount: 0, columns: {} });
     });
 
     it('a preview with a draft schema reads the files that way, commits nothing — and names why when they don\'t read', async () => {
@@ -71,11 +71,11 @@ describe('a dataset\'s page reads', () => {
 
         const asText = { ...schema, columns: [{ name: 'id', type: 'string' as const, nullable: true }, schema.columns[1]] };
 
-        expect(await harness.catalog.previewWithSchema(user, datasets.a, asText, 10)).toEqual({ schema: asText, rows: [['1', 'owner, director']] });
+        expect(await harness.catalog.datasets.previewWithSchema(user, datasets.a, asText, 10)).toEqual({ schema: asText, rows: [['1', 'owner, director']] });
 
         const unquoted = { ...schema, reader: { ...schema.reader, quote: '', escape: '' } };
 
-        await expect(harness.catalog.previewWithSchema(user, datasets.a, unquoted, 10)).rejects.toBeInstanceOf(BadRequestException);
-        expect((await harness.catalog.getLatestTransaction(user, datasets.a))?.sequence).toBe(1);
+        await expect(harness.catalog.datasets.previewWithSchema(user, datasets.a, unquoted, 10)).rejects.toBeInstanceOf(BadRequestException);
+        expect((await harness.catalog.datasets.getLatestTransaction(user, datasets.a))?.sequence).toBe(1);
     });
 });

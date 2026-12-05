@@ -40,13 +40,13 @@ describe('Catalog\'s durable events', () => {
 
     it('publishes each commit, with the transaction as committed — its id the transaction\'s RID', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
-        const [first] = await harness.transaction.openBatch(user, { [datasets.a]: { type: 'snapshot' } });
+        const [first] = await harness.transaction.openMany(user, { [datasets.a]: { type: 'snapshot' } });
 
-        await harness.transaction.commitBatch(user, { [datasets.a]: first.rid });
+        await harness.transaction.commitMany(user, { [datasets.a]: first.rid });
 
-        const [second] = await harness.transaction.openBatch(user, { [datasets.a]: { type: 'append', incrementalColumn: null } });
+        const [second] = await harness.transaction.openMany(user, { [datasets.a]: { type: 'append' } });
 
-        await harness.transaction.commitBatch(user, { [datasets.a]: second.rid });
+        await harness.transaction.commitMany(user, { [datasets.a]: second.rid });
 
         expect(await getUpdates(datasets.a)).toMatchObject([
             { jobId: first.rid,  transaction: { rid: first.rid,  datasetRid: datasets.a, branch: 'main', type: 'snapshot', status: 'committed', sequence: 1 } },
@@ -56,22 +56,22 @@ describe('Catalog\'s durable events', () => {
 
     it('publishes nothing for an aborted transaction', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
-        const [aborted] = await harness.transaction.openBatch(user, { [datasets.a]: { type: 'snapshot' } });
+        const [aborted] = await harness.transaction.openMany(user, { [datasets.a]: { type: 'snapshot' } });
 
-        await harness.transaction.abortBatch(user, { [datasets.a]: aborted.rid });
+        await harness.transaction.abortMany(user, { [datasets.a]: aborted.rid });
 
         expect(await getUpdates(datasets.a)).toEqual([]);
     });
 
     it('publishes nothing when the commit fails: a batch is all or none', async () => {
         const { datasets } = await harness.createDatasets(user, ['a', 'b']);
-        const [a, b] = await harness.transaction.openBatch(user, {
+        const [a, b] = await harness.transaction.openMany(user, {
             [datasets.a]: { type: 'snapshot' },
             [datasets.b]: { type: 'snapshot' },
         });
 
-        await harness.transaction.abortBatch(user, { [datasets.b]: b.rid });
-        await expect(harness.transaction.commitBatch(user, { [datasets.a]: a.rid, [datasets.b]: b.rid })).rejects.toThrow();
+        await harness.transaction.abortMany(user, { [datasets.b]: b.rid });
+        await expect(harness.transaction.commitMany(user, { [datasets.a]: a.rid, [datasets.b]: b.rid })).rejects.toThrow();
 
         expect(await getUpdates(datasets.a)).toEqual([]);
         expect(await harness.transactionStatus(a.rid)).toBe('open');

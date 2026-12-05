@@ -71,10 +71,10 @@ describe('lineage over HTTP, from publishing recipes', () => {
         const datasets: Record<string, Dataset.Rid> = {};
 
         for (const name of ['raw', 'a', 'b'])
-            datasets[name] = (await server.get(CatalogService).createDataset(user, { parentRid: projectRid, name, description: null })).rid;
+            datasets[name] = (await server.get(CatalogService).datasets.create(user, { parentRid: projectRid, name, description: null })).rid;
 
         const recipe = (name: string, input: string, output: string) => ({
-            runtimeConfig:    Forge.Runtime.Config.parse({
+            runtimeConfig:    Forge.Runtime.Config.Schema.parse({
                 type:          'code-workspace',
                 ...CODE,
                 transform:     `pkg.${name}.${name}`,

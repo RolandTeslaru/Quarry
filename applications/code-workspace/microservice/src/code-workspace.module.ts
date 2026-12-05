@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CodeWorkspace } from '@quarry/shared/domain';
 import { DurableModule } from '@quarry/platform-kernel/infra/durable';
 import { IdentityModule } from '@quarry/platform-kernel/services/Identity/identity.module';
+import { KeychainModule } from '@quarry/platform-kernel/services/Keychain/keychain.module';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { CatalogModule } from '@quarry/catalog-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
@@ -17,6 +18,7 @@ import { CodeWorkspaceController } from './controllers/http.controller';
 import { CIController } from './services/ci/controllers/http.controller';
 import { GitController } from './services/git/git.controller';
 import { IDESessionService } from './services/ide-session/ide-session.service';
+import { ForgeJobRunnerService } from './services/forge-job-runner/forge-job-runner.service';
 
 import CI = CodeWorkspace.CI;
 
@@ -30,6 +32,7 @@ import CI = CodeWorkspace.CI;
 @Module({
     imports:     [
         IdentityModule,
+        KeychainModule,
         LibraryModule,
         CatalogModule,
         ForgeModule,
@@ -50,6 +53,7 @@ import CI = CodeWorkspace.CI;
         CIService,
         IDESessionService,
         PublisherService,
+        ForgeJobRunnerService,
         GitService,
         GitRepos,
     ],

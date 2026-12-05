@@ -2,7 +2,7 @@ import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { Resource } from "../Library/Resource"
 import { Credential } from "../Keychain/Credential"
-import { ColumnSchema } from "../Catalog/ColumnSchema"
+import { TabularSchema } from "../Catalog/TabularSchema"
 
 /**
  * A configured external system — a library resource. Logs in with a Keychain
@@ -37,8 +37,6 @@ export namespace Source {
         credentialRid: Credential.Rid.nullable(),
         /** Where its syncs' datasets go by default — a project or folder; null: the source's own folder. */
         outputFolderRid: Resource.Rid.nullable(),
-        /** Its code workspace, Data Connection's and hidden: its connector, and a transform per sync. */
-        workspaceRid:  Foundations.Rid.generateSchema("code-workspace", "workspace"),
     })
 
     /**
@@ -75,7 +73,7 @@ export namespace Source {
 
     /** A table's first rows, read live from the source: its columns (as dataset types) and rows, one array per row in column order. */
     export const TablePreview = z.object({
-        columns: z.object({ name: z.string(), type: ColumnSchema.Type }).array(),
+        columns: z.object({ name: z.string(), type: TabularSchema.Type }).array(),
         rows:    z.unknown().array().array(),
     })
     export type TablePreview = z.infer<typeof TablePreview>

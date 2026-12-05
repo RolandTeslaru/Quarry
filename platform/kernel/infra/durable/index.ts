@@ -2,4 +2,3 @@ export { DurableModule, InjectDurableEvent, InjectDurableQueue, getDurableEventT
 export { DurableEventHandle } from './event/durable-event.handle';
 export { DurableQueueHandle } from './queue/durable-queue.handle';
 export { DurableQueues } from './queue/durable-queues';
-export { DurableQueueInternalController } from './queue/durable-queue.internal.controller';

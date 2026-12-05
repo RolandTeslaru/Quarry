@@ -5,23 +5,17 @@ import type { Library } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { LibraryExplorer } from '@/SDKs/LibrarySDK/ui/LibraryExplorer'
 import { resourceDialog, resourceRoute } from '@/routes/shell.layout/components/apps'
-import { LibraryExplorerApp, type LibraryTab } from '../components/LibraryExplorerApp'
 import { ProjectCards } from '../components/ProjectCards'
 
 /** The home's tabs: Projects is the default; Recents lives in `?view=recents`. */
 type HomeView = 'projects' | 'recents'
 
 interface LibrarySearch {
-    /** A section of the explorer other than Files (Cloud, Trash); absent means the home. */
-    tab?:  Exclude<LibraryTab, 'files'>
     view?: Exclude<HomeView, 'projects'>
 }
 
 export const Route = createFileRoute('/_shell/library/')({
     validateSearch: (search: Record<string, unknown>): LibrarySearch => {
-        if (search.tab === 'cloud' || search.tab === 'trash')
-            return { tab: search.tab }
-
         if (search.view === 'recents')
             return { view: search.view }
 
@@ -31,10 +25,7 @@ export const Route = createFileRoute('/_shell/library/')({
 })
 
 function LibraryRoute() {
-    const { tab, view } = Route.useSearch()
-
-    if (tab)
-        return <LibraryExplorerApp cwd={null} tab={tab} />
+    const { view } = Route.useSearch()
 
     return <LibraryHome view={view ?? 'projects'} />
 }
@@ -67,7 +58,7 @@ function LibraryHome({ view }: LibraryHomeProps) {
     }
 
     return (
-        <LibraryExplorer.Root cwd={null} setCwd={openProject} onItemClick={openItem}>
+        <LibraryExplorer.Root storageKey='explorer' cwd={null} setCwd={openProject} onItemClick={openItem}>
             <Home.Root>
                 <Home.Header>
                     <Home.Logo>

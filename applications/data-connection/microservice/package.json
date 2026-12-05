@@ -16,7 +16,6 @@
         "@nestjs/common": "^11.1.16",
         "@nestjs/core": "^11.1.16",
         "@quarry/catalog-microservice": "*",
-        "@quarry/code-workspace-microservice": "*",
         "@quarry/forge-microservice": "*",
         "@quarry/integrations": "*",
         "@quarry/platform-kernel": "*",

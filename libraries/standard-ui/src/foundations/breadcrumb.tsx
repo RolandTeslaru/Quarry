@@ -24,7 +24,7 @@ function List({ className, ...props }: BreadcrumbComponents.List) {
         <ol
             data-slot='breadcrumb-list'
             className={cn(
-                'text-muted-foreground flex flex-wrap items-center gap-1.5 wrap-break-word text-sm sm:gap-2.5',
+                'flex flex-wrap text-muted-foreground items-center gap-1.5 wrap-break-word text-sm font-medium sm:gap-2.5',
                 className,
             )}
             {...props}
@@ -55,7 +55,7 @@ function Page({ className, ...props }: BreadcrumbComponents.Page) {
             role='link'
             aria-disabled='true'
             aria-current='page'
-            className={cn('text-foreground font-normal', className)}
+            className={cn('text-foreground', className)}
             {...props}
         />
     )

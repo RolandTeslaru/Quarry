@@ -13,17 +13,25 @@ import { GitRepos } from '../git/git-repos';
 import { getErrorMessage, getLogTail, getParseFailedSteps, layOutSteps, readCheckConfig } from './check-config';
 import { PublisherService } from '../publisher/publisher.service';
 
-import CI = CodeWorkspace.CI;
-import CheckRun = CI.Check.Run;
-import Internal = CI.API.Internal;
+import CI            = CodeWorkspace.CI;
+import CheckRun      = CI.Check.Run;
+import Event         = CodeWorkspace.Event;
+import Git           = CodeWorkspace.Git;
+import ListCheckRuns = CI.API.ListCheckRuns;
 
 const WORKER = Principal.SELF('code-workspace.check-worker');
-const SWEEP = Principal.SELF('code-workspace.sweep.check-runs');
+const SWEEP  = Principal.SELF('code-workspace.sweep.check-runs');
 
-/** The longest step is 30 minutes: silent longer than this, the worker died. */
+// The longest step is 30 minutes: silent longer than this, the worker died.
 const SILENT_MINUTES = 35;
 
-/** A check run per pushed branch head, one at a time per workspace (docs/design/code-workspaces/checks.md). */
+
+// A check run per pushed branch head, one at a time per workspace (docs/design/code-workspaces/checks.md):
+//
+//   1. queued on a push, canceling the branch's older runs; scheduled once the workspace is free
+//   2. taken by the worker (take), each step reported as it ends (reportStep)
+//   3. finished by the worker: a passing run publishes its recipes; the workspace's next is scheduled
+//   4. failed by the sweep when its worker goes silent
 @Injectable()
 export class CIService {
 
@@ -31,7 +39,6 @@ export class CIService {
 
     constructor(
         private readonly gatekeeper:    GatekeeperService,
-
         private readonly repository:    CheckRunRepository,
         private readonly gitRepos:      GitRepos,
         private readonly identity:      IdentityService,
@@ -41,8 +48,14 @@ export class CIService {
         private readonly runCheckQueue: DurableQueueHandle<typeof CI.Queue.RunCheck.Definition>,
     ) {}
 
-    /** Never throws: the push has already succeeded. */
-    public async queueChecksForPush(principal: Principal.User, rid: CodeWorkspace.Rid, before: CodeWorkspace.Git.Heads): Promise<void> {
+
+
+    // Never throws: the push has already succeeded.
+    public async queueChecksForPush(
+        principal: Principal.User,
+        rid:       CodeWorkspace.Rid,
+        before:    Git.Heads,
+    ): Promise<void> {
         try {
             const moved = await this.gitRepos.getMovedHeads(rid, before);
 
@@ -54,16 +67,26 @@ export class CIService {
         }
     }
 
-    public async queueChecksForMovedHeads(principal: Principal.User, rid: CodeWorkspace.Rid, moved: CodeWorkspace.Git.Heads): Promise<QueuedCheckRuns> {
+
+
+    public async queueChecksForMovedHeads(
+        principal: Principal.User,
+        rid:       CodeWorkspace.Rid,
+        moved:     Git.Heads,
+    ): Promise<QueuedCheckRuns> {
+
         const runs: NewCheckRun[] = [];
 
-        for (const branch of Object.keys(moved) as Foundations.Branch[]) {
-            const commit = moved[branch];
-
+        for (const [branch, commit] of Object.entries(moved) as [Foundations.Branch, Git.Commit][]) {
             try {
                 const config = await readCheckConfig(this.gitRepos, rid, commit);
 
-                runs.push({ branch, commit, steps: layOutSteps(config), failure: null });
+                runs.push({
+                    branch,
+                    commit,
+                    steps:   layOutSteps(config),
+                    failure: null,
+                });
             }
             catch (error) {
                 const message = getErrorMessage(error);
@@ -78,43 +101,56 @@ export class CIService {
         }
 
         // Also cancels the branches' older runs, and schedules one if the workspace is free.
-        const queued = await this.repository.queue(principal, rid, runs);
+        const queued  = await this.repository.queue(principal, rid, runs);
+        const waiting = queued.queued.filter(checkRun => checkRun.rid !== queued.scheduled?.rid);
 
-        for (const checkRun of queued.canceled)
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
-
-        for (const checkRun of queued.queued)
-            if (checkRun.rid !== queued.scheduled?.rid)
-                this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
+        this.emitUpdated(queued.canceled);
+        this.emitUpdated(waiting);
 
         if (queued.scheduled) {
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(queued.scheduled));
+            this.emitUpdated([queued.scheduled]);
             await this.runCheckQueue.relay();
         }
 
         return queued;
     }
 
+
+
     @SecurityGate('read')
-    public async listCheckRuns(principal: Principal, rid: CodeWorkspace.Rid, query: CI.API.ListCheckRuns.Query): Promise<CI.API.ListCheckRuns.Response> {
+    public async listCheckRuns(
+        principal: Principal,
+        rid:       CodeWorkspace.Rid,
+        query:     ListCheckRuns.Query,
+    ): Promise<ListCheckRuns.Response> {
+
+        const { branch, before, limit } = query;
+
         // One more than a page: if it comes back, there's a next page.
         const runs = await this.repository.list(principal, rid, {
-            branch: query.branch,
-            before: query.before,
-            limit:  query.limit + 1,
+            branch,
+            before,
+            limit: limit + 1,
         });
 
-        const page = runs.slice(0, query.limit);
+        const page = runs.slice(0, limit);
         let nextBefore: CheckRun.Rid | null = null;
 
-        if (runs.length > query.limit)
+        if (runs.length > limit)
             nextBefore = page[page.length - 1].rid;
 
         return { checkRuns: page, nextBefore };
     }
 
+
+
     @SecurityGate('read')
-    public async getCheckRun(principal: Principal, rid: CodeWorkspace.Rid, checkRunRid: CheckRun.Rid): Promise<CheckRun> {
+    public async getCheckRun(
+        principal:   Principal,
+        rid:         CodeWorkspace.Rid,
+        checkRunRid: CheckRun.Rid,
+    ): Promise<CheckRun> {
+
         const checkRun = await this.repository.getInWorkspace(principal, rid, checkRunRid);
 
         if (!checkRun)
@@ -123,21 +159,25 @@ export class CIService {
         return checkRun;
     }
 
-    public async start(rid: CheckRun.Rid): Promise<Internal.CheckRun.Start.Response> {
-        const checkRun = await this.repository.start(WORKER, rid);
+
+
+    public async take(rid: CheckRun.Rid): Promise<CI.Check.Taken> {
+        const checkRun = await this.repository.take(WORKER, rid);
 
         if (!checkRun)
             throw new ConflictException("This check run isn't scheduled");
 
-        this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
+        this.emitUpdated([checkRun]);
 
         const config = await readCheckConfig(this.gitRepos, checkRun.workspaceRid, checkRun.commit);
-        const token = await this.identity.mintUserToken(checkRun.pushedBy!, 'check');
+        const token  = await this.identity.mintUserToken(checkRun.pushedBy!, 'check');
 
         return { checkRun, steps: config.steps, token };
     }
 
-    public async reportStep(rid: CheckRun.Rid, index: number, report: Internal.CheckRun.Step.Request): Promise<CheckRun> {
+
+
+    public async reportStep(rid: CheckRun.Rid, index: number, report: CheckRun.StepReport): Promise<CheckRun> {
         const current = await this.repository.get(WORKER, rid);
 
         if (current?.status !== 'running')
@@ -147,83 +187,85 @@ export class CIService {
 
         const updated = await this.repository.reportStep(WORKER, rid, position, {
             ...current.steps[position],
-            status:     report.status,
-            exitCode:   report.exitCode,
-            startedAt:  report.startedAt,
-            finishedAt: report.finishedAt,
-            log:        getLogTail(report.log),
+            ...report,
+            log: getLogTail(report.log),
         });
 
         if (!updated)
             throw new ConflictException("This check run isn't running");
 
-        this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(updated));
+        this.emitUpdated([updated]);
 
         return updated;
     }
 
-    public async finish(rid: CheckRun.Rid, outcome: Internal.CheckRun.Finish.Request): Promise<CheckRun> {
+
+
+    public async finish(rid: CheckRun.Rid, outcome: CheckRun.Outcome): Promise<CheckRun> {
         const current = await this.repository.get(WORKER, rid);
 
         if (current?.status !== 'running')
             throw new ConflictException("This check run isn't running");
 
         const steps = CheckRun.Step.skipUnfinished(current.steps);
-        const last = steps.length - 1;
-        let status = outcome.status;
+        const last  = steps.length - 1;
+
+        let status                           = outcome.status;
         let failure: CheckRun.Failure | null = null;
-        let published = false;
+        let published                        = false;
 
         if (outcome.status === 'failed')
             failure = outcome.failure;
 
+        // A passing run's last step is publishing its recipes.
         if (outcome.status === 'succeeded') {
             const startedAt = new Date();
+            let log: string;
 
             try {
                 const recipes = await this.publisher.publish(current, outcome.manifest);
 
                 published = true;
-                steps[last] = {
-                    ...steps[last],
-                    status:     'succeeded',
-                    startedAt,
-                    finishedAt: new Date(),
-                    log:        `Published ${recipes.length} recipe(s)`,
-                };
+                log       = `Published ${recipes.length} recipe(s)`;
             }
             catch (error) {
-                const message = getErrorMessage(error);
-
-                status = 'failed';
-                failure = { step: CheckRun.PUBLISH_STEP, message };
-                steps[last] = {
-                    ...steps[last],
-                    status:     'failed',
-                    startedAt,
-                    finishedAt: new Date(),
-                    log:        message,
-                };
+                log     = getErrorMessage(error);
+                status  = 'failed';
+                failure = { step: CheckRun.PUBLISH_STEP, message: log };
             }
+
+            steps[last] = {
+                ...steps[last],
+                status,
+                startedAt,
+                finishedAt: new Date(),
+                log,
+            };
         }
 
         // Also schedules the workspace's next waiting run, if any.
-        const finished = await this.repository.finish(WORKER, rid, { status, steps, failure, published });
+        const finished = await this.repository.finish(WORKER, rid, {
+            status,
+            steps,
+            failure,
+            published,
+        });
 
         if (!finished)
             throw new ConflictException("This check run isn't running");
 
-        this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(finished.run));
+        this.emitUpdated([finished.run]);
 
         if (finished.scheduled) {
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(finished.scheduled));
+            this.emitUpdated([finished.scheduled]);
             await this.runCheckQueue.relay();
         }
 
         return finished.run;
     }
 
-    /** Fails runs whose worker went silent, scheduling each workspace's next. */
+
+
     @Sweep(CI.Sweep.CheckRuns.Definition)
     public async sweep(): Promise<CI.Sweep.CheckRuns.Result> {
         const { failed, scheduled } = await this.repository.failSilent(SWEEP, SILENT_MINUTES, {
@@ -231,15 +273,19 @@ export class CIService {
             message: `The worker stopped reporting for ${SILENT_MINUTES} minutes`,
         });
 
-        for (const checkRun of failed)
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
-
-        for (const checkRun of scheduled)
-            this.realtime.emitEvent(CodeWorkspace.Event.checkRunUpdated(checkRun));
+        this.emitUpdated(failed);
+        this.emitUpdated(scheduled);
 
         if (scheduled.length > 0)
             await this.runCheckQueue.relay();
 
         return { failed: failed.length, scheduled: scheduled.length };
+    }
+
+
+
+    private emitUpdated(checkRuns: Iterable<CheckRun>): void {
+        for (const checkRun of checkRuns)
+            this.realtime.emitEvent(Event.checkRunUpdated(checkRun));
     }
 }

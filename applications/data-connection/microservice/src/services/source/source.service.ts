@@ -1,14 +1,19 @@
 import { ForbiddenException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
-import { DataConnection, Keychain, Library, type Platform } from '@quarry/shared/domain';
+import { DataConnection, type Gatekeeper, Keychain, Library, type Platform } from '@quarry/shared/domain';
 import type { SourceDefinition } from '@quarry/integrations/core/definition';
 import { findDefinition, SOURCE_DEFINITIONS_WIRE } from '@quarry/integrations/definitions';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { ConnectorService } from '../connector/connector.service';
 import { SourceRepository } from './source.repository';
+
+import API     = DataConnection.API;
+import ACCOUNT = DataConnection.ACCOUNT;
+import Source  = DataConnection.Source;
+
+const DATA_CONNECTION = Principal.SELF('data-connection');
 
 /**
  * Sources: create, get, open, list. A running sync job gets a source's credential decrypted, read from Keychain as
@@ -20,13 +25,12 @@ export class SourceService {
     constructor(
         private readonly gatekeeper:   GatekeeperService,
         private readonly keychain:     KeychainService,
-        private readonly connectors:   ConnectorService,
         private readonly library:      LibraryService,
         private readonly repository:   SourceRepository,
     ) {}
 
     /** Every source type, with its config forms as JSON Schema. */
-    definitions(): Record<DataConnection.Source.DefinitionId, DataConnection.Source.Definition> {
+    definitions(): Record<Source.DefinitionId, Source.Definition> {
         return SOURCE_DEFINITIONS_WIRE;
     }
 
@@ -34,10 +38,10 @@ export class SourceService {
      * The config is validated against its definition's zod Config here — the
      * shared request only knows it's a record. The credential must be of the
      * definition's template and usable by the creator (read, checked by
-     * Keychain). Write on the parent is asserted first: its workspace is created before its row, as Data Connection's
-     * account, in its project's hidden folder.
+     * Keychain). Write on the parent is asserted (RLS checks it too, on the row): before Data Connection's account
+     * is granted anything on it.
      */
-    async create(principal: Principal, request: DataConnection.API.Source.Create.Request): Promise<DataConnection.Source> {
+    async create(principal: Principal, request: API.Source.Create.Request): Promise<Source> {
         const definition = findDefinition(request.definitionId);
 
         if (!definition)
@@ -51,11 +55,8 @@ export class SourceService {
         await this.assertConfig(principal, definition, request);
         await this.gatekeeper.assert(principal, 'write', request.parentRid);
 
-        const rid          = DataConnection.Source.createRid();
-        const workspaceRid = await this.connectors.createWorkspace(principal, rid, definition.id, request.parentRid);
-
         const source = await this.repository.create(principal, {
-            rid,
+            rid:           Source.createRid(),
             name:          request.name,
             description:   request.description,
             parentRid:     request.parentRid,
@@ -63,20 +64,41 @@ export class SourceService {
             config:        config.data,
             credentialRid: request.credentialRid,
             outputFolderRid: request.outputFolderRid,
-            workspaceRid,
         });
 
-        await this.connectors.grantSource(source);
+        // Data Connection's account reads its credential for its probes and jobs. The service grants it: the source's
+        // creator may not manage its credential.
+        const grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[] = [{
+            resourceRid: source.rid,
+            subject:     ACCOUNT.GrantSubject,
+            role:        'editor',
+        }];
+
+        if (source.credentialRid) {
+            grants.push({
+                resourceRid: source.credentialRid,
+                subject:     ACCOUNT.GrantSubject,
+                role:        'viewer',
+            });
+        }
+
+        await this.gatekeeper.grantMany(DATA_CONNECTION, grants);
 
         return source;
     }
 
-    async get(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.Source> {
-        return this.require(principal, rid);
+    /** The live source the principal can discover (RLS), or 404. */
+    async get(principal: Principal, rid: Source.Rid): Promise<Source> {
+        const source = await this.repository.get(principal, rid);
+
+        if (!source)
+            throw new NotFoundException('Not found');
+
+        return source;
     }
 
     /** An app opening the source's page — the open recorded with the read (audit). Only users open pages. */
-    async open(principal: Principal, rid: DataConnection.Source.Rid, application: Platform.Application.Id): Promise<DataConnection.Source> {
+    async open(principal: Principal, rid: Source.Rid, application: Platform.Application.Id): Promise<Source> {
         if (principal.type !== 'user')
             throw new ForbiddenException('Only users open pages');
 
@@ -89,23 +111,13 @@ export class SourceService {
     }
 
     /** Sources the principal can discover (RLS). */
-    async list(principal: Principal): Promise<DataConnection.Source[]> {
+    async list(principal: Principal): Promise<Source[]> {
         return this.repository.list(principal);
     }
 
     /** The source's credential, encrypted — asserts the principal may use it (read). */
-    async credentialOf(principal: Principal, source: DataConnection.Source): Promise<Keychain.Credential.Encrypted | null> {
+    async getCredential(principal: Principal, source: Source): Promise<Keychain.Credential.Encrypted | null> {
         return source.credentialRid ? this.keychain.getEncryptedBlob(principal, source.credentialRid) : null;
-    }
-
-    /** The live source the principal can discover (RLS), or 404. */
-    async require(principal: Principal, rid: DataConnection.Source.Rid): Promise<DataConnection.Source> {
-        const source = await this.repository.get(principal, rid);
-
-        if (!source)
-            throw new NotFoundException('Not found');
-
-        return source;
     }
 
 
@@ -115,7 +127,7 @@ export class SourceService {
     private async assertConfig(
         principal:  Principal,
         definition: SourceDefinition,
-        request:    DataConnection.API.Source.Create.Request,
+        request:    API.Source.Create.Request,
     ): Promise<void> {
 
         const { credentialRid, outputFolderRid } = request;

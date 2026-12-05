@@ -26,7 +26,7 @@ export interface TableFamily {
     readonly prefix:      TabularDB.TablePrefix;
 }
 
-export type JobConnection = Omit<Holocron.API.Generation.Open.Response, 'lease'>;
+export type JobConnection = Omit<Holocron.Generation.Open.Response, 'lease'>;
 
 // One type's share of an action: its family, its live generation, the column holding its primary key, its edits.
 export interface FamilyEdits {

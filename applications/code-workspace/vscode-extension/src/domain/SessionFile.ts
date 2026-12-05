@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { CodeWorkspace } from '@quarry/shared/domain'
 
 /**
- * What the session's setup (docker/code-workspace-ide/bin/quarry-session-setup)
+ * What the session's setup (images/code-workspace-ide/bin/quarry-session-setup)
  * hands the extension on every open: the session's token, its workspace, and where Quarry is.
  */
 export namespace SessionFile {

@@ -14,8 +14,8 @@ import { CodeWorkspaceHarness, MAIN, QUARRY_CI, commitFiles, createWorkspace, ty
 
 import CI = CodeWorkspace.CI;
 import CheckRun = CI.Check.Run;
-import StepReport = CI.API.Internal.CheckRun.Step.Request;
-import Outcome = CI.API.Internal.CheckRun.Finish.Request;
+import StepReport = CI.Check.Run.StepReport;
+import Outcome = CI.Check.Run.Outcome;
 
 const FEATURE = Foundations.Branch.parse('feature');
 
@@ -115,7 +115,7 @@ describe('check runs, running', () => {
     async function startedRun(): Promise<{ workspace: TestWorkspace; run: CheckRun }> {
         const workspace = await scheduledWorkspace();
 
-        await checks.start(workspace.run.rid);
+        await checks.take(workspace.run.rid);
 
         return { workspace, run: await getRun(workspace.run.rid) };
     }
@@ -147,7 +147,7 @@ describe('check runs, running', () => {
             expect(waiting.status).toBe('waiting');
             expect(await getSent()).toEqual([workspace.run.rid]);
 
-            await checks.start(workspace.run.rid);
+            await checks.take(workspace.run.rid);
             expect((await getRun(waiting.rid)).status).toBe('waiting');                  // running counts too
 
             await checks.finish(workspace.run.rid, Outcome.parse({ status: 'failed', failure: { step: 'Tests', message: 'pytest failed' } }));
@@ -235,7 +235,7 @@ describe('check runs, running', () => {
         it('starts a scheduled run once — its steps, a token, its message acked', async () => {
             const workspace = await scheduledWorkspace();
 
-            const started = await checks.start(workspace.run.rid);
+            const started = await checks.take(workspace.run.rid);
 
             expect(started.steps.map((step) => step.name)).toEqual(['Tests', 'Publish transforms']);
             expect(started.token.split('.')).toHaveLength(3);                            // a JWT
@@ -243,7 +243,7 @@ describe('check runs, running', () => {
             expect(started.checkRun.startedAt).not.toBeNull();
             expect(await getOutbox()).toEqual([]);
 
-            await expect(checks.start(workspace.run.rid)).rejects.toBeInstanceOf(ConflictException);
+            await expect(checks.take(workspace.run.rid)).rejects.toBeInstanceOf(ConflictException);
         });
 
         it("refuses to start a run that isn't scheduled (waiting for its workspace)", async () => {
@@ -251,7 +251,7 @@ describe('check runs, running', () => {
             const waiting = await pushBranch(workspace, FEATURE);
 
             expect(waiting.status).toBe('waiting');
-            await expect(checks.start(waiting.rid)).rejects.toBeInstanceOf(ConflictException);
+            await expect(checks.take(waiting.rid)).rejects.toBeInstanceOf(ConflictException);
         });
 
         it('records a step starting and ending, at its place after Parse', async () => {

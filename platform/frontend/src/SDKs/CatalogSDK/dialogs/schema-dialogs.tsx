@@ -16,7 +16,7 @@ import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { CatalogSDK } from '../sdk'
 
-const Schema = Catalog.ColumnSchema.Schema
+const Schema = Catalog.TabularSchema.Schema
 
 /** What a CSV column can be read as. */
 const TYPES = ['string', 'integer', 'long', 'double', 'boolean', 'date', 'timestamp'] as const
@@ -48,7 +48,7 @@ function EditSchemaDialog({ datasetRid, dialog }: Props) {
     const current = viewRequest.data?.view.schema ?? undefined
 
     // Filled from the dataset's schema once it's read; the dialog stays the same template meanwhile.
-    const form = useForm<Catalog.ColumnSchema>({
+    const form = useForm<Catalog.TabularSchema>({
         resolver: zodResolver(Schema),
         values:   current,
     })
@@ -81,7 +81,7 @@ function EditSchemaDialog({ datasetRid, dialog }: Props) {
         }
     }
 
-    async function save(schema: Catalog.ColumnSchema) {
+    async function save(schema: Catalog.TabularSchema) {
         try {
             const { sequence } = await CatalogSDK.actions.dataset.setSchema(datasetRid, schema)
 

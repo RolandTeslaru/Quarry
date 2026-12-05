@@ -8,12 +8,13 @@ import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { Catalog, CodeWorkspace, Dataset, type Durable, Forge, Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
-import { CatalogHelper } from '@quarry/shared/server/runtime/catalog-helper';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { CatalogService } from '@quarry/catalog-microservice';
+import { TransactionService } from '@quarry/catalog-microservice/services/transaction/transaction.service';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ForgeService } from '@quarry/forge-microservice/services/forge/forge.service';
@@ -64,6 +65,9 @@ export class ForgeHarness {
     public readonly durableQueues: DurableQueues;
     /** Catalog, as Forge calls it. */
     public readonly catalog: CatalogService;
+
+    /** Catalog's transactions, as a job's runner writes its outputs: in-process, as the job's principal. */
+    public readonly transactions: TransactionService;
     public readonly library: LibraryService;
 
     /** The ForgeAgents' queue, to see what was pushed. */
@@ -79,6 +83,7 @@ export class ForgeHarness {
         this.staleness = app.get(StalenessService);
         this.durableQueues = app.get(DurableQueues);
         this.catalog = app.get(CatalogService);
+        this.transactions = app.get(TransactionService);
         this.library = app.get(LibraryService);
     }
 
@@ -141,7 +146,7 @@ export class ForgeHarness {
             values (${projectRid}, 'project', ${`Test ${randomUUID()}`}, ${principal.userRid})`.execute(this.owner);
 
         for (const name of names) {
-            const dataset = await this.catalog.createDataset(principal, { parentRid: projectRid, name, description: null });
+            const dataset = await this.catalog.datasets.create(principal, { parentRid: projectRid, name, description: null });
 
             datasets[name] = dataset.rid;
 
@@ -166,7 +171,7 @@ export class ForgeHarness {
         code:        RecipeCode = MADE_UP_CODE,
     ): Promise<Record<string, Forge.Recipe>> {
         const recipes = await this.recipes.publish(principal, producerRid, branch, shapes.map((shape) => ({
-            runtimeConfig: Forge.Runtime.Config.parse({
+            runtimeConfig: Forge.Runtime.Config.Schema.parse({
                 type:          'code-workspace',
                 workspaceRid:  code.workspaceRid,
                 commit:        code.commit,
@@ -208,19 +213,19 @@ export class ForgeHarness {
     }
 
     /**
-     * Plays a ForgeAgent and its runtime for one job: claim; open the job's datasets with its token; commit them if
-     * it succeeded, abort them if not; then finish with that outcome. Returns the job as claimed.
+     * Plays a job's runner: claim; open the job's datasets as its principal; commit them if it succeeded, abort them
+     * if not; then finish with that outcome. Returns the job as claimed.
      */
     public async run(job: Forge.Job, status: 'succeeded' | 'failed' = 'succeeded'): Promise<Forge.Job> {
         const { job: claimed, recipe, token } = (await this.forge.claimJob(job.rid, job.attempt))!;
-        const catalog = new CatalogHelper(this.getRuntimeApi(token));
-
-        await catalog.openTransactions(recipe);
+        const principal = await this.getRuntimePrincipal(token);
+        const opened    = await this.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
+        const byDataset = Object.fromEntries(opened.map((transaction) => [transaction.datasetRid, transaction.rid]));
 
         if (status === 'succeeded')
-            await catalog.commitTransactions();
+            await this.transactions.commitMany(principal, byDataset);
         else
-            await catalog.abortTransactions();
+            await this.transactions.abortMany(principal, byDataset);
 
         await this.forge.finishJob(job.rid, {
             attempt: job.attempt,
@@ -257,9 +262,9 @@ export class ForgeHarness {
         return Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job.status]));
     }
 
-    /** As a job's runtime: its own token (from the claim, scoped to its resources), to the server. */
-    public getRuntimeApi(token: string, baseURL = requireEnv('QUARRY_SERVER_URL')): AxiosInstance {
-        return axios.create({ baseURL, headers: { authorization: `Bearer ${token}` } });
+    /** As a job's runner acts: its own token (from the claim, scoped to its resources), verified. */
+    public getRuntimePrincipal(token: string): Promise<Principal.User> {
+        return this.get(IdentityService).verifyUserToken(token);
     }
 
     /** Gives a member a role on a resource (and everything under it), as `granter` — granting is the main server's; the owner writes it here. */

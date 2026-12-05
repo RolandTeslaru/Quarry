@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { Dataset } from "../Dataset/Dataset"
-import { ColumnSchema } from "./ColumnSchema"
+import { TabularSchema } from "./TabularSchema"
 
 /** Short-lived signed URLs into a dataset's storage: whoever holds one reads or writes straight to the bucket, without credentials. */
 export namespace SignedUrl {
@@ -15,7 +15,7 @@ export namespace SignedUrl {
 
         export const Schema = z.object({
             sequence: Dataset.Sequence,
-            schema:   ColumnSchema.Schema.nullable(),
+            schema:   TabularSchema.Schema.nullable(),
             files:    File.array(),
         })
     }

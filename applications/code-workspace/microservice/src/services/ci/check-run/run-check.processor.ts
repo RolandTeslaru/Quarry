@@ -9,7 +9,6 @@ import { Env } from '../../../domain/env';
 import { CodeWorkspaceService } from '../../../code-workspace.service';
 
 import CI = CodeWorkspace.CI;
-import Internal = CI.API.Internal;
 import CheckRun = CodeWorkspace.CI.Check.Run;
 
 /** Who keeps check runs' jobs. */
@@ -101,10 +100,10 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
 
 
-    private async takeCheckRun(rid: CheckRun.Rid): Promise<Internal.CheckRun.Start.Response | null> {
+    private async takeCheckRun(rid: CheckRun.Rid): Promise<CI.Check.Taken | null> {
 
         try {
-            const run = await this.codeWorkspaces.ci.start(rid);
+            const run = await this.codeWorkspaces.ci.take(rid);
 
             this.log.info(`Running ${rid}: ${run.checkRun.branch} at ${run.checkRun.commit.slice(0, 7)}`, {
                 workspace: run.checkRun.workspaceRid,
@@ -125,7 +124,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
 
 
-    private async createCheckJob(run: Internal.CheckRun.Start.Response): Promise<CI.Check.Job> {
+    private async createCheckJob(run: CI.Check.Taken): Promise<CI.Check.Job> {
 
         const { checkRun, steps } = run;
 
@@ -142,7 +141,7 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
 
     // quarry-check-setup, as the pusher: git at the run's commit, and the venv the steps run in.
-    private async checkOutCommit(job: CI.Check.Job, run: Internal.CheckRun.Start.Response): Promise<void> {
+    private async checkOutCommit(job: CI.Check.Job, run: CI.Check.Taken): Promise<void> {
 
         const { checkRun, token } = run;
 
@@ -245,17 +244,17 @@ export class RunCheckProcessor extends JobProcessor<typeof CI.Queue.RunCheck.Def
 
 
 
-    private async report(rid: CheckRun.Rid, index: number, step: Internal.CheckRun.Step.Input): Promise<void> {
-        await this.toCI(() => this.codeWorkspaces.ci.reportStep(rid, index, Internal.CheckRun.Step.Request.parse(step)));
+    private async report(rid: CheckRun.Rid, index: number, step: CI.Check.Run.StepReportInput): Promise<void> {
+        await this.toCI(() => this.codeWorkspaces.ci.reportStep(rid, index, CI.Check.Run.StepReport.parse(step)));
     }
 
 
 
     // Canceled meanwhile: `skipped`.
-    private async finish(rid: CheckRun.Rid, outcome: Internal.CheckRun.Finish.Input): Promise<CI.Queue.RunCheck.Result['status']> {
+    private async finish(rid: CheckRun.Rid, outcome: CI.Check.Run.OutcomeInput): Promise<CI.Queue.RunCheck.Result['status']> {
 
         try {
-            await this.toCI(() => this.codeWorkspaces.ci.finish(rid, Internal.CheckRun.Finish.Request.parse(outcome)));
+            await this.toCI(() => this.codeWorkspaces.ci.finish(rid, CI.Check.Run.Outcome.parse(outcome)));
         }
         catch (error) {
             if (!(error instanceof Canceled))

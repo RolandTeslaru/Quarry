@@ -9,11 +9,11 @@ import { ForgeService, RunJobModule, type PublishedRecipe } from '@quarry/forge-
 import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice/code-workspace.module';
 import { CodeWorkspaceHarness, MAIN, createWorkspace } from '../support/code-workspace-fixtures';
 
-// Forge reads where a job's pod reaches the server when it loads: the test server's port, fixed and set first.
+// Code Workspaces reads where a job's pod clones from when it loads: the test server's port, fixed and set first.
 const { SERVER_PORT } = vi.hoisted(() => {
     const SERVER_PORT = 4799;
 
-    process.env.FORGE_JOB_SERVER_URL = `http://host.docker.internal:${SERVER_PORT}`;
+    process.env.CODE_WORKSPACE_SESSION_SERVER_URL = `http://host.docker.internal:${SERVER_PORT}`;
 
     return { SERVER_PORT };
 });
@@ -50,7 +50,7 @@ def ${name}(${parameters.join(', ')}):
 
 /**
  * A workspace whose commit defines the transforms the tests build: a diamond (A → B, C → D), F beside A,
- * R, which reads its input, and a chain W → X that reads real data. No dependencies, so its lock is this short.
+ * R, which copies its input, and a chain W → X that reads real data. No dependencies, so its lock is this short.
  */
 const WORKSPACE_FILES = {
     'pyproject.toml': `[project]
@@ -92,14 +92,12 @@ pipeline.add_transforms(A, B, C, D, F, R, W, X)
     'src/pkg/D.py': transformFile('D', ['b', 'c'], ['d']),
     'src/pkg/F.py': transformFile('F', ['raw'], ['f']),
     'src/pkg/R.py': transformFile('R', ['raw'], ['r'], [
-        'print(f"rows {raw.polars(lazy=True).select(pl.len()).collect().item()}")',
-        'r.write_table(pl.DataFrame({"n": [1]}))',
+        'r.write_table(raw.polars(lazy=True))',
     ]),
     'src/pkg/W.py': transformFile('W', ['raw'], ['w'], [
         'w.write_table(raw.polars(lazy=True).filter(pl.col("amount") > 10))',
     ]),
     'src/pkg/X.py': transformFile('X', ['w'], ['x'], [
-        'print(f"x read {w.polars().height} rows written by W")',
         'x.write_table(w.polars(lazy=True))',
     ]),
 };
@@ -113,8 +111,9 @@ interface RecipeShape {
 
 /**
  * End to end: Code Workspaces, Catalog and Forge on the harness's server, with RunJobProcessor taking jobs from Redis
- * and running each in a Kubes job — its pod clones through that server, and reads and writes through it. Nothing
- * played by the test. What the server logs is collected, the runtimes' log lines with it.
+ * and handing each Kubes job to Code Workspaces' runner — its pod clones through that server, reads and writes
+ * storage by signed URLs, asking the runner for each part's. Nothing played by the test. What the server logs is
+ * collected.
  */
 describe('builds run in Kubes jobs', () => {
 
@@ -160,7 +159,7 @@ describe('builds run in Kubes jobs', () => {
                 outputs[name] = datasets[name];
 
             recipes.push({
-                runtimeConfig:     Forge.Runtime.Config.parse({ type: 'code-workspace', ...code, transform: `pkg.${shape.name}.${shape.name}`, inputMapping: inputs, outputMapping: outputs }),
+                runtimeConfig:     Forge.Runtime.Config.Schema.parse({ type: 'code-workspace', ...code, transform: `pkg.${shape.name}.${shape.name}`, inputMapping: inputs, outputMapping: outputs }),
                 inputs:  Object.fromEntries(Object.values(inputs).map((datasetRid) => [datasetRid, { kind: 'dataset' as const, gatekeeperAction: 'read' as const }])),
                 outputs: Object.fromEntries(Object.values(outputs).map((datasetRid) => [datasetRid, { kind: 'dataset' as const, transaction: { type: 'snapshot' as const } }])),
                 compute:           { cpuCores: 1, memoryGb: 4 },
@@ -214,10 +213,12 @@ describe('builds run in Kubes jobs', () => {
         expect(job.status).toBe('succeeded');
         expect(job.startedAt).not.toBeNull();
         expect(log).toContain(`Picked up ${job.rid}`);
-        expect(log).toContain('Ran pkg.A.A');                  // cloned, installed, found and called at the commit
+
+        // Cloned, installed, found and called at the commit; its one row uploaded and committed.
+        expect(await harness.view(user, datasets.a)).toMatchObject({ sequence: 1, rowCount: 1 });
     });
 
-    it('reads its input from storage, through read passes', async () => {
+    it('reads its input from storage, by signed URLs', async () => {
         const { datasets } = await harness.createDatasets(user, ['raw', 'r'], []);
 
         await Catalog.API.Dataset.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
@@ -228,7 +229,7 @@ describe('builds run in Kubes jobs', () => {
         const done = await finished(build.rid);
 
         expect(done.build.status).toBe('succeeded');
-        expect(log).toContain('rows 3');
+        expect(await harness.view(user, datasets.r)).toMatchObject({ sequence: 1, rowCount: 3 });
     });
 
     it("writes its outputs as new versions, which the next job in the build reads", async () => {
@@ -245,8 +246,8 @@ describe('builds run in Kubes jobs', () => {
         const done = await finished(build.rid);
 
         expect(done.build.status).toBe('succeeded');
-        expect(log).toContain('x read 2 rows written by W');            // W kept amount > 10: 2 of 3
 
+        // W kept amount > 10: 2 of 3; X read them.
         const w = await harness.view(user, datasets.w);
         const x = await harness.view(user, datasets.x);
 
@@ -265,8 +266,8 @@ describe('builds run in Kubes jobs', () => {
         const [job] = Object.values(done.jobs);
 
         expect(done.build.status).toBe('failed');
-        expect(job.failure?.message).toBe('Run the transform failed with exit code 1');
-        expect(log).toContain('No transform named pkg.E.E at this commit');
+        expect(job.failure?.message).toMatch(/^pkg\.E\.E exited with 1:\n/);
+        expect(job.failure?.message).toContain('No transform named pkg.E.E at this commit');      // the end of its stderr
     });
 
     it('runs a diamond in dependency order', async () => {
@@ -318,7 +319,7 @@ describe('builds run in Kubes jobs', () => {
             expect(after.status).toBe('succeeded');
         }
 
-        // A canceled job's runtime was killed before it committed: what it opened was aborted, or lapses.
+        // A canceled job's transform was stopped before it committed: what it opened was aborted, or lapses.
         for (const job of Object.values(jobs))
             if (job.status === 'canceled')
                 expect(await harness.getJobTransactionStatuses(job.rid)).not.toContain('committed');

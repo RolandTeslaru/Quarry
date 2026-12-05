@@ -13,6 +13,12 @@ export namespace Sync {
     export const Rid = Foundations.Rid.generateSchema("data-connection", "sync")
     export const createRid = () => Foundations.Rid.create("data-connection", "sync")
 
+    // Its file's module in its source's connector, named after its RID, not its name: two names can't collide, and a
+    // rename moves nothing. A module name takes letters, digits and `_` only: ri.data-connection.main.sync.01a2…-7c3d
+    // → ri_data_connection_main_sync_01a2…_7c3d
+    export const getSafeRid = (rid: Rid): string =>
+        rid.replaceAll(/[.-]/g, "_")
+
     /**
      * What to copy — defined by the source's integration (its sync Config in
      * @quarry/integrations), usually a union on `kind`: for Postgres
