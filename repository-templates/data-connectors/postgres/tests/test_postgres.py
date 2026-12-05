@@ -3,7 +3,7 @@ import pyarrow as pa
 from quarry.data_connection import RevealedSource
 from quarry.foundations import RevealedCredential
 
-from connector.postgres import get_decimal, get_query, get_uri
+from connector.postgres import Bound, get_decimal, get_incremental_query, get_query, get_relation, get_uri
 
 
 def source(**values) -> RevealedSource:
@@ -53,3 +53,34 @@ def test_an_unconstrained_or_too_wide_numeric_is_text():
 
     assert get_decimal(numeric(-1)) == pa.string()
     assert get_decimal(numeric(too_wide)) == pa.string()
+
+
+
+ORDERS = {"kind": "table", "schema": "public", "table": "orders", "incrementalColumn": "updated_at"}
+BOUND  = Bound(value="2026-11-02 14:30:00+00", type="timestamp with time zone")
+
+
+def test_an_incremental_first_run_reads_up_to_the_bound():
+    query, parameters = get_incremental_query(ORDERS, None, BOUND)
+
+    assert query == 'SELECT * FROM "public"."orders" WHERE "updated_at" <= $1::timestamp with time zone'
+    assert parameters == ["2026-11-02 14:30:00+00"]
+
+
+def test_an_incremental_run_reads_from_its_cursor_inclusive_up_to_the_bound():
+    query, parameters = get_incremental_query(ORDERS, "2026-11-01 09:00:00+00", BOUND)
+
+    assert query == (
+        'SELECT * FROM "public"."orders" '
+        'WHERE "updated_at" >= $1::timestamp with time zone AND "updated_at" <= $2::timestamp with time zone'
+    )
+    assert parameters == ["2026-11-01 09:00:00+00", "2026-11-02 14:30:00+00"]
+
+
+def test_an_incremental_query_sync_filters_its_result():
+    config = {"kind": "query", "sql": "SELECT * FROM orders WHERE region = 1", "incrementalColumn": "updated_at"}
+
+    assert get_relation(config) == "(SELECT * FROM orders WHERE region = 1) AS q"
+    assert get_incremental_query(config, None, BOUND)[0].startswith(
+        'SELECT * FROM (SELECT * FROM orders WHERE region = 1) AS q WHERE "updated_at" <= $1',
+    )

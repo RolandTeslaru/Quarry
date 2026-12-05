@@ -7,7 +7,7 @@ from pymysql.constants import FIELD_TYPE, FLAG
 from quarry.data_connection import RevealedSource
 from quarry.foundations import RevealedCredential
 
-from connector.mysql import get_connection_args, get_query, get_type, to_plain
+from connector.mysql import Bound, get_connection_args, get_incremental_query, get_query, get_relation, get_type, to_plain
 
 
 def source(**values) -> RevealedSource:
@@ -122,3 +122,31 @@ def test_a_timestamp_is_utc():
 
     assert timestamps.type == pa.timestamp("us", tz="UTC")
     assert timestamps[0].value == 1709212455000000
+
+
+
+ORDERS = {"kind": "table", "schema": "shop", "table": "orders", "incrementalColumn": "updated_at"}
+BOUND  = Bound(value="2026-11-02 14:30:00.000000")
+
+
+def test_an_incremental_first_run_reads_up_to_the_bound():
+    query, parameters = get_incremental_query(ORDERS, None, BOUND)
+
+    assert query == "SELECT * FROM `shop`.`orders` WHERE `updated_at` <= %s"
+    assert parameters == ["2026-11-02 14:30:00.000000"]
+
+
+def test_an_incremental_run_reads_from_its_cursor_inclusive_up_to_the_bound():
+    query, parameters = get_incremental_query(ORDERS, "2026-11-01 09:00:00.000000", BOUND)
+
+    assert query == "SELECT * FROM `shop`.`orders` WHERE `updated_at` >= %s AND `updated_at` <= %s"
+    assert parameters == ["2026-11-01 09:00:00.000000", "2026-11-02 14:30:00.000000"]
+
+
+def test_an_incremental_query_sync_filters_its_result_with_its_percent_signs_escaped():
+    config = {"kind": "query", "sql": "SELECT * FROM orders WHERE code LIKE 'A%'", "incrementalColumn": "updated_at"}
+
+    assert get_relation(config) == "(SELECT * FROM orders WHERE code LIKE 'A%') AS q"
+    assert get_incremental_query(config, None, BOUND)[0] == (
+        "SELECT * FROM (SELECT * FROM orders WHERE code LIKE 'A%%') AS q WHERE `updated_at` <= %s"
+    )

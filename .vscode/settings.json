@@ -1,0 +1,6 @@
+{
+    // quarry.* for the editor in repository-templates/: jobs and IDE sessions get it from their image instead.
+    "python.analysis.extraPaths": [
+        "libraries/quarry-python/src"
+    ]
+}

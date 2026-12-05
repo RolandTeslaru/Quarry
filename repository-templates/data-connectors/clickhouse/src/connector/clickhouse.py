@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Iterable, Iterator
 
 import clickhouse_connect
@@ -73,9 +74,44 @@ LIST_TABLES = """
 
 
 
-def read(source: RevealedSource, config: dict[str, Any]) -> pa.RecordBatchReader:
-    """What a sync's config copies, as plain types: one batch in memory at a time, however big the table."""
-    return stream(source, get_query(config))
+@dataclass(frozen=True)
+class Bound:
+    """How far an incremental sync's column goes now: its highest value as text (None: no rows yet), and its type,
+    which the query's parameters are typed with."""
+
+    value: str | None
+    type:  str
+
+
+
+def read(
+    source: RevealedSource,
+    config: dict[str, Any],
+    cursor: str | None = None,
+    bound:  Bound | None = None,
+) -> pa.RecordBatchReader:
+    """What a sync's config copies, as plain types: one batch in memory at a time, however big the table. With a bound,
+    an incremental sync's rows only: from the cursor (none: from the start) up to the bound."""
+    if bound is None:
+        return stream(source, get_query(config))
+
+    query, parameters = get_incremental_query(config, cursor, bound)
+
+    return stream(source, query, parameters)
+
+
+
+def get_bound(source: RevealedSource, config: dict[str, Any]) -> Bound:
+    """The incremental column's highest value now: what this run reads up to, and the cursor it reports. Taken first,
+    so rows written while the sync runs wait for the next run instead of being half-read. max() of no rows is the
+    type's default, not NULL: an empty relation is told by its count."""
+    highest = f"max({quote_identifier(config['incrementalColumn'])})"
+    query   = f"SELECT if(count() = 0, NULL, toString({highest})), toTypeName({highest}) FROM {get_relation(config)}"
+
+    with connect(source) as client:
+        value, type_name = client.query(query).result_rows[0]
+
+    return Bound(value=value, type=type_name)
 
 
 
@@ -139,6 +175,36 @@ def get_query(config: dict[str, Any]) -> str:
         return f"SELECT * FROM {get_table(config['schema'], config['table'])}"
 
     return config["sql"]
+
+
+
+# Inclusive below: rows at the last run's bound come again (duplicates, never gaps: a row inserted late with the same
+# value isn't lost). Bounded above by this run's bound. The parameters are typed as the column is.
+def get_incremental_query(config: dict[str, Any], cursor: str | None, bound: Bound) -> tuple[str, dict[str, Any]]:
+    relation = get_relation(config)
+    column   = quote_identifier(config["incrementalColumn"])
+
+    # No rows yet: nothing to read.
+    if bound.value is None:
+        return f"SELECT * FROM {relation} WHERE 0", {}
+
+    upper = f"{column} <= {{bound:{bound.type}}}"
+
+    if cursor is None:
+        return f"SELECT * FROM {relation} WHERE {upper}", {"bound": bound.value}
+
+    query = f"SELECT * FROM {relation} WHERE {column} >= {{cursor:{bound.type}}} AND {upper}"
+
+    return query, {"cursor": cursor, "bound": bound.value}
+
+
+
+# What a sync reads from: its table, or its query's result, so an incremental column can filter either.
+def get_relation(config: dict[str, Any]) -> str:
+    if config["kind"] == "table":
+        return get_table(config["schema"], config["table"])
+
+    return f"{get_subquery(config['sql'])} AS q"
 
 
 

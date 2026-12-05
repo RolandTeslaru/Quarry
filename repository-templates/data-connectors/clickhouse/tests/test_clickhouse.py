@@ -6,7 +6,15 @@ from quarry.data_connection import RevealedSource
 from quarry.foundations import RevealedCredential
 
 import connector.clickhouse as clickhouse
-from connector.clickhouse import get_column, get_plain_query, get_query, quote_identifier
+from connector.clickhouse import (
+    Bound,
+    get_column,
+    get_incremental_query,
+    get_plain_query,
+    get_query,
+    get_relation,
+    quote_identifier,
+)
 
 
 class FakeSetting:
@@ -124,3 +132,36 @@ def test_the_plain_query_reads_from_the_query_on_lines_of_its_own():
         "SELECT toString(source.`id`) AS `id`, source.`odd\\`col` AS `odd\\`col` "
         "FROM (\nSELECT * FROM t -- a comment\n) AS source"
     )
+
+
+
+ORDERS = {"kind": "table", "schema": "shop", "table": "orders", "incrementalColumn": "updated_at"}
+BOUND  = Bound(value="2026-11-02 14:30:00.000000", type="DateTime64(6, 'UTC')")
+
+
+def test_an_incremental_first_run_reads_up_to_the_bound_typed_as_the_column():
+    query, parameters = get_incremental_query(ORDERS, None, BOUND)
+
+    assert query == "SELECT * FROM `shop`.`orders` WHERE `updated_at` <= {bound:DateTime64(6, 'UTC')}"
+    assert parameters == {"bound": "2026-11-02 14:30:00.000000"}
+
+
+def test_an_incremental_run_reads_from_its_cursor_inclusive_up_to_the_bound():
+    query, parameters = get_incremental_query(ORDERS, "2026-11-01 09:00:00.000000", BOUND)
+
+    assert query == (
+        "SELECT * FROM `shop`.`orders` "
+        "WHERE `updated_at` >= {cursor:DateTime64(6, 'UTC')} AND `updated_at` <= {bound:DateTime64(6, 'UTC')}"
+    )
+    assert parameters == {"cursor": "2026-11-01 09:00:00.000000", "bound": "2026-11-02 14:30:00.000000"}
+
+
+def test_an_empty_relation_reads_nothing():
+    assert get_incremental_query(ORDERS, None, Bound(value=None, type="DateTime64(6)")) == (
+        "SELECT * FROM `shop`.`orders` WHERE 0",
+        {},
+    )
+
+
+def test_an_incremental_query_sync_filters_its_result():
+    assert get_relation({"kind": "query", "sql": "SELECT * FROM orders"}) == "(\nSELECT * FROM orders\n) AS q"
