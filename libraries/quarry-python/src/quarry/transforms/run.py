@@ -13,10 +13,12 @@ Its handoff is stdin's first line; stdin then carries the answers to its request
 It asks and announces on the file descriptor named by QUARRY_EVENTS_FD, one JSON
 line each, in Stdio's envelopes (Images.PythonTransforms.Stdout).
 
-Each output is written as Parquet files of about FILE_BYTES. Once one is
+A table output is written as Parquet files of about FILE_BYTES. Once one is
 complete, a thread asks for its write URL, PUTs it straight to storage, announces
-it (file-uploaded) and deletes it, while the transform writes the next. Exits 1,
-with the reason on stderr, if anything fails or an output isn't written.
+it (file-uploaded) and deletes it, while the transform writes the next. A raw
+file (write_file) is uploaded the same way, from its stream, before the call
+returns. Exits 1, with the reason on stderr, if anything fails or an output isn't
+written.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ import sys
 import threading
 import urllib.request
 from pathlib import Path
-from typing import TextIO
+from typing import BinaryIO, TextIO
 
 import pyarrow as pa
 import pyarrow.parquet as pq

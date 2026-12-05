@@ -22,6 +22,9 @@
             "@quarry/lineage-explorer-microservice": [
                 "../../applications/lineage-explorer/microservice/src/index.ts"
             ],
+            "@quarry/architecture-microservice": [
+                "../../applications/architecture/microservice/src/index.ts"
+            ],
             "@quarry/ontology-microservice": [
                 "../../applications/ontology/microservice/src/index.ts"
             ],

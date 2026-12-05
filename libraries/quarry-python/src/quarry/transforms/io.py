@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Callable, Iterator, Literal, overload
+from typing import Any, BinaryIO, Callable, Iterator, Literal, overload
 
 import duckdb
 import polars as pl

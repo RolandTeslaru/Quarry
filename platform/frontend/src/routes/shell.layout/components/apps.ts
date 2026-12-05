@@ -1,6 +1,7 @@
 import type { ToOptions } from '@tanstack/react-router'
 import type { Library } from '@quarry/shared/domain'
 import type { App } from '@/AppKit'
+import { architectureApp } from '@/apps/architecture/definition'
 import { codeWorkspacesApp } from '@/apps/code-workspaces/definition'
 import { dataConnectionApp } from '@/apps/data-connection/definition'
 import { datasetsApp } from '@/apps/datasets/definition'
@@ -28,6 +29,7 @@ export const APPS: App.Definition[] = [
     ontologyStudioApp,
     keychainApp,
     directoryApp,
+    architectureApp,
     // Test apps for the shell and AppKit; no backend.
     layoutDemoApp,
     minimalDemoApp,
