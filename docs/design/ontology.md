@@ -224,14 +224,21 @@ Types are resources, so their roles come from Gatekeeper like any resource's:
 
 A link type adds a side name to both object types (`operative.loadout`), so with only `read` someone can add names to a type they can't edit. Foundry's older model required edit rights on both object types. This spec starts with `read`, as an open question (§10).
 
-### Trash
+### Trash: deprecated, not disabled
 
-Trash follows lineage.md §7: trashing never blocks, and things that depend on the trashed resource break at trash time.
+_Decided 2026-12-05, not built._ Object types, link types and action types keep working while they're in the trash, whether trashed themselves or under a trashed folder. Trash marks them deprecated; only purge removes them ([purge.md](purge.md)). Trashing never blocks.
 
-- A trashed backing dataset makes its object type's mappings `missing-column`.
-- A trashed object type makes the link types using it unreadable for the API, the same way a trashed resource reads as absent.
+An example. Ana trashes the folder `Intel`, holding the object type `Entity`, the link type `Owns`, the action type `closeTicket`, and the dataset `entities` that backs `Entity`.
 
-Purge isn't built. The foreign keys from `ontology.object_type` and `ontology.link_type` `RESTRICT` deletes, so when Library's purge comes, Ontology is one more service in its ordered list.
+- **Still works:** querying `Entity` objects, following `Owns`, and running `closeTicket`, which writes `Entity`. Their generation tables and lookup indexes are untouched.
+- **Hidden:** they leave the Library explorer and Ontology Studio's lists, and show in the trash. Where a live type refers to one (a link type to a trashed object type), Ontology Studio marks it "Deprecated (in trash)".
+- **Its data freezes:** `entities` is trashed too, and a trashed dataset reads as absent, so Holocron can't index it again. `Entity` keeps serving its last generation, unchanged. Its mappings read `missing-column` (§6).
+- **Restore** is instant: nothing was torn down.
+- **Purge** removes them for good: `Entity`'s handler drops its generation tables and loader logins, `Owns`' deletes its row and re-syncs its object types' lookup indexes, `closeTicket`'s deletes its row.
+
+This is an exception to the platform's rule that trashed reads as absent (`@Transactional` answers 404 for a trashed RID, repositories filter with `isLive`). Ontology's reads of its own types accept trashed ones: `@AllowTrashed()` on their RID parameters, and no `isLive` filter where they serve data. Library's listings and Ontology Studio's lists still hide them. Projections of the ontology, such as a graph database, therefore see no change at trash or restore: only purge has side effects.
+
+Purge, per type ([purge.md](purge.md) §5): action types and link types are built (`@Purges('action-type')`, `@Purges('link-type')`: a link type's row, its lineage, and its object types' lookup indexes synced without its keys); object types aren't, and a folder holding one can't be purged. An object type's purge would take its link types with it, as Foundry does, and refuse while an action type writes it.
 
 ### Lineage
 

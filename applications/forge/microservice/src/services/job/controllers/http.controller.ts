@@ -19,6 +19,6 @@ export class JobController {
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', JobRidParam) rid: Forge.Job.Rid,
     ): Promise<API.GetJob.Response> {
-        return { job: await this.jobs.getJob(principal, rid) };
+        return { job: await this.jobs.get(principal, rid) };
     }
 }

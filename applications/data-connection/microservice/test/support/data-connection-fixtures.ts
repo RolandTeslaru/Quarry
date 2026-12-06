@@ -15,6 +15,7 @@ import { CatalogService } from '@quarry/catalog-microservice';
 import { ForgeService } from '@quarry/forge-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { FolderService } from '@quarry/platform-kernel/services/Library/services/folder/folder.service';
 import { DataConnectionService } from '@quarry/data-connection-microservice/data-connection.service';
 import { SourceService } from '@quarry/data-connection-microservice/services/source/source.service';
 import { SyncService } from '@quarry/data-connection-microservice/services/sync/sync.service';
@@ -50,6 +51,7 @@ export class DataConnectionHarness {
     public readonly catalog:        CatalogService;
     public readonly keychain:       KeychainService;
     public readonly library:        LibraryService;
+    public readonly folders:        FolderService;
     public readonly gatekeeper:     GatekeeperService;
 
     private constructor(
@@ -62,6 +64,7 @@ export class DataConnectionHarness {
         this.catalog = app.get(CatalogService);
         this.keychain = app.get(KeychainService);
         this.library = app.get(LibraryService);
+        this.folders = app.get(FolderService);
         this.gatekeeper = app.get(GatekeeperService);
     }
 
@@ -129,6 +132,18 @@ export class DataConnectionHarness {
             templateId:  Keychain.Credential.Template.Id.parse('postgres'),
             values:      { ...login, ssl: false },
         });
+    }
+
+    public get<T>(type: new (...args: never[]) => T): T {
+        return this.app.get(type);
+    }
+
+    /** How many rows of `table` have `value` in `column`; the owner reads it, past row-level security. */
+    public async countRows(table: string, column: string, value: string): Promise<number> {
+        const { rows } = await sql<{ count: string }>`
+            select count(*) from ${sql.table(table)} where ${sql.ref(column)} = ${value}`.execute(this.owner);
+
+        return Number(rows[0].count);
     }
 
     /** Trashes a resource whatever its type — the Library app's, in the main server; the owner writes it here. */

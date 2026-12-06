@@ -44,8 +44,11 @@ export namespace Dataset {
     }
     export type View = z.infer<typeof View.Schema>
 
+    /** The bucket folder holding every file the dataset ever had, each transaction's in a folder of its own. */
+    export const getStorageRoot = (rid: Rid): string => `${rid}/`
+
     /** The bucket folder for one transaction's files. A new folder per transaction: keys are never reused. */
-    export const getStoragePrefix = (rid: Rid, transactionRid: Transaction.Rid): string => `${rid}/${transactionRid}/`
+    export const getStoragePrefix = (rid: Rid, transactionRid: Transaction.Rid): string => `${getStorageRoot(rid)}${transactionRid}/`
 
     /** The bucket key of one of a transaction's files. */
     export const getStorageKey = (rid: Rid, transactionRid: Transaction.Rid, filename: string): Storage.File.Key =>

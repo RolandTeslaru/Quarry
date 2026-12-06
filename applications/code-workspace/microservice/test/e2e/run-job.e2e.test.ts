@@ -166,7 +166,7 @@ describe('builds run in Kubes jobs', () => {
             });
         }
 
-        const published = await harness.get(ForgeService).publishRecipes(user, code.workspaceRid, MAIN, recipes);
+        const published = await harness.get(ForgeService).recipes.publish(user, code.workspaceRid, MAIN, recipes);
         const byName: Record<string, Forge.Recipe> = {};
 
         for (const [index, shape] of shapes.entries())

@@ -2,6 +2,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
+import { AlertDialog } from '@quarry/standard-ui/foundations/alertDialog'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { DataConnection, Library } from '@quarry/shared/domain'
@@ -52,6 +53,24 @@ interface Props {
 export function openCreateSyncDialog(args: Omit<Props, 'dialog'>) {
     DialogSDK.actions.push(`create-sync-${args.source.rid}`, dialog => (
         <NewSyncDialog {...args} dialog={dialog} />
+    ))
+}
+
+export function openDeleteSyncDialog(sync: DataConnection.Sync) {
+    DialogSDK.actions.push(`delete-sync-${sync.rid}`, dialog => (
+        <DialogSDK.AlertTemplate
+            {...dialog}
+            type='danger'
+            className='w-[min(480px,calc(100vw-32px))]'
+            approveLabel='Delete'
+            // The action reports its own failure.
+            onApprove={() => void DataConnectionSDK.actions.sync.delete(sync).catch(() => {})}
+        >
+            <AlertDialog.Title>Delete “{sync.name}”?</AlertDialog.Title>
+            <AlertDialog.Description>
+                Its dataset stays, with the data it has, but no longer updates. This can’t be undone.
+            </AlertDialog.Description>
+        </DialogSDK.AlertTemplate>
     ))
 }
 

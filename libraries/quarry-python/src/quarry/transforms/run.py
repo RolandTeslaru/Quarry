@@ -13,10 +13,12 @@ Its handoff is stdin's first line; stdin then carries the answers to its request
 It asks and announces on the file descriptor named by QUARRY_EVENTS_FD, one JSON
 line each, in Stdio's envelopes (Images.PythonTransforms.Stdout).
 
-Each output is written as Parquet files of about FILE_BYTES. Once one is
+A table output is written as Parquet files of about FILE_BYTES. Once one is
 complete, a thread asks for its write URL, PUTs it straight to storage, announces
-it (file-uploaded) and deletes it, while the transform writes the next. Exits 1,
-with the reason on stderr, if anything fails or an output isn't written.
+it (file-uploaded) and deletes it, while the transform writes the next. A raw
+file (write_file) is uploaded the same way, from its stream, before the call
+returns. Exits 1, with the reason on stderr, if anything fails or an output isn't
+written.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ import sys
 import threading
 import urllib.request
 from pathlib import Path
-from typing import TextIO
+from typing import BinaryIO, TextIO
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -62,7 +64,11 @@ def main() -> int:
     for name in candidate.outputs:
         directory = Path(job["outputs"][name]["directory"])
 
-        outputs[name] = TransformOutput(rid=job["outputs"][name]["rid"], writer=file_writer(name, directory, uploads))
+        outputs[name] = TransformOutput(
+            rid=job["outputs"][name]["rid"],
+            writer=file_writer(name, directory, uploads),
+            file_writer=raw_file_writer(name, server),
+        )
 
     credentials = {
         name: RevealedCredential(rid=job["credentials"][name]["rid"], values=job["credentials"][name]["values"])
@@ -157,6 +163,15 @@ def file_writer(output: str, directory: Path, uploads: Uploads):
     return write
 
 
+def raw_file_writer(output: str, server: Server):
+    """An output's raw files, each uploaded from its stream as the transform hands it over."""
+
+    def write(name: str, stream: BinaryIO, size: int) -> None:
+        upload(server, output, name, stream, size)
+
+    return write
+
+
 class Part:
     """One file being written: `.tmp` until complete, then renamed and handed to the uploads, so none goes half-done."""
 
@@ -178,18 +193,20 @@ class Part:
 
 class Server:
     """Whoever runs the transform: asked and told on the messages fd, answering on stdin. One request at a time, so
-    the next line on stdin is always its answer."""
+    the next line on stdin is always its answer: the uploads thread and the transform's own write_file take turns."""
 
     def __init__(self, messages: TextIO):
         self._messages = messages
         self._next_id = 0
+        self._turn = threading.RLock()
 
     def request(self, pattern: str, **fields) -> dict:
-        self._next_id += 1
+        with self._turn:
+            self._next_id += 1
 
-        self.send({"type": "request", "id": self._next_id, "pattern": pattern, **fields})
+            self.send({"type": "request", "id": self._next_id, "pattern": pattern, **fields})
 
-        answer = json.loads(sys.stdin.readline())
+            answer = json.loads(sys.stdin.readline())
 
         if answer["type"] == "error":
             raise RuntimeError(answer["message"])
@@ -197,8 +214,9 @@ class Server:
         return answer
 
     def send(self, message: dict) -> None:
-        self._messages.write(json.dumps(message) + "\n")
-        self._messages.flush()
+        with self._turn:
+            self._messages.write(json.dumps(message) + "\n")
+            self._messages.flush()
 
 
 class Uploads:
@@ -233,17 +251,21 @@ class Uploads:
                 self._failure = f"Uploading {part[1].name} failed: {error}"
 
     def _upload(self, output: str, path: Path) -> None:
-        size = path.stat().st_size
-        answer = self._server.request("write-url", output=output, file=path.name)
-
         with path.open("rb") as body:
-            put = urllib.request.Request(answer["url"], data=body, method="PUT", headers={"Content-Length": str(size)})
-
-            urllib.request.urlopen(put).close()
-
-        self._server.send({"type": "event", "event": "file-uploaded", "output": output, "file": path.name, "bytes": size})
+            upload(self._server, output, path.name, body, path.stat().st_size)
 
         path.unlink()
+
+
+def upload(server: Server, output: str, name: str, body: BinaryIO, size: int) -> None:
+    """One file of an output: its write URL asked for, PUT straight to storage, then announced."""
+    answer = server.request("write-url", output=output, file=name)
+
+    put = urllib.request.Request(answer["url"], data=body, method="PUT", headers={"Content-Length": str(size)})
+
+    urllib.request.urlopen(put).close()
+
+    server.send({"type": "event", "event": "file-uploaded", "output": output, "file": name, "bytes": size})
 
 
 if __name__ == "__main__":

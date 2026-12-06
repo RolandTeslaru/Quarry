@@ -302,7 +302,8 @@ CREATE TRIGGER resource_ancestry_move
 ### Lifecycle
 
 1. **Trash** — set `trashed_at`. Library hides the resource and its descendants (any ancestor trashed → hidden); restorable.
-2. **Purge** — the owning service deletes its subtype rows and storage, then the library row is deleted. `ON DELETE RESTRICT` guarantees the library row can't vanish while a service still holds data for it.
+2. **Purge** — the owning service deletes its subtype rows and storage; the library row stays as a tombstone (`purged_at`), so every reference to it still holds ([purge.md](purge.md)).
+3. **Graveyard** — the weekly sweep deletes a tombstone once nothing refers to it: `ON DELETE RESTRICT` keeps one a recipe, a child or another service still names.
 
 ---
 

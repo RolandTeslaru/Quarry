@@ -57,7 +57,7 @@ export class ForgeJobRunnerService {
         let exitCode: number;
 
         try {
-            const stream = await this.kubes.job.stream(HOLOCRON, kubesJob, GenerationJob.COMMAND);
+            const stream = await this.kubes.jobs.stream(HOLOCRON, kubesJob, GenerationJob.COMMAND);
             const app    = new StdioApp(stream, [stderr]);
 
             app.write(handoff);

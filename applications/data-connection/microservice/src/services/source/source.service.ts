@@ -1,47 +1,52 @@
-import { ForbiddenException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { DataConnection, type Gatekeeper, Keychain, Library, type Platform } from '@quarry/shared/domain';
 import type { SourceDefinition } from '@quarry/integrations/core/definition';
 import { findDefinition, SOURCE_DEFINITIONS_WIRE } from '@quarry/integrations/definitions';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
+import { PublisherService } from '../publisher/publisher.service';
 import { SourceRepository } from './source.repository';
 
-import API     = DataConnection.API;
-import ACCOUNT = DataConnection.ACCOUNT;
-import Source  = DataConnection.Source;
+import API        = DataConnection.API.Source;
+import ACCOUNT    = DataConnection.ACCOUNT;
+import Source     = DataConnection.Source;
+import Credential = Keychain.Credential;
+import Resource   = Library.Resource;
 
 const DATA_CONNECTION = Principal.SELF('data-connection');
 
 /**
- * Sources: create, get, open, list. A running sync job gets a source's credential decrypted, read from Keychain as
- * Data Connection's account, from DataConnectionService.
+ * Sources. A running sync gets its source's credential decrypted by DataConnectionService, read from Keychain as
+ * Data Connection's account.
  */
 @Injectable()
 export class SourceService {
 
     constructor(
-        private readonly gatekeeper:   GatekeeperService,
-        private readonly keychain:     KeychainService,
-        private readonly library:      LibraryService,
-        private readonly repository:   SourceRepository,
+        private readonly gatekeeper: GatekeeperService,
+        private readonly keychain:   KeychainService,
+        private readonly library:    LibraryService,
+        private readonly publisher:  PublisherService,
+        private readonly repository: SourceRepository,
     ) {}
 
-    /** Every source type, with its config forms as JSON Schema. */
-    definitions(): Record<Source.DefinitionId, Source.Definition> {
+
+
+    // Every source type, with its config forms as JSON Schema.
+    public definitions(): Record<Source.DefinitionId, Source.Definition> {
         return SOURCE_DEFINITIONS_WIRE;
     }
 
-    /**
-     * The config is validated against its definition's zod Config here — the
-     * shared request only knows it's a record. The credential must be of the
-     * definition's template and usable by the creator (read, checked by
-     * Keychain). Write on the parent is asserted (RLS checks it too, on the row): before Data Connection's account
-     * is granted anything on it.
-     */
-    async create(principal: Principal, request: API.Source.Create.Request): Promise<Source> {
+
+
+    // The config is validated against its definition here: the shared request only knows it's a record. Write on
+    // the parent is asserted before Data Connection's account is granted anything (RLS checks it again on the row).
+    public async create(principal: Principal, request: API.Create.Request): Promise<Source> {
         const definition = findDefinition(request.definitionId);
 
         if (!definition)
@@ -56,13 +61,13 @@ export class SourceService {
         await this.gatekeeper.assert(principal, 'write', request.parentRid);
 
         const source = await this.repository.create(principal, {
-            rid:           Source.createRid(),
-            name:          request.name,
-            description:   request.description,
-            parentRid:     request.parentRid,
-            definitionId:  definition.id,
-            config:        config.data,
-            credentialRid: request.credentialRid,
+            rid:             Source.createRid(),
+            name:            request.name,
+            description:     request.description,
+            parentRid:       request.parentRid,
+            definitionId:    definition.id,
+            config:          config.data,
+            credentialRid:   request.credentialRid,
             outputFolderRid: request.outputFolderRid,
         });
 
@@ -87,8 +92,10 @@ export class SourceService {
         return source;
     }
 
-    /** The live source the principal can discover (RLS), or 404. */
-    async get(principal: Principal, rid: Source.Rid): Promise<Source> {
+
+
+    // Live, and discoverable (RLS).
+    public async get(principal: Principal, rid: Source.Rid): Promise<Source> {
         const source = await this.repository.get(principal, rid);
 
         if (!source)
@@ -97,11 +104,15 @@ export class SourceService {
         return source;
     }
 
-    /** An app opening the source's page — the open recorded with the read (audit). Only users open pages. */
-    async open(principal: Principal, rid: Source.Rid, application: Platform.Application.Id): Promise<Source> {
-        if (principal.type !== 'user')
-            throw new ForbiddenException('Only users open pages');
 
+
+    // The open recorded with the read (audit).
+    @RequireUserPrincipal('Only users open pages')
+    public async open(
+        principal:   Principal.User,
+        rid:         Source.Rid,
+        application: Platform.Application.Id,
+    ): Promise<Source> {
         const source = await this.repository.open(principal, rid, application);
 
         if (!source)
@@ -110,14 +121,20 @@ export class SourceService {
         return source;
     }
 
-    /** Sources the principal can discover (RLS). */
-    async list(principal: Principal): Promise<Source[]> {
+
+
+    public async list(principal: Principal): Promise<Source[]> {
         return this.repository.list(principal);
     }
 
-    /** The source's credential, encrypted — asserts the principal may use it (read). */
-    async getCredential(principal: Principal, source: Source): Promise<Keychain.Credential.Encrypted | null> {
-        return source.credentialRid ? this.keychain.getEncryptedBlob(principal, source.credentialRid) : null;
+
+
+    // Keychain asserts the principal may use it (read).
+    public async getCredential(principal: Principal, source: Source): Promise<Credential.Encrypted | null> {
+        if (!source.credentialRid)
+            return null;
+
+        return this.keychain.getEncryptedBlob(principal, source.credentialRid);
     }
 
 
@@ -127,30 +144,42 @@ export class SourceService {
     private async assertConfig(
         principal:  Principal,
         definition: SourceDefinition,
-        request:    API.Source.Create.Request,
+        request:    API.Create.Request,
     ): Promise<void> {
 
         const { credentialRid, outputFolderRid } = request;
-        const credentialTemplate = definition.credential;
+        const { displayName, credential: template } = definition;
 
-        if (credentialTemplate && !credentialRid)
-            throw new BadRequestException(`A ${definition.displayName} source needs a ${credentialTemplate.displayName} credential`);
+        if (template && !credentialRid)
+            throw new BadRequestException(`A ${displayName} source needs a ${template.displayName} credential`);
 
-        if (!credentialTemplate && credentialRid)
-            throw new BadRequestException(`A ${definition.displayName} source takes no credential`);
+        if (!template && credentialRid)
+            throw new BadRequestException(`A ${displayName} source takes no credential`);
 
-        if (credentialTemplate && credentialRid) {
+        if (template && credentialRid) {
             const credential = await this.keychain.getEncryptedBlob(principal, credentialRid);
 
-            if (credential.templateId !== credentialTemplate.id)
-                throw new BadRequestException(`A ${definition.displayName} source needs a ${credentialTemplate.displayName} credential, not '${credential.templateId}'`);
+            if (credential.templateId !== template.id) {
+                throw new BadRequestException(
+                    `A ${displayName} source needs a ${template.displayName} credential, not '${credential.templateId}'`,
+                );
+            }
         }
 
         if (outputFolderRid) {
             const folder = await this.library.get(principal, outputFolderRid);
 
-            if (!Library.Resource.CONTAINERS.includes(folder.type))
+            if (!Resource.CONTAINERS.includes(folder.type))
                 throw new BadRequestException('A source\'s output folder must be a project or folder');
         }
+    }
+
+
+
+    // Its recipes taken down first, outside Postgres's transaction: a crash leaves the row for the rerun.
+    @Purges('source')
+    private async purge(rid: Source.Rid): Promise<void> {
+        await this.publisher.unpublish(DATA_CONNECTION, rid);
+        await this.repository.delete(DATA_CONNECTION, rid);
     }
 }

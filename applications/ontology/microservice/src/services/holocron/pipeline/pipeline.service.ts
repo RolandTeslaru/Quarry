@@ -111,7 +111,7 @@ export class PipelineService {
             },
         });
 
-        const { build } = await this.forge.initializeBuild(Holocron.ACCOUNT, request);
+        const { build } = await this.forge.startBuild(Holocron.ACCOUNT, request);
 
         const indexing = await this.repository.setStatus(Holocron.ACCOUNT, objectType.rid, {
             status:   'indexing',
@@ -242,7 +242,7 @@ export class PipelineService {
             ]),
         );
 
-        await this.forge.publishRecipes(Holocron.ACCOUNT, objectType.rid, Foundations.MAIN_BRANCH, [{
+        await this.forge.recipes.publish(Holocron.ACCOUNT, objectType.rid, Foundations.MAIN_BRANCH, [{
             runtimeConfig: {
                 type:          'holocron',
                 objectTypeRid: objectType.rid,

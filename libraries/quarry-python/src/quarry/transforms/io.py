@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Callable, Iterator, Literal, overload
+from typing import Any, BinaryIO, Callable, Iterator, Literal, overload
 
 import duckdb
 import polars as pl
@@ -151,14 +151,28 @@ class TransformInput:
 
 class TransformOutput:
     """
-    One output: `write_table` takes Polars, pandas, Arrow or a DuckDB relation, once.
-    A LazyFrame or a relation is computed as it's written, never held whole.
+    One output, written one of two ways:
+
+    `write_table` takes Polars, pandas, Arrow or a DuckDB relation, once. A LazyFrame
+    or a relation is computed as it's written, never held whole.
+
+    `write_file` takes raw files, one call each: CSV or JSON stored as they are, with
+    no schema until one is applied to the dataset. All of one output's files share a
+    format.
     """
 
-    def __init__(self, *, rid: str | None, writer: Callable[[pa.RecordBatchReader], None]):
+    def __init__(
+        self,
+        *,
+        rid: str | None,
+        writer: Callable[[pa.RecordBatchReader], None],
+        file_writer: Callable[[str, BinaryIO, int], None],
+    ):
         self.rid = rid
         self.written = False
         self._writer = writer
+        self._file_writer = file_writer
+        self._writes_files = False
 
     def write_table(self, data: Any) -> None:
         if self.written:
@@ -166,6 +180,15 @@ class TransformOutput:
 
         self._writer(to_reader(data))
         self.written = True
+
+    def write_file(self, name: str, stream: BinaryIO, size: int) -> None:
+        """One raw file, `size` bytes read from `stream` as it's uploaded: orders-2026-12.csv."""
+        if self.written and not self._writes_files:
+            raise RuntimeError(f"Output {self.rid} was written with write_table: it takes no files besides")
+
+        self._file_writer(name, stream, size)
+        self.written = True
+        self._writes_files = True
 
 
 class DuckDbContext:

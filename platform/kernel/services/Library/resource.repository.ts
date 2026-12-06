@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
-import { Library, type Platform } from '@quarry/shared/domain';
+import { type Identity, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { isLive, liveResources } from '@quarry/platform-kernel/db/liveness';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { LibraryDB } from './library.db';
-import { isLive, liveResources } from '@quarry/platform-kernel/db/liveness';
 
 /** Row operations on library.resource. Trashed resources — and anything under them — read as absent. */
 @Injectable()
@@ -16,9 +16,11 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
         super();
     }
 
-    /** The resource, unless it or an ancestor is trashed. */
+
+
+    // Unless it or an ancestor is trashed.
     @Transactional()
-    async get(principal: Principal, rid: Library.Resource.Rid): Promise<LibraryDB.Resource.Row | null> {
+    public async get(principal: Principal, rid: Library.Resource.Rid): Promise<LibraryDB.Resource.Row | null> {
         const row = await this.trx
             .selectFrom('library.resource as r')
             .selectAll('r')
@@ -29,9 +31,15 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
         return row ?? null;
     }
 
-    /** An app opening the resource's page: it, and the audit `open`, in one transaction. Null: not there, or not theirs to see. */
+
+
+    // It, and the audit `open`, in one transaction. Null: not there, or not theirs to see.
     @Transactional('user')
-    async open(principal: Principal.User, rid: Library.Resource.Rid, application: Platform.Application.Id): Promise<LibraryDB.Resource.Row | null> {
+    public async open(
+        principal:   Principal.User,
+        rid:         Library.Resource.Rid,
+        application: Platform.Application.Id,
+    ): Promise<LibraryDB.Resource.Row | null> {
         const row = await this.get(principal, rid);                 // joins this transaction
 
         if (row)
@@ -40,8 +48,10 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
         return row;
     }
 
+
+
     @Transactional()
-    async projects(principal: Principal): Promise<LibraryDB.Resource.Row[]> {
+    public async projects(principal: Principal): Promise<LibraryDB.Resource.Row[]> {
         return this.trx
             .selectFrom('library.resource')
             .selectAll()
@@ -51,12 +61,15 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
             .execute();
     }
 
-    /**
-     * Live children the explorer lists — types with show_in_explorer (credentials
-     * are Keychain's), and hidden ones only if asked. @Transactional checks the parent itself is live.
-     */
+
+
+    // Types the explorer lists (credentials are Keychain's); hidden ones only if asked.
     @Transactional()
-    async children(principal: Principal, parentRid: Library.Resource.Rid, includeHidden: boolean): Promise<LibraryDB.Resource.Row[]> {
+    public async children(
+        principal:     Principal,
+        parentRid:     Library.Resource.Rid,
+        includeHidden: boolean,
+    ): Promise<LibraryDB.Resource.Row[]> {
         let query = this.trx
             .selectFrom('library.resource as r')
             .innerJoin('library.resource_type as t', 't.type', 'r.type')
@@ -74,13 +87,11 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
             .execute();
     }
 
-    /**
-     * The live resource at a path of names, root first: a project, then a child
-     * of it by name, and so on. Names are unique among live siblings; each step
-     * is the user's to see (RLS). Null: no such path, or part of it hidden.
-     */
+
+
+    // Names root first, each step the user's to see (RLS). Null: no such path, or part of it hidden.
     @Transactional()
-    async getByPath(principal: Principal, names: string[]): Promise<LibraryDB.Resource.Row | null> {
+    public async getByPath(principal: Principal, names: string[]): Promise<LibraryDB.Resource.Row | null> {
         let current: LibraryDB.Resource.Row | null = null;
 
         for (const name of names) {
@@ -103,11 +114,9 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
         return current;
     }
 
-    /**
-     * The folder at `names` (a project, then folders), in one transaction: each folder missing below the project is
-     * created, as `mkdir -p` would, the last with these flags if it's created. Null if the project isn't there or can't
-     * be seen: projects are never created here.
-     */
+
+
+    // Missing folders below the project created as `mkdir -p` would, the last with `flags`. Null: no visible project.
     @Transactional()
     public async ensureFolders(
         principal: Principal,
@@ -146,9 +155,11 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
         return current;
     }
 
-    /** Root first, the resource itself last. */
+
+
+    // Root first, the resource itself last.
     @Transactional()
-    async path(principal: Principal, rid: Library.Resource.Rid): Promise<LibraryDB.Resource.Row[]> {
+    public async path(principal: Principal, rid: Library.Resource.Rid): Promise<LibraryDB.Resource.Row[]> {
         return this.trx
             .selectFrom('library.resource_ancestor as a')
             .innerJoin('library.resource as r', 'r.rid', 'a.ancestor_rid')
@@ -158,18 +169,12 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
             .execute();
     }
 
-    /**
-     * A resource's library row — the only way one is created. Projects and
-     * folders come here from LibraryService; every other type from its owning
-     * service's create, through @EnsureResource, joining that transaction so the
-     * library row and the subtype's own commit together.
-     *
-     * The parent must be live and visible to the user — a hidden one 404s like a
-     * missing one, or the insert's 403 would reveal it exists. Whether they may
-     * write into it is RLS's call on the insert.
-     */
+
+
+    // The only way a library row is created: by ProjectService and FolderService, every other type through
+    // @EnsureResource in its create's transaction. A hidden parent 404s like a missing one, or the 403 would reveal it.
     @Transactional()
-    async insert(principal: Principal, values: {
+    public async insert(principal: Principal, values: {
         rid:         Library.Resource.Rid;
         type:        Library.Resource.Type;
         name:        string;
@@ -195,85 +200,273 @@ export class ResourceRepository extends Repository(LibraryDB.database) {
             .executeTakeFirstOrThrow();
     }
 
+
+
     // RLS needs write on it, as for a rename.
     @Transactional()
-    async setFlag(principal: Principal, rid: Library.Resource.Rid, flag: Library.Resource.Flag, on: boolean): Promise<void> {
+    public async setFlag(
+        principal: Principal,
+        rid:       Library.Resource.Rid,
+        flag:      Library.Resource.Flag,
+        on:        boolean,
+    ): Promise<void> {
         const flags = on
             ? sql<Library.Resource.Flag[]>`CASE WHEN ${flag} = ANY(flags) THEN flags ELSE array_append(flags, ${flag}) END`
             : sql<Library.Resource.Flag[]>`array_remove(flags, ${flag})`;
 
         requireAffected(await this.trx
             .updateTable('library.resource')
-            .set({ flags, updated_at: new Date() })
+            .set({
+                flags,
+                updated_at: new Date(),
+            })
             .where('rid', '=', rid)
             .executeTakeFirstOrThrow());
     }
 
+
+
     @Transactional()
-    async rename(principal: Principal, rid: Library.Resource.Rid, name: string): Promise<void> {
+    public async rename(principal: Principal, rid: Library.Resource.Rid, name: string): Promise<void> {
         requireAffected(await this.trx
             .updateTable('library.resource')
-            .set({ name, updated_at: new Date() })
+            .set({
+                name,
+                updated_at: new Date(),
+            })
             .where('rid', '=', rid)
             .executeTakeFirstOrThrow());
     }
 
-    /**
-     * Triggers re-link the closure table and reject non-container parents and
-     * cycles; RLS needs write on the resource and on the new parent.
-     */
+
+
+    // Triggers re-link the closure table and refuse non-container parents and cycles; RLS needs write on both.
     @Transactional()
-    async move(principal: Principal, rid: Library.Resource.Rid, parentRid: Library.Resource.Rid): Promise<void> {
+    public async move(principal: Principal, rid: Library.Resource.Rid, parentRid: Library.Resource.Rid): Promise<void> {
         requireAffected(await this.trx
             .updateTable('library.resource')
-            .set({ parent_rid: parentRid, updated_at: new Date() })
+            .set({
+                parent_rid: parentRid,
+                updated_at: new Date(),
+            })
             .where('rid', '=', rid)
             .executeTakeFirstOrThrow());
     }
 
+
+
     @Transactional()
-    async trash(principal: Principal, rid: Library.Resource.Rid): Promise<void> {
+    public async trash(principal: Principal, rid: Library.Resource.Rid): Promise<void> {
         requireAffected(await this.trx
             .updateTable('library.resource')
-            .set({ trashed_at: new Date(), trashed_by: Principal.actorOf(principal) })
+            .set({
+                trashed_at: new Date(),
+                trashed_by: Principal.actorOf(principal),
+            })
             .where('rid', '=', rid)
             .where('trashed_at', 'is', null)
             .executeTakeFirstOrThrow());
     }
 
+
+
     // Resources trashed themselves that the explorer lists, newest first; what's under them goes with them.
     @Transactional()
-    async trashed(principal: Principal): Promise<LibraryDB.Resource.Row[]> {
+    public async trashed(principal: Principal): Promise<LibraryDB.Resource.Row[]> {
         return this.trx
             .selectFrom('library.resource as r')
             .innerJoin('library.resource_type as t', 't.type', 'r.type')
             .selectAll('r')
             .where('r.trashed_at', 'is not', null)
+            .where('r.purge_started_at', 'is', null)
             .where('t.show_in_explorer', '=', true)
             .orderBy('r.trashed_at', 'desc')
             .execute();
     }
 
+
+
+    // What the trash sweep purges, oldest first: trashed itself before `dueBefore` and not purged yet, or a purge that
+    // started before `stuckBefore` and never finished. Only under something trashed isn't due on its own: it goes with it.
+    @Transactional('service')
+    public async listDue(
+        principal:   Principal.Service,
+        dueBefore:   Date,
+        stuckBefore: Date,
+    ): Promise<Library.Resource.Rid[]> {
+        const rows = await this.trx
+            .selectFrom('library.resource')
+            .select('rid')
+            .where((eb) => eb.or([
+                eb.and([
+                    eb('trashed_at', '<', dueBefore),
+                    eb('purge_started_at', 'is', null),
+                ]),
+                eb.and([
+                    eb('purge_started_at', '<', stuckBefore),
+                    eb('purged_at', 'is', null),
+                ]),
+            ]))
+            .orderBy('trashed_at')
+            .execute();
+
+        return rows.map(row => row.rid);
+    }
+
+
+
+    // The tombstones, deepest first: a folder after what was in it.
+    @Transactional('service')
+    public async listPurged(principal: Principal.Service): Promise<Library.Resource.Rid[]> {
+        const rows = await this.trx
+            .selectFrom('library.resource as r')
+            .innerJoin('library.resource_ancestor as a', 'a.resource_rid', 'r.rid')
+            .select('r.rid')
+            .select((eb) => eb.fn.max('a.depth').as('depth'))
+            .where('r.purged_at', 'is not', null)
+            .groupBy('r.rid')
+            .orderBy('depth', 'desc')
+            .execute();
+
+        return rows.map(row => row.rid);
+    }
+
+
+
+    // A tombstone, for good: its grants, ancestry and lineage edges go with it (cascade). Whatever still refers to it
+    // (a recipe naming it, a child's parent) refuses, as its RESTRICT says: a 404, from the driver's error.
+    @Transactional('service')
+    public async deletePurged(principal: Principal.Service, @AllowTrashed() rid: Library.Resource.Rid): Promise<void> {
+        requireAffected(await this.trx
+            .deleteFrom('library.resource')
+            .where('rid', '=', rid)
+            .where('purged_at', 'is not', null)
+            .executeTakeFirst());
+    }
+
+
+
     // All or none: one the principal can't find or write (RLS) 404s, a name a live sibling took since 409s.
     @Transactional()
-    async restore(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {
+    public async restore(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {
         const result = await this.trx
             .updateTable('library.resource')
-            .set({ trashed_at: null, trashed_by: null })
+            .set({
+                trashed_at: null,
+                trashed_by: null,
+            })
             .where('rid', 'in', rids)
             .where('trashed_at', 'is not', null)
+            .where('purge_started_at', 'is', null)
             .executeTakeFirstOrThrow();
 
         if (Number(result.numUpdatedRows) !== rids.length)
             throw new NotFoundException('Not found');
     }
 
+
+
+    // Trashed itself, not only under something trashed; purged already or not. Null otherwise (or hidden, RLS).
+    @Transactional()
+    public async getTrashed(
+        principal:      Principal,
+        @AllowTrashed() rid: Library.Resource.Rid,
+    ): Promise<LibraryDB.Resource.Row | null> {
+        const row = await this.trx
+            .selectFrom('library.resource')
+            .selectAll()
+            .where('rid', '=', rid)
+            .where('trashed_at', 'is not', null)
+            .executeTakeFirst();
+
+        return row ?? null;
+    }
+
+
+
+    // It and everything under it, deepest first: a purge's order, each folder after what's in it.
+    @Transactional()
+    public async getSubtree(
+        principal:      Principal,
+        @AllowTrashed() rid: Library.Resource.Rid,
+    ): Promise<Pick<LibraryDB.Resource.Row, 'rid' | 'type'>[]> {
+        return this.trx
+            .selectFrom('library.resource_ancestor as a')
+            .innerJoin('library.resource as r', 'r.rid', 'a.resource_rid')
+            .select(['r.rid', 'r.type'])
+            .where('a.ancestor_rid', '=', rid)
+            .orderBy('a.depth', 'desc')
+            .execute();
+    }
+
+
+
+    // They and everything under them, live or trashed, by name: once each, though one is under another.
+    @Transactional()
+    public async getSubtreeMany(principal: Principal, rids: Library.Resource.Rid[]): Promise<LibraryDB.Resource.Row[]> {
+        return this.trx
+            .selectFrom('library.resource as r')
+            .selectAll('r')
+            .where('r.rid', 'in', (eb) => eb
+                .selectFrom('library.resource_ancestor')
+                .select('resource_rid')
+                .where('ancestor_rid', 'in', rids))
+            .orderBy('r.name')
+            .execute();
+    }
+
+
+
+    // Marked before their content goes: from now on never restored. What's only under the trashed one takes its trash
+    // stamp, so every tombstone is trashed itself. The first start, and an earlier trashing, kept on a retry.
+    @Transactional()
+    public async markPurgeStartedMany(
+        principal: Principal,
+        rids:      Library.Resource.Rid[],
+        trashed:   { at: Date; by: Identity.User.Rid | null },
+    ): Promise<void> {
+        const result = await this.trx
+            .updateTable('library.resource')
+            .set({
+                trashed_at:       sql`coalesce(trashed_at, ${trashed.at})`,
+                trashed_by:       sql`case when trashed_at is null then ${trashed.by} else trashed_by end`,
+                purge_started_at: sql`coalesce(purge_started_at, now())`,
+            })
+            .where('rid', 'in', rids)
+            .executeTakeFirstOrThrow();
+
+        if (Number(result.numUpdatedRows) !== rids.length)
+            throw new NotFoundException('Not found');
+    }
+
+
+
+    // The first purge's time kept on a retry.
+    @Transactional()
+    public async markPurgedMany(principal: Principal, rids: Library.Resource.Rid[]): Promise<void> {
+        const result = await this.trx
+            .updateTable('library.resource')
+            .set({ purged_at: sql`coalesce(purged_at, now())` })
+            .where('rid', 'in', rids)
+            .where('purge_started_at', 'is not', null)
+            .executeTakeFirstOrThrow();
+
+        if (Number(result.numUpdatedRows) !== rids.length)
+            throw new NotFoundException('Not found');
+    }
+
+
+
     /** Live (the whole tree) and visible to the transaction's user (RLS; everything for the system). */
     private async isLiveAndVisible(rid: Library.Resource.Rid): Promise<boolean> {
         if (!(await liveResources(this.trx, [rid])).has(rid))
             return false;
 
-        const visible = await this.trx.selectFrom('library.resource').select('rid').where('rid', '=', rid).executeTakeFirst();
+        const visible = await this.trx
+            .selectFrom('library.resource')
+            .select('rid')
+            .where('rid', '=', rid)
+            .executeTakeFirst();
 
         return visible !== undefined;
     }

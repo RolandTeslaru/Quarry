@@ -5,8 +5,9 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { ExplorationService } from '../exploration.service';
 
-import API = LineageExplorer.API;
-const ExplorationRidParam = new ZodPipe(LineageExplorer.Exploration.Rid);
+import API         = LineageExplorer.API.Exploration;
+import Exploration = LineageExplorer.Exploration;
+const ExplorationRidParam = new ZodPipe(Exploration.Rid);
 
 /** Mirrors LineageExplorer.API.Exploration in @quarry/shared. */
 @Controller('lineage-explorer/explorations')
@@ -17,13 +18,13 @@ export class ExplorationController {
     @Post()
     async create(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.Exploration.Create.Request)) body: API.Exploration.Create.Request,
-    ): Promise<API.Exploration.Create.Response> {
+        @Body(new ZodPipe(API.Create.Request)) body: API.Create.Request,
+    ): Promise<API.Create.Response> {
         return { exploration: await this.explorations.create(principal, body) };
     }
 
     @Get()
-    async list(@CurrentPrincipal() principal: Principal.User): Promise<API.Exploration.List.Response> {
+    async list(@CurrentPrincipal() principal: Principal.User): Promise<API.List.Response> {
         return { explorations: await this.explorations.list(principal) };
     }
 
@@ -32,18 +33,18 @@ export class ExplorationController {
     @HttpCode(200)
     async open(
         @CurrentPrincipal() principal: Principal.User,
-        @Param('rid', ExplorationRidParam) rid: LineageExplorer.Exploration.Rid,
-        @Body(new ZodPipe(API.Exploration.Open.Request)) body: API.Exploration.Open.Request,
-    ): Promise<API.Exploration.Open.Response> {
+        @Param('rid', ExplorationRidParam) rid: Exploration.Rid,
+        @Body(new ZodPipe(API.Open.Request)) body: API.Open.Request,
+    ): Promise<API.Open.Response> {
         return this.explorations.open(principal, rid, body.application);
     }
 
     @Put(':rid')
     async save(
         @CurrentPrincipal() principal: Principal.User,
-        @Param('rid', ExplorationRidParam) rid: LineageExplorer.Exploration.Rid,
-        @Body(new ZodPipe(API.Exploration.Save.Request)) body: API.Exploration.Save.Request,
-    ): Promise<API.Exploration.Save.Response> {
+        @Param('rid', ExplorationRidParam) rid: Exploration.Rid,
+        @Body(new ZodPipe(API.Save.Request)) body: API.Save.Request,
+    ): Promise<API.Save.Response> {
         return { exploration: await this.explorations.save(principal, rid, body) };
     }
 }

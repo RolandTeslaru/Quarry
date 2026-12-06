@@ -1,23 +1,29 @@
 import { BadRequestException, Injectable, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
-import { type Catalog, type Dataset, Forge, Foundations, Library } from '@quarry/shared/domain';
+import { Catalog, type Dataset, Forge, Foundations, Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { QueueManager } from '@quarry/platform-kernel/infra/queue';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
-import { ForgeService } from '../forge/forge.service';
+import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
+import { ForgeService } from '../../forge.service';
 import { RecipeService } from '../recipe/recipe.service';
 import { ScheduleRepository, type ScheduleDefinition } from './schedule.repository';
 
-import API = Forge.API;
+import API          = Forge.API;
+import Build        = Forge.Build;
 import FireSchedule = Forge.Queue.FireSchedule;
-import Schedule = Forge.Schedule;
+import Job          = Forge.Job;
+import Recipe       = Forge.Recipe;
+import Schedule     = Forge.Schedule;
+import Resource     = Library.Resource;
+import Transaction  = Catalog.Transaction;
 
 const log = System.log.withContext('Schedules');
 
 const SERVICE = Principal.SELF('forge.schedules');
 
 // Indexed from their datasets' commits, never built by a user's schedule (docs/design/ontology-indexer.md §5).
-const UNSCHEDULABLE: ReadonlySet<Library.Resource.Type> = new Set(['object-type', 'link-type']);
+const UNSCHEDULABLE: ReadonlySet<Resource.Type> = new Set(['object-type', 'link-type']);
 
 
 // Schedules: a build started on its own, at the times a cron names or on datasets' events (docs/design/schedules.md).
@@ -54,7 +60,7 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
     // Write on its folder is RLS's call on the insert. Its builds run as its creator.
-    public async create(principal: Principal.User, request: API.Schedule.Create.Request): Promise<Forge.Schedule> {
+    public async create(principal: Principal.User, request: API.Schedule.Create.Request): Promise<Schedule> {
 
         const { parentRid, name, description, ...definition } = request;
 
@@ -78,7 +84,7 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
 
-    public async get(principal: Principal, rid: Schedule.Rid): Promise<Forge.Schedule> {
+    public async get(principal: Principal, rid: Schedule.Rid): Promise<Schedule> {
 
         const schedule = await this.repository.get(principal, rid);
 
@@ -90,13 +96,13 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
 
-    public async list(principal: Principal, query: API.Schedule.List.Query): Promise<Forge.Schedule[]> {
+    public async list(principal: Principal, query: API.Schedule.List.Query): Promise<Schedule[]> {
         return this.repository.list(principal, query);
     }
 
 
 
-    public async replace(principal: Principal, rid: Schedule.Rid, definition: ScheduleDefinition): Promise<Forge.Schedule> {
+    public async replace(principal: Principal, rid: Schedule.Rid, definition: ScheduleDefinition): Promise<Schedule> {
 
         await this.assertDefinition(principal, definition);
 
@@ -109,7 +115,7 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
 
-    public async setPaused(principal: Principal, rid: Schedule.Rid, paused: boolean): Promise<Forge.Schedule> {
+    public async setPaused(principal: Principal, rid: Schedule.Rid, paused: boolean): Promise<Schedule> {
 
         const schedule = await this.repository.setPaused(principal, rid, paused);
 
@@ -121,7 +127,7 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
     // Fired now, by hand: its build runs as the caller, who needs what a build of its target needs.
-    public async run(principal: Principal.User, rid: Schedule.Rid): Promise<Forge.Schedule> {
+    public async run(principal: Principal.User, rid: Schedule.Rid): Promise<Schedule> {
 
         const schedule = await this.get(principal, rid);
 
@@ -130,10 +136,13 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
 
-    // Its timer went off: forge.fire-schedule.
+    // Its timer went off: forge.fire-schedule. Trashed, or in a trashed folder, it keeps its timer but doesn't fire.
     public async fireOnTime(rid: Schedule.Rid): Promise<void> {
 
-        const schedule = await this.get(SERVICE, rid);
+        const schedule = await this.repository.get(SERVICE, rid);
+
+        if (!schedule)
+            return;
 
         await this.fire(this.getOwner(schedule), schedule);
     }
@@ -141,12 +150,12 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
     // A dataset has a new version: the schedules that fire on its update, unless its build is one they started.
-    public async fireOnUpdate(transaction: Catalog.Transaction): Promise<void> {
+    public async fireOnUpdate(transaction: Transaction): Promise<void> {
 
         if (transaction.branch !== Foundations.MAIN_BRANCH)
             return;
 
-        let buildRid: Forge.Build.Rid | null = null;
+        let buildRid: Build.Rid | null = null;
 
         if (transaction.provenance.type === 'forge-job')
             buildRid = transaction.provenance.buildRid;
@@ -157,14 +166,14 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
     // A job succeeded: the schedules that fire on a build of what it wrote, unless its build is one they started.
-    public async fireOnBuilt(job: Forge.Job): Promise<void> {
+    public async fireOnBuilt(job: Job): Promise<void> {
 
         const recipe = await this.recipes.get(SERVICE, job.recipeRid);
 
         if (recipe.branch !== Foundations.MAIN_BRANCH)
             return;
 
-        const datasetRids = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
+        const datasetRids = Object.keys(Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
 
         await this.fireTriggered('dataset-built', datasetRids, job.buildRid);
     }
@@ -175,10 +184,10 @@ export class ScheduleService implements OnApplicationBootstrap {
     private async fireTriggered(
         event:       Schedule.Trigger.Event,
         datasetRids: Dataset.Rid[],
-        buildRid:    Forge.Build.Rid | null,
+        buildRid:    Build.Rid | null,
     ): Promise<void> {
 
-        const triggered: Record<Schedule.Rid, Forge.Schedule> = {};
+        const triggered: Record<Schedule.Rid, Schedule> = {};
 
         for (const datasetRid of datasetRids)
             for (const schedule of await this.repository.listTriggeredBy(SERVICE, event, datasetRid))
@@ -197,7 +206,7 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
     // The schedule whose build this is: null for a build started by hand, or no build at all (an upload).
-    private async getStartingSchedule(buildRid: Forge.Build.Rid | null): Promise<Schedule.Rid | null> {
+    private async getStartingSchedule(buildRid: Build.Rid | null): Promise<Schedule.Rid | null> {
 
         if (!buildRid)
             return null;
@@ -210,7 +219,7 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
     // Its build started, or why it wasn't: the outcome recorded on the schedule either way.
-    private async fire(principal: Principal, schedule: Forge.Schedule): Promise<Forge.Schedule> {
+    private async fire(principal: Principal, schedule: Schedule): Promise<Schedule> {
 
         const request = API.CreateBuild.Request.parse({
             target:          schedule.target,
@@ -221,7 +230,7 @@ export class ScheduleService implements OnApplicationBootstrap {
         let firing: Schedule.Firing;
 
         try {
-            const { build } = await this.forge.initializeBuild(principal, request, schedule.rid);
+            const { build } = await this.forge.startBuild(principal, request, schedule.rid);
 
             firing = {
                 at:       new Date(),
@@ -253,7 +262,7 @@ export class ScheduleService implements OnApplicationBootstrap {
         const targetRids = new Set(target.resourceRids);
 
         for (const rid of targetRids)
-            if (UNSCHEDULABLE.has(Library.Resource.getType(rid)))
+            if (UNSCHEDULABLE.has(Resource.getType(rid)))
                 throw new BadRequestException('A schedule can\'t build object types or link types: they\'re indexed from their datasets');
 
         await this.gatekeeper.assertAll(principal, 'write', target.resourceRids);
@@ -270,14 +279,14 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
     // What its builds run as: its owner, named as the schedule acting for them.
-    private getOwner(schedule: Forge.Schedule): Principal.Delegate {
+    private getOwner(schedule: Schedule): Principal.Delegate {
         return Principal.delegate(schedule.ownerRid, Schedule.getVia(schedule.rid));
     }
 
 
 
     // Its timer, as the schedule is now: a time trigger's when it isn't paused, none otherwise.
-    private async setTimer(schedule: Forge.Schedule): Promise<void> {
+    private async setTimer(schedule: Schedule): Promise<void> {
 
         const { trigger } = schedule;
 
@@ -315,5 +324,15 @@ export class ScheduleService implements OnApplicationBootstrap {
         }
 
         log.info(`Reloaded ${schedules.length} schedule timer(s)`);
+    }
+
+
+
+    // Its timer first: outside Postgres, so a crash leaves the row for the rerun.
+    @Purges('schedule')
+    private async purge(rid: Schedule.Rid): Promise<void> {
+
+        await this.queues.removeScheduler(FireSchedule.Definition, rid);
+        await this.repository.delete(SERVICE, rid);
     }
 }

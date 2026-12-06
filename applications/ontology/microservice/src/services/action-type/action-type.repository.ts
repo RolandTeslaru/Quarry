@@ -3,7 +3,7 @@ import { type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -25,7 +25,6 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
 
 
-    // The library row (@EnsureResource), the action type's, and its object types', in one transaction.
     @Transactional()
     @EnsureResource('action-type')
     public async create(principal: Principal, values: ActionType.Definition & {
@@ -56,7 +55,6 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
 
 
-    // Its object types rewritten with it.
     @Transactional()
     public async replace(principal: Principal, rid: ActionType.Rid, definition: ActionType.Definition): Promise<void> {
 
@@ -83,7 +81,6 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
 
 
-    // By name.
     @Transactional()
     public async list(principal: Principal): Promise<ActionType[]> {
 
@@ -96,7 +93,6 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
 
 
-    // Those with an effect writing the object type, by name.
     @Transactional()
     public async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<ActionType[]> {
 
@@ -111,7 +107,7 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
 
 
 
-    // Null if the principal can't read it. A trashed one, or one in something trashed, is @Transactional's 404.
+    // Null if the principal can't read it; a trashed one is @Transactional's 404.
     @Transactional()
     public async get(principal: Principal, rid: ActionType.Rid): Promise<ActionType | null> {
 
@@ -120,6 +116,18 @@ export class ActionTypeRepository extends Repository(OntologyDB.database) {
             .executeTakeFirst();
 
         return row ? Rows.fromJoined(row) : null;
+    }
+
+
+
+    // Its object types' rows cascade. Gone already is fine: a purge may run twice.
+    @Transactional('service')
+    public async delete(principal: Principal.Service, @AllowTrashed() rid: ActionType.Rid): Promise<void> {
+
+        await this.trx
+            .deleteFrom('ontology.action_type')
+            .where('rid', '=', rid)
+            .execute();
     }
 
 

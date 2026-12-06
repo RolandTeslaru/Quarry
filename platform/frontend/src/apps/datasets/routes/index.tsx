@@ -1,13 +1,14 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { DatasetIllustration } from '@quarry/standard-ui/icons'
 import { Home } from '@/AppKit'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { ResourceLink } from '@/components/ResourceLink'
+import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
+import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { number } from '@/utils/format'
 
 export const Route = createFileRoute('/_shell/datasets/')({
@@ -16,6 +17,8 @@ export const Route = createFileRoute('/_shell/datasets/')({
 
 /** The dataset app's home: every dataset the user can see. */
 function DatasetsHome() {
+    const navigate = useNavigate()
+
     const [, [datasetsRequest]] = CatalogSDK.useWith(
         () => null,
         query => [query.datasets],
@@ -62,26 +65,27 @@ function DatasetsHome() {
                     )}
 
                     {datasets.length > 0 && (
-                        <Table.Root>
-                            <Table.Header>
-                                <Table.Row>
-                                    <Table.Head>Name</Table.Head>
-                                    <Table.Head>Latest version</Table.Head>
-                                    <Table.Head>Last updated</Table.Head>
-                                </Table.Row>
-                            </Table.Header>
-                            <Table.Body>
+                        <ListView.Root onCard>
+                            <ListView.Header>
+                                <ListView.Column>Name</ListView.Column>
+                                <ListView.Column className='w-36'>Latest version</ListView.Column>
+                                <ListView.Column className='w-56'>Last updated</ListView.Column>
+                            </ListView.Header>
+                            <ListView.Body>
                                 {datasets.map(dataset => (
-                                    <Table.Row key={dataset.rid}>
-                                        <Table.Cell>
-                                            <ResourceLink resource={dataset} />
-                                        </Table.Cell>
-                                        <Table.Cell>{number(dataset.lastSequence)}</Table.Cell>
-                                        <Table.Cell><DateTime value={dataset.updatedAt} /></Table.Cell>
-                                    </Table.Row>
+                                    <ListView.Row key={dataset.rid} onClick={() => void navigate(resourceRoute(dataset.type, dataset.rid))}>
+                                        <ListView.Cell>
+                                            <span className='flex min-w-0 items-center gap-2'>
+                                                <ResourceIcon type={dataset.type} size='sm' />
+                                                <span className='truncate'>{dataset.name}</span>
+                                            </span>
+                                        </ListView.Cell>
+                                        <ListView.Cell secondary>{number(dataset.lastSequence)}</ListView.Cell>
+                                        <ListView.Cell secondary><DateTime value={dataset.updatedAt} /></ListView.Cell>
+                                    </ListView.Row>
                                 ))}
-                            </Table.Body>
-                        </Table.Root>
+                            </ListView.Body>
+                        </ListView.Root>
                     )}
                 </Home.Section>
             </Home.Content>

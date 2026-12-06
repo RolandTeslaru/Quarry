@@ -1,4 +1,4 @@
-import { CodeWorkspace, type Platform } from '@quarry/shared/domain'
+import { CodeWorkspace, type Library, type Platform } from '@quarry/shared/domain'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { api, describeError, errorMessage } from '@/SDKs/api'
@@ -75,5 +75,24 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
 
             throw error
         }
+    }
+
+    /** Through the Library, which refuses a name a sibling has (the dialog shows why); then in this app's lists too. */
+    public async rename(workspace: CodeWorkspace, request: Library.API.Resource.Rename.Request): Promise<void> {
+        await LibrarySDK.actions.resource.rename(workspace, request)
+
+        this.sdk.setState(state => {
+            if (state.workspaces[workspace.rid])
+                state.workspaces[workspace.rid].name = request.name
+        })
+
+        await this.sdk.invalidate(this.sdk.query.workspaces)
+    }
+
+    /** Into the Library's trash, which reports how it went; then out of this app's lists. */
+    public async trash(workspace: CodeWorkspace): Promise<void> {
+        await LibrarySDK.actions.resource.trash(workspace)
+
+        await this.sdk.invalidate(this.sdk.query.workspaces)
     }
 }

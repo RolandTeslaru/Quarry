@@ -71,7 +71,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
     }
 
     /** With everything under it: out of every list, path and lineage read, into the trash until it's purged. */
-    public async trash(resource: Library.Resource.Base): Promise<void> {
+    public async trash(resource: Pick<Library.Resource.Base, 'rid' | 'name' | 'parentRid'>): Promise<void> {
         try {
             await Library.API.Resource.trash(api, resource.rid)
 
@@ -117,7 +117,12 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         }
     }
 
-    /** Deleted for good, with everything under them. The server doesn't purge yet: it answers 501. */
+    /** What trashing or purging these takes with it, and the live resources outside them that it breaks. */
+    public async getImpact(rids: Library.Resource.Rid[]): Promise<Library.API.Resource.Impact.Response> {
+        return Library.API.Resource.getImpact(api, { rids })
+    }
+
+    /** Deleted for good, with everything under them; a type without a purge yet is refused (501). */
     public async purge(resources: Library.Resource.Base[]): Promise<void> {
         const label = getLabel(resources)
 

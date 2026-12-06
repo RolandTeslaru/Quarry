@@ -20,6 +20,7 @@ import { TypeIcon } from '../ui/TypeIcon'
 import { ChoiceList } from '../ui/ChoiceList'
 import { ObjectTypePicker } from '../ui/ObjectTypePicker'
 import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '../sdk'
 
 type Kind = Ontology.LinkType.Backing['kind']
@@ -700,4 +701,9 @@ function PropertySelect({ value, properties, placeholder, disabled, onChange }: 
             </Select.Content>
         </Select.Root>
     )
+}
+
+/** The Library's trash dialog, trashing through Ontology so its lists drop it. */
+export function openTrashLinkTypeDialog(linkType: Ontology.LinkType) {
+    LibrarySDK.dialogs.resource.openTrash(linkType, () => OntologySDK.actions.linkType.trash(linkType))
 }

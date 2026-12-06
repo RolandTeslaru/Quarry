@@ -12,6 +12,7 @@ import { Textarea } from '@quarry/standard-ui/foundations/textarea'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { CodeWorkspace, Dataset, Library } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceIcon } from '@/components/ResourceIcon'
@@ -235,4 +236,14 @@ function TemplateStep({ templates, pending, error, onRetry }: TemplateStepProps)
             </Form.Item>
         )} />
     )
+}
+
+/** The Library's rename dialog, renaming through this app so its lists show the new name. */
+export function openRenameWorkspaceDialog(workspace: CodeWorkspace) {
+    LibrarySDK.dialogs.resource.openRename(workspace, (workspace, request) => CodeWorkspaceSDK.actions.workspace.rename(workspace, request))
+}
+
+/** The Library's trash dialog, trashing through this app so its lists drop it. */
+export function openTrashWorkspaceDialog(workspace: CodeWorkspace) {
+    LibrarySDK.dialogs.resource.openTrash(workspace, workspace => CodeWorkspaceSDK.actions.workspace.trash(workspace))
 }

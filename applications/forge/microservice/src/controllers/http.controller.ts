@@ -4,8 +4,8 @@ import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { ForgeService } from '../forge.service';
-import { RecipeService } from '../../recipe/recipe.service';
-import { StalenessService } from '../../staleness/staleness.service';
+import { RecipeService } from '../services/recipe/recipe.service';
+import { StalenessService } from '../services/staleness/staleness.service';
 
 import API = Forge.API;
 const BuildRidParam = new ZodPipe(Forge.Build.Rid);
@@ -25,7 +25,7 @@ export class ForgeController {
         @CurrentPrincipal() principal: Principal.User,
         @Body(new ZodPipe(API.CreateBuild.Request)) body: API.CreateBuild.Request,
     ): Promise<API.CreateBuild.Response> {
-        return this.forge.initializeBuild(principal, body);
+        return this.forge.startBuild(principal, body);
     }
 
     @Get('builds')
@@ -33,7 +33,7 @@ export class ForgeController {
         @CurrentPrincipal() principal: Principal.User,
         @Query(new ZodPipe(API.ListBuilds.Query)) query: API.ListBuilds.Query,
     ): Promise<API.ListBuilds.Response> {
-        return { builds: await this.forge.listBuilds(principal, query) };
+        return { builds: await this.forge.builds.list(principal, query) };
     }
 
     @Get('builds/:rid')

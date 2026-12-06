@@ -4,6 +4,9 @@ import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { FolderService } from '@quarry/platform-kernel/services/Library/services/folder/folder.service';
+import { ProjectService } from '@quarry/platform-kernel/services/Library/services/project/project.service';
+import { TrashService } from '@quarry/platform-kernel/services/Library/services/trash/trash.service';
 
 import API = Library.API;
 const RidParam = new ZodPipe(Library.Resource.Rid);
@@ -13,11 +16,16 @@ const FlagParam = new ZodPipe(Library.Resource.Flag);
 @Controller()
 export class LibraryController {
 
-    constructor(private readonly library: LibraryService) {}
+    constructor(
+        private readonly library:      LibraryService,
+        private readonly projects:     ProjectService,
+        private readonly folders:      FolderService,
+        private readonly trashService: TrashService,
+    ) {}
 
     @Get('projects')
     async listProjects(@CurrentPrincipal() principal: Principal.User): Promise<API.Project.List.Response> {
-        return { projects: await this.library.listProjects(principal) };
+        return { projects: await this.projects.list(principal) };
     }
 
     @Post('projects')
@@ -25,7 +33,7 @@ export class LibraryController {
         @CurrentPrincipal() principal: Principal.User,
         @Body(new ZodPipe(API.Project.Create.Request)) body: API.Project.Create.Request,
     ): Promise<API.Project.Create.Response> {
-        return { project: await this.library.createProject(principal, body) };
+        return { project: await this.projects.create(principal, body) };
     }
 
     /** Before `resources/:rid`, which would take "by-path" for a RID. */
@@ -40,7 +48,7 @@ export class LibraryController {
     /** Before `resources/:rid`, which would take "trash" for a RID. */
     @Get('resources/trash')
     async listTrash(@CurrentPrincipal() principal: Principal.User): Promise<API.Resource.Trash.Response> {
-        return { resources: await this.library.listTrash(principal) };
+        return { resources: await this.trashService.list(principal) };
     }
 
     @Get('resources/:rid')
@@ -132,7 +140,7 @@ export class LibraryController {
         @CurrentPrincipal() principal: Principal.User,
         @Body(new ZodPipe(API.Folder.Create.Request)) body: API.Folder.Create.Request,
     ): Promise<API.Folder.Create.Response> {
-        return { folder: await this.library.createFolder(principal, body) };
+        return { folder: await this.folders.create(principal, body) };
     }
 
     @Patch('resources/:rid/name')
@@ -155,7 +163,7 @@ export class LibraryController {
 
     @Post('resources/:rid/trash')
     async trash(@CurrentPrincipal() principal: Principal.User, @Param('rid', RidParam) rid: Library.Resource.Rid): Promise<void> {
-        await this.library.trash(principal, rid);
+        await this.trashService.trash(principal, rid);
     }
 
     @Post('resources/restore')
@@ -163,7 +171,16 @@ export class LibraryController {
         @CurrentPrincipal() principal: Principal.User,
         @Body(new ZodPipe(API.Resource.Restore.Request)) body: API.Resource.Restore.Request,
     ): Promise<void> {
-        await this.library.restore(principal, body.rids);
+        await this.trashService.restore(principal, body.rids);
+    }
+
+    @Post('resources/impact')
+    @HttpCode(200)
+    async getImpact(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.Resource.Impact.Request)) body: API.Resource.Impact.Request,
+    ): Promise<API.Resource.Impact.Response> {
+        return this.trashService.getImpact(principal, body.rids);
     }
 
     @Post('resources/purge')
@@ -171,6 +188,6 @@ export class LibraryController {
         @CurrentPrincipal() principal: Principal.User,
         @Body(new ZodPipe(API.Resource.Purge.Request)) body: API.Resource.Purge.Request,
     ): Promise<void> {
-        await this.library.purge(principal, body.rids);
+        await this.trashService.purgeMany(principal, body.rids);
     }
 }

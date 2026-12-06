@@ -13,6 +13,7 @@ import { Route as indexRouteImport } from './routes/index'
 import { Route as shellDotlayoutIndexRouteImport } from './routes/shell.layout/index'
 import { Route as authIndexRouteImport } from './routes/auth/index'
 import { Route as playgroundIndexRouteImport } from './routes/playground/index'
+import { Route as ArchitectureRouteRouteImport } from './apps/architecture/routes/route'
 import { Route as CodeWorkspacesRouteRouteImport } from './apps/code-workspaces/routes/route'
 import { Route as DataConnectionRouteRouteImport } from './apps/data-connection/routes/route'
 import { Route as DatasetsRouteRouteImport } from './apps/datasets/routes/route'
@@ -26,6 +27,7 @@ import { Route as MinimalDemoRouteRouteImport } from './apps/minimal-demo/routes
 import { Route as OntologyStudioRouteRouteImport } from './apps/ontology-studio/routes/route'
 import { Route as playgroundBlueprintIndexRouteImport } from './routes/playground/blueprint/index'
 import { Route as playgroundStandardIndexRouteImport } from './routes/playground/standard/index'
+import { Route as ArchitectureIndexRouteImport } from './apps/architecture/routes/index'
 import { Route as CodeWorkspacesIndexRouteImport } from './apps/code-workspaces/routes/index'
 import { Route as CodeWorkspacesRidRouteRouteImport } from './apps/code-workspaces/routes/$rid/route'
 import { Route as DataConnectionIndexRouteImport } from './apps/data-connection/routes/index'
@@ -73,6 +75,11 @@ const playgroundIndexRoute = playgroundIndexRouteImport.update({
   id: '/playground',
   path: '/playground',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ArchitectureRouteRoute = ArchitectureRouteRouteImport.update({
+  id: '/architecture',
+  path: '/architecture',
+  getParentRoute: () => shellDotlayoutIndexRoute,
 } as any)
 const CodeWorkspacesRouteRoute = CodeWorkspacesRouteRouteImport.update({
   id: '/code-workspaces',
@@ -139,6 +146,11 @@ const playgroundStandardIndexRoute = playgroundStandardIndexRouteImport.update({
   id: '/playground/standard',
   path: '/playground/standard',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ArchitectureIndexRoute = ArchitectureIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ArchitectureRouteRoute,
 } as any)
 const CodeWorkspacesIndexRoute = CodeWorkspacesIndexRouteImport.update({
   id: '/',
@@ -290,6 +302,7 @@ export interface FileRoutesByFullPath {
   '/': typeof indexRoute
   '/auth': typeof authIndexRoute
   '/playground': typeof playgroundIndexRoute
+  '/architecture': typeof ArchitectureRouteRouteWithChildren
   '/code-workspaces': typeof CodeWorkspacesRouteRouteWithChildren
   '/data-connection': typeof DataConnectionRouteRouteWithChildren
   '/datasets': typeof DatasetsRouteRouteWithChildren
@@ -306,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
   '/datasets/$rid': typeof DatasetsRidRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/architecture/': typeof ArchitectureIndexRoute
   '/code-workspaces/': typeof CodeWorkspacesIndexRoute
   '/data-connection/': typeof DataConnectionIndexRoute
   '/datasets/': typeof DatasetsIndexRoute
@@ -340,6 +354,7 @@ export interface FileRoutesByTo {
   '/datasets/$rid': typeof DatasetsRidRoute
   '/library': typeof LibraryIndexRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/architecture': typeof ArchitectureIndexRoute
   '/code-workspaces': typeof CodeWorkspacesIndexRoute
   '/data-connection': typeof DataConnectionIndexRoute
   '/datasets': typeof DatasetsIndexRoute
@@ -370,6 +385,7 @@ export interface FileRoutesById {
   '/_shell': typeof shellDotlayoutIndexRouteWithChildren
   '/auth': typeof authIndexRoute
   '/playground': typeof playgroundIndexRoute
+  '/_shell/architecture': typeof ArchitectureRouteRouteWithChildren
   '/_shell/code-workspaces': typeof CodeWorkspacesRouteRouteWithChildren
   '/_shell/data-connection': typeof DataConnectionRouteRouteWithChildren
   '/_shell/datasets': typeof DatasetsRouteRouteWithChildren
@@ -387,6 +403,7 @@ export interface FileRoutesById {
   '/_shell/datasets/$rid': typeof DatasetsRidRoute
   '/_shell/library/_explorer': typeof LibraryExplorerRouteWithChildren
   '/_shell/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/_shell/architecture/': typeof ArchitectureIndexRoute
   '/_shell/code-workspaces/': typeof CodeWorkspacesIndexRoute
   '/_shell/data-connection/': typeof DataConnectionIndexRoute
   '/_shell/datasets/': typeof DatasetsIndexRoute
@@ -418,6 +435,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/playground'
+    | '/architecture'
     | '/code-workspaces'
     | '/data-connection'
     | '/datasets'
@@ -434,6 +452,7 @@ export interface FileRouteTypes {
     | '/code-workspaces/$rid'
     | '/datasets/$rid'
     | '/lineage-explorer/$rid'
+    | '/architecture/'
     | '/code-workspaces/'
     | '/data-connection/'
     | '/datasets/'
@@ -468,6 +487,7 @@ export interface FileRouteTypes {
     | '/datasets/$rid'
     | '/library'
     | '/lineage-explorer/$rid'
+    | '/architecture'
     | '/code-workspaces'
     | '/data-connection'
     | '/datasets'
@@ -497,6 +517,7 @@ export interface FileRouteTypes {
     | '/_shell'
     | '/auth'
     | '/playground'
+    | '/_shell/architecture'
     | '/_shell/code-workspaces'
     | '/_shell/data-connection'
     | '/_shell/datasets'
@@ -514,6 +535,7 @@ export interface FileRouteTypes {
     | '/_shell/datasets/$rid'
     | '/_shell/library/_explorer'
     | '/_shell/lineage-explorer/$rid'
+    | '/_shell/architecture/'
     | '/_shell/code-workspaces/'
     | '/_shell/data-connection/'
     | '/_shell/datasets/'
@@ -578,6 +600,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/playground'
       preLoaderRoute: typeof playgroundIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_shell/architecture': {
+      id: '/_shell/architecture'
+      path: '/architecture'
+      fullPath: '/architecture'
+      preLoaderRoute: typeof ArchitectureRouteRouteImport
+      parentRoute: typeof shellDotlayoutIndexRoute
     }
     '/_shell/code-workspaces': {
       id: '/_shell/code-workspaces'
@@ -669,6 +698,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/playground/standard'
       preLoaderRoute: typeof playgroundStandardIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_shell/architecture/': {
+      id: '/_shell/architecture/'
+      path: '/'
+      fullPath: '/architecture/'
+      preLoaderRoute: typeof ArchitectureIndexRouteImport
+      parentRoute: typeof ArchitectureRouteRoute
     }
     '/_shell/code-workspaces/': {
       id: '/_shell/code-workspaces/'
@@ -869,6 +905,17 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ArchitectureRouteRouteChildren {
+  ArchitectureIndexRoute: typeof ArchitectureIndexRoute
+}
+
+const ArchitectureRouteRouteChildren: ArchitectureRouteRouteChildren = {
+  ArchitectureIndexRoute: ArchitectureIndexRoute,
+}
+
+const ArchitectureRouteRouteWithChildren =
+  ArchitectureRouteRoute._addFileChildren(ArchitectureRouteRouteChildren)
+
 interface CodeWorkspacesRidRouteRouteChildren {
   CodeWorkspacesRidBranchesRoute: typeof CodeWorkspacesRidBranchesRoute
   CodeWorkspacesRidChecksRoute: typeof CodeWorkspacesRidChecksRoute
@@ -1053,6 +1100,7 @@ const OntologyStudioRouteRouteWithChildren =
   OntologyStudioRouteRoute._addFileChildren(OntologyStudioRouteRouteChildren)
 
 interface shellDotlayoutIndexRouteChildren {
+  ArchitectureRouteRoute: typeof ArchitectureRouteRouteWithChildren
   CodeWorkspacesRouteRoute: typeof CodeWorkspacesRouteRouteWithChildren
   DataConnectionRouteRoute: typeof DataConnectionRouteRouteWithChildren
   DatasetsRouteRoute: typeof DatasetsRouteRouteWithChildren
@@ -1067,6 +1115,7 @@ interface shellDotlayoutIndexRouteChildren {
 }
 
 const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
+  ArchitectureRouteRoute: ArchitectureRouteRouteWithChildren,
   CodeWorkspacesRouteRoute: CodeWorkspacesRouteRouteWithChildren,
   DataConnectionRouteRoute: DataConnectionRouteRouteWithChildren,
   DatasetsRouteRoute: DatasetsRouteRouteWithChildren,

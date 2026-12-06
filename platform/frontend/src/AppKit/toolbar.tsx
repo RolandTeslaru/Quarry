@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Button as ButtonPrimitive } from '@quarry/standard-ui/foundations/button'
 import { ButtonGroup } from '@quarry/standard-ui/foundations/button-group'
+import { Select as SelectPrimitive } from '@quarry/standard-ui/foundations/select'
 import type { IconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
@@ -75,9 +76,41 @@ function Item(props: ButtonProps) {
     )
 }
 
+interface SelectOption {
+    value: string
+    label: string
+}
+
+interface SelectProps {
+    /** Its name, for screen readers: what shows is the group's name. */
+    label:         string
+    value:         string
+    options:       SelectOption[]
+    onValueChange: (value: string) => void
+}
+
+/** A dropdown in a `Group`, for a tool with more values than buttons would fit: shows the chosen one. */
+function Select({ label, value, options, onValueChange }: SelectProps) {
+    return (
+        <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
+            <SelectPrimitive.Trigger size='default' aria-label={label}>
+                <SelectPrimitive.Value />
+            </SelectPrimitive.Trigger>
+            <SelectPrimitive.Content>
+                {options.map(option => (
+                    <SelectPrimitive.Item key={option.value} value={option.value}>
+                        {option.label}
+                    </SelectPrimitive.Item>
+                ))}
+            </SelectPrimitive.Content>
+        </SelectPrimitive.Root>
+    )
+}
+
 export const Toolbar = {
     Root,
     Group,
     Item,
     Button,
+    Select,
 }

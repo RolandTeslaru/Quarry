@@ -6,7 +6,7 @@ const ROOT = path.resolve(__dirname, '../../../..');
 
 const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
 
-const APPLICATIONS = ['catalog', 'data-connection', 'forge', 'code-workspace', 'lineage-explorer', 'ontology'];
+const APPLICATIONS = ['catalog', 'data-connection', 'forge', 'code-workspace', 'lineage-explorer', 'architecture', 'ontology'];
 
 /** Every import of the package's TypeScript files that matches, as `file → import`. */
 function getImports(pkg: string, forbidden: RegExp): string[] {

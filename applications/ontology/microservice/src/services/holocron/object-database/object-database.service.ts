@@ -195,7 +195,7 @@ export class ObjectDatabaseService {
     private async replace(key: GenerationKey, family: TableFamily, open: Generation, jobRid: Forge.Job.Rid): Promise<void> {
 
         if (open.jobRid !== jobRid) {
-            const opener = await this.forge.getJob(OBJECT_DATABASE, open.jobRid);
+            const opener = await this.forge.jobs.get(OBJECT_DATABASE, open.jobRid);
 
             if (Forge.Job.UNFINISHED.includes(opener.status))
                 throw new ConflictException(`Generation ${open.generation} of ${key.resourceRid} is still being built by ${opener.rid}`);

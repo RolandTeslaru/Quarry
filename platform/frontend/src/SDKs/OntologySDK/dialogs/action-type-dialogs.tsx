@@ -1,7 +1,6 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { AlertDialog } from '@quarry/standard-ui/foundations/alertDialog'
 import { Dialog } from '@quarry/standard-ui/foundations/dialog'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
@@ -11,6 +10,7 @@ import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Foundations, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '../sdk'
 import { TypeIcon } from '../ui/TypeIcon'
 
@@ -159,23 +159,9 @@ function ParameterField({ form, apiName, parameter }: ParameterFieldProps) {
     )
 }
 
-/** Asks before trashing: there's no restoring from the trash yet. */
+/** The Library's trash dialog, trashing through Ontology so its lists drop it. */
 export function openTrashActionTypeDialog(actionType: ActionType) {
-    DialogSDK.actions.push(`trash-action-type-${actionType.rid}`, dialog => (
-        <DialogSDK.AlertTemplate
-            {...dialog}
-            type='danger'
-            className='w-[min(480px,calc(100vw-32px))]'
-            approveLabel='Move to trash'
-            // The action reports its own failure.
-            onApprove={() => void OntologySDK.actions.actionType.trash(actionType).catch(() => {})}
-        >
-            <AlertDialog.Title>Move “{actionType.name}” to the trash?</AlertDialog.Title>
-            <AlertDialog.Description>
-                No one can execute it any more, and it can't be restored here yet.
-            </AlertDialog.Description>
-        </DialogSDK.AlertTemplate>
-    ))
+    LibrarySDK.dialogs.resource.openTrash(actionType, () => OntologySDK.actions.actionType.trash(actionType))
 }
 
 // A field per parameter: required ones must be filled; each reads as its parameter's type.

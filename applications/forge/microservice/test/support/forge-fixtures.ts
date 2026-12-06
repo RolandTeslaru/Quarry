@@ -17,11 +17,11 @@ import { TransactionService } from '@quarry/catalog-microservice/services/transa
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { ForgeService } from '@quarry/forge-microservice/services/forge/forge.service';
+import { ForgeService } from '@quarry/forge-microservice/forge.service';
 import { JobService } from '@quarry/forge-microservice/services/job/job.service';
 import { RecipeService } from '@quarry/forge-microservice/services/recipe/recipe.service';
 import { StalenessService } from '@quarry/forge-microservice/services/staleness/staleness.service';
-import { ForgeModule } from '@quarry/forge-microservice/services/forge/forge.module';
+import { ForgeModule } from '@quarry/forge-microservice/forge.module';
 
 export const MAIN = Foundations.MAIN_BRANCH;
 
@@ -203,7 +203,7 @@ export class ForgeHarness {
         onJobFailure: Forge.Build.FailureStrategy.OnJobFailure = 'cancel-descendants',
         forceBuild = false,
     ): Promise<Forge.API.CreateBuild.Response> {
-        return this.forge.initializeBuild(principal, {
+        return this.forge.startBuild(principal, {
             branch:           MAIN,
             fallbackBranches: [],
             target,
@@ -288,12 +288,25 @@ export class ForgeHarness {
         return rows.map((row) => `${row.upstream_rid} → ${row.downstream_rid}`).sort();
     }
 
+    /** How many rows of `table` have `value` in `column`; the owner reads it, past row-level security. */
+    public async countRows(table: string, column: string, value: string): Promise<number> {
+        const { rows } = await sql<{ count: string }>`
+            select count(*) from ${sql.table(table)} where ${sql.ref(column)} = ${value}`.execute(this.owner);
+
+        return Number(rows[0].count);
+    }
+
     /** Trashes a resource whatever its type — the Library app's, in the main server; the owner writes it here. */
     public async trash(principal: Principal.User, rid: Library.Resource.Rid): Promise<void> {
         await sql`update library.resource set trashed_at = now(), trashed_by = ${principal.userRid} where rid = ${rid}`.execute(this.owner);
     }
 
-    /** A dataset's current version on main — Catalog's HTTP API, as the user. */
+    /** Takes it out of the trash; the owner writes it here. */
+    public async restore(rid: Library.Resource.Rid): Promise<void> {
+        await sql`update library.resource set trashed_at = null, trashed_by = null where rid = ${rid}`.execute(this.owner);
+    }
+
+        /** A dataset's current version on main — Catalog's HTTP API, as the user. */
     public async view(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.View> {
         const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal), datasetRid);
 

@@ -1,16 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Catalog, Dataset, Foundations, type Platform } from '@quarry/shared/domain';
 import { identifier, literal, scan, toColumnType } from '@quarry/integrations/core/duckdb';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-principal';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { Audit } from '@quarry/platform-kernel/services/Audit/audit.decorator';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
+import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
 import { DatasetRepository } from './dataset.repository';
 import { DuckDb } from '../../storage/duckdb';
 import { assertSameFormat, getColumnList, getReason } from '../../storage/files';
@@ -22,6 +24,8 @@ import SignedUrl     = Catalog.SignedUrl;
 
 // Datasets have no other branches yet.
 const BRANCH = Foundations.MAIN_BRANCH;
+
+const SERVICE = Principal.SELF('catalog.dataset');
 
 // A sample written for one response: where it is, and which version it came from.
 export interface DatasetSample {
@@ -172,16 +176,14 @@ export class DatasetService {
 
 
     // An app opening the dataset's page: the dataset, read with the audit `open` recorded (one transaction), then its
-    // latest view. Gated like view (it hands out storage keys); only users open pages.
+    // latest view. Gated like view: it hands out storage keys.
+    @RequireUserPrincipal('Only users open pages')
     @SecurityGate('read')
     public async open(
-        principal:   Principal,
+        principal:   Principal.User,
         rid:         Dataset.Rid,
         application: Platform.Application.Id,
     ): Promise<DatasetAPI.Open.Response> {
-
-        if (principal.type !== 'user')
-            throw new ForbiddenException('Only users open pages');
 
         const dataset = await this.repository.open(principal, rid, application);
 
@@ -462,5 +464,16 @@ export class DatasetService {
 
     private getFileUrls(view: Dataset.View): string[] {
         return view.files.map((file) => this.lake.url(file.key));
+    }
+
+
+
+    // Its files first, by its storage root: the rows aren't needed to find them, and a crash leaves the rows for the
+    // rerun. The row's delete takes its branches, transactions and file changes with it.
+    @Purges('dataset')
+    private async purge(rid: Dataset.Rid): Promise<void> {
+
+        await this.lake.deletePrefix(Dataset.getStorageRoot(rid));
+        await this.repository.delete(SERVICE, rid);
     }
 }

@@ -1,5 +1,5 @@
 import { openCreateSourceDialog, openSourceGalleryDialog } from './source-dialogs'
-import { openCreateSyncDialog } from './sync-dialogs'
+import { openCreateSyncDialog, openDeleteSyncDialog } from './sync-dialogs'
 
 // By what they're about, as the actions are: DataConnectionSDK.dialogs.source.openGallery().
 export function _createDataConnectionDialogs_() {
@@ -10,6 +10,7 @@ export function _createDataConnectionDialogs_() {
         },
         sync: {
             openCreate: openCreateSyncDialog,
+            openDelete: openDeleteSyncDialog,
         },
     }
 }

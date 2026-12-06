@@ -1,16 +1,18 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
-import { CodeWorkspaceIllustration } from '@quarry/standard-ui/icons'
+import { CodeWorkspaceIllustration, Icon } from '@quarry/standard-ui/icons'
 import type { CodeWorkspace } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { CodeWorkspaceSDK } from '@/SDKs/CodeWorkspaceSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { ResourceLink } from '@/components/ResourceLink'
+import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
+import { resourceRoute } from '@/routes/shell.layout/components/apps'
+import { ListView } from '@/components/ListView'
 
 /** The home's tabs: Recent is the default; All workspaces lives in `?view=all`. */
 type HomeView = 'recent' | 'all'
@@ -127,26 +129,66 @@ interface WorkspacesTableProps {
 
 /** Workspaces, with their template and when they last changed — the same table for both tabs. */
 function WorkspacesTable({ workspaces, templates }: WorkspacesTableProps) {
+    const navigate = useNavigate()
+
     return (
-        <Table.Root>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Name</Table.Head>
-                    <Table.Head>Template</Table.Head>
-                    <Table.Head>Last updated</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column>Name</ListView.Column>
+                <ListView.Column className='w-48'>Template</ListView.Column>
+                <ListView.Column className='w-44'>Last updated</ListView.Column>
+                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {workspaces.map(workspace => (
-                    <Table.Row key={workspace.rid}>
-                        <Table.Cell>
-                            <ResourceLink resource={workspace} iconSize='sm' />
-                        </Table.Cell>
-                        <Table.Cell>{templates[workspace.templateId]?.displayName ?? workspace.templateId}</Table.Cell>
-                        <Table.Cell><DateTime value={workspace.updatedAt} /></Table.Cell>
-                    </Table.Row>
+                    <ListView.Row key={workspace.rid} onClick={() => void navigate(resourceRoute(workspace.type, workspace.rid))}>
+                        <ListView.Cell>
+                            <span className='flex min-w-0 items-center gap-2'>
+                                <ResourceIcon type={workspace.type} size='sm' />
+                                <span className='truncate'>{workspace.name}</span>
+                            </span>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{templates[workspace.templateId]?.displayName ?? workspace.templateId}</ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={workspace.updatedAt} /></ListView.Cell>
+                        {/* The menu's clicks reach the row through its portal: they stop here. */}
+                        <ListView.Cell onClick={event => event.stopPropagation()}>
+                            <WorkspaceMenu workspace={workspace} />
+                        </ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
+    )
+}
+
+interface WorkspaceMenuProps {
+    workspace: CodeWorkspace
+}
+
+/** What a row offers: opening it, renaming it, and trashing it. */
+function WorkspaceMenu({ workspace }: WorkspaceMenuProps) {
+    const navigate = useNavigate()
+
+    return (
+        <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+                <Button variant='minimal' size='sm' icon='more' aria-label={`${workspace.name} actions`} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align='end' className='w-48'>
+                <DropdownMenu.Item onSelect={() => void navigate(resourceRoute(workspace.type, workspace.rid))}>
+                    <Icon name='document-open' />
+                    Open
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => CodeWorkspaceSDK.dialogs.workspace.openRename(workspace)}>
+                    <Icon name='edit' />
+                    Rename…
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item variant='destructive' onSelect={() => CodeWorkspaceSDK.dialogs.workspace.openTrash(workspace)}>
+                    <Icon name='trash' />
+                    Move to trash
+                </DropdownMenu.Item>
+            </DropdownMenu.Content>
+        </DropdownMenu.Root>
     )
 }

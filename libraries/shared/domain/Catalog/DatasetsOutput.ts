@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { Stdio } from "../Stdio/Stdio"
+import { Storage } from "../Storage"
 
 /**
  * How a process writes a job's dataset outputs over its stdio (DatasetsOutputMiddleware): it asks for a write URL for
@@ -8,8 +9,11 @@ import { Stdio } from "../Stdio/Stdio"
  */
 export namespace DatasetsOutput {
 
-    /** A file of an output: plain, and Parquet — part-0.parquet. */
-    export const File = z.string().regex(/^[A-Za-z0-9._-]+\.parquet$/, "a file name like part-0.parquet")
+    // A file of an output: a plain name, in a format Catalog reads. Parquet from write_table (part-0.parquet), or a
+    // raw file from write_file (orders-2026-12.csv).
+    export const File = z.string()
+        .regex(/^[A-Za-z0-9._-]+$/, "a plain file name, like part-0.parquet")
+        .refine((name) => Storage.File.formatOf(name) !== null, "a .parquet, .csv or .json (.jsonl, .ndjson) file")
 
     export namespace WriteUrl {
 

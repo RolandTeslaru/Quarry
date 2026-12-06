@@ -3,25 +3,26 @@ import { Forge } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { json } from '@quarry/platform-kernel/db/table';
-import { ForgeDB } from '../forge/forge.db';
+import { ForgeDB } from '../../forge.db';
+
+import Build  = Forge.Build;
+import Job    = Forge.Job;
+import Recipe = Forge.Recipe;
 
 /** A job of the build's plan, one per node, before it's a row: its RID minted. */
-export type PlannedJob = Pick<Forge.Job, 'rid' | 'recipeRid'>;
+export type PlannedJob = Pick<Job, 'rid' | 'recipeRid'>;
 
-/**
- * forge.job. Writes that also touch the build, or a job's message (the durable
- * queue's outbox), belong on ForgeRepository.
- */
+/** forge.job. Writes that also touch the build, or a job's message (the durable queue's outbox), are ForgeRepository's. */
 @Injectable()
 export class JobRepository extends Repository(ForgeDB.database) {
 
-    /** The build's planned jobs, inserted: roots `queued` (may run at once), the rest `waiting` for their parents. Returns them as created. */
+    // Roots `queued` (may run at once), the rest `waiting` for their parents.
     @Transactional()
     public async insert(
         principal:   Principal,
-        build:       Pick<Forge.Build, 'rid' | 'plan'>,
-        plannedJobs: Record<Forge.Job.Rid, PlannedJob>,
-    ): Promise<Record<Forge.Job.Rid, Forge.Job>> {
+        build:       Pick<Build, 'rid' | 'plan'>,
+        plannedJobs: Record<Job.Rid, PlannedJob>,
+    ): Promise<Record<Job.Rid, Job>> {
         const queuedAt = new Date();
         const roots = new Set(build.plan.roots);
 
@@ -31,17 +32,17 @@ export class JobRepository extends Repository(ForgeDB.database) {
                 const isRoot = roots.has(plannedJob.recipeRid);
 
                 return {
-                    rid:          plannedJob.rid,
-                    build_rid:    build.rid,
-                    recipe_rid:   plannedJob.recipeRid,
-                    status:       isRoot ? 'queued' as const : 'waiting' as const,
-                    queued_at:    isRoot ? queuedAt : null,
+                    rid:        plannedJob.rid,
+                    build_rid:  build.rid,
+                    recipe_rid: plannedJob.recipeRid,
+                    status:     isRoot ? 'queued' as const : 'waiting' as const,
+                    queued_at:  isRoot ? queuedAt : null,
                 };
             }))
             .returningAll()
             .execute();
 
-        const jobs: Record<Forge.Job.Rid, Forge.Job> = {};
+        const jobs: Record<Job.Rid, Job> = {};
 
         for (const row of rows)
             jobs[row.rid] = ForgeDB.Job.toDomain(row);
@@ -49,8 +50,10 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return jobs;
     }
 
+
+
     @Transactional()
-    public async get(principal: Principal, rid: Forge.Job.Rid): Promise<Forge.Job | null> {
+    public async get(principal: Principal, rid: Job.Rid): Promise<Job | null> {
         const row = await this.trx
             .selectFrom('forge.job')
             .selectAll()
@@ -60,10 +63,12 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Job.toDomain(row) : null;
     }
 
-    /** These jobs, by RID — those the principal can see. */
+
+
+    // Those the principal can see (RLS).
     @Transactional()
-    public async getMany(principal: Principal, rids: Forge.Job.Rid[]): Promise<Record<Forge.Job.Rid, Forge.Job>> {
-        const jobs: Record<Forge.Job.Rid, Forge.Job> = {};
+    public async getMany(principal: Principal, rids: Job.Rid[]): Promise<Record<Job.Rid, Job>> {
+        const jobs: Record<Job.Rid, Job> = {};
 
         if (rids.length === 0)
             return jobs;
@@ -80,8 +85,10 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return jobs;
     }
 
+
+
     @Transactional()
-    public async listByBuild(principal: Principal, buildRid: Forge.Build.Rid): Promise<Forge.Job[]> {
+    public async listByBuild(principal: Principal, buildRid: Build.Rid): Promise<Job[]> {
         const rows = await this.trx
             .selectFrom('forge.job')
             .selectAll()
@@ -91,9 +98,15 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return rows.map(ForgeDB.Job.toDomain);
     }
 
-    /** The build's `waiting` jobs for these recipes → `queued` (once, whoever gets there first). */
+
+
+    // The build's `waiting` jobs for these recipes → `queued`, once, whoever gets there first.
     @Transactional()
-    public async queueReady(principal: Principal, buildRid: Forge.Build.Rid, recipeRids: Forge.Recipe.Rid[]): Promise<Forge.Job[]> {
+    public async queueReady(
+        principal:  Principal,
+        buildRid:   Build.Rid,
+        recipeRids: Recipe.Rid[],
+    ): Promise<Job[]> {
         if (recipeRids.length === 0)
             return [];
 
@@ -109,14 +122,16 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return rows.map(ForgeDB.Job.toDomain);
     }
 
-    /** The claim: `queued` → `running`, once per attempt, with its inputs pinned. Null if this attempt isn't waiting to be claimed. */
+
+
+    // `queued` → `running`, once per attempt, with its inputs pinned. Null if this attempt isn't waiting to be claimed.
     @Transactional()
     public async claim(
         principal: Principal,
-        rid:       Forge.Job.Rid,
+        rid:       Job.Rid,
         attempt:   number,
-        inputs:    NonNullable<Forge.Job['inputs']>,
-    ): Promise<Forge.Job | null> {
+        inputs:    NonNullable<Job['inputs']>,
+    ): Promise<Job | null> {
         const now = new Date();
 
         const row = await this.trx
@@ -136,9 +151,11 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Job.toDomain(row) : null;
     }
 
-    /** The attempt is still running: renew its lease. Null if it isn't running (any more). */
+
+
+    // The attempt's lease renewed. Null if it isn't running (any more).
     @Transactional()
-    public async heartbeat(principal: Principal, rid: Forge.Job.Rid, attempt: number): Promise<Forge.Job | null> {
+    public async heartbeat(principal: Principal, rid: Job.Rid, attempt: number): Promise<Job | null> {
         const row = await this.trx
             .updateTable('forge.job')
             .set({ heartbeat_at: new Date() })
@@ -151,12 +168,12 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Job.toDomain(row) : null;
     }
 
-    /**
-     * The running attempt failed, and its build allows another: back to `queued` as `attempt + 1`, its failure kept
-     * as the last one, its inputs pinned again when it's claimed. Null if this attempt wasn't running.
-     */
+
+
+    // The running attempt failed, and its build allows another: back to `queued` as `attempt + 1`, its failure kept
+    // as the last one, its inputs pinned again when it's claimed. Null if this attempt wasn't running.
     @Transactional()
-    public async retry(principal: Principal, rid: Forge.Job.Rid, outcome: Forge.Job.Outcome): Promise<Forge.Job | null> {
+    public async retry(principal: Principal, rid: Job.Rid, outcome: Job.Outcome): Promise<Job | null> {
         const row = await this.trx
             .updateTable('forge.job')
             .set({
@@ -177,9 +194,11 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Job.toDomain(row) : null;
     }
 
-    /** Running attempts with no heartbeat since `before`: their ForgeAgent is gone. */
+
+
+    // Running attempts with no heartbeat since `before`: their ForgeAgent is gone.
     @Transactional()
-    public async listSilent(principal: Principal, before: Date): Promise<Forge.Job[]> {
+    public async listSilent(principal: Principal, before: Date): Promise<Job[]> {
         const rows = await this.trx
             .selectFrom('forge.job')
             .selectAll()
@@ -190,12 +209,18 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return rows.map(ForgeDB.Job.toDomain);
     }
 
-    /** Records how the running attempt ended. Null if this attempt wasn't running. */
+
+
+    // How the running attempt ended. Null if this attempt wasn't running.
     @Transactional()
-    public async finish(principal: Principal, rid: Forge.Job.Rid, outcome: Forge.Job.Outcome): Promise<Forge.Job | null> {
+    public async finish(principal: Principal, rid: Job.Rid, outcome: Job.Outcome): Promise<Job | null> {
         const row = await this.trx
             .updateTable('forge.job')
-            .set({ status: outcome.status, failure: outcome.failure ? json(outcome.failure) : null, finished_at: new Date() })
+            .set({
+                status:      outcome.status,
+                failure:     outcome.failure ? json(outcome.failure) : null,
+                finished_at: new Date(),
+            })
             .where('rid', '=', rid)
             .where('attempt', '=', outcome.attempt)
             .where('status', '=', 'running')
@@ -205,14 +230,16 @@ export class JobRepository extends Repository(ForgeDB.database) {
         return row ? ForgeDB.Job.toDomain(row) : null;
     }
 
-    /** These recipes' unfinished jobs in the build → `canceled`. Returns them. */
+
+
+    // These recipes' unfinished jobs in the build → `canceled`.
     @Transactional()
     public async cancelUnfinishedOf(
         principal:  Principal,
-        buildRid:   Forge.Build.Rid,
-        recipeRids: Set<Forge.Recipe.Rid>,
+        buildRid:   Build.Rid,
+        recipeRids: Set<Recipe.Rid>,
         finishedAt: Date,
-    ): Promise<Forge.Job[]> {
+    ): Promise<Job[]> {
         // `in ()` isn't SQL: a leaf's failure has no descendants to cancel.
         if (recipeRids.size === 0)
             return [];
@@ -222,21 +249,23 @@ export class JobRepository extends Repository(ForgeDB.database) {
             .set({ status: 'canceled', finished_at: finishedAt })
             .where('build_rid', '=', buildRid)
             .where('recipe_rid', 'in', [...recipeRids])
-            .where('status', 'in', [...Forge.Job.UNFINISHED])
+            .where('status', 'in', [...Job.UNFINISHED])
             .returningAll()
             .execute();
 
         return rows.map(ForgeDB.Job.toDomain);
     }
 
-    /** The build's unfinished jobs → `canceled`. Returns them. */
+
+
+    // The build's unfinished jobs → `canceled`.
     @Transactional()
-    public async cancelUnfinished(principal: Principal, buildRid: Forge.Build.Rid, finishedAt: Date): Promise<Forge.Job[]> {
+    public async cancelUnfinished(principal: Principal, buildRid: Build.Rid, finishedAt: Date): Promise<Job[]> {
         const rows = await this.trx
             .updateTable('forge.job')
             .set({ status: 'canceled', finished_at: finishedAt })
             .where('build_rid', '=', buildRid)
-            .where('status', 'in', [...Forge.Job.UNFINISHED])
+            .where('status', 'in', [...Job.UNFINISHED])
             .returningAll()
             .execute();
 

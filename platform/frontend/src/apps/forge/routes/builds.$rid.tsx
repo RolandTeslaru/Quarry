@@ -4,7 +4,6 @@ import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import { Card } from '@quarry/standard-ui/foundations/card'
 import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { Forge, Foundations, Identity, type Library } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
@@ -18,6 +17,7 @@ import { Copyable } from '@/components/Copyable'
 import { DateTime } from '@/components/DateTime'
 import { Detail, Details } from '@/components/Details'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { ListView } from '@/components/ListView'
 import { ResourceLink } from '@/components/ResourceLink'
 import { ago, dateTime, duration } from '@/utils/format'
 import { useNow } from '@/hooks/useNow'
@@ -283,33 +283,34 @@ interface JobTableProps {
     recipes: Recipes
 }
 
-/** Its jobs in run order: how each went, what it writes, when it started and how long it took. */
+/** Its jobs in run order: how each went, what it writes, when it started and how long it took. A row opens its job. */
 function JobTable({ jobs, recipes }: JobTableProps) {
+    const navigate = Route.useNavigate()
+
+    // Inset from the card's edges, as the stripes are rounded.
     return (
-        <Table.Root>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head className='pl-4'>Job</Table.Head>
-                    <Table.Head>Status</Table.Head>
-                    <Table.Head>Started</Table.Head>
-                    <Table.Head>Duration</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
-                {jobs.map(job => (
-                    <Table.Row key={job.rid}>
-                        <Table.Cell className='pl-4'>
-                            <Link to='.' search={{ job: job.rid }} className='text-primary hover:underline'>
+        <div className='p-2'>
+            <ListView.Root onCard>
+                <ListView.Header>
+                    <ListView.Column>Job</ListView.Column>
+                    <ListView.Column className='w-36'>Status</ListView.Column>
+                    <ListView.Column className='w-48'>Started</ListView.Column>
+                    <ListView.Column className='w-28'>Duration</ListView.Column>
+                </ListView.Header>
+                <ListView.Body>
+                    {jobs.map(job => (
+                        <ListView.Row key={job.rid} onClick={() => void navigate({ search: { job: job.rid } })}>
+                            <ListView.Cell>
                                 <JobName recipe={recipes[job.recipeRid]} />
-                            </Link>
-                        </Table.Cell>
-                        <Table.Cell><JobStatus status={job.status} /></Table.Cell>
-                        <Table.Cell className='whitespace-nowrap'><DateTime value={job.startedAt} /></Table.Cell>
-                        <Table.Cell>{job.startedAt ? <JobDuration job={job} /> : '—'}</Table.Cell>
-                    </Table.Row>
-                ))}
-            </Table.Body>
-        </Table.Root>
+                            </ListView.Cell>
+                            <ListView.Cell><JobStatus status={job.status} /></ListView.Cell>
+                            <ListView.Cell secondary><DateTime value={job.startedAt} /></ListView.Cell>
+                            <ListView.Cell secondary>{job.startedAt ? <JobDuration job={job} /> : '—'}</ListView.Cell>
+                        </ListView.Row>
+                    ))}
+                </ListView.Body>
+            </ListView.Root>
+        </div>
     )
 }
 

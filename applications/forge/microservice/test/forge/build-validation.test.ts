@@ -76,7 +76,7 @@ describe('initializing a build', () => {
     it('refuses branches other than main for now: 400', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
 
-        await expect(harness.forge.initializeBuild(user, {
+        await expect(harness.forge.startBuild(user, {
             branch: Foundations.Branch.parse('testing'), fallbackBranches: [], target: { type: 'manual', resourceRids: [datasets.a] },
             forceBuild: false, failureStrategy: { onJobFailure: 'cancel-descendants', jobRetryCount: 0 },
         })).rejects.toBeInstanceOf(BadRequestException);
@@ -87,7 +87,7 @@ describe('initializing a build', () => {
         const { projectRid, datasets } = await harness.createDatasets(user, ['raw', 'out'], ['raw']);
         const recipes = await harness.publish(user, projectRid, datasets, [{ name: 'A', inputs: ['raw'], outputs: ['out'] }], testing);
 
-        const created = await harness.forge.initializeBuild(user, {
+        const created = await harness.forge.startBuild(user, {
             branch: MAIN, fallbackBranches: [testing], target: { type: 'manual', resourceRids: [datasets.out] },
             forceBuild: false, failureStrategy: { onJobFailure: 'cancel-descendants', jobRetryCount: 0 },
         });

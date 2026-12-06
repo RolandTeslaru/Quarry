@@ -1,12 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { type DataConnection, type Forge, Foundations } from '@quarry/shared/domain';
+import { DataConnection, Forge, Foundations } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
 import { ConnectorTemplate } from '../../domain/connector-template';
 import { SyncRepository } from '../sync/sync.repository';
 
+import Recipe = Forge.Recipe;
+import Source = DataConnection.Source;
+
 /** What a sync's job gets: copying is mostly waiting on the source and storage. */
-const SYNC_COMPUTE: Forge.Recipe.Compute = { cpuCores: 1, memoryGb: 2 };
+const SYNC_COMPUTE: Recipe.Compute = { cpuCores: 1, memoryGb: 2 };
 
 
 // A source's enabled syncs, as its recipes on main: each reads the source, through its connector template's version
@@ -15,14 +18,14 @@ const SYNC_COMPUTE: Forge.Recipe.Compute = { cpuCores: 1, memoryGb: 2 };
 export class PublisherService {
 
     constructor(
-        private readonly syncs:      SyncRepository,
-        private readonly forge:      ForgeService,
+        private readonly syncs: SyncRepository,
+        private readonly forge: ForgeService,
     ) {}
 
 
 
     // Forge replaces everything a producer publishes on a branch, so this is always all of the source's syncs.
-    public async publish(principal: Principal, source: DataConnection.Source): Promise<void> {
+    public async publish(principal: Principal, source: Source): Promise<void> {
 
         const template = await ConnectorTemplate.load(source.definitionId);
         const syncs    = await this.syncs.listForSource(principal, source.rid);
@@ -53,6 +56,13 @@ export class PublisherService {
                 compute: SYNC_COMPUTE,
             }));
 
-        await this.forge.publishRecipes(principal, source.rid, Foundations.MAIN_BRANCH, recipes);
+        await this.forge.recipes.publish(principal, source.rid, Foundations.MAIN_BRANCH, recipes);
+    }
+
+
+
+    // A source gone: none of its syncs' recipes computes anything any more, on any branch, and its lineage goes.
+    public async unpublish(principal: Principal, sourceRid: Source.Rid): Promise<void> {
+        await this.forge.recipes.removePublisher(principal, sourceRid);
     }
 }

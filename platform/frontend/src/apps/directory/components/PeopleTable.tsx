@@ -1,44 +1,44 @@
-import { Link } from '@tanstack/react-router'
-import { Button } from '@quarry/standard-ui/foundations/button'
-import { Table } from '@quarry/standard-ui/foundations/table'
+import { useNavigate } from '@tanstack/react-router'
 import type { Identity } from '@quarry/shared/domain'
 import { UserAvatar } from '@/SDKs/IdentitySDK/ui/UserAvatar'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
 import { WORKSPACE_ROLE_LABELS } from '../constants'
 
 interface PeopleTableProps {
     users: Identity.User[]
 }
 
-/** People by name, each linking to their profile. */
+/** People by name; a row opens their profile. */
 export function PeopleTable({ users }: PeopleTableProps) {
+    const navigate = useNavigate()
+
     return (
-        <Table.Root>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head>Name</Table.Head>
-                    <Table.Head>Email</Table.Head>
-                    <Table.Head>Role</Table.Head>
-                    <Table.Head>Member since</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
+        <ListView.Root onCard>
+            <ListView.Header>
+                <ListView.Column>Name</ListView.Column>
+                <ListView.Column className='w-48'>Email</ListView.Column>
+                <ListView.Column className='w-28'>Role</ListView.Column>
+                <ListView.Column className='w-44'>Member since</ListView.Column>
+            </ListView.Header>
+            <ListView.Body>
                 {users.map(user => (
-                    <Table.Row key={user.rid}>
-                        <Table.Cell>
-                            <Button asChild variant='minimal' icon={<UserAvatar user={user} size='sm' />} className='-ml-2 px-2'>
-                                <Link to='/directory/users/$rid' params={{ rid: user.rid }}>{user.displayName}</Link>
-                            </Button>
-                        </Table.Cell>
-                        <Table.Cell>{user.email}</Table.Cell>
-                        <Table.Cell>
+                    <ListView.Row key={user.rid} onClick={() => void navigate({ to: '/directory/users/$rid', params: { rid: user.rid } })}>
+                        <ListView.Cell>
+                            <span className='flex min-w-0 items-center gap-2'>
+                                <UserAvatar user={user} size='sm' />
+                                <span className='truncate'>{user.displayName}</span>
+                            </span>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{user.email}</ListView.Cell>
+                        <ListView.Cell secondary>
                             {WORKSPACE_ROLE_LABELS[user.workspaceRole]}
-                            {user.deactivatedAt && <span className='type-secondary'> · Deactivated</span>}
-                        </Table.Cell>
-                        <Table.Cell className='whitespace-nowrap'><DateTime value={user.createdAt} /></Table.Cell>
-                    </Table.Row>
+                            {user.deactivatedAt && ' · Deactivated'}
+                        </ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={user.createdAt} /></ListView.Cell>
+                    </ListView.Row>
                 ))}
-            </Table.Body>
-        </Table.Root>
+            </ListView.Body>
+        </ListView.Root>
     )
 }

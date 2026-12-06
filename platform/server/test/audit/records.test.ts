@@ -52,6 +52,30 @@ describe('audit records', () => {
         return rows;
     };
 
+    const storedNames = async (resourceRid: string) => {
+        const { rows } = await sql<{ action: string; resource_name: string | null }>`
+            select action, resource_name from audit.access_event where resource_rid = ${resourceRid} order by id`.execute(db());
+
+        return rows;
+    };
+
+    // The owner's connection: no actor, so the triggers record nothing.
+    const createProject = async (name: string) => {
+        const rid = Library.Project.createRid();
+
+        await sql`insert into library.resource (rid, type, name, created_by) values (${rid}, 'project', ${name}, ${user.userRid})`.execute(db());
+
+        return rid;
+    };
+
+    // As the user, so the trigger records the rename.
+    const renameAsUser = async (rid: string, name: string) => {
+        await db().transaction().execute(async (trx) => {
+            await sql`select set_config('app.user_rid', ${user.userRid}, true)`.execute(trx);
+            await sql`update library.resource set name = ${name} where rid = ${rid}`.execute(trx);
+        });
+    };
+
     it("queues a read in the outbox, not the table — for the user, with what was read", async () => {
         const rid = Library.Project.createRid();
 
@@ -76,6 +100,34 @@ describe('audit records', () => {
 
         expect(await stored(rid)).toEqual([{ action: 'reveal', user_rid: user.userRid, detail: {} }]);
         expect(await queued(rid)).toEqual([]);
+    });
+
+    it("keeps the resource's name as it was when the access was recorded", async () => {
+        const rid = await createProject('Orders');
+
+        await audit.record(user, { resourceRid: rid, action: 'read' });
+
+        const [message] = await queued(rid);
+
+        await repository.store(Principal.SELF('test'), message.job_id, Audit.Queue.Record.Job.parse(message.payload));
+        await renameAsUser(rid, 'Q4 orders');
+
+        expect(await storedNames(rid)).toEqual([
+            { action: 'read', resource_name: 'Orders' },
+            { action: 'modify', resource_name: 'Q4 orders' },
+        ]);
+    });
+
+    it('has no name for a resource that never existed', async () => {
+        const rid = Library.Project.createRid();
+
+        await audit.record(user, { resourceRid: rid, action: 'denied' });
+
+        const [message] = await queued(rid);
+
+        await repository.store(Principal.SELF('test'), message.job_id, Audit.Queue.Record.Job.parse(message.payload));
+
+        expect(await storedNames(rid)).toEqual([{ action: 'denied', resource_name: null }]);
     });
 
     it('records nothing for the system acting on its own', async () => {

@@ -136,6 +136,9 @@ code {
     --highlight: color-mix(in srgb, var(--primary) 10%, transparent);
     --highlight-foreground: var(--primary-hover);
 
+    /* A list's stripe on a card: a translucent dark, so a list inside a striped row darkens again (ListView). */
+    --list-stripe: color-mix(in srgb, #1c2127 4%, transparent);
+
     --accent: #edeff2;
     --accent-foreground: var(--foreground);
 
@@ -233,6 +236,8 @@ code {
 
     --highlight: color-mix(in srgb, var(--primary) 20%, transparent);
     --highlight-foreground: #8abbff;
+
+    --list-stripe: color-mix(in srgb, var(--dark-gray-0) 30%, transparent);
     /* Translucent, so a hover reads the same on every layer. */
     --muted: color-mix(in srgb, var(--gray-3) 15%, transparent);
     --muted-foreground: var(--light-gray-1);

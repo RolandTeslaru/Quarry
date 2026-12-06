@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { type Dataset, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { TrashService } from '@quarry/platform-kernel/services/Library/services/trash/trash.service';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 import API = Ontology.API.ActionType;
@@ -235,5 +236,20 @@ describe('action types', () => {
 
         expect((await API.get(api, actionType.rid)).actionType).toEqual(actionType);
         expect((await Ontology.API.ObjectType.listActionTypes(api, objectType.rid)).actionTypes.map((listed) => listed.rid)).toContain(actionType.rid);
+    });
+
+
+
+    it('is purged once trashed: its rows go, its Library row stays, the tombstone', async () => {
+
+        const { actionType } = await harness.actionTypes.create(user, request());
+
+        await harness.trash(user, actionType.rid);
+        await harness.get(TrashService).runPurgeHandler(actionType.rid);
+        await harness.get(TrashService).runPurgeHandler(actionType.rid);
+
+        expect(await harness.countRows('ontology.action_type', 'rid', actionType.rid)).toBe(0);
+        expect(await harness.countRows('ontology.action_type_object_type', 'action_type_rid', actionType.rid)).toBe(0);
+        expect(await harness.countRows('library.resource', 'rid', actionType.rid)).toBe(1);
     });
 });

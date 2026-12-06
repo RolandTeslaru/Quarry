@@ -9,17 +9,19 @@ export namespace LibraryDB {
 
     export namespace Resource {
         export const Row = z.object({
-            rid:         Library.Resource.Rid,
-            type:        Library.Resource.Type,
-            name:        z.string(),
-            description: z.string().nullable(),
-            parent_rid:  Library.Resource.Rid.nullable(),
-            flags:       Library.Resource.Flag.array(),
-            created_by:  Identity.User.Rid.nullable(),
-            created_at:  z.date(),
-            updated_at:  z.date(),
-            trashed_by:  Identity.User.Rid.nullable(),
-            trashed_at:  z.date().nullable(),
+            rid:              Library.Resource.Rid,
+            type:             Library.Resource.Type,
+            name:             z.string(),
+            description:      z.string().nullable(),
+            parent_rid:       Library.Resource.Rid.nullable(),
+            flags:            Library.Resource.Flag.array(),
+            created_by:       Identity.User.Rid.nullable(),
+            created_at:       z.date(),
+            updated_at:       z.date(),
+            trashed_by:       Identity.User.Rid.nullable(),
+            trashed_at:       z.date().nullable(),
+            purge_started_at: z.date().nullable(),
+            purged_at:        z.date().nullable(),
         });
         export type Row = z.infer<typeof Row>;
 
@@ -102,7 +104,7 @@ export namespace LibraryDB {
 
     export interface Tables {
         'library.resource_type':     ReadOnly<Table<typeof ResourceType.Row>>;
-        'library.resource':          Table<typeof Resource.Row, 'flags' | 'created_at' | 'updated_at' | 'trashed_by' | 'trashed_at'>;
+        'library.resource':          Table<typeof Resource.Row, 'flags' | 'created_at' | 'updated_at' | 'trashed_by' | 'trashed_at' | 'purge_started_at' | 'purged_at'>;
         'library.resource_ancestor': ReadOnly<Table<typeof ResourceAncestor.Row>>;
         'library.lineage_edge':      Table<typeof LineageEdge.Row>;
     }

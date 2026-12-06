@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { type Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { TrashService } from '@quarry/platform-kernel/services/Library/services/trash/trash.service';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 /** Link types (docs/design/ontology.md §5, §6): two sides and a backing, checked when saved, read with mapping states. */
@@ -210,5 +211,21 @@ describe('link types', () => {
         ))).rejects.toBeInstanceOf(NotFoundException);
 
         await expect(harness.linkTypes.listForObjectType(user, unknown)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('is purged once trashed: its row and its lineage go, its Library row stays, the tombstone', async () => {
+        const { linkType } = await harness.linkTypes.create(user, request(
+            { a: side(officer, 'purgedEmployer', 'one'), b: side(entity, 'purgedEmployees', 'many') },
+            { kind: 'foreign-key', foreignKey: { side: 'a', property: 'entityId' } },
+        ));
+
+        await harness.trash(user, linkType.rid);
+        await harness.get(TrashService).purge(user, linkType.rid);
+        await harness.get(TrashService).runPurgeHandler(linkType.rid);
+
+        expect(await harness.countRows('ontology.link_type', 'rid', linkType.rid)).toBe(0);
+        expect(await harness.countRows('library.lineage_edge', 'declared_by_rid', linkType.rid)).toBe(0);
+        expect(await harness.countRows('library.resource', 'rid', linkType.rid)).toBe(1);
+        expect((await harness.linkTypes.listForObjectType(user, officer.rid)).linkTypes.map((link) => link.rid)).not.toContain(linkType.rid);
     });
 });

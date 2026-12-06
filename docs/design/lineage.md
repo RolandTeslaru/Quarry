@@ -84,7 +84,7 @@ Reads never check this table. Edges are derived from what actually runs, so the 
 
 Trash leaves edges alone, so a restore brings the graph back. Trashed resources read as absent, so consumers break at trash time, and that's where a downstream warning belongs.
 
-Purge isn't built. Library will be its entry point (`library.purge`, [jobs.md](jobs.md)): it asks each service holding rows for the resource to clean up, including side effects like deleting a container, then deletes the library row, and `ON DELETE CASCADE` removes the edges. The services can't be just the owner: `forge.recipe_input_dataset`, `forge.recipe_output_dataset`, `forge.recipe.producer_rid` and Data Connection's `output_dataset_rid` all `RESTRICT` the delete, so Library needs an ordered list of services per resource type, ending with the owner.
+A purge ([purge.md](purge.md)) keeps the resource's Library row as a tombstone, so edges into and out of it stay until the weekly graveyard sweep deletes the tombstone, when `ON DELETE CASCADE` takes them. The edges a purged resource *declared* go at purge: a source's and a workspace's with their recipes (`forge.recipes.removePublisher`), a link type's by its handler, both through `library.lineage.removeAll`. A dataset whose producer was purged has no upstream.
 
 ## 8. Lineage Explorer
 

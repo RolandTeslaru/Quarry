@@ -1,9 +1,7 @@
-import { Fragment, useState } from 'react'
 import { Badge } from '@quarry/standard-ui/foundations/Badge'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { Icon } from '@quarry/standard-ui/icons'
-import { cn } from '@quarry/standard-ui/utils/cn'
 import { CodeWorkspace } from '@quarry/shared/domain'
+import { ListView } from '@/components/ListView'
 import { ago, dateTime } from '@/utils/format'
 import { CHECK_RUN_STATUSES, CHECK_STEP_STATUSES } from '../constants'
 
@@ -13,70 +11,46 @@ interface CheckRunTableProps {
     checkRuns: CI.Check.Run[]
 }
 
-/** A workspace's check runs, newest first; each row opens to its steps and their logs. */
+/** A workspace's check runs, newest first; each row opens to its steps and their logs, sliding open under it. */
 export function CheckRunTable({ checkRuns }: CheckRunTableProps) {
-    const [openRids, setOpenRids] = useState<Record<CI.Check.Run.Rid, true>>({})
-
-    function toggle(rid: CI.Check.Run.Rid) {
-        setOpenRids(current => {
-            const next = { ...current }
-
-            if (next[rid])
-                delete next[rid]
-            else
-                next[rid] = true
-
-            return next
-        })
-    }
-
+    // Inset from the card's edges, as the stripes are rounded.
     return (
-        <Table.Root>
-            <Table.Header>
-                <Table.Row>
-                    <Table.Head className='w-8' />
-                    <Table.Head>Status</Table.Head>
-                    <Table.Head>Branch</Table.Head>
-                    <Table.Head>Commit</Table.Head>
-                    <Table.Head>Pushed</Table.Head>
-                    <Table.Head>Took</Table.Head>
-                </Table.Row>
-            </Table.Header>
-            <Table.Body>
-                {checkRuns.map(run => {
-                    const open = openRids[run.rid] === true
+        <div className='p-2'>
+            <ListView.Root onCard>
+                <ListView.Header>
+                    <ListView.Column className='w-8'><span className='sr-only'>Open</span></ListView.Column>
+                    <ListView.Column className='w-32'>Status</ListView.Column>
+                    <ListView.Column>Branch</ListView.Column>
+                    <ListView.Column className='w-24'>Commit</ListView.Column>
+                    <ListView.Column className='w-32'>Pushed</ListView.Column>
+                    <ListView.Column className='w-28'>Took</ListView.Column>
+                </ListView.Header>
 
-                    return (
-                        <Fragment key={run.rid}>
-                            <Table.Row
-                                className='cursor-pointer'
-                                aria-expanded={open}
-                                onClick={() => toggle(run.rid)}
-                            >
-                                <Table.Cell>
-                                    <Icon name={open ? 'chevron-down' : 'chevron-right'} className='text-muted-foreground' />
-                                </Table.Cell>
-                                <Table.Cell>
-                                    <CheckRunStatus status={run.status} />
-                                </Table.Cell>
-                                <Table.Cell className='font-medium'>{run.branch}</Table.Cell>
-                                <Table.Cell className='font-mono text-xs'>{run.commit.slice(0, 7)}</Table.Cell>
-                                <Table.Cell title={dateTime(run.createdAt)}>{ago(run.createdAt)}</Table.Cell>
-                                <Table.Cell className='text-muted-foreground'>{getRunDuration(run)}</Table.Cell>
-                            </Table.Row>
+                {checkRuns.map(run => (
+                    <ListView.Collapsible.Root key={run.rid} className='group/run'>
+                        <ListView.Collapsible.Trigger>
+                            <ListView.Cell>
+                                <Icon
+                                    name='chevron-right'
+                                    className='text-muted-foreground transition-transform group-data-[state=open]/run:rotate-90'
+                                />
+                            </ListView.Cell>
+                            <ListView.Cell>
+                                <CheckRunStatus status={run.status} />
+                            </ListView.Cell>
+                            <ListView.Cell>{run.branch}</ListView.Cell>
+                            <ListView.Cell secondary className='font-mono'>{run.commit.slice(0, 7)}</ListView.Cell>
+                            <ListView.Cell secondary title={dateTime(run.createdAt)}>{ago(run.createdAt)}</ListView.Cell>
+                            <ListView.Cell secondary>{getRunDuration(run)}</ListView.Cell>
+                        </ListView.Collapsible.Trigger>
 
-                            {open && (
-                                <Table.Row className='hover:bg-transparent'>
-                                    <Table.Cell colSpan={6} className='p-0'>
-                                        <CheckRunSteps run={run} />
-                                    </Table.Cell>
-                                </Table.Row>
-                            )}
-                        </Fragment>
-                    )
-                })}
-            </Table.Body>
-        </Table.Root>
+                        <ListView.Collapsible.Content colSpan={6}>
+                            <CheckRunSteps run={run} />
+                        </ListView.Collapsible.Content>
+                    </ListView.Collapsible.Root>
+                ))}
+            </ListView.Root>
+        </div>
     )
 }
 
@@ -99,39 +73,73 @@ interface CheckRunStepsProps {
     run: CI.Check.Run
 }
 
-/** Each step: its status, how long it took, its exit code — and its output, opened on demand. */
+/**
+ * Each step, a smaller list inside the run's: its status, how long it took, its exit code. One with output opens to it,
+ * as the run opens to its steps.
+ */
 function CheckRunSteps({ run }: CheckRunStepsProps) {
     return (
-        <div className='flex flex-col gap-1 bg-muted/40 px-10 py-3'>
+        <div className='flex flex-col gap-2 pr-2 pb-2 pl-8'>
             {run.failure && (
-                <p className='mb-2 text-sm text-destructive'>
+                <p className='text-sm text-destructive'>
                     <span className='font-medium'>{run.failure.step}:</span> {run.failure.message}
                 </p>
             )}
 
-            {run.steps.map((step, index) => {
-                const look = CHECK_STEP_STATUSES[step.status]
-
-                return (
-                    <details key={index} className='group text-sm'>
-                        <summary className={cn('flex cursor-pointer list-none items-center gap-2 py-1', !step.log && 'cursor-default')}>
-                            <Icon name={look.icon} className={look.className} title={look.label} />
-                            <span className='font-medium'>{step.name}</span>
-                            {step.exitCode !== null && step.exitCode !== 0 && (
-                                <span className='text-xs text-destructive'>exit {step.exitCode}</span>
-                            )}
-                            <span className='ml-auto text-xs text-muted-foreground'>{getStepDuration(step)}</span>
-                        </summary>
-
-                        {step.log && (
-                            <pre className='mt-1 mb-2 max-h-80 overflow-auto rounded-md bg-background p-3 font-mono text-xs whitespace-pre-wrap'>
-                                {step.log}
-                            </pre>
-                        )}
-                    </details>
-                )
-            })}
+            <ListView.Root size='sm' onCard>
+                {run.steps.map((step, index) => step.log
+                    ? (
+                        <ListView.Collapsible.Root key={index} className='group/step'>
+                            <ListView.Collapsible.Trigger>
+                                <StepCells step={step} openable />
+                            </ListView.Collapsible.Trigger>
+                            <ListView.Collapsible.Content colSpan={5}>
+                                <pre className='mx-2 mt-1 mb-2 max-h-80 overflow-auto rounded-md bg-background p-3 font-mono text-xs whitespace-pre-wrap'>
+                                    {step.log}
+                                </pre>
+                            </ListView.Collapsible.Content>
+                        </ListView.Collapsible.Root>
+                    )
+                    : (
+                        <ListView.Group key={index}>
+                            <ListView.Row>
+                                <StepCells step={step} openable={false} />
+                            </ListView.Row>
+                        </ListView.Group>
+                    ))}
+            </ListView.Root>
         </div>
+    )
+}
+
+interface StepCellsProps {
+    step:     CI.Check.Run.Step
+    /** It has output to open: a chevron, turning as it opens. */
+    openable: boolean
+}
+
+// No header: the first row's widths are the columns'.
+function StepCells({ step, openable }: StepCellsProps) {
+    const look = CHECK_STEP_STATUSES[step.status]
+    const failedExit = step.exitCode !== null && step.exitCode !== 0
+
+    return (
+        <>
+            <ListView.Cell className='w-6'>
+                {openable && (
+                    <Icon
+                        name='chevron-right'
+                        className='text-muted-foreground transition-transform group-data-[state=open]/step:rotate-90'
+                    />
+                )}
+            </ListView.Cell>
+            <ListView.Cell className='w-6'>
+                <Icon name={look.icon} className={look.className} title={look.label} />
+            </ListView.Cell>
+            <ListView.Cell>{step.name}</ListView.Cell>
+            <ListView.Cell className='w-16 text-destructive'>{failedExit && `exit ${step.exitCode}`}</ListView.Cell>
+            <ListView.Cell secondary className='w-20 text-right'>{getStepDuration(step)}</ListView.Cell>
+        </>
     )
 }
 

@@ -23,7 +23,7 @@ import traceback
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import pyarrow as pa
 
@@ -111,7 +111,11 @@ def preview(pipeline: Pipeline, name: str, rows: int) -> dict[str, Any]:
             for input_name, declared in candidate.inputs.items()
         }
         outputs = {
-            output_name: TransformOutput(rid=client.resolve(declared.ref), writer=collector(written, output_name))
+            output_name: TransformOutput(
+                rid=client.resolve(declared.ref),
+                writer=collector(written, output_name),
+                file_writer=no_files(output_name),
+            )
             for output_name, declared in candidate.outputs.items()
         }
 
@@ -158,6 +162,15 @@ def sample_input(client: QuarryClient, ref: str, rows: int, directory: Path) -> 
 def collector(written: dict[str, pa.Table], name: str):
     def write(reader: pa.RecordBatchReader) -> None:
         written[name] = reader.read_all()
+
+    return write
+
+
+def no_files(name: str):
+    """A preview shows tables: raw files are written by a build only."""
+
+    def write(file_name: str, stream: BinaryIO, size: int) -> None:
+        raise RuntimeError(f"Output {name} writes raw files ({file_name}): only a build writes them")
 
     return write
 

@@ -1,23 +1,25 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { type Dataset, Forge, Foundations, Gatekeeper, Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
-import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
-import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { Sweep } from '@quarry/platform-kernel/infra/sweep';
+import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
+import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
 import { CatalogService } from '@quarry/catalog-microservice';
+import { BuildService } from './services/build/build.service';
+import type { PlannedJob } from './services/job/job.repository';
+import { AGENT, JobService } from './services/job/job.service';
+import { RecipeService } from './services/recipe/recipe.service';
+import { StalenessService } from './services/staleness/staleness.service';
 import { ForgeRepository } from './repository/forge.repository';
-import { RecipeService, type PublishedRecipe } from '../recipe/recipe.service';
-import { StalenessService } from '../staleness/staleness.service';
-import { AGENT, JobService } from '../job/job.service';
-import type { PlannedJob } from '../job/job.repository';
 
-import API = Forge.API;
-import Build = Forge.Build;
-import Job = Forge.Job;
-import Recipe = Forge.Recipe;
+import API      = Forge.API;
+import Build    = Forge.Build;
+import Job      = Forge.Job;
+import Recipe   = Forge.Recipe;
+import Schedule = Forge.Schedule;
 import Resource = Library.Resource;
 
 const log = System.log.withContext('Forge');
@@ -31,10 +33,12 @@ const SILENT_MINUTES = 2;
 const STARTED_AT = new Date();
 
 
-// Forge's one way in, for other applications and the main server: builds here; recipes and staleness are RecipeService's and
-// StalenessService's, Forge's own.
+// The Forge application's facade, its one way in for other applications and the main server. Builds, jobs and recipes
+// are each one service's, so they're public: callers use `builds`, `jobs` and `recipes` directly. What it adds is what
+// spans them: starting and canceling a build, a job's claim and finish, which advance its build, and the sweep of jobs
+// whose agent went silent.
 //
-// initializeBuild() in order:
+// startBuild() in order:
 //   1. The recipes the target asks for: its own (manual), with everything upstream (upstream), or only what lies
 //      between the inputs and the targets (connecting).
 //   2. Their plan, refused if it has a cycle; write on every output, read on every input.
@@ -48,11 +52,12 @@ const STARTED_AT = new Date();
 export class ForgeService {
 
     constructor(
-        private readonly gatekeeper: GatekeeperService,
+        public readonly builds:  BuildService,
+        public readonly jobs:    JobService,
+        public readonly recipes: RecipeService,
 
-        private readonly recipes:    RecipeService,
+        private readonly gatekeeper: GatekeeperService,
         private readonly staleness:  StalenessService,
-        private readonly jobs:       JobService,
         private readonly catalog:    CatalogService,
         private readonly identity:   IdentityService,
         private readonly repository: ForgeRepository,
@@ -70,12 +75,11 @@ export class ForgeService {
 
 
 
-
-    // Needs write on every output and read on every input. A schedule's firing names it: its build says which started it.
-    public async initializeBuild(
+    // A schedule's firing names itself: its build says which schedule started it.
+    public async startBuild(
         principal:   Principal,
         request:     API.CreateBuild.Request,
-        scheduleRid: Forge.Schedule.Rid | null = null,
+        scheduleRid: Schedule.Rid | null = null,
     ): Promise<API.CreateBuild.Response> {
 
         const { branch, fallbackBranches, target, forceBuild, failureStrategy } = request;
@@ -118,23 +122,10 @@ export class ForgeService {
 
 
 
-
-    // Builds the principal can see (RLS: discover on a target), newest first.
-    public async listBuilds(principal: Principal, query: API.ListBuilds.Query): Promise<Build[]> {
-        return this.repository.build.list(principal, query);
-    }
-
-
-
-
     // Three reads, no shared snapshot needed: a job that moves in between shows up through realtime.
     public async getBuild(principal: Principal, rid: Build.Rid): Promise<API.GetBuild.Response> {
 
-        const build = await this.repository.build.get(principal, rid);
-
-        if (!build)
-            throw new NotFoundException('Not found');
-
+        const build  = await this.builds.get(principal, rid);
         const listed = await this.jobs.listByBuild(principal, rid);
         const jobs: API.GetBuild.Response['jobs'] = {};
 
@@ -146,17 +137,6 @@ export class ForgeService {
 
         return { build, jobs, recipes };
     }
-
-    // A job as it is now: for another application tracking one (Holocron, a generation's opener). 404 if not visible.
-    public async getJob(principal: Principal, rid: Job.Rid): Promise<Job> {
-        return this.jobs.getJob(principal, rid);
-    }
-
-    /** A producer publishing its recipes on a branch: a workspace's passing check run as its pusher, a source's syncs. */
-    public async publishRecipes(principal: Principal, producerRid: Resource.Rid, branch: Foundations.Branch, recipes: PublishedRecipe[]): Promise<Recipe[]> {
-        return this.recipes.publish(principal, producerRid, branch, recipes);
-    }
-
 
 
 
@@ -186,20 +166,17 @@ export class ForgeService {
 
 
 
-
     // Once per attempt, from queued. Pins each input, and hands its runtime a token for the build's starter:
     // scoped to the job's own resources, and naming the job as what its writes came from. Also the job that built the
     // outputs last, for a transform that compares its inputs with what that job read. Null if this attempt isn't waiting
     // to be claimed.
     public async claimJob(rid: Job.Rid, attempt: number): Promise<Job.Claim | null> {
 
-        const waiting = await this.jobs.getJob(AGENT, rid);
+        const waiting = await this.jobs.get(AGENT, rid);
         const recipe  = await this.recipes.get(AGENT, waiting.recipeRid);
         const inputs  = await this.pinInputs(recipe);
         const lastJob = await this.getLastJob(recipe);
-
-        // The FK guarantees the build; builds are started by people until schedules exist.
-        const build   = (await this.repository.build.get(AGENT, waiting.buildRid))!;
+        const build   = await this.builds.get(AGENT, waiting.buildRid);
 
         const job = await this.repository.claimJob(AGENT, rid, attempt, inputs);
 
@@ -224,19 +201,10 @@ export class ForgeService {
 
 
 
-
-    // False once the attempt isn't running: its build was canceled, or failed.
-    public async heartbeatJob(rid: Job.Rid, attempt: number): Promise<boolean> {
-        return this.jobs.heartbeatJob(rid, attempt);
-    }
-
-
-
     // Null unless this attempt is the one running: another attempt's, or its build was canceled meanwhile.
     public async finishJob(rid: Job.Rid, outcome: Job.Outcome): Promise<Job | null> {
         return this.updateJobOutcome(rid, outcome);
     }
-
 
 
 
@@ -275,9 +243,12 @@ export class ForgeService {
 
 
 
-
     // The targets' own recipes, everything upstream of them, or only what connects the inputs to them.
-    private async getTargetRecipes(principal: Principal, target: Build.Target, branches: Foundations.Branch[]): Promise<Record<Recipe.Rid, Recipe>> {
+    private async getTargetRecipes(
+        principal: Principal,
+        target:    Build.Target,
+        branches:  Foundations.Branch[],
+    ): Promise<Record<Recipe.Rid, Recipe>> {
 
         switch (target.type) {
             case 'manual':
@@ -300,7 +271,6 @@ export class ForgeService {
 
 
 
-
     private createPlan(recipes: Record<Recipe.Rid, Recipe>): Build.Plan {
 
         try {
@@ -313,7 +283,6 @@ export class ForgeService {
             throw error;
         }
     }
-
 
 
 
@@ -336,11 +305,10 @@ export class ForgeService {
 
 
 
-
     // One check per action, over every input that needs it.
     private async assertInputActions(principal: Principal, inputActions: Gatekeeper.Scope): Promise<void> {
 
-        const byAction: Partial<Record<Gatekeeper.Action.Name, Library.Resource.Rid[]>> = {};
+        const byAction: Partial<Record<Gatekeeper.Action.Name, Resource.Rid[]>> = {};
 
         for (const rid of Foundations.getKeys(inputActions)) {
             const action = inputActions[rid];
@@ -352,7 +320,6 @@ export class ForgeService {
         for (const action of Foundations.getKeys(byAction))
             await this.gatekeeper.assertAll(principal, action, byAction[action]!);
     }
-
 
 
 
@@ -377,9 +344,11 @@ export class ForgeService {
 
 
 
-
     // One job per recipe, and each of its outputs locked for it.
-    private planJobs(recipes: Record<Recipe.Rid, Recipe>): { jobs: Record<Job.Rid, PlannedJob>; writers: Record<Resource.Rid, Job.Rid> } {
+    private planJobs(recipes: Record<Recipe.Rid, Recipe>): {
+        jobs:    Record<Job.Rid, PlannedJob>;
+        writers: Record<Resource.Rid, Job.Rid>;
+    } {
 
         const jobs:    Record<Job.Rid, PlannedJob> = {};
         const writers: Record<Resource.Rid, Job.Rid> = {};
@@ -395,7 +364,6 @@ export class ForgeService {
 
         return { jobs, writers };
     }
-
 
 
 
@@ -415,7 +383,6 @@ export class ForgeService {
 
 
 
-
     // The job that built the outputs' newest versions: null if no job built them, after an upload say. One job writes
     // all of a recipe's outputs, so any one of them names it.
     private async getLastJob(recipe: Recipe): Promise<Job | null> {
@@ -429,7 +396,6 @@ export class ForgeService {
 
         return built?.job ?? null;
     }
-
 
 
 
@@ -469,7 +435,6 @@ export class ForgeService {
 
 
 
-
     // What the failed job's build says a failure cancels: its descendants, or the whole build.
     private async cancelForFailure(failed: Job): Promise<void> {
 
@@ -477,7 +442,6 @@ export class ForgeService {
 
         this.announce(canceled);
     }
-
 
 
 

@@ -7,9 +7,10 @@ Forge's jobs through their applications' runners ([forge-runtimes.md](forge-runt
 
 **Kubes** is the one way Quarry runs containers: "run this image for me", whoever asks. It runs them on Kubernetes:
 Docker Desktop's built-in cluster on the Mac; any cluster later (k3s on overlord, a cloud one), since Kubes only talks
-to the Kubernetes API. Its code is `applications/kubes/microservice` (a module of the server, `KubesModule`); its
-domain is shared: `Kubes` (what an owner asks for and holds) and `Kubernetes` (Kubernetes' own names and exec, no
-client library).
+to the Kubernetes API. Its code is `applications/kubes/microservice` (a module of the server, `KubesModule`):
+`KubesService`, its facade, exposes `environs` (`EnvironService`, with the idle sweep) and `jobs` (`JobService`), both
+over `KubernetesService`. Its domain is shared: `Kubes` (what an owner asks for and holds) and `Kubernetes`
+(Kubernetes' own names and exec, no client library).
 
 It has two kinds of container:
 
@@ -44,25 +45,25 @@ A Postgres probe, then a Data Connection sync's Forge job, as their owners call 
 ```ts
 // Data Connection: the environ for Postgres's template, version 3. Created and set up the first time any
 // Postgres source is tested; after that, found by its key (woken if asleep).
-const environ = await kubes.environ.ensure(DATA_CONNECTION, 'postgres:3', Probe.getEnvironSpec(Env.PROBE_IMAGE, files));
+const environ = await kubes.environs.ensure(DATA_CONNECTION, 'postgres:3', Probe.getEnvironSpec(Env.PROBE_IMAGE, files));
 
-const { exitCode, stdout } = await kubes.environ.exec(DATA_CONNECTION, environ, {
+const { exitCode, stdout } = await kubes.environs.exec(DATA_CONNECTION, environ, {
     command: Probe.getCommand('test'),
     stdin:   JSON.stringify(request),
 });
 
 // Forge: a job for one attempt, the template's files written in and `uv sync` run (the runner's @ForgeJobSpec), handed
 // to Data Connection's runner, which streams the sync's transform and serves its stdio.
-const kubesJob = await kubes.job.create(FORGE, { ...Forge.Runtime.getJobSpec(recipe, Env.IMAGE_TAG), ...addition });
+const kubesJob = await kubes.jobs.create(FORGE, { ...Forge.Runtime.getJobSpec(recipe, Env.IMAGE_TAG), ...addition });
 
-const stream = await kubes.job.stream(DATA_CONNECTION, kubesJob, Images.PythonTransforms.Command.Run);
+const stream = await kubes.jobs.stream(DATA_CONNECTION, kubesJob, Images.PythonTransforms.Command.Run);
 const app    = new StdioApp(stream, [catalog.createDatasetsOutputMiddleware(principal, outputs, openings), stderr]);
 
 app.write(handoff);
 
 const exitCode = await app.listen();
 
-await kubes.job.delete(FORGE, kubesJob);
+await kubes.jobs.delete(FORGE, kubesJob);
 ```
 
 What's in the cluster then (`kubectl -n quarry get statefulsets,jobs,pvc,svc`):
@@ -102,7 +103,12 @@ materializing.
 them), wait for its pod, write the spec's files into its directory, run its setup commands in order. Then its state is
 `ready`. A spec whose hash differs from the one it was made from (the template's new files, another image) makes
 `ensure` materialize it again: claimed with the StatefulSet's `resourceVersion` so only one request does it, its volume
-purged, the new StatefulSet applied (server-side apply, field manager `quarry-kubes`).
+cleared (`clear`: scaled to zero, its volume deleted), the new StatefulSet applied (server-side apply, field manager
+`quarry-kubes`).
+
+**Deleting.** `environs.deleteMany(owner, keyPrefix)` deletes every environ of the owner whose key starts with the
+prefix: its StatefulSet, whose retention policy takes its volume, and its Service. A workspace's purge deletes its IDE
+sessions this way (`ide-session:<workspace rid>:`). None left is fine.
 
 **Sleeping and waking.** Every minute the server looks for environs idle longer than their `idleMinutes` and scales
 them to zero. Their volume stays, so the next exec only scales them back to one and waits for the pod (about 2 s; the

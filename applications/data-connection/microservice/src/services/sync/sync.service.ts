@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { DataConnection } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
@@ -14,7 +14,10 @@ import API    = DataConnection.API;
 import Source = DataConnection.Source;
 import Sync   = DataConnection.Sync;
 
-/** Syncs: what to copy from a source into a dataset. Each is a recipe of its source's (PublisherService); running one is a build of its dataset. */
+/**
+ * Syncs: what to copy from a source into a dataset. Each is a recipe of its source's (PublisherService); running
+ * one is a build of its dataset.
+ */
 @Injectable()
 export class SyncService {
 
@@ -26,13 +29,15 @@ export class SyncService {
         private readonly repository:   SyncRepository,
     ) {}
 
+
+
     /**
      * Creates the output dataset (write on its folder: RLS) and the sync, then publishes the
      * source's recipes again, the sync's with them. Gated on the source up front: the dataset
      * would otherwise exist before RLS refuses the sync row.
      */
     @SecurityGate('write')
-    async create(principal: Principal, sourceRid: Source.Rid, request: API.Sync.Create.Request): Promise<Sync> {
+    public async create(principal: Principal, sourceRid: Source.Rid, request: API.Sync.Create.Request): Promise<Sync> {
         const source = await this.sources.get(principal, sourceRid);
         const config = validateSyncConfig(source, request.config);
 
@@ -58,8 +63,10 @@ export class SyncService {
         return sync;
     }
 
-    /** Syncs are listed with discover on the source (RLS); 404 if the source is hidden. */
-    async list(principal: Principal, sourceRid: Source.Rid): Promise<Sync[]> {
+
+
+    // Discover on the source (RLS); 404 if the source is hidden.
+    public async list(principal: Principal, sourceRid: Source.Rid): Promise<Sync[]> {
         await this.sources.get(principal, sourceRid);
 
         const rows = await this.repository.listForSource(principal, sourceRid);
@@ -67,13 +74,17 @@ export class SyncService {
         return rows.map(DataConnectionDB.Sync.toDomain);
     }
 
-    /** The sync, if it belongs to this source and the principal can discover it (RLS) — or 404. */
-    async require(principal: Principal, sourceRid: Source.Rid, syncRid: Sync.Rid): Promise<DataConnectionDB.Sync.Row> {
-        const sync = await this.repository.get(principal, syncRid);
 
-        if (!sync || sync.source_rid !== sourceRid)
-            throw new NotFoundException('Not found');
 
-        return sync;
+    /**
+     * The sync's row, then the source's recipes published again without it: its dataset keeps its data and has no
+     * current recipe. Gated on the source, as creating one is.
+     */
+    @SecurityGate('write')
+    public async delete(principal: Principal, sourceRid: Source.Rid, syncRid: Sync.Rid): Promise<void> {
+        const source = await this.sources.get(principal, sourceRid);
+
+        await this.repository.delete(principal, sourceRid, syncRid);
+        await this.publisher.publish(principal, source);
     }
 }

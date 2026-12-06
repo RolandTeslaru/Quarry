@@ -73,6 +73,13 @@ export class PublisherService {
             });
         }
 
-        return this.forge.publishRecipes(principal, run.workspaceRid, run.branch, recipes);
+        return this.forge.recipes.publish(principal, run.workspaceRid, run.branch, recipes);
+    }
+
+
+
+    // A workspace gone: none of its transforms' recipes computes anything any more, on any branch, and its lineage goes.
+    public async unpublish(principal: Principal, workspaceRid: CodeWorkspace.Rid): Promise<void> {
+        await this.forge.recipes.removePublisher(principal, workspaceRid);
     }
 }

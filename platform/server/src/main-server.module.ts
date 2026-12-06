@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SchemaMapModule } from '@quarry/architecture-microservice';
 import { CatalogModule } from '@quarry/catalog-microservice';
 import { CodeWorkspaceModule, IDEProxyModule, RunCheckModule } from '@quarry/code-workspace-microservice';
 import { DataConnectionModule } from '@quarry/data-connection-microservice';
@@ -31,6 +32,7 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         RunCheckModule,
         IDEProxyModule,
         ExplorationModule,
+        SchemaMapModule,
         OntologyModule,
         KubesModule,
     ],

@@ -1,19 +1,21 @@
-import { useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Table } from '@quarry/standard-ui/foundations/table'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import type { DataConnection, Forge } from '@quarry/shared/domain'
+import type { DataConnection } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
 
 interface Props {
     sync: DataConnection.Sync
 }
 
-/** A sync's runs: the builds of its dataset, newest first. */
+/** A sync's runs: the builds of its dataset, newest first. A row opens the build's page: its jobs, why one failed. */
 export function RunHistory({ sync }: Props) {
+    const navigate = useNavigate()
+
     const [builds, [buildsRequest]] = ForgeSDK.useWith(
         state => state.datasetBuilds[sync.outputDatasetRid] ?? [],
         query => [query.datasetBuilds(sync.outputDatasetRid)],
@@ -44,73 +46,25 @@ export function RunHistory({ sync }: Props) {
             )}
 
             {builds.length > 0 && (
-                <div className='table-panel'>
-                    <Table.Root className='data-table'>
-                        <Table.Header>
-                            <Table.Row>
-                                <Table.Head>Status</Table.Head>
-                                <Table.Head>Started</Table.Head>
-                                <Table.Head>Finished</Table.Head>
-                                <Table.Head>Details</Table.Head>
-                            </Table.Row>
-                        </Table.Header>
-                        <Table.Body>
-                            {builds.map(build => (
-                                <Table.Row key={build.rid}>
-                                    <Table.Cell>
-                                        <BuildStatus status={build.status} />
-                                    </Table.Cell>
-                                    <Table.Cell><DateTime value={build.createdAt} /></Table.Cell>
-                                    <Table.Cell><DateTime value={build.finishedAt} /></Table.Cell>
-                                    <Table.Cell>
-                                        <RunDetails build={build} />
-                                    </Table.Cell>
-                                </Table.Row>
-                            ))}
-                        </Table.Body>
-                    </Table.Root>
-                </div>
+                <ListView.Root>
+                    <ListView.Header>
+                        <ListView.Column className='w-32'>Status</ListView.Column>
+                        <ListView.Column>Started</ListView.Column>
+                        <ListView.Column>Finished</ListView.Column>
+                    </ListView.Header>
+                    <ListView.Body>
+                        {builds.map(build => (
+                            <ListView.Row key={build.rid} onClick={() => void navigate({ to: '/forge/builds/$rid', params: { rid: build.rid } })}>
+                                <ListView.Cell>
+                                    <BuildStatus status={build.status} />
+                                </ListView.Cell>
+                                <ListView.Cell secondary><DateTime value={build.createdAt} /></ListView.Cell>
+                                <ListView.Cell secondary><DateTime value={build.finishedAt} /></ListView.Cell>
+                            </ListView.Row>
+                        ))}
+                    </ListView.Body>
+                </ListView.Root>
             )}
         </section>
-    )
-}
-
-interface RunDetailsProps {
-    build: Forge.Build
-}
-
-/** The build's RID, and why it failed once opened: a job's failure comes with the build, fetched then. */
-function RunDetails({ build }: RunDetailsProps) {
-    const [open, setOpen] = useState(false)
-
-    return (
-        <details onToggle={event => setOpen(event.currentTarget.open)}>
-            <summary>View details</summary>
-            <dl className='run-details'>
-                <dt>Build</dt>
-                <dd>{build.rid}</dd>
-            </dl>
-            {open && build.status === 'failed' && <RunFailure buildRid={build.rid} />}
-        </details>
-    )
-}
-
-interface RunFailureProps {
-    buildRid: Forge.Build.Rid
-}
-
-function RunFailure({ buildRid }: RunFailureProps) {
-    const [jobs, [buildRequest]] = ForgeSDK.useWith(
-        state => state.buildJobs[buildRid] ?? {},
-        query => [query.build(buildRid)],
-    )
-
-    return (
-        <>
-            <ErrorNotice error={buildRequest.error} />
-            {Object.values(jobs).map(job => job.failure && (
-                <pre key={job.rid} className='error-details'>{job.failure.message}</pre>
-            ))}
-        </>
     )
 }

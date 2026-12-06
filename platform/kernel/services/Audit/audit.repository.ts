@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import { z } from 'zod';
 import { Audit, Identity, type Library, Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -26,6 +27,7 @@ export namespace AuditDB {
             via:            z.string().nullable(),
             resource_rid:   z.string(),
             resource_type:  z.string(),
+            resource_name:  z.string().nullable(),
             action:         Audit.AccessEvent.Action,
             application_id: Platform.Application.Id.nullable(),
             detail:         z.record(z.string(), z.unknown()),
@@ -40,6 +42,7 @@ export namespace AuditDB {
             via:           row.via,
             resourceRid:   row.resource_rid,
             resourceType:  row.resource_type,
+            resourceName:  row.resource_name,
             action:        row.action,
             applicationId: row.application_id,
             detail:        row.detail,
@@ -47,7 +50,7 @@ export namespace AuditDB {
     }
 
     export interface Tables {
-        'audit.access_event': Table<typeof AccessEvent.Row, 'id' | 'at' | 'via' | 'application_id' | 'detail' | 'event_id'>;
+        'audit.access_event': Table<typeof AccessEvent.Row, 'id' | 'at' | 'via' | 'resource_name' | 'application_id' | 'detail' | 'event_id'>;
     }
 
     export const database = defineDatabase<Tables & LibraryDB.ReadTables>();
@@ -125,7 +128,10 @@ export class AuditRepository extends Repository(AuditDB.database) {
         AuditRelay.markQueued();
     }
 
-    /** The main server, for the system worker: one audit.record message stored and acked, together. Delivered again: stored once. */
+    /**
+     * The main server, for the system worker: one audit.record message stored and acked, together. Delivered again:
+     * stored once. The resource's name is read as it's stored, a moment after the access.
+     */
     @Transactional('service')
     async store(principal: Principal.Service, jobId: string, record: Audit.Queue.Record.Job): Promise<void> {
         await this.trx
@@ -136,6 +142,7 @@ export class AuditRepository extends Repository(AuditDB.database) {
                 via:            record.via,
                 resource_rid:   record.resourceRid,
                 resource_type:  record.resourceType,
+                resource_name:  sql<string | null>`(select name from library.resource where rid = ${record.resourceRid})`,
                 action:         record.action,
                 application_id: record.applicationId,
                 detail:         json(record.detail),

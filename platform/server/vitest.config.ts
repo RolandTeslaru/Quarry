@@ -17,6 +17,7 @@ export default defineConfig({
             { find: /^@quarry\/forge-microservice$/, replacement: path.resolve(__dirname, '../../applications/forge/microservice/src/index.ts') },
             { find: /^@quarry\/code-workspace-microservice$/, replacement: path.resolve(__dirname, '../../applications/code-workspace/microservice/src/index.ts') },
             { find: /^@quarry\/lineage-explorer-microservice$/, replacement: path.resolve(__dirname, '../../applications/lineage-explorer/microservice/src/index.ts') },
+            { find: /^@quarry\/architecture-microservice$/, replacement: path.resolve(__dirname, '../../applications/architecture/microservice/src/index.ts') },
             { find: /^@quarry\/ontology-microservice$/, replacement: path.resolve(__dirname, '../../applications/ontology/microservice/src/index.ts') },
             { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../kernel/$1') },
             { find: /^@quarry\/shared\/(.*)$/,       replacement: path.resolve(__dirname, '../../libraries/shared/$1') },

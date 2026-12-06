@@ -6,22 +6,23 @@ import { IdentityModule } from '@quarry/platform-kernel/services/Identity/identi
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { CatalogModule } from '@quarry/catalog-microservice';
 import { ForgeService } from './forge.service';
+import { BuildService } from './services/build/build.service';
 import { ForgeController } from './controllers/http.controller';
-import { JobController } from '../job/controllers/http.controller';
+import { JobController } from './services/job/controllers/http.controller';
 import { ForgeRepository } from './repository/forge.repository';
-import { BuildRepository } from './repository/build.repository';
+import { BuildRepository } from './services/build/build.repository';
 import { OutputLockRepository } from './repository/output-lock.repository';
-import { JobRepository } from '../job/job.repository';
-import { RecipeRepository } from '../recipe/recipe.repository';
-import { RecipeService } from '../recipe/recipe.service';
-import { JobService } from '../job/job.service';
-import { StalenessService } from '../staleness/staleness.service';
-import { ScheduleController } from '../schedule/controllers/http.controller';
-import { ScheduleRepository } from '../schedule/schedule.repository';
-import { ScheduleService } from '../schedule/schedule.service';
-import { FireScheduleProcessor } from '../schedule/fire-schedule.processor';
-import { ScheduleDatasetUpdatedProcessor } from '../schedule/listeners/schedule-dataset-updated.processor';
-import { ScheduleJobSucceededProcessor } from '../schedule/listeners/schedule-job-succeeded.processor';
+import { JobRepository } from './services/job/job.repository';
+import { RecipeRepository } from './services/recipe/recipe.repository';
+import { RecipeService } from './services/recipe/recipe.service';
+import { JobService } from './services/job/job.service';
+import { StalenessService } from './services/staleness/staleness.service';
+import { ScheduleController } from './services/schedule/controllers/http.controller';
+import { ScheduleRepository } from './services/schedule/schedule.repository';
+import { ScheduleService } from './services/schedule/schedule.service';
+import { FireScheduleProcessor } from './services/schedule/fire-schedule.processor';
+import { ScheduleDatasetUpdatedProcessor } from './services/schedule/listeners/schedule-dataset-updated.processor';
+import { ScheduleJobSucceededProcessor } from './services/schedule/listeners/schedule-job-succeeded.processor';
 
 /**
  * The Forge application: recipes, builds and their jobs, and the schedules that start builds. Its concepts in one
@@ -55,7 +56,7 @@ import { ScheduleJobSucceededProcessor } from '../schedule/listeners/schedule-jo
         ScheduleController,
     ],
     providers:   [
-        ForgeService, JobService, RecipeService, StalenessService, ScheduleService,
+        ForgeService, BuildService, JobService, RecipeService, StalenessService, ScheduleService,
         ForgeRepository, BuildRepository, OutputLockRepository, JobRepository, RecipeRepository, ScheduleRepository,
         FireScheduleProcessor, ScheduleDatasetUpdatedProcessor, ScheduleJobSucceededProcessor,
     ],

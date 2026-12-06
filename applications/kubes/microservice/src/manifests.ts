@@ -1,7 +1,9 @@
 import type * as k8s from '@kubernetes/client-node';
+import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Kubernetes, Kubes } from '@quarry/shared/domain';
 
-import Spec = Kubes.Spec;
+import Environ = Kubes.Environ;
+import Spec    = Kubes.Spec;
 
 /** Every pod's one container: what exec runs in. */
 export const CONTAINER = Kubernetes.Pod.Container.Name.parse('main');
@@ -27,14 +29,14 @@ const SHARED_VOLUME_SIZE = '20Gi';
 
 
 
-/** Kubes' record of it, on its StatefulSet: what it is, what it's made from, being created, and used now. */
-function getEnvironAnnotations(environ: Kubes.Environ, spec: Spec.Environ, specHash: string): Record<string, string> {
+// Kubes' record of it, on its StatefulSet: what it is, what it's made from, being created, and used now.
+function getEnvironAnnotations(environ: Environ, spec: Spec.Environ, specHash: string): Record<string, string> {
     return {
-        [Kubes.Environ.ANNOTATIONS.key]:          environ.key,
-        [Kubes.Environ.ANNOTATIONS.specHash]:     specHash,
-        [Kubes.Environ.ANNOTATIONS.state]:        'creating',
-        [Kubes.Environ.ANNOTATIONS.idleMinutes]:  String(spec.idleMinutes),
-        [Kubes.Environ.ANNOTATIONS.lastActiveAt]: new Date().toISOString(),
+        [Environ.ANNOTATIONS.key]:          environ.key,
+        [Environ.ANNOTATIONS.specHash]:     specHash,
+        [Environ.ANNOTATIONS.state]:        'creating',
+        [Environ.ANNOTATIONS.idleMinutes]:  String(spec.idleMinutes),
+        [Environ.ANNOTATIONS.lastActiveAt]: new Date().toISOString(),
     };
 }
 
@@ -50,7 +52,7 @@ export const ENVIRON_LABELS: Record<string, string> = {
 
 // Being created, as it should be: one replica, its own volume made from the claim template. To create, or to apply over
 // the one it was.
-export function getStatefulSet(environ: Kubes.Environ, spec: Spec.Environ, specHash: string): k8s.V1StatefulSet {
+export function getStatefulSet(environ: Environ, spec: Spec.Environ, specHash: string): k8s.V1StatefulSet {
     return {
         apiVersion: 'apps/v1',
         kind:       'StatefulSet',
@@ -76,7 +78,7 @@ export function getStatefulSet(environ: Kubes.Environ, spec: Spec.Environ, specH
 
 
 // What its next pod is made from.
-function getStatefulSetTemplate(environ: Kubes.Environ, spec: Spec.Environ): k8s.V1PodTemplateSpec {
+function getStatefulSetTemplate(environ: Environ, spec: Spec.Environ): k8s.V1PodTemplateSpec {
     return {
         metadata: { labels: getLabels(environ.owner, 'environ', environ.name) },
         spec:     {
@@ -116,7 +118,7 @@ export function getJob(name: Kubernetes.Job.Name, owner: Kubes.Owner, spec: Spec
 
 // Its ports, reachable from outside the cluster: on every node, at a port Kubernetes picks. Named as its StatefulSet,
 // choosing its pod by the label every environ's pod carries; it outlives the pod, so the address holds across sleep.
-export function getNodePortService(environ: Kubes.Environ, spec: Spec.Environ): k8s.V1Service {
+export function getNodePortService(environ: Environ, spec: Spec.Environ): k8s.V1Service {
     return {
         metadata: {
             name:   environ.name,
@@ -136,7 +138,7 @@ export function getNodePortService(environ: Kubes.Environ, spec: Spec.Environ): 
 
 
 
-/** Each shared volume the spec mounts: made by the first pod to mount it, kept after. */
+// Each shared volume the spec mounts: made by the first pod to mount it, kept after.
 export function getSharedVolumeClaims(spec: Spec.Base): k8s.V1PersistentVolumeClaim[] {
     return Object.keys(spec.volumes).map(name => ({
         metadata: { name, labels: { [LABELS.managedBy]: MANAGED_BY } },
@@ -146,15 +148,15 @@ export function getSharedVolumeClaims(spec: Spec.Base): k8s.V1PersistentVolumeCl
 
 
 
-/** Its StatefulSet's one pod: StatefulSets name theirs `<name>-<ordinal>`. */
-export function getEnvironPodName(environ: Kubes.Environ): Kubernetes.Pod.Name {
+// Its StatefulSet's one pod: StatefulSets name theirs `<name>-<ordinal>`.
+export function getEnvironPodName(environ: Environ): Kubernetes.Pod.Name {
     return Kubernetes.Pod.Name.parse(`${environ.name}-0`);
 }
 
 
 
-/** Its own volume, as its StatefulSet named it: `<claim template>-<pod>`. */
-export function getWorkVolumeClaimName(environ: Kubes.Environ): Kubernetes.PersistentVolumeClaim.Name {
+// Its own volume, as its StatefulSet named it: `<claim template>-<pod>`.
+export function getWorkVolumeClaimName(environ: Environ): Kubernetes.PersistentVolumeClaim.Name {
     return Kubernetes.PersistentVolumeClaim.Name.parse(`${WORK_VOLUME}-${getEnvironPodName(environ)}`);
 }
 
@@ -225,4 +227,11 @@ function getQuantities(compute: Spec.Compute): Record<string, string> {
         cpu:    String(compute.cpuCores),
         memory: `${Math.round(compute.memoryGb * 1024)}Mi`,
     };
+}
+
+
+
+// The calling service: what scopes its environs' keys, and labels everything it keeps.
+export function getOwner(principal: Principal.Service): Kubes.Owner {
+    return Kubes.Owner.parse(principal.reason);
 }

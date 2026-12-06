@@ -20,6 +20,7 @@ import { ErrorNotice } from '@/components/ErrorNotice'
 import { DEFAULT_OBJECT_TYPE_UI, TypeIcon } from '../ui/TypeIcon'
 import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
 import { ObjectTypeUiPicker } from '../ui/ObjectTypeUiPicker'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '../sdk'
 
 /** One property as the form edits it: a row of the properties table. Keyed by API name once submitted. */
@@ -783,4 +784,9 @@ function EditPropertiesDialog({ objectType, dialog }: EditPropertiesDialogProps)
             </Form.Root>
         </DialogSDK.Template>
     )
+}
+
+/** The Library's trash dialog, trashing through Ontology so its lists drop it. */
+export function openTrashObjectTypeDialog(objectType: Ontology.ObjectType.Meta) {
+    LibrarySDK.dialogs.resource.openTrash(objectType, () => OntologySDK.actions.objectType.trash(objectType))
 }

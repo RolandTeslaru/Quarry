@@ -63,7 +63,9 @@ export class KubernetesService implements OnModuleInit {
             await this.createNamespace();
         }
         catch (error) {
-            this.log.warning("Kubernetes isn't reachable", { context: this.config.getCurrentContext(), error: getMessage(error) });
+            const context = this.config.getCurrentContext();
+
+            this.log.warning("Kubernetes isn't reachable", { context, error: getMessage(error) });
         }
     }
 
@@ -88,13 +90,15 @@ export class StatefulSetMethods {
     ) {}
 
 
+
     @OnHttpStatus(404, null)
     public async get(name: StatefulSet.Name): Promise<k8s.V1StatefulSet | null> {
         return this.apps.readNamespacedStatefulSet({ name, namespace: Env.NAMESPACE });
     }
 
 
-    /** Those with all of these labels. */
+
+    // Those with all of these labels.
     public async list(labels: Record<string, string>): Promise<k8s.V1StatefulSet[]> {
 
         const labelSelector = Object.entries(labels)
@@ -107,13 +111,15 @@ export class StatefulSetMethods {
     }
 
 
+
     @OnHttpStatus(409, null)
     public async create(body: k8s.V1StatefulSet): Promise<k8s.V1StatefulSet | null> {
         return this.apps.createNamespacedStatefulSet({ namespace: Env.NAMESPACE, body });
     }
 
 
-    /** A merge patch. With `metadata.resourceVersion` in it, only if nobody changed it since: false if somebody did. */
+
+    // A merge patch. With `metadata.resourceVersion` in it, only if nobody changed it since: false if somebody did.
     @OnHttpStatus(409, false)
     public async patch(name: StatefulSet.Name, patch: StatefulSet.Patch): Promise<boolean> {
 
@@ -123,14 +129,22 @@ export class StatefulSetMethods {
     }
 
 
-    /** Server-side apply: the whole object as it should be. Created, or updated to match: only what differs changes. */
+
+    // Its pod with it, and its volumes from its claim template, as its retention policy says. Gone already is fine.
+    @OnHttpStatus(404, undefined)
+    public async delete(name: StatefulSet.Name): Promise<void> {
+        await this.apps.deleteNamespacedStatefulSet({ name, namespace: Env.NAMESPACE });
+    }
+
+
+
+    // Server-side apply: the whole object as it should be. Created, or updated to match: only what differs changes.
     public async apply(body: k8s.V1StatefulSet): Promise<k8s.V1StatefulSet> {
         return this.apps.patchNamespacedStatefulSet(
             { name: body.metadata!.name!, namespace: Env.NAMESPACE, body, fieldManager: FIELD_MANAGER, force: true },
             APPLY_PATCH,
         );
     }
-
 }
 
 
@@ -143,10 +157,12 @@ export class PersistentVolumeClaimMethods {
     ) {}
 
 
+
     @OnHttpStatus(409, null)
     public async create(body: k8s.V1PersistentVolumeClaim): Promise<k8s.V1PersistentVolumeClaim | null> {
         return this.core.createNamespacedPersistentVolumeClaim({ namespace: Env.NAMESPACE, body });
     }
+
 
 
     @OnHttpStatus(404, undefined)
@@ -165,10 +181,12 @@ export class ServiceMethods {
     ) {}
 
 
+
     @OnHttpStatus(404, null)
     public async get(name: Service.Name): Promise<k8s.V1Service | null> {
         return this.core.readNamespacedService({ name, namespace: Env.NAMESPACE });
     }
+
 
 
     @OnHttpStatus(409, null)
@@ -177,13 +195,15 @@ export class ServiceMethods {
     }
 
 
+
     @OnHttpStatus(404, undefined)
     public async delete(name: Service.Name): Promise<void> {
         await this.core.deleteNamespacedService({ name, namespace: Env.NAMESPACE });
     }
 
 
-    /** Where a NodePort Service's port is reached from this server. Null if there's no such Service, or port. */
+
+    // Where a NodePort Service's port is reached from this server. Null if there's no such Service, or port.
     public async getNodeAddress(name: Service.Name, port: number): Promise<{ host: string; port: number } | null> {
 
         const service = await this.get(name);
@@ -207,26 +227,37 @@ export class JobMethods {
     ) {}
 
 
+
     @OnHttpStatus(409, null)
     public async create(body: k8s.V1Job): Promise<k8s.V1Job | null> {
         return this.batch.createNamespacedJob({ namespace: Env.NAMESPACE, body });
     }
 
 
-    /** With its pods, at once. */
+
+    // With its pods, at once.
     @OnHttpStatus(404, undefined)
     public async delete(name: Job.Name): Promise<void> {
-        await this.batch.deleteNamespacedJob({ name, namespace: Env.NAMESPACE, propagationPolicy: 'Background', gracePeriodSeconds: 0 });
+        await this.batch.deleteNamespacedJob({
+            name,
+            namespace:          Env.NAMESPACE,
+            propagationPolicy:  'Background',
+            gracePeriodSeconds: 0,
+        });
     }
 
 
-    /** Its pod, once the Job controller has created it. */
+
+    // Its pod, once the Job controller has created it.
     public async getPodName(name: Job.Name): Promise<Pod.Name> {
 
         const deadline = Date.now() + Pod.READY_TIMEOUT_MS;
 
         while (Date.now() < deadline) {
-            const pods = await this.core.listNamespacedPod({ namespace: Env.NAMESPACE, labelSelector: `job-name=${name}` });
+            const pods = await this.core.listNamespacedPod({
+                namespace:     Env.NAMESPACE,
+                labelSelector: `job-name=${name}`,
+            });
 
             if (pods.items.length > 0)
                 return Pod.Name.parse(pods.items[0].metadata!.name);
@@ -249,13 +280,15 @@ export class PodMethods {
     ) {}
 
 
+
     @OnHttpStatus(404, null)
     public async get(name: Pod.Name): Promise<k8s.V1Pod | null> {
         return this.core.readNamespacedPod({ name, namespace: Env.NAMESPACE });
     }
 
 
-    /** Running, its containers started. Fails at once on what waiting won't fix (no such image), else after the timeout. */
+
+    // Running, its containers started. Fails at once on what waiting won't fix (no such image), else after the timeout.
     public async waitForReady(name: Pod.Name): Promise<void> {
 
         const deadline = Date.now() + Pod.READY_TIMEOUT_MS;
@@ -274,8 +307,11 @@ export class PodMethods {
             await sleep(Kubernetes.POLL_MS);
         }
 
-        throw new Error(`The pod ${name} wasn't ready after ${Pod.READY_TIMEOUT_MS / 60_000} minutes (no room on a node, or still pulling its image)`);
+        const minutes = Pod.READY_TIMEOUT_MS / 60_000;
+
+        throw new Error(`The pod ${name} wasn't ready after ${minutes} minutes (no room on a node, or still pulling its image)`);
     }
+
 
 
     public async waitForGone(name: Pod.Name): Promise<void> {
@@ -293,7 +329,8 @@ export class PodMethods {
     }
 
 
-    /** Only exec itself failing (timed out, no such pod) throws: a non-zero exit is a result. */
+
+    // Only exec itself failing (timed out, no such pod) throws: a non-zero exit is a result.
     public exec(
         name:      Pod.Name,
         container: Pod.Container.Name,
@@ -338,10 +375,9 @@ export class PodMethods {
     }
 
 
-    /**
-     * Its stdout's and its stderr's lines come as they're printed, and end when it exits, or the connection drops.
-     * Its stderr also goes to the server's own, as a child process's would: a line nobody reads isn't lost.
-     */
+
+    // Its stdout's and its stderr's lines come as they're printed, and end when it exits, or the connection drops.
+    // Its stderr also goes to the server's own, as a child process's would: a line nobody reads isn't lost.
     public async stream(name: Pod.Name, container: Pod.Container.Name, command: string[]): Promise<ExecStream> {
 
         const stdin  = new PassThrough();
