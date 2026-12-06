@@ -1,7 +1,9 @@
 import type { DataConnection, Keychain } from '@quarry/shared/domain';
 import { credentialToWire, type CredentialTemplate } from './core/credential';
 import { toWire, type SourceDefinition } from './core/definition';
+import { Definition as AzureBlob } from './AzureBlob/source-definition';
 import { Definition as ClickHouse } from './ClickHouse/source-definition';
+import { Definition as GCS } from './GCS/source-definition';
 import { Definition as MySQL } from './MySQL/source-definition';
 import { Definition as Postgres } from './Postgres/source-definition';
 import { Definition as S3 } from './S3/source-definition';
@@ -23,6 +25,8 @@ export const SOURCE_DEFINITIONS: Readonly<Record<DataConnection.Source.Definitio
     [SQLServer.id]:  SQLServer,
     [ClickHouse.id]: ClickHouse,
     [S3.id]:         S3,
+    [AzureBlob.id]:  AzureBlob,
+    [GCS.id]:        GCS,
 };
 
 // Keyed by id: a key that disagrees with its definition's id is a bug — fail at load.

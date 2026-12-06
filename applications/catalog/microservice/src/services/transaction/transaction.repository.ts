@@ -139,10 +139,11 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
 
 
 
-    // Adds one file to an open transaction — a job's output. Its files are all one format, since a version is read
-    // one way. Tabular ones also share one schema: the first file's is staged on the transaction (committed with it
-    // by `commitMany`); a later file must have the same columns. Raw files have none. The transaction's row lock
-    // serialises files registered at once.
+    // Adds one file to an open transaction — a job's output. An append only adds: a name the dataset already has is
+    // refused, as Foundry refuses it. Its files are all one format, since a version is read one way. Tabular ones also
+    // share one schema: the first file's is staged on the transaction (committed with it by `commitMany`); a later
+    // file must have the same columns. Raw files have none. The transaction's row lock serialises files registered at
+    // once.
     @Transactional()
     public async registerFile(
         principal:  Principal,
@@ -152,6 +153,13 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
         schema:     TabularSchema | null,
     ): Promise<void> {
         const transaction = await this.requireOpen(datasetRid, rid);
+
+        if (transaction.type === 'append') {
+            const view = await this.resolveView(principal, datasetRid, transaction.branch);
+
+            if (view.files.some((existing) => existing.logicalPath === file.logicalPath))
+                throw new ConflictException(`The dataset already has a file named ${file.logicalPath}`);
+        }
 
         const other = await this.trx
             .selectFrom('catalog.transaction_change')

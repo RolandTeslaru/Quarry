@@ -30,6 +30,7 @@ import queue
 import sys
 import threading
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import BinaryIO, TextIO
 
@@ -135,7 +136,10 @@ def reveal_source(declared: dict) -> RevealedSource:
 
 
 def file_writer(output: str, directory: Path, uploads: Uploads):
-    """An output's stream as Parquet files of about FILE_BYTES: at least one, so even an empty output has a schema."""
+    """An output's stream as Parquet files of about FILE_BYTES: at least one, so even an empty output has a schema.
+    Named part-0-<run>.parquet, part-1-<run>.parquet, …: the dataset keeps a job's names, so an append's parts must
+    differ from every earlier run's."""
+    run = uuid.uuid4().hex
 
     def write(reader: pa.RecordBatchReader) -> None:
         directory.mkdir(parents=True, exist_ok=True)
@@ -144,7 +148,7 @@ def file_writer(output: str, directory: Path, uploads: Uploads):
 
         for batch in reader:
             if part is None:
-                part = Part(output, directory, written, reader.schema, uploads)
+                part = Part(output, directory / f"part-{written}-{run}.parquet", reader.schema, uploads)
 
             part.writer.write_batch(batch)
 
@@ -155,7 +159,7 @@ def file_writer(output: str, directory: Path, uploads: Uploads):
 
         # The last file, or — for an output with no rows — one empty file with its columns.
         if part is None and written == 0:
-            part = Part(output, directory, 0, reader.schema, uploads)
+            part = Part(output, directory / f"part-0-{run}.parquet", reader.schema, uploads)
 
         if part is not None:
             part.finish()
@@ -175,9 +179,9 @@ def raw_file_writer(output: str, server: Server):
 class Part:
     """One file being written: `.tmp` until complete, then renamed and handed to the uploads, so none goes half-done."""
 
-    def __init__(self, output: str, directory: Path, index: int, schema: pa.Schema, uploads: Uploads):
+    def __init__(self, output: str, path: Path, schema: pa.Schema, uploads: Uploads):
         self.output = output
-        self.path = directory / f"part-{index}.parquet"
+        self.path = path
         self.sink = open(self.path.with_suffix(".parquet.tmp"), "wb")
         self.writer = pq.ParquetWriter(self.sink, schema)
         self._uploads = uploads
