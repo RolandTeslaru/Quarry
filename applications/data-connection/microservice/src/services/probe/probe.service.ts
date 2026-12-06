@@ -65,6 +65,17 @@ export class ProbeService {
 
 
 
+    // One level of a folder of a source holding files (S3): its subfolders and files.
+    @Audit('read', (prefix: string) => ({ op: 'browse', prefix }))
+    @SecurityGate('read')
+    public async browse(principal: Principal, rid: Source.Rid, prefix: string): Promise<API.Source.Browse.Response> {
+        const folder = await this.runInEnviron(principal, rid, 'browse', { prefix });
+
+        return API.Source.Browse.Response.parse(folder);
+    }
+
+
+
     @Audit('read', (table: Source.Table) => ({ op: 'preview', table: `${table.schema}.${table.name}` }))
     @SecurityGate('read')
     public async previewTable(principal: Principal, rid: Source.Rid, table: Source.Table, limit: number): Promise<API.Source.PreviewTable.Response> {

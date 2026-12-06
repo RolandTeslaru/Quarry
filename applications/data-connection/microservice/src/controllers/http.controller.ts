@@ -89,6 +89,17 @@ export class DataConnectionController {
 
 
 
+    @Get(':rid/files')
+    public async browse(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', SourceRidParam) rid: Source.Rid,
+        @Query(new ZodPipe(API.Source.Browse.Query)) query: z.output<typeof API.Source.Browse.Query>,
+    ): Promise<API.Source.Browse.Response> {
+        return this.dataConnection.probes.browse(principal, rid, query.prefix);
+    }
+
+
+
     @Get(':rid/tables/:schema/:table/preview')
     public async previewTable(
         @CurrentPrincipal() principal: Principal.User,

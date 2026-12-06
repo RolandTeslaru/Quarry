@@ -58,7 +58,9 @@ export class DatasetsOutputMiddleware extends StdioMiddleware {
         const datasetRid     = this.outputs[output];
         const transactionRid = this.transactions[datasetRid];
 
-        return { url: await this.transaction.getSignedWriteUrl(this.principal, datasetRid, transactionRid, file) };
+        return { 
+            url: await this.transaction.getSignedWriteUrl(this.principal, datasetRid, transactionRid, file) 
+        };
     }
 
 

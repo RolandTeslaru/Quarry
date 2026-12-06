@@ -292,8 +292,8 @@ export class TransactionService {
         const key    = Dataset.getStorageKey(datasetRid, transactionRid, filename);
         const format = Storage.File.formatOf(filename)!;
 
-        // Unique per transaction: runs name their files alike, and a later append mustn't replace an earlier one.
-        const logicalPath = `${transactionRid}/${filename}`;
+        // The name the job gave it: a copied file keeps its source's name (orders-2026-11.csv).
+        const logicalPath = filename;
 
         if (format !== 'parquet') {
             const raw: AddedFile = { op: 'add', logicalPath, format, key, bytes, rowCount: null };

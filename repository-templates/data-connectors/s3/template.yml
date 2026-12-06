@@ -1,0 +1,19 @@
+# The connector template of an S3 source (RepositoryTemplate): its probes run its files, and each sync's
+# job runs them with the sync's instance file rendered in. Shipped with Quarry: bump `version` when its files change.
+id: s3
+version: 1
+displayName: S3 connector
+description: An S3 source's syncs, generated and kept by Data Connection.
+
+# Rendered once per sync.
+instance:
+  - src/connector/syncs/$$SYNC_SAFE_RID$$.py
+
+params:
+  workspace:
+    - SOURCE_RID             # the source: its config and credential reach the code through it
+  instance:
+    - SYNC_SAFE_RID          # the module: its RID with `.` and `-` as `_`, a valid Python module name
+    - SYNC_RID
+    - OUTPUT_RID             # the dataset it writes
+    - SYNC_CONFIG            # JSON: the sync's config, { kind: files, prefix, pattern? }

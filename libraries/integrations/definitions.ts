@@ -4,6 +4,7 @@ import { toWire, type SourceDefinition } from './core/definition';
 import { Definition as ClickHouse } from './ClickHouse/source-definition';
 import { Definition as MySQL } from './MySQL/source-definition';
 import { Definition as Postgres } from './Postgres/source-definition';
+import { Definition as S3 } from './S3/source-definition';
 import { Definition as SQLServer } from './SQLServer/source-definition';
 
 export { credentialToWire, defineCredential, type CredentialTemplate, type ValuesOf } from './core/credential';
@@ -21,6 +22,7 @@ export const SOURCE_DEFINITIONS: Readonly<Record<DataConnection.Source.Definitio
     [MySQL.id]:      MySQL,
     [SQLServer.id]:  SQLServer,
     [ClickHouse.id]: ClickHouse,
+    [S3.id]:         S3,
 };
 
 // Keyed by id: a key that disagrees with its definition's id is a bug — fail at load.

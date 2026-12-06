@@ -6,6 +6,7 @@ export const brandIconLoaders = {
     'clickhouse': () => import('./clickhouse'),
     'mysql':      () => import('./mysql'),
     'postgres':   () => import('./postgres'),
+    's3':         () => import('./s3'),
     'sqlserver':  () => import('./sqlserver'),
 } as const satisfies Record<string, () => Promise<{ default: ComponentType<SVGProps<SVGSVGElement>> }>>
 

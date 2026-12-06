@@ -8,7 +8,7 @@ import { Source } from "./Source"
 // first time and shared by every source of the type. The source goes in revealed, on stdin; one JSON object comes back.
 export namespace Probe {
 
-    export const Name = z.enum(["test", "explore", "preview"])
+    export const Name = z.enum(["test", "explore", "preview", "browse"])
     export type  Name = z.infer<typeof Name>
 
     // Where the template is written in the environ, and its Python environment: both on the environ's volume, so they

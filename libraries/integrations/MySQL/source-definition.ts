@@ -29,7 +29,7 @@ export const Definition = defineSource({
     displayName:  'MySQL',
     description:  'Copies tables or query results from a MySQL or MariaDB database.',
     icon:         'mysql',
-    capabilities: { explore: true },
+    capabilities: { explore: 'tables' },
     credential:   Credential,
     Config,
     sync: defineSync({
