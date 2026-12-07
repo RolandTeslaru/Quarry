@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { createReadStream, promises as fs } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -107,6 +107,14 @@ export class CatalogController {
         }
     }
 
+    @Get(':rid/schema/detected')
+    async detectSchema(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', DatasetRidParam) rid: Dataset.Rid,
+    ): Promise<API.Dataset.DetectSchema.Response> {
+        return { schema: await this.catalog.transactions.detectSchema(principal, rid) };
+    }
+
     @Put(':rid/schema')
     async setSchema(
         @CurrentPrincipal() principal: Principal.User,
@@ -114,6 +122,14 @@ export class CatalogController {
         @Body(new ZodPipe(API.Dataset.SetSchema.Request)) body: API.Dataset.SetSchema.Request,
     ): Promise<API.Dataset.SetSchema.Response> {
         return { sequence: await this.catalog.transactions.setSchema(principal, rid, body.schema) };
+    }
+
+    @Delete(':rid/schema')
+    async removeSchema(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', DatasetRidParam) rid: Dataset.Rid,
+    ): Promise<API.Dataset.RemoveSchema.Response> {
+        return { sequence: await this.catalog.transactions.removeSchema(principal, rid) };
     }
 
     @Get(':rid')

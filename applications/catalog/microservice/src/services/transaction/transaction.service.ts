@@ -360,6 +360,58 @@ export class TransactionService {
 
 
 
+    // A transaction with no file changes that takes the schema away: from its version on, the files read as raw files
+    // again, as they came. The versions before it keep theirs.
+    public async removeSchema(principal: Principal, datasetRid: Dataset.Rid): Promise<Dataset.Sequence> {
+
+        const transaction = await this.open(principal, datasetRid, 'update', { type: 'user-schema-edit' });
+
+        try {
+            const removal = { rid: transaction.rid, datasetRid, schema: null, schemaRemoved: true };
+
+            const [committed] = await this.repository.commitMany(principal, [removal]);
+
+            await this.durableDatasetUpdatedEvent.relay();
+
+            return committed.sequence!;
+        }
+        catch (error) {
+            await this.abandon('catalog.transaction.removeSchema', datasetRid, transaction.rid);
+
+            throw error;
+        }
+    }
+
+
+
+    // A schema for the dataset's files, as DuckDB reads the first of them: a CSV's dialect and columns, a JSON file's
+    // fields, a Parquet file's own columns. What Apply schema starts from; nothing is saved.
+    public async detectSchema(principal: Principal, datasetRid: Dataset.Rid): Promise<TabularSchema> {
+
+        const view  = await this.resolveView(principal, datasetRid, BRANCH);
+        const first = view.files[0];
+
+        if (!first)
+            throw new BadRequestException('The dataset has no files to describe yet');
+
+        switch (first.format) {
+
+            case 'csv':
+                return this.sniffCsv(first.key);
+
+            case 'json':
+                return this.sniffJson(first.key);
+
+            case 'parquet': {
+                const inferred = await this.duckdb.describeParquet(this.lake.url(first.key));
+
+                return inferred.schema;
+            }
+        }
+    }
+
+
+
     // 404 unless the transaction is this dataset's, 409 unless it's still open: a file is only ever uploaded into an
     // open one, never over a version's.
     public async assertOpen(
@@ -683,6 +735,27 @@ export class TransactionService {
                     header:    Boolean(sniffed.HasHeader),
                 },
             };
+        });
+    }
+
+    // A JSON file's fields, as DuckDB detects them from its documents: a nested object or array as a string, its JSON
+    // text.
+    private sniffJson(key: Storage.File.Key): Promise<TabularSchema> {
+
+        const location = this.lake.url(key);
+        const query    = `DESCRIBE SELECT * FROM read_json(${literal(location)}, format = 'auto')`;
+
+        return this.duckdb.with(async (connection) => {
+
+            const result = await connection.runAndReadAll(query);
+
+            const columns: TabularSchema.Column[] = result.getRowObjectsJS().map((row) => ({
+                name:     String(row.column_name),
+                type:     toColumnType(String(row.column_type)),
+                nullable: true,
+            }));
+
+            return { columns, reader: { format: 'json' } };
         });
     }
 }

@@ -133,7 +133,7 @@ export function DatasetAbout({ dataset, view }: Props) {
                             <Detail label='Format'>
                                 <span className='flex flex-col'>
                                     <span>{view ? formatSummary(view) : '—'}</span>
-                                    {view?.schema?.reader.format === 'csv' && (
+                                    {view?.schema && view.schema.reader.format !== 'parquet' && (
                                         <button
                                             type='button'
                                             className='w-fit text-left text-primary hover:underline'
@@ -320,7 +320,7 @@ function UpdatedVia({ transaction }: { transaction: Catalog.Transaction | null }
     }
 }
 
-/** "CSV · comma-separated, quoted with \"", "Parquet", or "Raw JSON files · no schema" */
+/** "CSV · comma-separated, quoted with \"", "JSON · read by its fields", "Parquet", or "Raw JSON files · no schema" */
 function formatSummary(view: Dataset.View): string {
     const schema = view.schema
 
@@ -332,6 +332,9 @@ function formatSummary(view: Dataset.View): string {
 
     if (schema.reader.format === 'parquet')
         return 'Parquet'
+
+    if (schema.reader.format === 'json')
+        return 'JSON · read by its fields'
 
     let delimiter = `"${schema.reader.delimiter}"`
 

@@ -6,6 +6,7 @@ export const brandIconLoaders = {
     'azure':        () => import('./azure'),
     'clickhouse':   () => import('./clickhouse'),
     'google-cloud': () => import('./google-cloud'),
+    'mongodb':      () => import('./mongodb'),
     'mysql':        () => import('./mysql'),
     'postgres':     () => import('./postgres'),
     's3':           () => import('./s3'),

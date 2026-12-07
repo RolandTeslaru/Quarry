@@ -22,8 +22,10 @@ export namespace TabularSchema {
 
     /**
      * How to read a view's files. Parquet describes itself; CSV needs the
-     * parsing options Foundry keeps in its schema too. Every file in a view has
-     * the reader's format.
+     * parsing options Foundry keeps in its schema too; JSON (one document per
+     * line, or one array of them) is read by its columns' names, a nested
+     * object or array as its JSON text. Every file in a view has the reader's
+     * format.
      */
     export namespace Reader {
         export const Parquet = z.object({ format: z.literal("parquet") })
@@ -38,7 +40,10 @@ export namespace TabularSchema {
         })
         export type  Csv = z.infer<typeof Csv>
 
-        export const Schema = z.discriminatedUnion("format", [Parquet, Csv])
+        export const Json = z.object({ format: z.literal("json") })
+        export type  Json = z.infer<typeof Json>
+
+        export const Schema = z.discriminatedUnion("format", [Parquet, Csv, Json])
     }
     export type Reader = z.infer<typeof Reader.Schema>
 

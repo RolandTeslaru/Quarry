@@ -44,6 +44,8 @@ export namespace CatalogDB {
             status:      TransactionD.Status,
             sequence:    DatasetD.Sequence.nullable(),
             schema:      Catalog.TabularSchema.Schema.nullable(),
+            // A schema edit that took the schema away: its null schema means none, not "unchanged".
+            schema_removed: z.boolean(),
             provenance:  TransactionD.Provenance.Schema,
             incremental: z.union([TransactionD.Incremental.Snapshot, TransactionD.Incremental.Append]).nullable(),
             started_by:  Identity.User.Rid.nullable(),
@@ -99,7 +101,7 @@ export namespace CatalogDB {
     export interface Tables {
         'catalog.dataset':          Table<typeof Dataset.Row, 'type'>;
         'catalog.branch':           Table<typeof Branch.Row, 'last_sequence' | 'created_at'>;
-        'catalog.transaction':      Table<typeof Transaction.Row, 'status' | 'sequence' | 'schema' | 'started_at' | 'expires_at' | 'finished_at'>;
+        'catalog.transaction':      Table<typeof Transaction.Row, 'status' | 'sequence' | 'schema' | 'schema_removed' | 'started_at' | 'expires_at' | 'finished_at'>;
         'catalog.transaction_change': Table<typeof TransactionChange.Row>;
     }
 

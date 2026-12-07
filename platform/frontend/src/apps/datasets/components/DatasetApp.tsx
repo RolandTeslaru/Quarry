@@ -1,9 +1,11 @@
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Menubar } from '@quarry/standard-ui/foundations/menubar'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
+import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Icon } from '@quarry/standard-ui/icons'
 import { Foundations, type Dataset } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
+import { errorMessage } from '@/SDKs/api'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
 import { DatasetPreview } from '@/SDKs/CatalogSDK/ui/DatasetPreview'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
@@ -57,14 +59,17 @@ export function DatasetApp({ rid }: Props) {
                                         <Icon name='upload' />
                                         Upload file…
                                     </Menubar.Item>
-                                    <Menubar.Item onSelect={() => CatalogSDK.dialogs.dataset.openEditSchema({ datasetRid: rid })}>
-                                        <Icon name='th-derived' />
-                                        Edit schema…
-                                    </Menubar.Item>
                                     <Menubar.Item onSelect={refresh}>
                                         <Icon name='refresh' />
                                         Refresh
                                     </Menubar.Item>
+                                </Menubar.Content>
+                            </Menubar.Menu>
+
+                            <Menubar.Menu>
+                                <Menubar.Trigger>Schema</Menubar.Trigger>
+                                <Menubar.Content>
+                                    <SchemaItems rid={rid} view={view} />
                                 </Menubar.Content>
                             </Menubar.Menu>
                         </App.Nav.Menubar>
@@ -141,5 +146,53 @@ function ViewTabs() {
                 Preview
             </span>
         </div>
+    )
+}
+
+interface SchemaItemsProps {
+    rid:  Dataset.Rid
+    view: Dataset.View | undefined
+}
+
+// Raw files: apply a schema, starting from the one detected from them. One already applied: edit it, or remove it so
+// the files read as raw files again. Parquet's is its files' own, so there's nothing to edit or remove.
+function SchemaItems({ rid, view }: SchemaItemsProps) {
+    async function remove() {
+        try {
+            const { sequence } = await CatalogSDK.actions.dataset.removeSchema(rid)
+
+            NotificationSDK.toast.success('Schema removed', { description: `Version ${sequence} reads the files as raw files.` })
+        }
+        catch (error) {
+            NotificationSDK.toast.error("Couldn't remove the schema", { description: errorMessage(error) })
+        }
+    }
+
+    if (!view?.schema) {
+        return (
+            <Menubar.Item disabled={!view?.files.length} onSelect={() => CatalogSDK.dialogs.dataset.openApplySchema({ datasetRid: rid })}>
+                <Icon name='th-derived' />
+                Apply schema…
+            </Menubar.Item>
+        )
+    }
+
+    const parquet = view.schema.reader.format === 'parquet'
+
+    return (
+        <>
+            <Menubar.Item
+                disabled={parquet}
+                title={parquet ? 'Parquet files carry their own schema' : undefined}
+                onSelect={() => CatalogSDK.dialogs.dataset.openEditSchema({ datasetRid: rid })}
+            >
+                <Icon name='th-derived' />
+                Edit schema…
+            </Menubar.Item>
+            <Menubar.Item disabled={parquet} onSelect={() => void remove()}>
+                <Icon name='cross' />
+                Remove schema
+            </Menubar.Item>
+        </>
     )
 }

@@ -14,13 +14,14 @@ import Transaction   = Catalog.Transaction;
 
 const LEASE_FROM_NOW = sql<Date>`now() + make_interval(secs => ${Transaction.LEASE_MS / 1000})`;
 
-// One transaction to commit: its schema (left out: the one staged on it, registerFile's) and, for an incremental
-// writer, how far it got (left out: none recorded).
+// One transaction to commit: its schema (left out: the one staged on it, registerFile's), whether it takes the schema
+// away instead, and, for an incremental writer, how far it got (left out: none recorded).
 export interface Committing {
-    readonly rid:        Transaction.Rid;
-    readonly datasetRid: Dataset.Rid;
-    readonly schema?:    TabularSchema | null;
-    readonly cursor?:    string | null;
+    readonly rid:            Transaction.Rid;
+    readonly datasetRid:     Dataset.Rid;
+    readonly schema?:        TabularSchema | null;
+    readonly schemaRemoved?: boolean;
+    readonly cursor?:        string | null;
 }
 
 // The dataset write protocol (open → register → commit / abort) and view resolution.
@@ -247,20 +248,21 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             return [];
 
         // Each transaction as a row of the statement's input.
-        const committing = transactions.map(({ rid, datasetRid, schema, cursor }) => ({
+        const committing = transactions.map(({ rid, datasetRid, schema, schemaRemoved, cursor }) => ({
             rid,
-            dataset_rid:  datasetRid,
-            keeps_staged: schema === undefined,
-            schema:       schema ?? null,
-            gives_cursor: cursor !== undefined,
-            cursor:       cursor ?? null,
+            dataset_rid:    datasetRid,
+            keeps_staged:   schema === undefined,
+            schema:         schema ?? null,
+            schema_removed: schemaRemoved ?? false,
+            gives_cursor:   cursor !== undefined,
+            cursor:         cursor ?? null,
         }));
 
         const { rows } = await sql<CatalogDB.Transaction.Row>`
             with committing as (
                 select *
                   from jsonb_to_recordset(${JSON.stringify(committing)}::jsonb)
-                    as c(rid text, dataset_rid text, keeps_staged boolean, schema jsonb,
+                    as c(rid text, dataset_rid text, keeps_staged boolean, schema jsonb, schema_removed boolean,
                          gives_cursor boolean, cursor text)
             ),
             open as (
@@ -282,6 +284,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
                set status      = 'committed',
                    sequence    = bumped.last_sequence,
                    schema      = case when c.keeps_staged then t.schema else c.schema end,
+                   schema_removed = c.schema_removed,
                    incremental = case
                        when c.gives_cursor and (t.incremental is not null or t.type = 'append')
                        then coalesce(t.incremental, '{}'::jsonb) || jsonb_build_object('cursor', c.cursor)
@@ -470,10 +473,11 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             .groupBy('dataset_rid')
             .execute();
 
+        // The newest schema set or removed: a removal's is null.
         const newest = await committed
             .distinctOn('dataset_rid')
             .select(['dataset_rid', 'sequence', 'schema'])
-            .where('schema', 'is not', null)
+            .where((eb) => eb.or([eb('schema', 'is not', null), eb('schema_removed', '=', true)]))
             .orderBy('dataset_rid')
             .orderBy('sequence', 'desc')
             .execute();
@@ -616,10 +620,11 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             });
         }
 
-        // A snapshot resets the schema: the newest one since it — none for raw files a snapshot brought.
+        // A snapshot resets the schema: the newest one set or removed since it — none for raw files a snapshot brought,
+        // or once removed.
         const latestSchema = await committed
             .select('schema')
-            .where('schema', 'is not', null)
+            .where((eb) => eb.or([eb('schema', 'is not', null), eb('schema_removed', '=', true)]))
             .where('sequence', '>=', from)
             .orderBy('sequence', 'desc')
             .limit(1)

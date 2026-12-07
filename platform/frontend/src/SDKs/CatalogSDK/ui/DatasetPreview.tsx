@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { Callout } from '@quarry/standard-ui/foundations/callout'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Icon } from '@quarry/standard-ui/icons'
 import { Catalog, type Dataset, type Storage } from '@quarry/shared/domain'
@@ -71,9 +72,15 @@ function RawFiles({ rid, files }: RawFilesProps) {
 
     return (
         <div className='flex flex-col gap-2 p-2'>
-            <p className='px-2 pt-2 text-sm text-muted-foreground'>
-                Raw files, with no schema: a transform reads them with <code className='font-mono text-xs'>files()</code>.
-            </p>
+            <Callout intent='primary' icon='th-derived' title='This dataset has no schema'>
+                <p>
+                    Its files are kept as they came. Apply a schema to read them as a table, or read them in a transform
+                    with <code className='font-mono text-xs'>files()</code>.
+                </p>
+                <Button size='sm' className='mt-2' onClick={() => CatalogSDK.dialogs.dataset.openApplySchema({ datasetRid: rid })}>
+                    Apply schema…
+                </Button>
+            </Callout>
 
             <ListView.Root>
                 <ListView.Header>

@@ -151,6 +151,21 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
+    /**
+     * A schema for the latest view's files, detected from the first of them — a CSV's dialect and columns, a JSON
+     * file's fields — for Apply schema to start from. Nothing is saved. Needs read.
+     */
+    export namespace DetectSchema {
+        export const Response = z.object({ schema: TabularSchema.Schema })
+        export type  Response = z.infer<typeof Response>
+    }
+
+    /** Takes the schema away: a new version, same files, read as raw files again. Needs write. */
+    export namespace RemoveSchema {
+        export const Response = z.object({ sequence: DatasetD.Sequence })
+        export type  Response = z.infer<typeof Response>
+    }
+
     /** The latest version's transaction: when, by whom and how it was written (`provenance`). Null before the first commit. Needs read. */
     export namespace GetLatestTransaction {
         export const Response = z.object({ transaction: Transaction.Schema.nullable() })
@@ -226,9 +241,19 @@ export namespace Dataset {
         return PreviewFile.Response.parse(data)
     }
 
+    export async function detectSchema(api: AxiosInstance, rid: DatasetD.Rid): Promise<DetectSchema.Response> {
+        const { data } = await api.get(`/api/catalog/datasets/${rid}/schema/detected`)
+        return DetectSchema.Response.parse(data)
+    }
+
     export async function setSchema(api: AxiosInstance, rid: DatasetD.Rid, req: SetSchema.Request): Promise<SetSchema.Response> {
         const { data } = await api.put(`/api/catalog/datasets/${rid}/schema`, req)
         return SetSchema.Response.parse(data)
+    }
+
+    export async function removeSchema(api: AxiosInstance, rid: DatasetD.Rid): Promise<RemoveSchema.Response> {
+        const { data } = await api.delete(`/api/catalog/datasets/${rid}/schema`)
+        return RemoveSchema.Response.parse(data)
     }
 
     export async function getLatestTransaction(api: AxiosInstance, rid: DatasetD.Rid): Promise<GetLatestTransaction.Response> {

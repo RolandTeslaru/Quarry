@@ -6,13 +6,16 @@ from __future__ import annotations
 import fnmatch
 import re
 from datetime import timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import boto3
 from botocore.config import Config
 
 from quarry.data_connection import RevealedSource
-from quarry.transforms import TransformOutput
+
+# A type only: jobs have quarry.transforms from their image, and its engines aren't the connector's to install.
+if TYPE_CHECKING:
+    from quarry.transforms import TransformOutput
 
 # The formats Catalog reads (Storage.File.formatOf): no other file can join a dataset.
 READABLE = (".parquet", ".csv", ".json", ".jsonl", ".ndjson")

@@ -65,6 +65,11 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
         return Catalog.API.Dataset.getColumnStats(api, rid)
     }
 
+    /** A schema detected from the dataset's first file; nothing is saved. */
+    public detectSchema(rid: Dataset.Rid): Promise<Catalog.API.Dataset.DetectSchema.Response> {
+        return Catalog.API.Dataset.detectSchema(api, rid)
+    }
+
     /** The first rows read with a draft schema; nothing is saved. */
     public previewWithSchema(rid: Dataset.Rid, schema: Catalog.TabularSchema): Promise<Catalog.API.Dataset.PreviewWithSchema.Response> {
         return Catalog.API.Dataset.previewWithSchema(api, rid, { schema, limit: 20 })
@@ -73,6 +78,21 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
     /** Saves the schema as a new version — same files, read this way from now on — and refreshes what reads it. */
     public async setSchema(rid: Dataset.Rid, schema: Catalog.TabularSchema): Promise<Catalog.API.Dataset.SetSchema.Response> {
         const data = await Catalog.API.Dataset.setSchema(api, rid, { schema })
+
+        await Promise.all([
+            this.sdk.invalidate(this.sdk.query.dataset(rid)),
+            this.sdk.invalidate(this.sdk.query.views(rid)),
+            this.sdk.invalidate(this.sdk.query.preview(rid)),
+            this.sdk.invalidate(this.sdk.query.latestTransaction(rid)),
+            this.sdk.invalidate(this.sdk.query.columnStats(rid)),
+        ])
+
+        return data
+    }
+
+    /** Takes the schema away: a new version, same files, read as raw files again. */
+    public async removeSchema(rid: Dataset.Rid): Promise<Catalog.API.Dataset.RemoveSchema.Response> {
+        const data = await Catalog.API.Dataset.removeSchema(api, rid)
 
         await Promise.all([
             this.sdk.invalidate(this.sdk.query.dataset(rid)),

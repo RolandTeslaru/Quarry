@@ -71,6 +71,13 @@ export class CatalogSDKImpl extends BaseSDK<CatalogSDK.State> {
             staleTime: 0,
         }),
 
+        /** A schema for a raw dataset's files, detected from the first of them — where Apply schema starts. */
+        detectedSchema: (rid: Dataset.Rid) => ({
+            queryKey: ['catalog', 'detected-schema', rid] as const,
+            queryFn: () => this.actions.dataset.detectSchema(rid),
+            staleTime: 0,
+        }),
+
         /** Each column's nulls and distinct values — a read of every file, so a page asks for it (`enabled`) on demand. */
         columnStats: (rid: Dataset.Rid) => ({
             queryKey: ['catalog', 'column-stats', rid] as const,
