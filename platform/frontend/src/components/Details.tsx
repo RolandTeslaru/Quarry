@@ -10,7 +10,7 @@ import { cn } from '@quarry/standard-ui/utils/cn'
  *   </Details>
  */
 export function Details({ className, ...props }: ComponentProps<'dl'>) {
-    return <dl className={cn('grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-2.5 text-sm', className)} {...props} />
+    return <dl className={cn('grid grid-cols-[6.5rem_1fr] items-baseline gap-x-3 gap-y-2.5 type-body', className)} {...props} />
 }
 
 interface DetailProps {
@@ -21,7 +21,7 @@ interface DetailProps {
 export function Detail({ label, children }: DetailProps) {
     return (
         <>
-            <dt className='text-muted-foreground'>{label}</dt>
+            <dt className='type-secondary'>{label}</dt>
             <dd className='min-w-0'>{children}</dd>
         </>
     )

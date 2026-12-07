@@ -9,6 +9,7 @@ import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/
 import { CatalogDB } from '../../catalog.db';
 
 import DurableEvent = Catalog.DurableEvent;
+import History      = Catalog.API.Dataset.GetHistory;
 import Transaction  = Catalog.Transaction;
 
 const LEASE_FROM_NOW = sql<Date>`now() + make_interval(secs => ${Transaction.LEASE_MS / 1000})`;
@@ -397,6 +398,46 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             latest[row.dataset_rid] = CatalogDB.Transaction.toDomain(row);
 
         return latest;
+    }
+
+
+
+    // A page of the branch's open and committed transactions, newest first (open ones on top), each with the files it
+    // added, in one query. One more than asked, to tell whether another page follows.
+    @Transactional()
+    public async getHistory(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        branch:     Foundations.Branch,
+        offset:     number,
+        limit:      number,
+    ): Promise<History.Entry[]> {
+
+        const rows = await this.trx
+            .selectFrom('catalog.transaction as t')
+            .leftJoin('catalog.transaction_change as c', (join) => join
+                .onRef('c.transaction_rid', '=', 't.rid')
+                .on('c.op', '=', 'add'))
+            .selectAll('t')
+            .select((eb) => [
+                eb.fn.count<string>('c.logical_path').as('added_files'),
+                eb.fn.coalesce(eb.fn.sum<string>('c.bytes'), sql<string>`0`).as('added_bytes'),
+            ])
+            .where('t.dataset_rid', '=', datasetRid)
+            .where('t.branch', '=', branch)
+            .where('t.status', '!=', 'aborted')
+            .groupBy('t.rid')
+            .orderBy(sql`t.sequence desc nulls first`)
+            .orderBy('t.started_at', 'desc')
+            .offset(offset)
+            .limit(limit + 1)
+            .execute();
+
+        return rows.map(({ added_files, added_bytes, ...row }) => ({
+            transaction: CatalogDB.Transaction.toDomain(row),
+            addedFiles:  Number(added_files),
+            addedBytes:  Number(added_bytes),
+        }));
     }
 
 

@@ -178,6 +178,36 @@ export class DatasetService {
 
 
 
+    // Gated like version: a discoverer can read the branch but not its transactions.
+    @SecurityGate('read')
+    public async getHistory(
+        principal: Principal,
+        rid:       Dataset.Rid,
+        offset:    number,
+        limit:     number,
+    ): Promise<DatasetAPI.GetHistory.Response> {
+
+        const rows         = await this.transactions.getHistory(principal, rid, BRANCH, offset, limit);
+        const transactions = rows.slice(0, limit);
+        const hasMore      = rows.length > limit;
+
+        const sequences = transactions
+            .map(({ transaction }) => transaction.sequence)
+            .filter((sequence) => sequence !== null);
+
+        const views = sequences.length > 0
+            ? await this.views.listBetween(principal, rid, sequences.at(-1)!, sequences[0]!)
+            : [];
+
+        return {
+            transactions,
+            views,
+            nextOffset: hasMore ? offset + transactions.length : null,
+        };
+    }
+
+
+
     // An app opening the dataset's page: the dataset, read with the audit `open` recorded (one transaction), then its
     // latest version. Gated like version: it hands out storage keys.
     @RequireUserPrincipal('Only users open pages')
@@ -265,15 +295,16 @@ export class DatasetService {
 
 
     // RLS alone would answer a discoverer with an empty version.
-    @Audit('read', (limit: number) => ({ op: 'preview', limit }))
+    @Audit('read', (limit: number, sequence?: Dataset.Sequence) => ({ op: 'preview', limit, sequence: sequence ?? null }))
     @SecurityGate('read')
     public async preview(
         principal:  Principal,
         datasetRid: Dataset.Rid,
         limit:      number,
+        sequence?:  Dataset.Sequence,
     ): Promise<DatasetAPI.Preview.Response> {
 
-        const version = await this.resolveVersion(principal, datasetRid);
+        const version = await this.resolveVersion(principal, datasetRid, sequence);
 
         if (!version.schema || version.files.length === 0) {
             return {

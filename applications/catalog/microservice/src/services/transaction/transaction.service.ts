@@ -337,6 +337,19 @@ export class TransactionService {
 
 
 
+    // Not gated: a user reads it through `catalog.datasets.getHistory`, which is.
+    public async getHistory(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        branch:     Foundations.Branch,
+        offset:     number,
+        limit:      number,
+    ): Promise<Catalog.API.Dataset.GetHistory.Entry[]> {
+        return this.repository.getHistory(principal, datasetRid, branch, offset, limit);
+    }
+
+
+
     public async abortMany(principal: Principal, transactions: Record<Dataset.Rid, Transaction.Rid>): Promise<void> {
         await this.repository.abortMany(principal, this.getAddresses(transactions));
     }

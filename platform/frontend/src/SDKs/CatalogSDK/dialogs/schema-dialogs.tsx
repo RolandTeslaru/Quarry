@@ -62,14 +62,14 @@ export function openEditSchemaDialog(args: { datasetRid: Dataset.Rid }) {
 }
 
 function SchemaDialog({ datasetRid, applying, dialog }: Props) {
-    const [, [viewRequest, detectedRequest]] = CatalogSDK.useWith(
+    const [, [versionRequest, detectedRequest]] = CatalogSDK.useWith(
         () => null,
-        query => [query.view(datasetRid), { ...query.detectedSchema(datasetRid), enabled: applying }],
+        query => [query.version(datasetRid), { ...query.detectedSchema(datasetRid), enabled: applying }],
     )
 
-    const view    = viewRequest.data?.view
-    const current = (applying ? detectedRequest.data?.schema : view?.schema) ?? undefined
-    const loading = viewRequest.isPending || (applying && detectedRequest.isPending)
+    const version = versionRequest.data?.version
+    const current = (applying ? detectedRequest.data?.schema : version?.schema) ?? undefined
+    const loading = versionRequest.isPending || (applying && detectedRequest.isPending)
 
     // Filled from the dataset's schema once it's read; the dialog stays the same template meanwhile.
     const form = useForm<Catalog.TabularSchema>({
@@ -137,7 +137,7 @@ function SchemaDialog({ datasetRid, applying, dialog }: Props) {
                     <Dialog.Body>
                         {loading && <Skeleton className='h-48 w-full' />}
 
-                        {view && view.files.length === 0 && (
+                        {version && version.files.length === 0 && (
                             <p className='type-secondary'>The dataset has no files yet: upload one first.</p>
                         )}
 

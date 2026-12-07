@@ -86,6 +86,32 @@ export class ViewRepository extends Repository(CatalogDB.database) {
 
 
 
+    // Every view holding from a version in `from`…`to`, newest first: replaced ones too.
+    @Transactional()
+    public async listBetween(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        branch:     Foundations.Branch,
+        from:       Dataset.Sequence,
+        to:         Dataset.Sequence,
+    ): Promise<View[]> {
+
+        const rows = await this.trx
+            .selectFrom('catalog.view')
+            .selectAll()
+            .where('dataset_rid', '=', datasetRid)
+            .where('branch', '=', branch)
+            .where('sequence', '>=', from)
+            .where('sequence', '<=', to)
+            .orderBy('sequence', 'desc')
+            .orderBy('set_at', 'desc')
+            .execute();
+
+        return rows.map(CatalogDB.View.toDomain);
+    }
+
+
+
     // The acting view at one version: the newest at or before it.
     @Transactional()
     public async getActingView(

@@ -1,12 +1,14 @@
+import { useState } from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Menubar } from '@quarry/standard-ui/foundations/menubar'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Icon } from '@quarry/standard-ui/icons'
-import { Foundations, type Dataset } from '@quarry/shared/domain'
+import { type Catalog, Foundations, type Dataset } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { errorMessage } from '@/SDKs/api'
 import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetPreviewSDK } from '@/SDKs/DatasetPreviewSDK/sdk'
 import { DatasetPreview } from '@/SDKs/CatalogSDK/ui/DatasetPreview'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -15,30 +17,30 @@ import { number } from '@/utils/format'
 import { datasetsApp } from '../definition'
 import { DatasetAbout } from './DatasetAbout'
 import { DatasetColumns } from './DatasetColumns'
+import { TransactionHistoryTimeline } from './TransactionHistoryTimeline'
 
 interface Props {
     rid: Dataset.Rid
 }
 
-/** The dataset app: the latest rows in the content, the dataset's details in the left sidebar. */
+/** The dataset app: its details in the left sidebar, a version's rows in the content, its history in the right sidebar to pick that version from. */
 export function DatasetApp({ rid }: Props) {
-    const [dataset, [datasetRequest]] = CatalogSDK.useWith(
+    const [sequence, setSequence] = useState<Dataset.Sequence | undefined>()
+    const historyOpen = DatasetPreviewSDK.useStore(state => state.historyOpen)
+
+    const [dataset, [datasetRequest, versionRequest, previewRequest]] = CatalogSDK.useWith(
         state => state.datasets[rid],
-        query => [query.dataset(rid)],
+        query => [query.dataset(rid), query.version(rid), query.preview(rid, sequence)],
     )
 
-    const [, [viewRequest, previewRequest]] = CatalogSDK.useWith(
-        () => null,
-        query => [query.view(rid), query.preview(rid)],
-    )
-
-    const view = viewRequest.data?.view
+    const version = versionRequest.data?.version
     const preview = previewRequest.data
 
     function refresh() {
         void datasetRequest.refetch()
-        void viewRequest.refetch()
+        void versionRequest.refetch()
         void previewRequest.refetch()
+        void CatalogSDK.invalidate(CatalogSDK.query.history(rid))
         void CatalogSDK.invalidate(CatalogSDK.query.latestTransaction(rid))
         void ForgeSDK.invalidate(ForgeSDK.query.currentRecipe(rid))
         void ForgeSDK.invalidate(ForgeSDK.query.staleness([rid], Foundations.MAIN_BRANCH))
@@ -50,7 +52,7 @@ export function DatasetApp({ rid }: Props) {
                 <App.Nav.Start>
                     <App.Nav.Icon glyph={datasetsApp.glyph} />
                     <App.Nav.Rows>
-                        <ResourceBreadcrumbs rid={rid} />
+                        <ResourceBreadcrumbs rid={rid} limit={30} />
                         <App.Nav.Menubar>
                             <Menubar.Menu>
                                 <Menubar.Trigger>File</Menubar.Trigger>
@@ -69,7 +71,17 @@ export function DatasetApp({ rid }: Props) {
                             <Menubar.Menu>
                                 <Menubar.Trigger>Schema</Menubar.Trigger>
                                 <Menubar.Content>
-                                    <SchemaItems rid={rid} view={view} />
+                                    <SchemaItems rid={rid} version={version} />
+                                </Menubar.Content>
+                            </Menubar.Menu>
+
+                            <Menubar.Menu>
+                                <Menubar.Trigger>History</Menubar.Trigger>
+                                <Menubar.Content>
+                                    <Menubar.Item onSelect={() => DatasetPreviewSDK.actions.openHistory()}>
+                                        <Icon name='history' />
+                                        Show history
+                                    </Menubar.Item>
                                 </Menubar.Content>
                             </Menubar.Menu>
                         </App.Nav.Menubar>
@@ -77,35 +89,29 @@ export function DatasetApp({ rid }: Props) {
                 </App.Nav.Start>
 
                 <App.Nav.End>
-                    <Button icon='refresh' loading={viewRequest.isFetching} onClick={refresh}>
-                        Refresh
-                    </Button>
-                    <Button intent='primary' icon='upload' onClick={() => CatalogSDK.dialogs.dataset.openUpload({ datasetRid: rid })}>
-                        Upload file
-                    </Button>
+                    <Button
+                        variant='minimal'
+                        icon='panel-stats'
+                        aria-label={historyOpen ? 'Hide history panel' : 'Show history panel'}
+                        aria-pressed={historyOpen}
+                        onClick={() => historyOpen ? DatasetPreviewSDK.actions.closeHistory() : DatasetPreviewSDK.actions.openHistory()}
+                    />
                 </App.Nav.End>
             </App.Nav>
 
             <App.LeftSidebar className='w-96'>
-                <ViewTabs />
-
-                <div className='flex items-start gap-2 px-3 py-2.5'>
-                    <App.Glyph glyph={datasetsApp.glyph} size={16} bare className='mt-0.5' />
-                    <h2 className='text-sm font-semibold break-all'>{dataset?.name ?? ''}</h2>
-                </div>
-
                 <Tabs.Root defaultValue='about' className='gap-0'>
-                    <Tabs.List size='sm' className='mx-3 mb-1 w-auto' variant="accent" aria-label='Dataset details'>
-                        <Tabs.Trigger value='about' className='flex-1'>About</Tabs.Trigger>
-                        <Tabs.Trigger value='columns' className='flex-1'>Columns</Tabs.Trigger>
+                    <Tabs.List variant='underline' className='border-b border-border px-3' aria-label='Dataset details'>
+                        <Tabs.Trigger value='about'>About</Tabs.Trigger>
+                        <Tabs.Trigger value='columns'>Columns</Tabs.Trigger>
                     </Tabs.List>
 
                     <Tabs.Content value='about'>
-                        {dataset && <DatasetAbout dataset={dataset} view={view} />}
+                        {dataset && <DatasetAbout dataset={dataset} version={version} />}
                     </Tabs.Content>
 
                     <Tabs.Content value='columns'>
-                        {view && <DatasetColumns rid={rid} view={view} />}
+                        {version && <DatasetColumns rid={rid} version={version} />}
                     </Tabs.Content>
                 </Tabs.Root>
             </App.LeftSidebar>
@@ -114,8 +120,15 @@ export function DatasetApp({ rid }: Props) {
                 <App.Content.Toolbar>
                     <span className='text-sm font-medium'>{dataset?.name ?? 'Preview'}</span>
                     <span className='text-xs text-muted-foreground'>
-                        {dataset ? `Latest · version ${number(dataset.lastSequence)}` : ''}
+                        {dataset && sequence === undefined && `Latest · version ${number(dataset.lastSequence)}`}
+                        {dataset && sequence !== undefined && `Version ${number(sequence)} of ${number(dataset.lastSequence)}`}
                     </span>
+
+                    {sequence !== undefined && (
+                        <Button size='sm' variant='minimal' onClick={() => setSequence(undefined)}>
+                            Back to latest
+                        </Button>
+                    )}
 
                     {preview?.schema && (
                         <span className='ml-auto text-xs text-muted-foreground'>
@@ -124,39 +137,34 @@ export function DatasetApp({ rid }: Props) {
                     )}
                 </App.Content.Toolbar>
 
-                <ErrorNotice error={datasetRequest.error ?? viewRequest.error} />
+                <ErrorNotice error={datasetRequest.error ?? versionRequest.error} />
 
                 <div className='min-h-0 flex-1'>
-                    <DatasetPreview rid={rid} />
+                    <DatasetPreview rid={rid} sequence={sequence} />
                 </div>
             </App.Content>
-        </App.Overlay>
-    )
-}
 
-/** The app's views, Foundry-style. Only Preview exists so far. */
-function ViewTabs() {
-    return (
-        <div role='tablist' aria-label='Dataset views' className='flex border-b border-border px-3'>
-            <span
-                role='tab'
-                aria-selected
-                className='-mb-px border-b-2 border-primary py-2.5 text-sm font-medium text-foreground'
-            >
-                Preview
-            </span>
-        </div>
+            {historyOpen && (
+                <App.RightSidebar className='flex flex-col'>
+                    <div className='flex h-10 shrink-0 items-center border-b border-border px-3'>
+                        <h2 className='type-section-title'>History</h2>
+                    </div>
+
+                    <TransactionHistoryTimeline rid={rid} selected={sequence} onSelect={setSequence} />
+                </App.RightSidebar>
+            )}
+        </App.Overlay>
     )
 }
 
 interface SchemaItemsProps {
     rid:  Dataset.Rid
-    view: Dataset.View | undefined
+    version: Catalog.Version | undefined
 }
 
 // Raw files: apply a schema, starting from the one detected from them. One already applied: edit it, or remove it so
 // the files read as raw files again. Parquet's is its files' own, so there's nothing to edit or remove.
-function SchemaItems({ rid, view }: SchemaItemsProps) {
+function SchemaItems({ rid, version }: SchemaItemsProps) {
     async function remove() {
         try {
             const { sequence } = await CatalogSDK.actions.dataset.removeSchema(rid)
@@ -168,16 +176,16 @@ function SchemaItems({ rid, view }: SchemaItemsProps) {
         }
     }
 
-    if (!view?.schema) {
+    if (!version?.schema) {
         return (
-            <Menubar.Item disabled={!view?.files.length} onSelect={() => CatalogSDK.dialogs.dataset.openApplySchema({ datasetRid: rid })}>
+            <Menubar.Item disabled={!version?.files.length} onSelect={() => CatalogSDK.dialogs.dataset.openApplySchema({ datasetRid: rid })}>
                 <Icon name='th-derived' />
                 Apply schema…
             </Menubar.Item>
         )
     }
 
-    const parquet = view.schema.reader.format === 'parquet'
+    const parquet = version.schema.reader.format === 'parquet'
 
     return (
         <>

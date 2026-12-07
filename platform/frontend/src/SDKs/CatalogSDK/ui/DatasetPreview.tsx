@@ -13,24 +13,25 @@ import { fileSize } from '@/utils/format'
 import { TableViewer } from '@quarry/standard-ui/components/TableViewer'
 
 interface Props {
-    rid: Dataset.Rid
+    rid:       Dataset.Rid
+    sequence?: Dataset.Sequence                     // left out: the latest
 }
 
-/** The latest view's first rows, in the shared table viewer — or, for raw files with no schema, the files themselves. */
-export function DatasetPreview({ rid }: Props) {
-    const [, [previewRequest, viewRequest]] = CatalogSDK.useWith(
+/** A version's first rows, in the shared table viewer — or, for raw files with no schema, the files themselves. */
+export function DatasetPreview({ rid, sequence }: Props) {
+    const [, [previewRequest, versionRequest]] = CatalogSDK.useWith(
         () => null,
-        query => [query.preview(rid), query.view(rid)],
+        query => [query.preview(rid, sequence), query.version(rid, sequence)],
     )
 
     const preview = previewRequest.data
-    const view = viewRequest.data?.view
+    const version = versionRequest.data?.version
 
-    if ((previewRequest.isPending && !preview) || (viewRequest.isPending && !view))
+    if ((previewRequest.isPending && !preview) || (versionRequest.isPending && !version))
         return <Spinner className='m-4 size-6' role='status' aria-label='Loading preview' />
 
-    if (view && !view.schema && view.files.length > 0)
-        return <RawFiles rid={rid} files={view.files} />
+    if (version && !version.schema && version.files.length > 0)
+        return <RawFiles rid={rid} files={version.files} />
 
     if (previewRequest.error) {
         return (
@@ -53,7 +54,7 @@ const FORMAT_LABELS: Record<Storage.File.Format, string> = {
     json:    'JSON file',
 }
 
-type RawFile = Dataset.View['files'][number]
+type RawFile = Catalog.Version['files'][number]
 
 interface RawFilesProps {
     rid:   Dataset.Rid

@@ -30,6 +30,7 @@ const SCHEMA_CHECK_ROWS = 100;
 // removing one, detecting one from files, and the new view a commit brings. Transactions know only files.
 //
 //   getSchemas, getSchema          the acting schema at the head, or at one version
+//   listBetween                    every view on a range of versions, for the history
 //   preview, set, remove           a draft schema tried on the latest version, then a person's view at it: no
 //                                  transaction, the files don't change
 //   detectSchema                   a schema for the latest version's files, for Apply schema to start from
@@ -78,6 +79,18 @@ export class ViewService {
         const view = await this.repository.getActingView(principal, datasetRid, branch, sequence);
 
         return view?.schema ?? null;
+    }
+
+
+
+    // Every view holding from a version in `from`…`to`, newest first, replaced ones too: a history's.
+    public async listBetween(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        from:       Dataset.Sequence,
+        to:         Dataset.Sequence,
+    ): Promise<View[]> {
+        return this.repository.listBetween(principal, datasetRid, BRANCH, from, to);
     }
 
 

@@ -280,6 +280,10 @@ return (
   `query` object. Do not duplicate them across components.
 - Use `SDK.useWith(selector, query => [...])` to combine store selection with query
   subscriptions. Destructure individual query results into meaningful names.
+- One `useWith` per SDK per component: every query a component reads from an SDK goes
+  in that one call, beside its selector (`const [dataset, [datasetRequest,
+  versionRequest]] = CatalogSDK.useWith(…)`), never a second call with `() => null`.
+  A second call only when its queries depend on what the first one returned.
 - Handle `isPending`, `isLoading`, `isFetching`, `error`, and `refetch` explicitly
   where the screen needs them. Distinguish initial loading from a background
   refresh; do not unnecessarily discard usable data during a refresh.

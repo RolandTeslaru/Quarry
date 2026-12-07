@@ -209,9 +209,9 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
         const datasetRid = form.getValues('backingDatasetRid') as Dataset.Rid
 
         try {
-            const { view } = await CatalogSDK.fetch(CatalogSDK.query.view(datasetRid))
+            const { version } = await CatalogSDK.fetch(CatalogSDK.query.version(datasetRid))
 
-            if (!view.schema) {
+            if (!version.schema) {
                 form.setError('backingDatasetRid', { message: 'This dataset has no columns: it has no data yet, or holds raw files.' })
 
                 return false
@@ -413,14 +413,14 @@ function PropertiesStep({ datasetRid }: PropertiesStepProps) {
     const properties = useFieldArray({ control: form.control, name: 'properties' })
 
     // Read already by the wizard's first step; editing reads it here.
-    const [, [viewRequest]] = CatalogSDK.useWith(() => null, query => [query.view(datasetRid)])
+    const [, [versionRequest]] = CatalogSDK.useWith(() => null, query => [query.version(datasetRid)])
 
-    if (viewRequest.isPending)
+    if (versionRequest.isPending)
         return <PropertiesSkeleton />
 
     const columns: Record<string, Ontology.Property.Type> = {}
 
-    for (const column of viewRequest.data?.view.schema?.columns ?? []) {
+    for (const column of versionRequest.data?.version.schema?.columns ?? []) {
         const type = Ontology.Property.getTypeOf(column.type)
 
         if (type)

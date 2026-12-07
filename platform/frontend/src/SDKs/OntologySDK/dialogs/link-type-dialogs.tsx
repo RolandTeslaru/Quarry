@@ -372,9 +372,9 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
 
     const joinDatasetRid = backing.kind === 'dataset' && backing.datasetRid ? backing.datasetRid as Dataset.Rid : null
 
-    const [, [viewRequest]] = CatalogSDK.useWith(
+    const [, [versionRequest]] = CatalogSDK.useWith(
         () => null,
-        query => (joinDatasetRid ? [query.view(joinDatasetRid)] : []),
+        query => (joinDatasetRid ? [query.version(joinDatasetRid)] : []),
     )
 
     const getObjectType = (rid: string | undefined) => objectTypes[rid as Ontology.ObjectType.Rid] as Ontology.ObjectType | undefined
@@ -465,14 +465,14 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                     <Form.Field control={form.control} name={`backing.columns.${side}`} render={({ field }) => (
                         <Form.Item>
                             <Form.Label help='The join dataset’s column holding this side’s primary key. Each row of the dataset links one pair of objects.'>Join column</Form.Label>
-                            <Select.Root value={field.value} onValueChange={field.onChange} disabled={!viewRequest?.data}>
+                            <Select.Root value={field.value} onValueChange={field.onChange} disabled={!versionRequest?.data}>
                                 <Form.Control>
                                     <Select.Trigger size='default'>
-                                        <Select.Value placeholder={viewRequest?.data ? 'Column holding its key…' : 'Choose a dataset first'} />
+                                        <Select.Value placeholder={versionRequest?.data ? 'Column holding its key…' : 'Choose a dataset first'} />
                                     </Select.Trigger>
                                 </Form.Control>
                                 <Select.Content>
-                                    {(viewRequest?.data?.view.schema?.columns ?? []).map(column => {
+                                    {(versionRequest?.data?.version.schema?.columns ?? []).map(column => {
                                         const type = Ontology.Property.getTypeOf(column.type)
 
                                         return (
@@ -524,7 +524,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                                 placeholder='Choose a dataset…'
                             />
                         </Form.Control>
-                        <ErrorNotice error={viewRequest?.error ?? null} />
+                        <ErrorNotice error={versionRequest?.error ?? null} />
                         <Form.Message />
                     </Form.Item>
                 )} />

@@ -12,7 +12,7 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
 
     /**
      * The dataset's page opening in an app — its route's loader, on enter. One
-     * request: the dataset and its latest view, the open recorded (audit). Seeds
+     * request: the dataset and its latest version, the open recorded (audit). Seeds
      * the page's queries, and the app's recents now start with it.
      */
     public async open(rid: Dataset.Rid, application: Platform.Application.Id): Promise<Catalog.API.Dataset.Open.Response> {
@@ -23,7 +23,7 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
         })
 
         this.sdk.seedQuery(query => query.dataset(rid), { dataset: data.dataset })
-        this.sdk.seedQuery(query => query.view(rid), { view: data.view })
+        this.sdk.seedQuery(query => query.version(rid), { version: data.version })
 
         void AuditSDK.invalidate(AuditSDK.query.recents(application))
 
@@ -44,12 +44,17 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
         return data
     }
 
-    public view(rid: Dataset.Rid, sequence?: Dataset.Sequence): Promise<Catalog.API.Dataset.GetView.Response> {
-        return Catalog.API.Dataset.getView(api, rid, { sequence })
+    public version(rid: Dataset.Rid, sequence?: Dataset.Sequence): Promise<Catalog.API.Dataset.GetVersion.Response> {
+        return Catalog.API.Dataset.getVersion(api, rid, sequence)
     }
 
-    public preview(rid: Dataset.Rid): Promise<Catalog.API.Dataset.Preview.Response> {
-        return Catalog.API.Dataset.preview(api, rid)
+    public preview(rid: Dataset.Rid, sequence?: Dataset.Sequence): Promise<Catalog.API.Dataset.Preview.Response> {
+        return Catalog.API.Dataset.preview(api, rid, { sequence })
+    }
+
+    /** A page of the dataset's transactions, newest first, with the views holding from them. */
+    public getHistory(rid: Dataset.Rid, offset: number): Promise<Catalog.API.Dataset.GetHistory.Response> {
+        return Catalog.API.Dataset.getHistory(api, rid, { offset })
     }
 
     /** One raw file on its own: rows for Parquet and CSV, text for JSON. */
@@ -81,8 +86,9 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
 
         await Promise.all([
             this.sdk.invalidate(this.sdk.query.dataset(rid)),
-            this.sdk.invalidate(this.sdk.query.views(rid)),
-            this.sdk.invalidate(this.sdk.query.preview(rid)),
+            this.sdk.invalidate(this.sdk.query.versions(rid)),
+            this.sdk.invalidate(this.sdk.query.history(rid)),
+            this.sdk.invalidate(this.sdk.query.previews(rid)),
             this.sdk.invalidate(this.sdk.query.latestTransaction(rid)),
             this.sdk.invalidate(this.sdk.query.columnStats(rid)),
         ])
@@ -96,8 +102,9 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
 
         await Promise.all([
             this.sdk.invalidate(this.sdk.query.dataset(rid)),
-            this.sdk.invalidate(this.sdk.query.views(rid)),
-            this.sdk.invalidate(this.sdk.query.preview(rid)),
+            this.sdk.invalidate(this.sdk.query.versions(rid)),
+            this.sdk.invalidate(this.sdk.query.history(rid)),
+            this.sdk.invalidate(this.sdk.query.previews(rid)),
             this.sdk.invalidate(this.sdk.query.latestTransaction(rid)),
             this.sdk.invalidate(this.sdk.query.columnStats(rid)),
         ])
@@ -130,8 +137,9 @@ export class DatasetActions extends ActionGroup<CatalogSDKImpl> {
 
         await Promise.all([
             this.sdk.invalidate(this.sdk.query.dataset(rid)),
-            this.sdk.invalidate(this.sdk.query.views(rid)),
-            this.sdk.invalidate(this.sdk.query.preview(rid)),
+            this.sdk.invalidate(this.sdk.query.versions(rid)),
+            this.sdk.invalidate(this.sdk.query.history(rid)),
+            this.sdk.invalidate(this.sdk.query.previews(rid)),
         ])
 
         return data

@@ -64,7 +64,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Query(new ZodPipe(API.Dataset.Preview.Query)) query: API.Dataset.Preview.Query,
     ): Promise<API.Dataset.Preview.Response> {
-        return this.catalog.datasets.preview(principal, rid, query.limit);
+        return this.catalog.datasets.preview(principal, rid, query.limit, query.sequence);
     }
 
     @Post(':rid/preview')
@@ -154,6 +154,15 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
     ): Promise<API.Dataset.GetLatestTransaction.Response> {
         return { transaction: await this.catalog.datasets.getLatestTransaction(principal, rid) };
+    }
+
+    @Get(':rid/history')
+    getHistory(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', DatasetRidParam) rid: Dataset.Rid,
+        @Query(new ZodPipe(API.Dataset.GetHistory.Query)) query: API.Dataset.GetHistory.Query,
+    ): Promise<API.Dataset.GetHistory.Response> {
+        return this.catalog.datasets.getHistory(principal, rid, query.offset, query.limit);
     }
 
     @Get(':rid/column-stats')

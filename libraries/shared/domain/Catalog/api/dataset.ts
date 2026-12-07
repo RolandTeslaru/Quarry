@@ -5,6 +5,7 @@ import { Application } from "../../Platform/Application"
 import { TabularSchema } from "../TabularSchema"
 import { Transaction } from "../Transaction"
 import { Version } from "../Version"
+import { View } from "../View"
 import { Dataset as DatasetD } from "../../Dataset/Dataset"
 
 export namespace Dataset {
@@ -78,8 +79,12 @@ export namespace Dataset {
         export type  Query = z.infer<typeof Query>
     }
 
+    /** The first rows of the latest version, or of the version at `sequence`. Needs read. */
     export namespace Preview {
-        export const Query = z.object({ limit: z.coerce.number().int().min(1).max(1000).default(100) })
+        export const Query = z.object({
+            limit:    z.coerce.number().int().min(1).max(1000).default(100),
+            sequence: z.coerce.number().int().positive().pipe(DatasetD.Sequence).optional(),
+        })
         export type  Query = z.infer<typeof Query>
 
         export const Response = z.object({
@@ -173,6 +178,32 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
+    /**
+     * The dataset's transactions on main, newest first: open ones on top, then the committed ones, each with the files
+     * it added; aborted ones are left out. A page at a time, with the views holding from that page's versions. Needs read.
+     */
+    export namespace GetHistory {
+        export const Query = z.object({
+            offset: z.coerce.number().int().min(0).default(0),
+            limit:  z.coerce.number().int().min(1).max(100).default(50),
+        })
+        export type  Query = z.infer<typeof Query>
+
+        export const Entry = z.object({
+            transaction: Transaction.Schema,
+            addedFiles:  z.number().int().nonnegative(),
+            addedBytes:  z.number().int().nonnegative(),
+        })
+        export type  Entry = z.infer<typeof Entry>
+
+        export const Response = z.object({
+            transactions: Entry.array(),
+            views:        View.Schema.array(),                      // newest first
+            nextOffset:   z.number().int().nullable(),              // the next page's `offset`; null: this was the last
+        })
+        export type  Response = z.infer<typeof Response>
+    }
+
     /** Each column's nulls and distinct values over the whole latest version — a full read, so asked for on demand. Needs read. */
     export namespace GetColumnStats {
         export const Column = z.object({
@@ -260,6 +291,11 @@ export namespace Dataset {
     export async function getLatestTransaction(api: AxiosInstance, rid: DatasetD.Rid): Promise<GetLatestTransaction.Response> {
         const { data } = await api.get(`/api/catalog/datasets/${rid}/transactions/latest`)
         return GetLatestTransaction.Response.parse(data)
+    }
+
+    export async function getHistory(api: AxiosInstance, rid: DatasetD.Rid, query: z.input<typeof GetHistory.Query>): Promise<GetHistory.Response> {
+        const { data } = await api.get(`/api/catalog/datasets/${rid}/history`, { params: query })
+        return GetHistory.Response.parse(data)
     }
 
     export async function getColumnStats(api: AxiosInstance, rid: DatasetD.Rid): Promise<GetColumnStats.Response> {
