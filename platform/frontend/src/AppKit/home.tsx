@@ -186,7 +186,7 @@ function Content({ className, children, ...props }: ComponentProps<'main'>) {
                 {...props}
             >
                 {/* Clipped, not hidden: a hidden overflow would be a scroller of its own, and the toolbar would stick to it. */}
-                <Card.Root className={cn('gap-0 overflow-clip py-0', STICKY_TABLE_HEADER)}>
+                <Card.Root className={cn('surface-panel gap-0 overflow-clip py-0', STICKY_TABLE_HEADER)}>
                     {children}
                 </Card.Root>
             </main>
@@ -203,7 +203,7 @@ function Toolbar({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
             data-slot='app-home-toolbar'
-            className={cn('surface sticky top-0 z-10 flex h-12 shrink-0 items-center gap-3 border-b px-6', TOOLBAR_TABS, className)}
+            className={cn('surface-panel sticky top-0 z-10 flex h-12 shrink-0 items-center gap-3 border-b px-6', TOOLBAR_TABS, className)}
             {...props}
         />
     )

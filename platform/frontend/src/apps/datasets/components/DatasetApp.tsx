@@ -52,7 +52,7 @@ export function DatasetApp({ rid }: Props) {
                 <App.Nav.Start>
                     <App.Nav.Icon glyph={datasetsApp.glyph} />
                     <App.Nav.Rows>
-                        <ResourceBreadcrumbs rid={rid} limit={30} />
+                        <ResourceBreadcrumbs rid={rid} />
                         <App.Nav.Menubar>
                             <Menubar.Menu>
                                 <Menubar.Trigger>File</Menubar.Trigger>

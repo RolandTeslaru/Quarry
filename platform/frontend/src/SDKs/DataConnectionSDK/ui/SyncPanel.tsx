@@ -37,63 +37,66 @@ export function SyncPanel({ source }: Props) {
         await ForgeSDK.actions.build.start(sync.outputDatasetRid, true)
     })
 
+    // One card: the syncs, then, under a line, the picked one's runs.
     return (
-        <section>
-            <ErrorNotice error={syncsRequest.error} />
+        <section className='surface-panel rounded-lg border border-border'>
+            <div className='p-4'>
+                <ErrorNotice error={syncsRequest.error} />
 
-            {syncsRequest.isPending && <Spinner className='size-6' role='status' aria-label='Loading' />}
+                {syncsRequest.isPending && <Spinner className='size-6' role='status' aria-label='Loading' />}
 
-            {syncsRequest.isSuccess && syncs.length === 0 && (
-                <Empty
-                    icon='exchange'
-                    title='Choose what to bring in'
-                    description='Create a sync for a table or SQL query. Each run produces a new dataset version.'
-                />
-            )}
+                {syncsRequest.isSuccess && syncs.length === 0 && (
+                    <Empty
+                        icon='exchange'
+                        title='Choose what to bring in'
+                        description='Create a sync for a table or SQL query. Each run produces a new dataset version.'
+                    />
+                )}
 
-            {syncs.length > 0 && (
-                <ListView.Root>
-                    <ListView.Header>
-                        <ListView.Column>Sync</ListView.Column>
-                        <ListView.Column className='w-36'>Schedule</ListView.Column>
-                        <ListView.Column className='w-32'>Output</ListView.Column>
-                        <ListView.Column className='w-32'><span className='sr-only'>Run</span></ListView.Column>
-                        <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
-                    </ListView.Header>
-                    <ListView.Body>
-                        {/* A row shows its runs under the list. */}
-                        {syncs.map(sync => (
-                            <ListView.Row key={sync.rid} onClick={() => setSelectedRid(sync.rid)}>
-                                <ListView.Cell>{sync.name}</ListView.Cell>
-                                <ListView.Cell secondary className='font-mono'>{sync.schedule ?? 'Manual'}</ListView.Cell>
-                                <ListView.Cell>
-                                    <Link
-                                        to='/library/$rid'
-                                        params={{ rid: sync.outputDatasetRid }}
-                                        onClick={event => event.stopPropagation()}
-                                    >
-                                        Open dataset
-                                    </Link>
-                                </ListView.Cell>
-                                <ListView.Cell className='text-right'>
-                                    <Button
-                                        size='sm'
-                                        icon='play'
-                                        disabled={!sync.enabled || task.pending}
-                                        onClick={() => runSync(sync)}
-                                    >
-                                        Run now
-                                    </Button>
-                                </ListView.Cell>
-                                {/* The menu's clicks reach the row through its portal: they stop here. */}
-                                <ListView.Cell onClick={event => event.stopPropagation()}>
-                                    <SyncMenu sync={sync} />
-                                </ListView.Cell>
-                            </ListView.Row>
-                        ))}
-                    </ListView.Body>
-                </ListView.Root>
-            )}
+                {syncs.length > 0 && (
+                    <ListView.Root>
+                        <ListView.Header>
+                            <ListView.Column>Sync</ListView.Column>
+                            <ListView.Column className='w-36'>Schedule</ListView.Column>
+                            <ListView.Column className='w-32'>Output</ListView.Column>
+                            <ListView.Column className='w-32'><span className='sr-only'>Run</span></ListView.Column>
+                            <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
+                        </ListView.Header>
+                        <ListView.Body>
+                            {/* A row shows its runs under the list. */}
+                            {syncs.map(sync => (
+                                <ListView.Row key={sync.rid} onClick={() => setSelectedRid(sync.rid)}>
+                                    <ListView.Cell>{sync.name}</ListView.Cell>
+                                    <ListView.Cell secondary className='font-mono'>{sync.schedule ?? 'Manual'}</ListView.Cell>
+                                    <ListView.Cell>
+                                        <Link
+                                            to='/library/$rid'
+                                            params={{ rid: sync.outputDatasetRid }}
+                                            onClick={event => event.stopPropagation()}
+                                        >
+                                            Open dataset
+                                        </Link>
+                                    </ListView.Cell>
+                                    <ListView.Cell className='text-right'>
+                                        <Button
+                                            size='sm'
+                                            icon='play'
+                                            disabled={!sync.enabled || task.pending}
+                                            onClick={() => runSync(sync)}
+                                        >
+                                            Run now
+                                        </Button>
+                                    </ListView.Cell>
+                                    {/* The menu's clicks reach the row through its portal: they stop here. */}
+                                    <ListView.Cell onClick={event => event.stopPropagation()}>
+                                        <SyncMenu sync={sync} />
+                                    </ListView.Cell>
+                                </ListView.Row>
+                            ))}
+                        </ListView.Body>
+                    </ListView.Root>
+                )}
+            </div>
 
             {selected && <RunHistory key={selected.rid} sync={selected} />}
         </section>

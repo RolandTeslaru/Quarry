@@ -51,14 +51,9 @@ interface SyncPreset {
  * the folder's files — or, with none picked, the source's syncs and runs.
  */
 export function SourceApp({ rid, table, folder }: Props) {
-    const [source, [sourceRequest]] = DataConnectionSDK.useWith(
-        state => state.sources[rid],
-        query => [query.source(rid)],
-    )
-
-    const [definition, [definitionsRequest]] = DataConnectionSDK.useWith(
-        state => source && state.definitions[source.definitionId],
-        query => [query.definitions],
+    const [[source, definition], [sourceRequest, definitionsRequest]] = DataConnectionSDK.useWith(
+        state => getSourceWithDefinition(state, rid),
+        query => [query.source(rid), query.definitions],
     )
 
     const [task, withTask] = useTask()
@@ -100,16 +95,16 @@ export function SourceApp({ rid, table, folder }: Props) {
             </App.Nav>
 
             <App.LeftSidebar className='w-96'>
-                <div className='flex items-start gap-2 px-3 py-2.5'>
-                    <App.Glyph glyph={dataConnectionApp.glyph} size={16} bare className='mt-0.5' />
-                    <h2 className='text-sm font-semibold break-all'>{source?.name ?? ''}</h2>
-                </div>
-
                 <Tabs.Root defaultValue={table || folder !== null ? 'explore' : 'about'} className='gap-0'>
-                    <Tabs.List size='sm' className='mx-3 mb-1 w-auto' variant='accent' aria-label='Source details'>
-                        <Tabs.Trigger value='about' className='flex-1'>About</Tabs.Trigger>
-                        {explore && <Tabs.Trigger value='explore' className='flex-1'>Explore</Tabs.Trigger>}
+                    <Tabs.List variant='underline' className='w-full justify-start border-b border-border px-3' aria-label='Source details'>
+                        <Tabs.Trigger value='about'>About</Tabs.Trigger>
+                        {explore && <Tabs.Trigger value='explore'>Explore</Tabs.Trigger>}
                     </Tabs.List>
+
+                    <div className='flex items-start gap-2 px-3 py-2.5'>
+                        <App.Glyph glyph={dataConnectionApp.glyph} size={16} bare className='mt-0.5' />
+                        <h2 className='text-sm font-semibold break-all'>{source?.name ?? ''}</h2>
+                    </div>
 
                     <Tabs.Content value='about'>
                         {source && <AboutPanel source={source} definition={definition} />}
@@ -430,4 +425,11 @@ function FolderPanel({ rid, selected }: FolderPanelProps) {
             <SourceFolderTree rid={rid} selected={selected} onSelect={open} />
         </div>
     )
+}
+
+// The source and its type's definition: one selector, so the page subscribes to Data Connection once.
+function getSourceWithDefinition(state: DataConnectionSDK.State, rid: DataConnection.Source.Rid) {
+    const source = state.sources[rid]
+
+    return [source, source && state.definitions[source.definitionId]] as const
 }

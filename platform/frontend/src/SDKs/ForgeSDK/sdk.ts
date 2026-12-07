@@ -9,7 +9,7 @@ import { _createForgeDialogs_, type _ForgeSDKDialogs } from './dialogs'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 
 /** How often a dataset's builds are checked while they're on screen: a build's own events are per build. */
-const DATASET_BUILDS_REFRESH_MS = 3_000
+const DATASET_BUILDS_REFRESH_MS = 30_000
 
 @SDK('Forge')
 export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {

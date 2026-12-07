@@ -14,8 +14,11 @@ interface Props {
     limit?: number
 }
 
+/** Every app's default: a path stays on one line of the navbar. */
+const DEFAULT_LIMIT = 30
+
 /** An app navbar's breadcrumbs for a library resource: its folders, then its name as the title. */
-export function ResourceBreadcrumbs({ rid, root, limit }: Props) {
+export function ResourceBreadcrumbs({ rid, root, limit = DEFAULT_LIMIT }: Props) {
     const [path, [pathRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, rid),
         query => [query.path(rid)],
@@ -25,7 +28,7 @@ export function ResourceBreadcrumbs({ rid, root, limit }: Props) {
     const ancestors = path.slice(0, -1)
     const name = resource?.name ?? (pathRequest.isPending ? 'Loading…' : 'Not found')
 
-    const room = limit === undefined ? Infinity : limit - name.length
+    const room = limit - name.length
     const crumbs = fitCrumbs(ancestors, room)
     const shortened = crumbs.length < ancestors.length || crumbs.at(-1)?.label !== ancestors.at(-1)?.name
 

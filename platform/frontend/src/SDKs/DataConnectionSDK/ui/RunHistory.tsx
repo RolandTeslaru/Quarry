@@ -22,7 +22,7 @@ export function RunHistory({ sync }: Props) {
     )
 
     return (
-        <section className='mt-8'>
+        <section className='border-t border-border p-4'>
             <div className='section-toolbar'>
                 <div>
                     <h2 className='section-title'>Run history</h2>
