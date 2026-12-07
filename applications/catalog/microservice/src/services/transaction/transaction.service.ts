@@ -292,7 +292,9 @@ export class TransactionService {
         const key    = Dataset.getStorageKey(datasetRid, transactionRid, filename);
         const format = Storage.File.formatOf(filename)!;
 
-        // The name the job gave it: a copied file keeps its source's name (orders-2026-11.csv).
+        // The name the job gave it, so a copied file keeps its source's name (orders-2026-11.csv). Two runs never share
+        // one in a view: run.py names a run's parts for the run (part-0-<run id>.parquet), and an append bringing a name
+        // the dataset already has is refused (TransactionRepository.registerFile), never put over the earlier file.
         const logicalPath = filename;
 
         if (format !== 'parquet') {

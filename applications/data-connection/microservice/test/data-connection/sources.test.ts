@@ -22,7 +22,7 @@ describe('sources', () => {
     it('offers Postgres, with its config and sync forms as JSON Schema', () => {
         const postgres = harness.sources.definitions().postgres;
 
-        expect(postgres).toMatchObject({ id: 'postgres', capabilities: { explore: true } });
+        expect(postgres).toMatchObject({ id: 'postgres', capabilities: { explore: 'tables' } });
         expect(JSON.stringify(postgres)).toContain('incrementalColumn');
     });
 

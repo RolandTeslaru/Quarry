@@ -36,7 +36,7 @@ def test_write_table_takes_a_duckdb_relation():
 
 
 def test_write_table_refuses_anything_else():
-    output = TransformOutput(rid=None, writer=lambda table: None)
+    output = TransformOutput(rid=None, writer=lambda table: None, file_writer=lambda name, stream, size: None)
 
     with pytest.raises(TypeError, match="not list"):
         output.write_table([1, 2])
