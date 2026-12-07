@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { TableViewer } from '@quarry/standard-ui/components/TableViewer'
@@ -14,11 +15,15 @@ import { Switch } from '@quarry/standard-ui/foundations/switch'
 import { Catalog, type Dataset } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { ListView } from '@/components/ListView'
 import { CatalogSDK } from '../sdk'
 
-const Schema = Catalog.TabularSchema.Schema
+// The schema, with what the form says when a column's name is missing.
+const Schema = Catalog.TabularSchema.Schema.extend({
+    columns: Catalog.TabularSchema.Column.extend({ name: z.string().min(1, 'Name the column') }).array(),
+})
 
-/** What a CSV column can be read as. */
+/** What a CSV or JSON column can be read as. */
 const TYPES = ['string', 'integer', 'long', 'double', 'boolean', 'date', 'timestamp'] as const
 
 const DELIMITERS: Record<string, string> = {
@@ -31,21 +36,40 @@ const DELIMITERS: Record<string, string> = {
 /** Radix's Select can't hold an empty value: "none" stands for '' (no quote / no escape character). */
 const NONE = 'none'
 
+// A list cell holding a field: room around it, its focus ring not clipped, and level with its row's other field
+// when one shows an error under it.
+const FIELD_CELL = 'overflow-visible py-1 align-top'
+
 interface Props {
     datasetRid: Dataset.Rid
+    /** A raw dataset's first schema: it starts from the one detected from its files, not a saved one. */
+    applying:   boolean
     dialog:     DialogSDK.TemplateProps
+}
+
+/** A schema for a raw dataset's files, starting from the one detected from them. Saving makes a new version, same files. */
+export function openApplySchemaDialog(args: { datasetRid: Dataset.Rid }) {
+    DialogSDK.actions.push(`apply-schema-${args.datasetRid}`, dialog => (
+        <SchemaDialog datasetRid={args.datasetRid} applying dialog={dialog} />
+    ))
 }
 
 /** How the dataset's files are read: a CSV's options and each column's type. Saving makes a new version, same files. */
 export function openEditSchemaDialog(args: { datasetRid: Dataset.Rid }) {
     DialogSDK.actions.push(`edit-schema-${args.datasetRid}`, dialog => (
-        <EditSchemaDialog datasetRid={args.datasetRid} dialog={dialog} />
+        <SchemaDialog datasetRid={args.datasetRid} applying={false} dialog={dialog} />
     ))
 }
 
-function EditSchemaDialog({ datasetRid, dialog }: Props) {
-    const [, [viewRequest]] = CatalogSDK.useWith(() => null, query => [query.view(datasetRid)])
-    const current = viewRequest.data?.view.schema ?? undefined
+function SchemaDialog({ datasetRid, applying, dialog }: Props) {
+    const [, [versionRequest, detectedRequest]] = CatalogSDK.useWith(
+        () => null,
+        query => [query.version(datasetRid), { ...query.detectedSchema(datasetRid), enabled: applying }],
+    )
+
+    const version = versionRequest.data?.version
+    const current = (applying ? detectedRequest.data?.schema : version?.schema) ?? undefined
+    const loading = versionRequest.isPending || (applying && detectedRequest.isPending)
 
     // Filled from the dataset's schema once it's read; the dialog stays the same template meanwhile.
     const form = useForm<Catalog.TabularSchema>({
@@ -85,7 +109,7 @@ function EditSchemaDialog({ datasetRid, dialog }: Props) {
         try {
             const { sequence } = await CatalogSDK.actions.dataset.setSchema(datasetRid, schema)
 
-            NotificationSDK.toast.success('Schema saved', { description: `The dataset is now at version ${sequence}, read this way.` })
+            NotificationSDK.toast.success(applying ? 'Schema applied' : 'Schema saved', { description: `The dataset is now at version ${sequence}, read this way.` })
             DialogSDK.actions.pop(dialog.entry.dialogId)
         }
         catch (error) {
@@ -100,130 +124,140 @@ function EditSchemaDialog({ datasetRid, dialog }: Props) {
             className='w-[min(880px,calc(100vw-32px))]'
         >
             <Dialog.Header>
-                <Dialog.Title>Edit schema</Dialog.Title>
+                <Dialog.Title>{applying ? 'Apply schema' : 'Edit schema'}</Dialog.Title>
+                <Dialog.Description>
+                    {applying
+                        ? 'How the dataset’s files are read as a table, detected from the first of them. Applying makes a new version with the same files.'
+                        : 'How the dataset’s files are read as a table. Saving makes a new version with the same files.'}
+                </Dialog.Description>
             </Dialog.Header>
-            <Dialog.Description>
-                How the dataset's files are read. Saving makes a new version with the same files, read this way from then on.
-            </Dialog.Description>
 
             <Form.Root {...form}>
                 <form onSubmit={form.handleSubmit(save)} className='flex min-h-0 flex-col'>
                     <Dialog.Body>
-                        {!current && (
-                            viewRequest.isPending
-                                ? <Skeleton className='h-48 w-full' />
-                                : <p className='text-sm text-muted-foreground'>The dataset has no files yet: upload one first.</p>
+                        {loading && <Skeleton className='h-48 w-full' />}
+
+                        {version && version.files.length === 0 && (
+                            <p className='type-secondary'>The dataset has no files yet: upload one first.</p>
                         )}
 
+                        <ErrorNotice error={detectedRequest.error} />
+
                         {current && format === 'parquet' && (
-                            <p className='text-sm text-muted-foreground'>
+                            <p className='type-secondary'>
                                 Parquet files describe their own columns and types: there's nothing to change.
                             </p>
                         )}
 
-                        {current && format === 'csv' && (
+                        {current && format !== 'parquet' && (
                             <fieldset disabled={submitting} className='flex flex-col gap-5'>
-                                <section className='grid grid-cols-4 gap-3'>
-                                    <Form.Field control={form.control} name='reader.delimiter' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Delimiter</Form.Label>
-                                            <Select.Root value={field.value} onValueChange={field.onChange}>
+                                {format === 'csv' && (
+                                    <section className='grid grid-cols-4 gap-3'>
+                                        <Form.Field control={form.control} name='reader.delimiter' render={({ field }) => (
+                                            <Form.Item>
+                                                <Form.Label>Delimiter</Form.Label>
+                                                <Select.Root value={field.value} onValueChange={field.onChange}>
+                                                    <Form.Control>
+                                                        <Select.Trigger size='sm'><Select.Value /></Select.Trigger>
+                                                    </Form.Control>
+                                                    <Select.Content>
+                                                        {Object.keys(DELIMITERS).map(delimiter => (
+                                                            <Select.Item key={delimiter} value={delimiter}>{DELIMITERS[delimiter]}</Select.Item>
+                                                        ))}
+                                                        {!DELIMITERS[field.value] && <Select.Item value={field.value}>“{field.value}”</Select.Item>}
+                                                    </Select.Content>
+                                                </Select.Root>
+                                            </Form.Item>
+                                        )} />
+
+                                        <Form.Field control={form.control} name='reader.quote' render={({ field }) => (
+                                            <Form.Item>
+                                                <Form.Label>Quote</Form.Label>
+                                                <Select.Root value={field.value || NONE} onValueChange={value => field.onChange(value === NONE ? '' : value)}>
+                                                    <Form.Control>
+                                                        <Select.Trigger size='sm'><Select.Value /></Select.Trigger>
+                                                    </Form.Control>
+                                                    <Select.Content>
+                                                        <Select.Item value='"'>Double quote (")</Select.Item>
+                                                        <Select.Item value="'">Single quote (')</Select.Item>
+                                                        <Select.Item value={NONE}>None</Select.Item>
+                                                    </Select.Content>
+                                                </Select.Root>
+                                            </Form.Item>
+                                        )} />
+
+                                        <Form.Field control={form.control} name='reader.escape' render={({ field }) => (
+                                            <Form.Item>
+                                                <Form.Label>Escape</Form.Label>
+                                                <Select.Root value={field.value || NONE} onValueChange={value => field.onChange(value === NONE ? '' : value)}>
+                                                    <Form.Control>
+                                                        <Select.Trigger size='sm'><Select.Value /></Select.Trigger>
+                                                    </Form.Control>
+                                                    <Select.Content>
+                                                        <Select.Item value='"'>Doubled quote ("")</Select.Item>
+                                                        <Select.Item value={'\\'}>Backslash (\)</Select.Item>
+                                                        <Select.Item value={NONE}>None</Select.Item>
+                                                    </Select.Content>
+                                                </Select.Root>
+                                            </Form.Item>
+                                        )} />
+
+                                        <Form.Field control={form.control} name='reader.header' render={({ field }) => (
+                                            <Form.Item>
+                                                <Form.Label>Header row</Form.Label>
                                                 <Form.Control>
-                                                    <Select.Trigger size='sm'><Select.Value /></Select.Trigger>
+                                                    <Switch checked={field.value} onCheckedChange={field.onChange} className='mt-1.5' />
                                                 </Form.Control>
-                                                <Select.Content>
-                                                    {Object.keys(DELIMITERS).map(delimiter => (
-                                                        <Select.Item key={delimiter} value={delimiter}>{DELIMITERS[delimiter]}</Select.Item>
-                                                    ))}
-                                                    {!DELIMITERS[field.value] && <Select.Item value={field.value}>“{field.value}”</Select.Item>}
-                                                </Select.Content>
-                                            </Select.Root>
-                                        </Form.Item>
-                                    )} />
+                                            </Form.Item>
+                                        )} />
+                                    </section>
+                                )}
 
-                                    <Form.Field control={form.control} name='reader.quote' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Quote</Form.Label>
-                                            <Select.Root value={field.value || NONE} onValueChange={value => field.onChange(value === NONE ? '' : value)}>
-                                                <Form.Control>
-                                                    <Select.Trigger size='sm'><Select.Value /></Select.Trigger>
-                                                </Form.Control>
-                                                <Select.Content>
-                                                    <Select.Item value='"'>Double quote (")</Select.Item>
-                                                    <Select.Item value="'">Single quote (')</Select.Item>
-                                                    <Select.Item value={NONE}>None</Select.Item>
-                                                </Select.Content>
-                                            </Select.Root>
-                                        </Form.Item>
-                                    )} />
-
-                                    <Form.Field control={form.control} name='reader.escape' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Escape</Form.Label>
-                                            <Select.Root value={field.value || NONE} onValueChange={value => field.onChange(value === NONE ? '' : value)}>
-                                                <Form.Control>
-                                                    <Select.Trigger size='sm'><Select.Value /></Select.Trigger>
-                                                </Form.Control>
-                                                <Select.Content>
-                                                    <Select.Item value='"'>Doubled quote ("")</Select.Item>
-                                                    <Select.Item value={'\\'}>Backslash (\)</Select.Item>
-                                                    <Select.Item value={NONE}>None</Select.Item>
-                                                </Select.Content>
-                                            </Select.Root>
-                                        </Form.Item>
-                                    )} />
-
-                                    <Form.Field control={form.control} name='reader.header' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Header row</Form.Label>
-                                            <Form.Control>
-                                                <Switch checked={field.value} onCheckedChange={field.onChange} className='mt-1.5' />
-                                            </Form.Control>
-                                        </Form.Item>
-                                    )} />
-                                </section>
-
-                                <section className='flex flex-col'>
-                                    <div className='grid grid-cols-[1fr_12rem] gap-3 border-b border-border pb-1.5 text-xs text-muted-foreground'>
-                                        <span>Column</span>
-                                        <span>Type</span>
-                                    </div>
-
-                                    <div className='flex max-h-64 flex-col overflow-y-auto'>
+                                {/* The dialog scrolls a long list: it has no scroll of its own. */}
+                                <ListView.Root>
+                                    <ListView.Header>
+                                        <ListView.Column>Column</ListView.Column>
+                                        <ListView.Column className='w-52'>Type</ListView.Column>
+                                    </ListView.Header>
+                                    <ListView.Body>
                                         {fields.map((column, index) => (
-                                            <div key={column.id} className='grid grid-cols-[1fr_12rem] items-start gap-3 border-b border-border py-1.5'>
-                                                <Form.Field control={form.control} name={`columns.${index}.name`} render={({ field }) => (
-                                                    <Form.Item>
-                                                        <Form.Control>
-                                                            <Input size='sm' {...field} />
-                                                        </Form.Control>
-                                                        <Form.Message />
-                                                    </Form.Item>
-                                                )} />
-
-                                                <Form.Field control={form.control} name={`columns.${index}.type`} render={({ field }) => (
-                                                    <Form.Item>
-                                                        <Select.Root value={field.value} onValueChange={field.onChange}>
+                                            <ListView.Row key={column.id}>
+                                                <ListView.Cell className={FIELD_CELL}>
+                                                    <Form.Field control={form.control} name={`columns.${index}.name`} render={({ field }) => (
+                                                        <Form.Item>
                                                             <Form.Control>
-                                                                <Select.Trigger size='sm'><Select.Value /></Select.Trigger>
+                                                                <Input size='sm' aria-label='Column name' {...field} />
                                                             </Form.Control>
-                                                            <Select.Content>
-                                                                {TYPES.map(type => <Select.Item key={type} value={type}>{type}</Select.Item>)}
-                                                                {!TYPES.includes(field.value as typeof TYPES[number]) && (
-                                                                    <Select.Item value={field.value}>{field.value}</Select.Item>
-                                                                )}
-                                                            </Select.Content>
-                                                        </Select.Root>
-                                                    </Form.Item>
-                                                )} />
-                                            </div>
+                                                            <Form.Message />
+                                                        </Form.Item>
+                                                    )} />
+                                                </ListView.Cell>
+
+                                                <ListView.Cell className={FIELD_CELL}>
+                                                    <Form.Field control={form.control} name={`columns.${index}.type`} render={({ field }) => (
+                                                        <Form.Item>
+                                                            <Select.Root value={field.value} onValueChange={field.onChange}>
+                                                                <Form.Control>
+                                                                    <Select.Trigger size='sm' aria-label='Type'><Select.Value /></Select.Trigger>
+                                                                </Form.Control>
+                                                                <Select.Content>
+                                                                    {TYPES.map(type => <Select.Item key={type} value={type}>{type}</Select.Item>)}
+                                                                    {!TYPES.includes(field.value as typeof TYPES[number]) && (
+                                                                        <Select.Item value={field.value}>{field.value}</Select.Item>
+                                                                    )}
+                                                                </Select.Content>
+                                                            </Select.Root>
+                                                        </Form.Item>
+                                                    )} />
+                                                </ListView.Cell>
+                                            </ListView.Row>
                                         ))}
-                                    </div>
-                                </section>
+                                    </ListView.Body>
+                                </ListView.Root>
 
                                 <section className='flex flex-col gap-2'>
                                     <div className='flex items-center justify-between'>
-                                        <span className='text-sm font-medium'>Preview</span>
+                                        <h3 className='type-label'>Preview</h3>
                                         <Button size='sm' icon='eye-open' loading={previewing} onClick={() => void previewDraft()}>
                                             Preview with these settings
                                         </Button>
@@ -231,11 +265,12 @@ function EditSchemaDialog({ datasetRid, dialog }: Props) {
 
                                     <ErrorNotice error={previewError} />
 
-                                    {preview && preview.schema && (
-                                        <div className='h-56 overflow-hidden rounded-md border border-border'>
-                                            <TableViewer columns={preview.schema.columns} rows={preview.rows} />
-                                        </div>
-                                    )}
+                                    {/* Its room is kept before there's a preview, so the dialog doesn't grow when one comes. */}
+                                    <div className='flex h-56 items-center justify-center overflow-hidden rounded-md border border-border'>
+                                        {preview?.schema
+                                            ? <TableViewer columns={preview.schema.columns} rows={preview.rows} />
+                                            : <p className='type-secondary'>The first rows, read with these settings, show here.</p>}
+                                    </div>
                                 </section>
                             </fieldset>
                         )}
@@ -245,8 +280,8 @@ function EditSchemaDialog({ datasetRid, dialog }: Props) {
 
                     <Dialog.Footer>
                         <Dialog.Cancel disabled={submitting}>Cancel</Dialog.Cancel>
-                        <Dialog.Action type='submit' intent='primary' loading={submitting} disabled={format !== 'csv'}>
-                            Save schema
+                        <Dialog.Action type='submit' intent='primary' loading={submitting} disabled={!current || format === 'parquet'}>
+                            {applying ? 'Apply schema' : 'Save schema'}
                         </Dialog.Action>
                     </Dialog.Footer>
                 </form>

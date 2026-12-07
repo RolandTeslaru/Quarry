@@ -38,18 +38,23 @@ export function fromColumnType(type: Catalog.TabularSchema.Type): string {
     return types[type] ?? 'VARCHAR';
 }
 
-/** A DuckDB table expression reading these files with this schema — CSV columns cast to the schema's types. */
+/** A DuckDB table expression reading these files with this schema — CSV and JSON columns cast to the schema's types. */
 export function scan(schema: Catalog.TabularSchema, urls: string[]): string {
     const files = `[${urls.map(literal).join(', ')}]`;
 
     if (schema.reader.format === 'parquet')
         return `read_parquet(${files}, union_by_name = true)`;
 
-    const { delimiter, quote, escape, header } = schema.reader;
     const columns: string[] = [];
 
     for (const column of schema.columns)
         columns.push(`${literal(column.name)}: ${literal(fromColumnType(column.type))}`);
+
+    // Each document's fields by name; a nested one read as a string is its JSON text.
+    if (schema.reader.format === 'json')
+        return `read_json(${files}, format = 'auto', columns = {${columns.join(', ')}})`;
+
+    const { delimiter, quote, escape, header } = schema.reader;
 
     const options = [
         `delim = ${literal(delimiter)}`,
@@ -57,6 +62,8 @@ export function scan(schema: Catalog.TabularSchema, urls: string[]): string {
         `escape = ${literal(escape)}`,
         `header = ${header}`,
         'auto_detect = false',
+        // A file from before an append added columns has fewer: they read as null.
+        'null_padding = true',
         `columns = {${columns.join(', ')}}`,
     ];
 

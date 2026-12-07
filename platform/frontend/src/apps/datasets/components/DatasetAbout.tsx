@@ -18,7 +18,7 @@ import { ago, dateTime, fileSize, number } from '@/utils/format'
 
 interface Props {
     dataset: Dataset
-    view:    Dataset.View | undefined
+    version:    Catalog.Version | undefined
 }
 
 /** Rows the skeleton draws: as many as the Details section usually has. */
@@ -28,7 +28,7 @@ const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7]
  * The About tab: what the dataset is, where it lives, when and how it last changed, and whether it's up to date.
  * It shows once everything it reads has answered — a skeleton until then, never rows popping in one by one.
  */
-export function DatasetAbout({ dataset, view }: Props) {
+export function DatasetAbout({ dataset, version }: Props) {
     // Read by its Location: waited for here, so the panel shows whole.
     const [, [pathRequest]] = LibrarySDK.useWith(
         () => null,
@@ -70,7 +70,7 @@ export function DatasetAbout({ dataset, view }: Props) {
     const recipe = recipeRequest.data?.recipe ?? null
     const producer = producerPath.at(-1)
     const staleness = stalenessRequest.data?.staleness[dataset.rid]
-    const rowCount = view?.rowCount ?? statsRequest.data?.rowCount ?? null
+    const rowCount = version?.rowCount ?? statsRequest.data?.rowCount ?? null
 
     function userName(rid: Identity.User.Rid | null) {
         if (!rid)
@@ -81,7 +81,7 @@ export function DatasetAbout({ dataset, view }: Props) {
 
     return (
         <div className='flex flex-col'>
-            <p className='px-3 py-3 text-sm text-muted-foreground'>{dataset.description || 'No description.'}</p>
+            <p className='px-3 py-3 type-secondary'>{dataset.description || 'No description.'}</p>
 
             <Accordion.Root type='multiple' defaultValue={['details', 'transaction']} className='border-t border-border'>
                 <Accordion.Item value='details'>
@@ -114,14 +114,14 @@ export function DatasetAbout({ dataset, view }: Props) {
 
                             <Detail label='Size'>
                                 <span className='flex flex-col'>
-                                    <span>{view ? sizeSummary(view) : '—'}</span>
+                                    <span>{version ? sizeSummary(version) : '—'}</span>
                                     {/* Raw files have no rows to count: only a dataset with a schema reads as a table. */}
-                                    {view?.schema && rowCount !== null && <span>{number(rowCount)} rows</span>}
-                                    {view?.schema && rowCount === null && (
+                                    {version?.schema && rowCount !== null && <span>{number(rowCount)} rows</span>}
+                                    {version?.schema && rowCount === null && (
                                         <button
                                             type='button'
                                             className='w-fit text-left text-primary hover:underline disabled:opacity-60'
-                                            disabled={statsRequest.isFetching || !view.files.length}
+                                            disabled={statsRequest.isFetching || !version.files.length}
                                             onClick={() => void CatalogSDK.fetch(CatalogSDK.query.columnStats(dataset.rid))}
                                         >
                                             {statsRequest.isFetching ? 'Counting rows…' : 'Calculate row count'}
@@ -132,8 +132,8 @@ export function DatasetAbout({ dataset, view }: Props) {
 
                             <Detail label='Format'>
                                 <span className='flex flex-col'>
-                                    <span>{view ? formatSummary(view) : '—'}</span>
-                                    {view?.schema?.reader.format === 'csv' && (
+                                    <span>{version ? formatSummary(version) : '—'}</span>
+                                    {version?.schema && version.schema.reader.format !== 'parquet' && (
                                         <button
                                             type='button'
                                             className='w-fit text-left text-primary hover:underline'
@@ -157,7 +157,7 @@ export function DatasetAbout({ dataset, view }: Props) {
                     <Accordion.Content className='px-3 pb-3'>
                         {latest
                             ? <LastTransaction transaction={latest} userName={userName} />
-                            : <p className='text-sm text-muted-foreground'>Nothing committed yet.</p>}
+                            : <p className='type-secondary'>Nothing committed yet.</p>}
                     </Accordion.Content>
                 </Accordion.Item>
             </Accordion.Root>
@@ -320,18 +320,21 @@ function UpdatedVia({ transaction }: { transaction: Catalog.Transaction | null }
     }
 }
 
-/** "CSV · comma-separated, quoted with \"", "Parquet", or "Raw JSON files · no schema" */
-function formatSummary(view: Dataset.View): string {
-    const schema = view.schema
+/** "CSV · comma-separated, quoted with \"", "JSON · read by its fields", "Parquet", or "Raw JSON files · no schema" */
+function formatSummary(version: Catalog.Version): string {
+    const schema = version.schema
 
-    if (!schema && view.files.length > 0)
-        return `Raw ${view.files[0]!.format.toUpperCase()} files · no schema, read by a transform`
+    if (!schema && version.files.length > 0)
+        return `Raw ${version.files[0]!.format.toUpperCase()} files · no schema, read by a transform`
 
     if (!schema)
         return '—'
 
     if (schema.reader.format === 'parquet')
         return 'Parquet'
+
+    if (schema.reader.format === 'json')
+        return 'JSON · read by its fields'
 
     let delimiter = `"${schema.reader.delimiter}"`
 
@@ -363,17 +366,17 @@ function duration(from: Date, to: Date): string {
 }
 
 /** "5 columns • 1 file • 229 KB" — or, for raw files with no columns, "2 files • 85 MB" */
-function sizeSummary(view: Dataset.View): string {
-    const files = view.files.length
+function sizeSummary(version: Catalog.Version): string {
+    const files = version.files.length
     let bytes = 0
 
-    for (const file of view.files)
+    for (const file of version.files)
         bytes += file.bytes
 
     const filesAndBytes = `${files} ${files === 1 ? 'file' : 'files'} • ${fileSize(bytes)}`
 
-    if (!view.schema)
+    if (!version.schema)
         return filesAndBytes
 
-    return `${number(view.schema.columns.length)} columns • ${filesAndBytes}`
+    return `${number(version.schema.columns.length)} columns • ${filesAndBytes}`
 }

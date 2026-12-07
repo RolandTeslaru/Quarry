@@ -1,0 +1,26 @@
+[project]
+name = "mongodb-connector"
+version = "0.1.0"
+description = "A MongoDB source's syncs, generated and kept by Data Connection"
+requires-python = ">=3.12"
+# quarry.transforms and quarry.data_connection come with the workspace's environment.
+dependencies = [
+    "pymongo>=4.10",                     # reads the database: its collections, and their documents, streamed
+    "pyarrow>=19",                       # Preview's sample, as a table
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+# The editor's view of quarry.*: jobs get it from the image (a venv with --system-site-packages).
+extraPaths = ["../../../libraries/quarry-python/src"]

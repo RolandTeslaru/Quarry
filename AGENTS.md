@@ -39,7 +39,9 @@ hide it with a guard.
 - A service's repositories and its `gatekeeper` are always `private`. Callers,
   controllers included, go through the service's own methods, even thin ones that
   only call the repository and shape the response, as PretzelGraph's services do.
-  Never reach into another service's repository.
+  Never reach into another service's repository. The one exception is a field
+  only a decorator uses: it stays non-private, with a comment naming the decorator
+  (`readonly audit: AuditService, // @Audit's`).
 - No dense one-liners: no ternary inside a template string or an exception, no
   `.map(x => cond ? { ...x, a } : x)`, no object literal with several fields on
   one line. Write `if`/`else`, one field per line.
@@ -49,9 +51,27 @@ hide it with a guard.
   an array checked with `.includes`. It stays an array only where it's stored as
   JSON or sent over HTTP (`JSON.stringify` drops a `Set`).
 - Pass data in the shape it already has. Don't flatten a `Record` with
-  `Object.values` to hand it to a helper that could take the `Record`.
-- Comments: most methods get none. Never restate the name, signature or code.
-  When one is needed, it's one short line saying what the code can't.
+  `Object.values` to hand it to a helper that could take the `Record`. A callee
+  that only iterates takes `Iterable<X>`; never build a `new Set` or `new Map`
+  inside an argument.
+- Collections looked up by ID are `Record<Id, X>`, read as `things[id]`, never
+  `.find(t => t.id === id)`. A repository's results stay an array of objects
+  carrying their RIDs; the caller keys them only where it looks them up.
+- `map` and `Object.fromEntries` are welcome laid out vertically, one piece per line.
+  What's banned is density: several operations, or a new structure, on one line.
+- A repository operation's logic lives once, in the set-based plural `xMany` (one
+  query); the scalar `x` calls it with one item. Never a loop of scalar calls: each
+  `await this.trx…` is a round trip.
+- No single-use private methods just to name a step: the step stays inline. A step
+  gets its own method only when something else calls it, when it's a large
+  self-contained block crowding the main flow (`ForgeJobRunnerService.getHandoff`),
+  or when it's a named check (`assertSameFormat`). Pure helpers that don't need
+  `this` are module functions below the class.
+- Comments: none unless it says why: a constraint, an ordering, a reason the code
+  can't show. Never restate the name, signature or code. When one is needed, it's
+  one short line.
+- Don't accrete. When a change adds to a file, reshape what's there so the file
+  reads as one design, rather than bolting the new part on beside the old.
 
 ## 1. Inspect before writing
 
@@ -77,11 +97,18 @@ hide it with a guard.
 - Put each property of a nontrivial object or type on its own line.
 - Separate logical steps with blank lines: reading state, validating, making an
   API call, updating state, invalidating queries, and returning a result.
-- Separate class members, sibling operations, and helper declarations with blank
-  lines. Leave a blank line after a class or namespace declaration before its
-  first member.
-- Align related type fields and object properties where it improves scanning,
-  following the neighboring code. Do not align unrelated statements.
+- Separate class members, and top-level functions, with three blank lines. Leave a
+  blank line after a class or namespace declaration before its first member, and
+  after the signature of a method with several steps.
+- Align related type fields, object properties, constructor parameters, the alias
+  block and a run of related `const` declarations on their `=` or `:`, following
+  the neighboring code. Do not align unrelated statements.
+- Never add a formatter (Prettier or similar): it collapses the alignment and the
+  three-line spacing.
+- Section banners: a class with several groups of methods marks each group with a
+  banner filled to column 120 (`// ── Reading ───…`), as `ViewService` does; a long
+  method marks its numbered steps the same way (`// ─── 1. Handoff ───…`, as in
+  `ForgeJobRunnerService.handle`).
 - Keep lines around 120 characters where practical. Break expressions, argument
   lists, and JSX props at natural boundaries. Do not compress code to hit a file
   size or line-count target.
@@ -157,7 +184,7 @@ return (
 - A domain concept is a namespace holding its zod `Schema` and its helpers. Its type
   is declared after the namespace — `export type Job = z.infer<typeof Job.Schema>` —
   and written `Forge.Job`, never `Forge.Job.Schema`. Nested concepts do the same
-  inside their parent (`Dataset.View`, `Transaction.Opening`).
+  inside their parent (`Build.Plan`, `Transaction.Opening`).
 - Model a concept rather than repeating its shape inline: `Catalog.Transaction.Opening`,
   `Catalog.SignedUrl.Read` / `Write`. Prefer an enum that names its choices over a
   boolean (`Build.OnJobFailure`). Larger pure logic can live in the domain folder's
@@ -166,6 +193,37 @@ return (
   `withdrawJobs`, `getSignedReadUrls`, `externalInputs`. Avoid names that suggest the
   wrong effect (`startJobs` for something that only queues), and words that need
   context to resolve ("here").
+- Name things in the domain's own words, never invented jargon (`actingView`, not
+  `inForce`; no `planOne`, `detectAdded`). Name a function after what it takes and
+  returns, not the caller's situation (`computeFilesSchema`, not
+  `computeAddedFilesSchema`).
+- The verb says what happens:
+  - `get<Thing>` looks up, reads or derives. Never a bare noun (`getTemplates()`,
+    not `templates()`). Functions that already name another verb keep it (`list`,
+    `create`, `open`, `preview`). TanStack `query` definitions stay nouns.
+  - `compute<Thing>` works something out from its inputs.
+  - `assert<Thing>` refuses with an exception.
+  - `start<Thing>` fires and forgets (`startBuild`). Something that waits or
+    flips a row is a `claim`, `wake` or `mark`.
+- Inside a feature service, its own repository is `repository`, and methods don't
+  repeat the service's noun: `DatasetService.create`, reached as
+  `catalog.datasets.create`, not `createDataset`; `jobs.get`, not `jobs.getJob`.
+- An injected queue or durable-queue handle ends in `Queue` (`runJobQueue`):
+  services are the suffix-less nouns in a constructor.
+- Alias long domain names at the top of a service or repository, aligned:
+  `import API = Keychain.API.Credential;`, `import Credential = Keychain.Credential;`.
+- Never invent a near-copy of an existing type. Use the one that exists
+  (`Storage.File`, not an `AddedFile` that is a `FileChange` without its `op`). A
+  trimmed-down shape an endpoint needs lives on its request; type it as
+  `X.API.Y.Request['field']`. Listing rows are the one modelled subset, `X.Meta`.
+- A function takes the narrowest thing it uses: `assertSameFormat(files, schema)`,
+  not the version that contains the files.
+- A method taking a request destructures it on its first line, top level only:
+  keep a nested object whole when its fields only make sense with its name in
+  front (`target.resourceRids`).
+- A shared schema built on a base uses the base's `generateSchema(param)` to combine
+  them, then `.extend({...})` only for new fields. `.extend` overriding a base field
+  drops its brand.
 - Use domain RID types instead of plain strings when the value is a known RID.
   Name them `rid`, `sourceRid`, `datasetRid`, and similar; do not rename RIDs to IDs.
 - Use explicit types for public action contracts, SDK state, and component props.
@@ -222,6 +280,10 @@ return (
   `query` object. Do not duplicate them across components.
 - Use `SDK.useWith(selector, query => [...])` to combine store selection with query
   subscriptions. Destructure individual query results into meaningful names.
+- One `useWith` per SDK per component: every query a component reads from an SDK goes
+  in that one call, beside its selector (`const [dataset, [datasetRequest,
+  versionRequest]] = CatalogSDK.useWith(…)`), never a second call with `() => null`.
+  A second call only when its queries depend on what the first one returned.
 - Handle `isPending`, `isLoading`, `isFetching`, `error`, and `refetch` explicitly
   where the screen needs them. Distinguish initial loading from a background
   refresh; do not unnecessarily discard usable data during a refresh.
@@ -305,6 +367,16 @@ if (projectsRequest.isError)
   A field that resets others (a template switch) uses `form.setValue`. `useState` is for UI state only.
 - Use Blueprint for UI controls and Tailwind for layout and spacing. Reuse
   established Quarry components before adding wrappers around the library.
+- Style with Tailwind and standard-ui's palette tokens only: no new CSS, no hex
+  colours. Text roles, colours and dialog rules are in `docs/design/typography.md`.
+- Clickable text and back links are `Button variant='minimal'` (`asChild` around a
+  `Link`), never a hand-styled `Link` or `<button>`.
+- Popovers, menus and pickers keep their pointer arrow; never `pointer={false}`.
+  Clip an inner wrapper instead.
+- Menu and select items hover grey (`--accent`) with the text unchanged; a primary
+  tint is opt-in per item (`variant='primary'`).
+- A component waits for all its queries behind one skeleton shaped like it; fields
+  never pop in one by one.
 - Follow the existing dialog ownership and composition pattern. Do not introduce
   another dialog framework or manager when one already exists.
 - Dialogs belong to their SDK, as in PretzelGraph: `SDKs/<X>SDK/dialogs/<entity>-dialogs.tsx` exports
@@ -333,9 +405,10 @@ if (projectsRequest.isError)
   module exports (`ForgeService`, `CatalogService`) — injected directly, never its
   sub-services, repositories or DB modules, and never its HTTP. Its `src/index.ts`
   exports only its module and facade, and other packages' paths map to that file
-  alone (`package-boundaries.test.ts`). A facade may forward to its own sub-service
-  for another application (`ForgeService.publishRecipes`); inside an application,
-  sub-services are used directly.
+  alone (`package-boundaries.test.ts`). A facade exposes the sub-services other
+  applications need as `public readonly` fields, and they're called through it
+  (`forge.recipes.publish`, `catalog.datasets.get`); the facade itself keeps only
+  what spans them. Inside an application, sub-services are used directly.
 - A repository method may call its own repository's other methods: a decorated call made inside a running
   one joins its transaction (same principal only; another throws). Only the same application's repositories and
   the platform's (Library, the outbox) join; another application's opens a transaction of its own, on its own
@@ -367,27 +440,39 @@ if (projectsRequest.isError)
   that provides its service. A new caller is a new controller, not a new service;
   a new service is for a new concept. Other applications aren't an audience: they
   inject the facade.
-- An application package's `src/` holds only its entry (`index.ts`) and, with more
-  than one concept, its root module beside `services/`. Its module's `exports` is
-  its facade, nothing more. Don't leave `src/` flat (applications/forge/microservice
-  is the reference). The guard, the request middleware and the kernel's modules are
-  `KernelModule`'s, once per server — never repeated in an application.
-- A domain's API contracts are named `<Server>.API.<Audience>`: the namespace's owner
-  serves them, the sub-namespace names who calls. `Forge.API` (users),
-  `Forge.API.Agent`, `Forge.API.Runtime`, `<Domain>.API.Internal` (workers).
+- The facade (`<App>Service`) is the service of the app's main concept, not a
+  forwarder: `ForgeService` is builds, `CodeWorkspaceService` is workspaces. It is
+  the app's entry point, so it sits at the root of `src/`, beside its module,
+  `index.ts` and `<app>.db.ts`. Secondary concepts are sub-services in
+  `src/services/<concept>/`. Its module's `exports` is its facade, nothing more.
+  applications/forge/microservice is the reference. The guard, the request
+  middleware and the kernel's modules are `KernelModule`'s, once per server — never
+  repeated in an application.
+- A schema's `XDB` namespace (rows, `toDomain`, `Tables`, `database`) lives in its own
+  `<x>.db.ts`, never inside a repository file.
+- API contract names: `X.API` is the main server's API (`Forge.API.CreateBuild`);
+  `<Process>API` is a separate process's own HTTP server (`OSEnvironment.NodeAPI`);
+  `<Some API>.Audience<Y>` is one non-user caller's routes on it
+  (`OSEnvironment.API.AudienceNode`). Older names (`Forge.API.Agent`,
+  `CodeWorkspace.API.Worker`) are renamed only when asked.
 
 ## 12. Comments and verification
 
-- Keep code comments short, factual, and usually one line. Describe behavior or a
-  necessary constraint. Put extended design explanations in documentation.
+- No comment unless it says why. Keep it short, factual and one line. Put extended
+  design explanations in documentation.
+- A change that touches a service or repository also gets a small cleanup pass of
+  that file: `public` on public members, three-line spacing, aliases, comments that
+  only restate the code removed, dense lines expanded. It stays behaviour-neutral
+  and is staged apart from the logic.
 - Do not add apology comments, conversation history, dated progress notes, or
   essays explaining routine code.
 - Read the finished files before presenting them. Passing a formatter or
   typecheck does not establish readable code or architectural fit.
 - Check every changed file for compressed statements, dense JSX, vague names,
   misplaced responsibilities, and unnecessary abstractions.
-- Run the relevant package typecheck and required checks. Run a build when build
-  wiring changes. Use meaningful behavioral checks when behavior changes.
+- While the user is still asking for changes, typecheck only. Run tests only when
+  the user says they're done, and then only the touched files or workspace. Run a
+  build when build wiring changes.
 - Do not add tests that merely mirror formatting or trivial implementation details.
 - Run `git diff --check` and inspect new files too. Preserve unrelated work.
 - Report verification accurately: distinguish source inspection, typechecking,

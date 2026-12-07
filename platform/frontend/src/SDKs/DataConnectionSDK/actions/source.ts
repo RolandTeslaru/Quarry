@@ -111,6 +111,20 @@ export class SourceActions extends ActionGroup<DataConnectionSDKImpl> {
         }
     }
 
+    /** One level of a folder of a source holding files (S3), read live from the source. */
+    public async browse(rid: DataConnection.Source.Rid, prefix: string): Promise<DataConnection.API.Source.Browse.Response> {
+        try {
+            return await DataConnection.API.Source.browse(api, rid, { prefix })
+        }
+        catch (error) {
+            this.log.error('browse failed', describeError(error))
+            // A query: one toast per source, replaced, not stacked.
+            NotificationSDK.toast.error("Couldn't list the source's files", { id: `browse-${rid}`, description: errorMessage(error) })
+
+            throw error
+        }
+    }
+
     /** A source table's first rows, read live from the source — nothing is copied. */
     public async previewTable(rid: DataConnection.Source.Rid, table: DataConnection.Source.Table): Promise<DataConnection.API.Source.PreviewTable.Response> {
         try {

@@ -27,7 +27,7 @@ type FormOutput = z.output<typeof Schema>
 
 const STEPS = [
     { id: 'name',     title: 'Name',         description: 'What to call this sync.' },
-    { id: 'what',     title: 'What to copy', description: 'A table, or the result of a query, from the source.' },
+    { id: 'what',     title: 'What to copy', description: 'What each run copies from the source.' },
     { id: 'schedule', title: 'Schedule',     description: 'When it runs on its own — or only when you run it.' },
     { id: 'output',   title: 'Output',       description: 'The dataset each run writes a new version of.' },
 ] as const
@@ -42,14 +42,22 @@ const FIELDS: Record<StepId, (keyof FormInput)[]> = {
     output:   ['output'],
 }
 
+/** Files of a source holding them (S3), as Explore picked them: the folder, the pattern, and what to call the sync. */
+export interface FilesPreset {
+    prefix:   string
+    pattern?: string
+    name:     string
+}
+
 interface Props {
     source:     DataConnection.Source
     definition: DataConnection.Source.Definition
     table?:     DataConnection.Source.Table
+    files?:     FilesPreset
     dialog:     DialogSDK.TemplateProps
 }
 
-/** A new sync on this source — prefilled for a table when one is given. */
+/** A new sync on this source — prefilled for a table, or for files, when one is given. */
 export function openCreateSyncDialog(args: Omit<Props, 'dialog'>) {
     DialogSDK.actions.push(`create-sync-${args.source.rid}`, dialog => (
         <NewSyncDialog {...args} dialog={dialog} />
@@ -74,8 +82,8 @@ export function openDeleteSyncDialog(sync: DataConnection.Sync) {
     ))
 }
 
-/** The sync's config from its defaults — for a table, that table. */
-function initialConfig(definition: DataConnection.Source.Definition, table?: DataConnection.Source.Table): Values {
+/** The sync's config from its defaults — for a table, that table; for files, their folder and pattern. */
+function initialConfig(definition: DataConnection.Source.Definition, table?: DataConnection.Source.Table, files?: FilesPreset): Values {
     const config = defaults(definition.syncConfigSchema)
 
     if (table) {
@@ -84,18 +92,26 @@ function initialConfig(definition: DataConnection.Source.Definition, table?: Dat
         config.table = table.name
     }
 
+    if (files) {
+        config.kind = 'files'
+        config.prefix = files.prefix
+        config.pattern = files.pattern
+    }
+
     return config
 }
 
-function NewSyncDialog({ source, definition, table, dialog }: Props) {
+function NewSyncDialog({ source, definition, table, files, dialog }: Props) {
+    const name = table?.name ?? files?.name ?? ''
+
     const form = useForm<FormInput, unknown, FormOutput>({
         resolver:      zodResolver(Schema),
         defaultValues: {
-            name:     table?.name ?? '',
-            config:   initialConfig(definition, table),
+            name,
+            config:   initialConfig(definition, table, files),
             schedule: '',
             // The source's output folder if it has one, else its own folder.
-            output:   { parentRid: source.outputFolderRid ?? source.parentRid, name: table?.name ?? '' },
+            output:   { parentRid: source.outputFolderRid ?? source.parentRid, name },
         },
     })
 

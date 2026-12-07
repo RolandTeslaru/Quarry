@@ -29,7 +29,7 @@ export const Definition = defineSource({
     displayName:  'ClickHouse',
     description:  'Copies tables or query results from a ClickHouse database.',
     icon:         'clickhouse',
-    capabilities: { explore: true },
+    capabilities: { explore: 'tables' },
     credential:   Credential,
     Config,
     sync: defineSync({

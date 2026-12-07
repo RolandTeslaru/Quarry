@@ -6,18 +6,27 @@ import { DataConnectionSDK } from '@/SDKs/DataConnectionSDK/sdk'
 import { orNotFound } from '@/utils/loader'
 import { dataConnectionApp } from '../definition'
 
-/** The table shown in the content: `?schema=public&table=customers`. Neither means the syncs. */
+/**
+ * What the content shows: a table (`?schema=public&table=customers`), or a folder of a source holding files
+ * (`?folder=exports/orders/`, `/` for the root). Neither means the syncs.
+ */
 export interface SourceSearch {
     schema?: string
     table?:  string
+    folder?: string
 }
 
 export const Route = createFileRoute('/_shell/data-connection/sources/$rid')({
     // A table needs both halves; half of one is none.
-    validateSearch: (search: Record<string, unknown>): SourceSearch =>
-        typeof search.schema === 'string' && typeof search.table === 'string'
-            ? { schema: search.schema, table: search.table }
-            : {},
+    validateSearch: (search: Record<string, unknown>): SourceSearch => {
+        if (typeof search.schema === 'string' && typeof search.table === 'string')
+            return { schema: search.schema, table: search.table }
+
+        if (typeof search.folder === 'string')
+            return { folder: search.folder }
+
+        return {}
+    },
     params: {
         parse: params => {
             const parsed = DataConnection.Source.Rid.safeParse(params.rid)
@@ -51,7 +60,17 @@ export const Route = createFileRoute('/_shell/data-connection/sources/$rid')({
 
 function SourceRoute() {
     const { rid } = Route.useParams()
-    const { schema, table } = Route.useSearch()
+    const { schema, table, folder } = Route.useSearch()
 
-    return <SourceApp key={rid} rid={rid} table={schema && table ? { schema, name: table } : null} />
+    // The root is "/" in the URL, the prefix "" to the source.
+    const prefix = folder === '/' ? '' : folder
+
+    return (
+        <SourceApp
+            key={rid}
+            rid={rid}
+            table={schema && table ? { schema, name: table } : null}
+            folder={prefix ?? null}
+        />
+    )
 }

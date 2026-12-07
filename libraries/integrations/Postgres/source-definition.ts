@@ -29,7 +29,7 @@ export const Definition = defineSource({
     displayName:  'PostgreSQL',
     description:  'Copies tables or query results from a PostgreSQL database.',
     icon:         'postgres',
-    capabilities: { explore: true },
+    capabilities: { explore: 'tables' },
     credential:   Credential,
     Config,
     sync: defineSync({

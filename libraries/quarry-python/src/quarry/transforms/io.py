@@ -44,8 +44,8 @@ class TransformInput:
     One input, pinned to one version: its files, which every loader reads. In a job
     they're signed URLs, read straight from storage; in a preview, local paths.
 
-    `schema` is the dataset's (Catalog.ColumnSchema, as JSON): Parquet files describe
-    themselves, CSV files are read with its reader and column types. None: Parquet.
+    `schema` is the dataset's (Catalog.TabularSchema, as JSON): Parquet files describe
+    themselves, CSV and JSON files are read with its reader and column types. None: Parquet.
 
     `last_run`: the same input at the version the last successful run read, for an
     Input(last_run=True). None if it wasn't asked for, or on the first run.
@@ -73,6 +73,9 @@ class TransformInput:
     def is_csv(self) -> bool:
         return self._schema is not None and self._schema["reader"]["format"] == "csv"
 
+    def is_json(self) -> bool:
+        return self._schema is not None and self._schema["reader"]["format"] == "json"
+
     @overload
     def polars(self, lazy: Literal[False] = False) -> pl.DataFrame: ...
 
@@ -82,6 +85,9 @@ class TransformInput:
     def polars(self, lazy: bool = False) -> pl.DataFrame | pl.LazyFrame:
         if self.is_csv():
             frame = self._scan_csv()
+        elif self.is_json():
+            # Through DuckDB, which reads both JSON Lines and a JSON array, by the schema's columns.
+            frame = duckdb.sql(f"SELECT * FROM {self.duckdb_scan()}").pl().lazy()
         else:
             frame = pl.scan_parquet(self._files)
 
@@ -97,7 +103,7 @@ class TransformInput:
         """A DuckDB table expression reading this version's files — what the server reads them with too."""
         files = ", ".join(sql_string(file) for file in self._files)
 
-        if not self.is_csv():
+        if not self.is_csv() and not self.is_json():
             return f"read_parquet([{files}], union_by_name = true)"
 
         reader = self._schema["reader"]
@@ -105,6 +111,10 @@ class TransformInput:
 
         for column in self._schema["columns"]:
             columns.append(f"{sql_string(column['name'])}: {sql_string(duckdb_type(column['type']))}")
+
+        # Each document's fields by name; a nested one read as a string is its JSON text.
+        if self.is_json():
+            return f"read_json([{files}], format = 'auto', columns = {{{', '.join(columns)}}})"
 
         options = [
             f"delim = {sql_string(reader['delimiter'])}",

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -153,11 +154,14 @@ def test_runs_the_transform_and_uploads_each_file_it_writes(tmp_path, storage):
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["rows 3", "Ran sales.datasets.orders.clean"]
 
-    uploaded = storage.files["/out/part-0.parquet"]
+    # Named for this run: an append's parts mustn't take an earlier run's names.
+    part = messages[0]["file"]
+    uploaded = storage.files[f"/out/{part}"]
 
+    assert re.fullmatch(r"part-0-[0-9a-f]{32}\.parquet", part)
     assert messages == [
-        {"type": "request", "id": 1, "pattern": "write-url", "output": "out", "file": "part-0.parquet"},
-        {"type": "event", "event": "file-uploaded", "output": "out", "file": "part-0.parquet", "bytes": len(uploaded)},
+        {"type": "request", "id": 1, "pattern": "write-url", "output": "out", "file": part},
+        {"type": "event", "event": "file-uploaded", "output": "out", "file": part, "bytes": len(uploaded)},
     ]
     assert pq.read_table(pa.BufferReader(uploaded)).num_rows == 3
     assert list((tmp_path / "out" / "out").iterdir()) == []
@@ -196,8 +200,11 @@ def test_rolls_an_output_into_several_files(tmp_path, monkeypatch):
     write(pa.table({"id": list(range(5))}).to_reader(max_chunksize=2))
 
     paths = [path for _, path in uploads.parts]
+    run_id = paths[0].name.removeprefix("part-0-").removesuffix(".parquet")
 
-    assert paths == [tmp_path / f"part-{index}.parquet" for index in range(3)]
+    # One run's parts share its id.
+    assert re.fullmatch(r"[0-9a-f]{32}", run_id)
+    assert paths == [tmp_path / f"part-{index}-{run_id}.parquet" for index in range(3)]
     assert [pq.read_table(path).num_rows for path in paths] == [2, 2, 1]
     assert list(tmp_path.glob("*.tmp")) == []
 
@@ -208,15 +215,21 @@ def test_writes_an_empty_output_as_one_file_with_its_columns(tmp_path):
 
     write(pa.table({"id": pa.array([], pa.int64())}).to_reader())
 
-    written = pq.read_table(tmp_path / "part-0.parquet")
+    [(output, path)] = uploads.parts
+    written = pq.read_table(path)
 
-    assert uploads.parts == [("out", tmp_path / "part-0.parquet")]
+    assert output == "out"
+    assert re.fullmatch(r"part-0-[0-9a-f]{32}\.parquet", path.name)
     assert written.num_rows == 0
     assert written.schema.names == ["id"]
 
 
 def test_an_output_is_written_once():
-    output = TransformOutput(rid="ri.catalog.main.dataset.out", writer=lambda reader: reader.read_all())
+    output = TransformOutput(
+        rid="ri.catalog.main.dataset.out",
+        writer=lambda reader: reader.read_all(),
+        file_writer=lambda name, stream, size: None,
+    )
 
     output.write_table(pa.table({"id": [1]}))
 

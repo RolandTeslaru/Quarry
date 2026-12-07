@@ -6,6 +6,7 @@ import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/ident
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 
 import TransactionD = Catalog.Transaction;
+import ViewD        = Catalog.View;
 
 /** The `catalog` schema: datasets as versioned file sets. */
 export namespace CatalogDB {
@@ -43,7 +44,6 @@ export namespace CatalogDB {
             type:        TransactionD.Type,
             status:      TransactionD.Status,
             sequence:    DatasetD.Sequence.nullable(),
-            schema:      Catalog.TabularSchema.Schema.nullable(),
             provenance:  TransactionD.Provenance.Schema,
             incremental: z.union([TransactionD.Incremental.Snapshot, TransactionD.Incremental.Append]).nullable(),
             started_by:  Identity.User.Rid.nullable(),
@@ -60,13 +60,39 @@ export namespace CatalogDB {
             type:        row.type,
             status:      row.status,
             sequence:    row.sequence,
-            schema:      row.schema,
             provenance:  row.provenance,
             incremental: row.incremental,
             startedBy:   row.started_by,
             startedAt:   row.started_at,
             expiresAt:   row.expires_at,
             finishedAt:  row.finished_at,
+        });
+    }
+
+    export namespace View {
+        export const Row = z.object({
+            rid:             ViewD.Rid,
+            dataset_rid:     DatasetD.Rid,
+            branch:          Foundations.Branch,
+            transaction_rid: TransactionD.Rid,
+            sequence:        TransactionD.Sequence,
+            schema:          Catalog.TabularSchema.Schema.nullable(),
+            origin:          ViewD.Origin,
+            set_by:          Identity.User.Rid.nullable(),
+            set_at:          z.date(),
+        });
+        export type Row = z.infer<typeof Row>;
+
+        export const toDomain = (row: Row) => ViewD.Schema.parse({
+            rid:            row.rid,
+            datasetRid:     row.dataset_rid,
+            branch:         row.branch,
+            transactionRid: row.transaction_rid,
+            sequence:       row.sequence,
+            schema:         row.schema,
+            origin:         row.origin,
+            setBy:          row.set_by,
+            setAt:          row.set_at,
         });
     }
 
@@ -99,7 +125,8 @@ export namespace CatalogDB {
     export interface Tables {
         'catalog.dataset':          Table<typeof Dataset.Row, 'type'>;
         'catalog.branch':           Table<typeof Branch.Row, 'last_sequence' | 'created_at'>;
-        'catalog.transaction':      Table<typeof Transaction.Row, 'status' | 'sequence' | 'schema' | 'started_at' | 'expires_at' | 'finished_at'>;
+        'catalog.transaction':      Table<typeof Transaction.Row, 'status' | 'sequence' | 'started_at' | 'expires_at' | 'finished_at'>;
+        'catalog.view':             Table<typeof View.Row, 'set_at'>;
         'catalog.transaction_change': Table<typeof TransactionChange.Row>;
     }
 

@@ -9,14 +9,14 @@ import { number } from '@/utils/format'
 
 interface Props {
     rid:  Dataset.Rid
-    view: Dataset.View
+    version: Catalog.Version
 }
 
 /**
  * The Columns tab: every column with its type, filterable; its NULL share once the dataset's
  * statistics are computed — a read of every file, so on demand — and the rest when expanded.
  */
-export function DatasetColumns({ rid, view }: Props) {
+export function DatasetColumns({ rid, version }: Props) {
     const [filter, setFilter] = useState('')
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
@@ -25,18 +25,18 @@ export function DatasetColumns({ rid, view }: Props) {
         query => [{ ...query.columnStats(rid), enabled: false }],
     )
 
-    if (!view.schema && view.files.length > 0)
+    if (!version.schema && version.files.length > 0)
         return <p className='px-3 py-4 text-sm text-muted-foreground'>Raw files have no columns: a transform reads them and writes a table.</p>
 
-    if (!view.schema)
+    if (!version.schema)
         return <p className='px-3 py-4 text-sm text-muted-foreground'>No schema yet. Upload a file to start.</p>
 
     const stats = statsRequest.data
-    const outdated = stats !== undefined && stats.sequence !== view.sequence
+    const outdated = stats !== undefined && stats.sequence !== version.sequence
     const needle = filter.trim().toLowerCase()
     const columns: Catalog.TabularSchema.Column[] = []
 
-    for (const column of view.schema.columns)
+    for (const column of version.schema.columns)
         if (!needle || column.name.toLowerCase().includes(needle) || column.type.toLowerCase().includes(needle))
             columns.push(column)
 
@@ -59,9 +59,9 @@ export function DatasetColumns({ rid, view }: Props) {
 
             <div className='flex items-center justify-between gap-2 px-3 text-xs text-muted-foreground'>
                 <span>
-                    {columns.length === view.schema.columns.length
+                    {columns.length === version.schema.columns.length
                         ? `${number(columns.length)} columns`
-                        : `${number(columns.length)} of ${number(view.schema.columns.length)} columns`}
+                        : `${number(columns.length)} of ${number(version.schema.columns.length)} columns`}
                     {stats && !outdated && ` · ${number(stats.rowCount)} rows`}
                 </span>
 
@@ -70,7 +70,7 @@ export function DatasetColumns({ rid, view }: Props) {
                     size='xs'
                     icon='calculator'
                     loading={statsRequest.isFetching}
-                    disabled={view.files.length === 0}
+                    disabled={version.files.length === 0}
                     onClick={() => void CatalogSDK.fetch({ ...CatalogSDK.query.columnStats(rid), staleTime: 0 })}
                 >
                     {stats && !outdated ? 'Recompute stats' : 'Compute stats'}

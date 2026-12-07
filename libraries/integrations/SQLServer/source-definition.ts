@@ -29,7 +29,7 @@ export const Definition = defineSource({
     displayName:  'Microsoft SQL Server',
     description:  'Copies tables or query results from a Microsoft SQL Server database.',
     icon:         'sqlserver',
-    capabilities: { explore: true },
+    capabilities: { explore: 'tables' },
     credential:   Credential,
     Config,
     sync: defineSync({

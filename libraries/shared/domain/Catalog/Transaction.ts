@@ -2,7 +2,6 @@ import { z } from "zod"
 import { Storage } from "../Storage"
 import { Foundations } from "../Foundations"
 import { User } from "../Identity/User"
-import { TabularSchema } from "./TabularSchema"
 import { Dataset } from "../Dataset/Dataset"
 
 
@@ -15,6 +14,11 @@ export namespace Transaction {
     export type  Rid = Foundations.Rid<"catalog", "transaction">
     export const Rid = Foundations.Rid.generateSchema("catalog", "transaction")
     export const createRid = () => Foundations.Rid.create("catalog", "transaction")
+
+    // Its place in its branch's commit order: 1, 2, … as transactions commit. Version n of the dataset is the one
+    // transaction n leaves it at; 0 = nothing committed yet.
+    export const Sequence = z.number().int().nonnegative().brand("Transaction.Sequence")
+    export type  Sequence = z.infer<typeof Sequence>
 
     export const Type = z.enum(["snapshot", "append", "update", "delete"])
     export type  Type = z.infer<typeof Type>
@@ -128,9 +132,6 @@ export namespace Transaction {
         rid:        Rid,
         datasetRid: Dataset.Rid,
         branch:     Foundations.Branch,
-        status:     Status,
-        sequence:   Dataset.Sequence.nullable(),         // set when it commits
-        schema:     TabularSchema.Schema.nullable(),      // null: unchanged
         provenance: Provenance.Schema,
         startedBy:  User.Rid.nullable(),
         startedAt:  z.coerce.date(),
@@ -138,12 +139,19 @@ export namespace Transaction {
         finishedAt: z.coerce.date().nullable(),
     })
 
-    export const Schema = z.discriminatedUnion("type", [
-        Base.extend({ type: z.literal("snapshot"), incremental: Incremental.Snapshot.nullable() }),   // null: not an incremental base
-        Base.extend({ type: z.literal("append"),   incremental: Incremental.Append.nullable() }),     // null: no cursor
-        Base.extend({ type: z.literal("update") }),
-        Base.extend({ type: z.literal("delete") }),
+    // A sequence is set when it commits: an open or aborted transaction has none, a committed one always has one.
+    const Uncommitted = Base.extend({ status: z.enum(["open", "aborted"]), sequence: z.null() })
+    const Committed   = Base.extend({ status: z.literal("committed"),       sequence: Sequence })
+
+    // Each type of transaction, on one of the two.
+    const getTypes = <S extends typeof Uncommitted | typeof Committed>(base: S) => z.discriminatedUnion("type", [
+        base.extend({ type: z.literal("snapshot"), incremental: Incremental.Snapshot.nullable() }),   // null: not an incremental base
+        base.extend({ type: z.literal("append"),   incremental: Incremental.Append.nullable() }),     // null: no cursor
+        base.extend({ type: z.literal("update") }),
+        base.extend({ type: z.literal("delete") }),
     ])
+
+    export const Schema = z.union([getTypes(Uncommitted), getTypes(Committed)])
 
 
 

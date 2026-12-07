@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { Callout } from '@quarry/standard-ui/foundations/callout'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Icon } from '@quarry/standard-ui/icons'
 import { Catalog, type Dataset, type Storage } from '@quarry/shared/domain'
@@ -12,24 +13,25 @@ import { fileSize } from '@/utils/format'
 import { TableViewer } from '@quarry/standard-ui/components/TableViewer'
 
 interface Props {
-    rid: Dataset.Rid
+    rid:       Dataset.Rid
+    sequence?: Dataset.Sequence                     // left out: the latest
 }
 
-/** The latest view's first rows, in the shared table viewer — or, for raw files with no schema, the files themselves. */
-export function DatasetPreview({ rid }: Props) {
-    const [, [previewRequest, viewRequest]] = CatalogSDK.useWith(
+/** A version's first rows, in the shared table viewer — or, for raw files with no schema, the files themselves. */
+export function DatasetPreview({ rid, sequence }: Props) {
+    const [, [previewRequest, versionRequest]] = CatalogSDK.useWith(
         () => null,
-        query => [query.preview(rid), query.view(rid)],
+        query => [query.preview(rid, sequence), query.version(rid, sequence)],
     )
 
     const preview = previewRequest.data
-    const view = viewRequest.data?.view
+    const version = versionRequest.data?.version
 
-    if ((previewRequest.isPending && !preview) || (viewRequest.isPending && !view))
+    if ((previewRequest.isPending && !preview) || (versionRequest.isPending && !version))
         return <Spinner className='m-4 size-6' role='status' aria-label='Loading preview' />
 
-    if (view && !view.schema && view.files.length > 0)
-        return <RawFiles rid={rid} files={view.files} />
+    if (version && !version.schema && version.files.length > 0)
+        return <RawFiles rid={rid} files={version.files} />
 
     if (previewRequest.error) {
         return (
@@ -52,7 +54,7 @@ const FORMAT_LABELS: Record<Storage.File.Format, string> = {
     json:    'JSON file',
 }
 
-type RawFile = Dataset.View['files'][number]
+type RawFile = Catalog.Version['files'][number]
 
 interface RawFilesProps {
     rid:   Dataset.Rid
@@ -71,9 +73,15 @@ function RawFiles({ rid, files }: RawFilesProps) {
 
     return (
         <div className='flex flex-col gap-2 p-2'>
-            <p className='px-2 pt-2 text-sm text-muted-foreground'>
-                Raw files, with no schema: a transform reads them with <code className='font-mono text-xs'>files()</code>.
-            </p>
+            <Callout intent='primary' icon='th-derived' title='This dataset has no schema'>
+                <p>
+                    Its files are kept as they came. Apply a schema to read them as a table, or read them in a transform
+                    with <code className='font-mono text-xs'>files()</code>.
+                </p>
+                <Button size='sm' className='mt-2' onClick={() => CatalogSDK.dialogs.dataset.openApplySchema({ datasetRid: rid })}>
+                    Apply schema…
+                </Button>
+            </Callout>
 
             <ListView.Root>
                 <ListView.Header>

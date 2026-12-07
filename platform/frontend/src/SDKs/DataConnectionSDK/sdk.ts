@@ -59,6 +59,13 @@ export class DataConnectionSDKImpl extends BaseSDK<DataConnectionSDK.State> {
             refetchOnWindowFocus: false,
         }),
 
+        /** One level of a folder of a source holding files (S3) — a live read of the source, so not on window focus. */
+        folder: (rid: DataConnection.Source.Rid, prefix: string) => ({
+            queryKey: ['data-connection', 'folder', rid, prefix] as const,
+            queryFn: () => this.actions.source.browse(rid, prefix),
+            refetchOnWindowFocus: false,
+        }),
+
         syncs: (sourceRid: DataConnection.Source.Rid) => ({
             queryKey: ['data-connection', 'syncs', sourceRid] as const,
             queryFn: () => this.actions.sync.list(sourceRid),

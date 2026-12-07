@@ -33,7 +33,7 @@ export abstract class BaseSDK<T_State> {
      * Puts a response already in hand (an open's) into one of this SDK's queries,
      * chosen like useWith's — so the component's useWith renders without fetching.
      *
-     *   this.sdk.seedQuery(query => query.view(rid), { view })
+     *   this.sdk.seedQuery(query => query.version(rid), { version })
      */
     public seedQuery = <Result>(select: (query: this['query']) => BaseSDK.Query<Result>, data: Result): void => {
         QuerySDK.client.setQueryData(select(this.query).queryKey, data)

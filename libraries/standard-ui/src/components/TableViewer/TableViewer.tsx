@@ -4,6 +4,16 @@ import tableStyles from '@blueprintjs/table/lib/css/table.css?inline'
 
 const NUMERIC_TYPES = ['integer', 'long', 'double']
 
+// Blueprint's dark table sits a layer above the content it's in (dark gray 3, headers 4). Ours: the rows on the app's
+// content ground, the headers one step up, as a panel. Important beats Blueprint's unlayered CSS.
+const DARK_LAYERS = [
+    '[.dark_&_.bp6-table-quadrant]:bg-(--surface-content)!',
+    '[.dark_&_.bp6-table-body-virtual-client]:bg-(--surface-content)!',
+    '[.dark_&_.bp6-table-column-headers]:bg-(--surface-panel)!',
+    '[.dark_&_.bp6-table-row-headers]:bg-(--surface-panel)!',
+    '[.dark_&_.bp6-table-menu]:bg-(--surface-panel)!',
+].join(' ')
+
 /** A column as datasets type them — `string`, `long`, `decimal(10,2)`… */
 export interface TableViewerColumn {
     readonly name: string
@@ -31,7 +41,7 @@ export function TableViewer({ columns, rows }: Props) {
                 defaultColumnWidth={180}
                 enableFocusedCell
                 cellRendererDependencies={[rows]}
-                className='h-full'
+                className={`h-full ${DARK_LAYERS}`}
             >
                 {columns.map((column, columnIndex) => (
                     <Column

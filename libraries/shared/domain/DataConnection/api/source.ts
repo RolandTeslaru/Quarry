@@ -61,6 +61,15 @@ export namespace Source {
         export type  Response = z.infer<typeof Response>
     }
 
+    /** One level of a folder, read live from the source (`?prefix=exports/`, the root by default). Needs read on the source. */
+    export namespace Browse {
+        export const Query = z.object({ prefix: z.string().default("") })
+        export type  Query = z.input<typeof Query>
+
+        export const Response = SourceD.Folder
+        export type  Response = z.infer<typeof Response>
+    }
+
     /** A table's first rows, read live from the source (`?limit=`, 100 by default). Needs read on the source and its credential. */
     export namespace PreviewTable {
         export const Query = z.object({ limit: z.coerce.number().int().min(1).max(1000).default(100) })
@@ -103,6 +112,11 @@ export namespace Source {
     export async function previewTable(api: AxiosInstance, rid: SourceD.Rid, table: SourceD.Table, query: PreviewTable.Query = {}): Promise<PreviewTable.Response> {
         const { data } = await api.get(`/api/data-connection/sources/${rid}/tables/${encodeURIComponent(table.schema)}/${encodeURIComponent(table.name)}/preview`, { params: query })
         return PreviewTable.Response.parse(data)
+    }
+
+    export async function browse(api: AxiosInstance, rid: SourceD.Rid, query: Browse.Query = {}): Promise<Browse.Response> {
+        const { data } = await api.get(`/api/data-connection/sources/${rid}/files`, { params: query })
+        return Browse.Response.parse(data)
     }
 
     export async function explore(api: AxiosInstance, rid: SourceD.Rid): Promise<Explore.Response> {

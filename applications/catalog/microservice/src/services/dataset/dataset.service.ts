@@ -15,8 +15,9 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
 import { DatasetRepository } from './dataset.repository';
 import { DuckDb } from '../../storage/duckdb';
-import { assertSameFormat, getColumnList, getReason } from '../../storage/files';
+import { getColumnList, getReason } from '../../storage/files';
 import { TransactionService } from '../transaction/transaction.service';
+import { ViewService } from '../view/view.service';
 
 import TabularSchema = Catalog.TabularSchema;
 import DatasetAPI    = Catalog.API.Dataset;
@@ -34,10 +35,11 @@ export interface DatasetSample {
 }
 
 
-// Datasets: creating and finding them, and reading their files. Every write, an upload included, is
-// TransactionService's. The reads are gated, since they hand out contents:
+// Datasets: creating and finding them, and reading their versions: their files (TransactionService's) read with the
+// acting view (ViewService's). Every write, an upload included, is CatalogService's. The reads are gated, since
+// they hand out contents:
 //
-//   view, preview, previewWithSchema, previewFile   the files, or rows read from them, for the UI
+//   version, preview, previewFile   the files, or rows read from them, for the UI
 //   sample                                           a Parquet sample the caller streams
 //   getColumnStats                                   nulls and distinct counts per column
 //   getSignedReadUrls                                one version's files, for a job's runtime
@@ -49,6 +51,7 @@ export class DatasetService {
         public readonly audit:         AuditService,
         private readonly repository:   DatasetRepository,
         private readonly transactions: TransactionService,
+        private readonly views:        ViewService,
         private readonly lake:         Lake,
         private readonly duckdb:       DuckDb,
         private readonly library:      LibraryService,
@@ -151,17 +154,17 @@ export class DatasetService {
         principal:   Principal,
         datasetRids: Dataset.Rid[],
     ): Promise<Record<Dataset.Rid, TabularSchema | null>> {
-        return this.transactions.getSchemas(principal, datasetRids);
+        return this.views.getSchemas(principal, datasetRids);
     }
 
 
 
     // Gated, not left to RLS: a discoverer can read the branch but not the transactions, so RLS alone would answer
-    // with a silently empty view, and the view hands out storage keys.
+    // with a silently empty version, and the version hands out storage keys.
     @Audit('read', (sequence?: Dataset.Sequence) => ({ op: 'view', sequence: sequence ?? null }))
     @SecurityGate('read')
-    public async view(principal: Principal, rid: Dataset.Rid, sequence?: Dataset.Sequence): Promise<Dataset.View> {
-        return this.transactions.resolveView(principal, rid, BRANCH, sequence);
+    public async getVersion(principal: Principal, rid: Dataset.Rid, sequence?: Dataset.Sequence): Promise<Catalog.Version> {
+        return this.resolveVersion(principal, rid, sequence);
     }
 
 
@@ -175,8 +178,38 @@ export class DatasetService {
 
 
 
+    // Gated like version: a discoverer can read the branch but not its transactions.
+    @SecurityGate('read')
+    public async getHistory(
+        principal: Principal,
+        rid:       Dataset.Rid,
+        offset:    number,
+        limit:     number,
+    ): Promise<DatasetAPI.GetHistory.Response> {
+
+        const rows         = await this.transactions.getHistory(principal, rid, BRANCH, offset, limit);
+        const transactions = rows.slice(0, limit);
+        const hasMore      = rows.length > limit;
+
+        const sequences = transactions
+            .map(({ transaction }) => transaction.sequence)
+            .filter((sequence) => sequence !== null);
+
+        const views = sequences.length > 0
+            ? await this.views.listBetween(principal, rid, sequences.at(-1)!, sequences[0]!)
+            : [];
+
+        return {
+            transactions,
+            views,
+            nextOffset: hasMore ? offset + transactions.length : null,
+        };
+    }
+
+
+
     // An app opening the dataset's page: the dataset, read with the audit `open` recorded (one transaction), then its
-    // latest view. Gated like view: it hands out storage keys.
+    // latest version. Gated like version: it hands out storage keys.
     @RequireUserPrincipal('Only users open pages')
     @SecurityGate('read')
     public async open(
@@ -190,33 +223,33 @@ export class DatasetService {
         if (!dataset)
             throw new NotFoundException('Not found');
 
-        const view = await this.transactions.resolveView(principal, rid, BRANCH);
+        const version = await this.resolveVersion(principal, rid);
 
-        return { dataset, view };
+        return { dataset, version };
     }
 
 
 
     // ── Reading files ────────────────────────────────────────────────────────────────────────────────────────────
 
-    // A random sample of the latest view, as a Parquet file in the temp directory: the caller streams and deletes it.
+    // A random sample of the latest version, as a Parquet file in the temp directory: the caller streams and deletes it.
     @Audit('read', (rows: number) => ({ op: 'sample', rows }))
     @SecurityGate('read')
     public async sample(principal: Principal, datasetRid: Dataset.Rid, rows: number): Promise<DatasetSample> {
 
-        const view = await this.transactions.resolveView(principal, datasetRid, BRANCH);
+        const version = await this.resolveVersion(principal, datasetRid);
 
-        if (view.files.length === 0)
+        if (version.files.length === 0)
             throw new ConflictException('The dataset has no committed data yet');
 
-        if (!view.schema)
+        if (!version.schema)
             throw new ConflictException(
                 'The dataset holds raw files, with no schema to sample by: a transform reads them with files()',
             );
 
-        const urls    = this.getFileUrls(view);
-        const table   = scan(view.schema, urls);
-        const columns = getColumnList(view.schema);
+        const urls    = this.getFileUrls(version);
+        const table   = scan(version.schema, urls);
+        const columns = getColumnList(version.schema);
         const file    = path.join(os.tmpdir(), `quarry-sample-${randomUUID()}.parquet`);
 
         const sampled = `SELECT ${columns} FROM ${table} USING SAMPLE reservoir(${rows} ROWS)`;
@@ -226,7 +259,7 @@ export class DatasetService {
 
         return {
             file,
-            sequence: view.sequence,
+            sequence: version.sequence,
         };
     }
 
@@ -241,11 +274,11 @@ export class DatasetService {
         sequence:   Dataset.Sequence,
     ): Promise<SignedUrl.Read> {
 
-        const view = await this.transactions.resolveView(principal, datasetRid, BRANCH, sequence);
+        const version = await this.resolveVersion(principal, datasetRid, sequence);
 
         const files: SignedUrl.Read.File[] = [];
 
-        for (const file of view.files) {
+        for (const file of version.files) {
             files.push({
                 url:   await this.lake.presignGet(file.key),
                 bytes: file.bytes,
@@ -253,83 +286,43 @@ export class DatasetService {
         }
 
         return {
-            sequence: view.sequence,
-            schema:   view.schema,
+            sequence: version.sequence,
+            schema:   version.schema,
             files,
         };
     }
 
 
 
-    // RLS alone would answer a discoverer with an empty view.
-    @Audit('read', (limit: number) => ({ op: 'preview', limit }))
+    // RLS alone would answer a discoverer with an empty version.
+    @Audit('read', (limit: number, sequence?: Dataset.Sequence) => ({ op: 'preview', limit, sequence: sequence ?? null }))
     @SecurityGate('read')
     public async preview(
         principal:  Principal,
         datasetRid: Dataset.Rid,
         limit:      number,
+        sequence?:  Dataset.Sequence,
     ): Promise<DatasetAPI.Preview.Response> {
 
-        const view = await this.transactions.resolveView(principal, datasetRid, BRANCH);
+        const version = await this.resolveVersion(principal, datasetRid, sequence);
 
-        if (!view.schema || view.files.length === 0) {
+        if (!version.schema || version.files.length === 0) {
             return {
-                schema: view.schema,
+                schema: version.schema,
                 rows:   [],
             };
         }
 
-        const urls    = this.getFileUrls(view);
-        const table   = scan(view.schema, urls);
-        const columns = getColumnList(view.schema);
+        const urls    = this.getFileUrls(version);
+        const table   = scan(version.schema, urls);
+        const columns = getColumnList(version.schema);
 
-        const rows = await this.readRows(`SELECT ${columns} FROM ${table} LIMIT ${limit}`);
+        const rows = await this.duckdb.readRows(`SELECT ${columns} FROM ${table} LIMIT ${limit}`);
 
         return {
-            schema: view.schema,
+            schema: version.schema,
             rows,
         };
-    }
-
-
-
-    // Read with a draft schema, nothing committed. Files that don't read this way are a 400 naming why, as in
-    // setSchema.
-    @Audit('read', (_schema: TabularSchema, limit: number) => ({ op: 'preview', limit }))
-    @SecurityGate('read')
-    public async previewWithSchema(
-        principal:  Principal,
-        datasetRid: Dataset.Rid,
-        schema:     TabularSchema,
-        limit:      number,
-    ): Promise<DatasetAPI.PreviewWithSchema.Response> {
-
-        const view = await this.transactions.resolveView(principal, datasetRid, BRANCH);
-
-        if (view.files.length === 0) {
-            return {
-                schema,
-                rows: [],
-            };
-        }
-
-        assertSameFormat(view, schema);
-
-        const urls    = this.getFileUrls(view);
-        const table   = scan(schema, urls);
-        const columns = getColumnList(schema);
-
-        try {
-            const rows = await this.readRows(`SELECT ${columns} FROM ${table} LIMIT ${limit}`);
-
-            return {
-                schema,
-                rows,
-            };
-        }
-        catch (error) {
-            throw new BadRequestException(`The files don't read with this schema: ${getReason(error)}`);
-        }
     }
 
 
@@ -345,8 +338,8 @@ export class DatasetService {
         limit:      number,
     ): Promise<DatasetAPI.PreviewFile.Response> {
 
-        const view  = await this.transactions.resolveView(principal, datasetRid, BRANCH);
-        const files = Object.fromEntries(view.files.map(file => [file.logicalPath, file]));
+        const version = await this.resolveVersion(principal, datasetRid);
+        const files   = Object.fromEntries(version.files.map(file => [file.logicalPath, file]));
         const file  = files[path];
 
         if (!file)
@@ -357,7 +350,7 @@ export class DatasetService {
         if (file.format === 'json') {
             const max   = DatasetAPI.PreviewFile.MAX_TEXT_CHARS;
             const query = `SELECT substr(content, 1, ${max}), length(content) > ${max} FROM read_text(${url})`;
-            const [row] = await this.readRows(query);
+            const [row] = await this.duckdb.readRows(query);
 
             return {
                 format:    'json',
@@ -384,23 +377,23 @@ export class DatasetService {
         datasetRid: Dataset.Rid,
     ): Promise<DatasetAPI.GetColumnStats.Response> {
 
-        const view = await this.transactions.resolveView(principal, datasetRid, BRANCH);
+        const version = await this.resolveVersion(principal, datasetRid);
 
-        if (!view.schema || view.files.length === 0) {
+        if (!version.schema || version.files.length === 0) {
             return {
-                sequence: view.sequence,
+                sequence: version.sequence,
                 rowCount: 0,
                 columns:  {},
             };
         }
 
-        const measures = view.schema.columns.flatMap(column => [
+        const measures = version.schema.columns.flatMap(column => [
             `count(${identifier(column.name)})`,
             `approx_count_distinct(${identifier(column.name)})`,
         ]);
 
-        const urls  = this.getFileUrls(view);
-        const table = scan(view.schema, urls);
+        const urls  = this.getFileUrls(version);
+        const table = scan(version.schema, urls);
         const query = `SELECT count(*), ${measures.join(', ')} FROM ${table}`;
 
         const values = await this.duckdb.with(async (connection) => {
@@ -412,7 +405,7 @@ export class DatasetService {
         const rowCount = Number(values[0]);
 
         // After the row count, each column's two measures in schema order.
-        const columns = Object.fromEntries(view.schema.columns.map((column, index) => [
+        const columns = Object.fromEntries(version.schema.columns.map((column, index) => [
             column.name,
             {
                 nullCount:     rowCount - Number(values[1 + index * 2]),
@@ -421,7 +414,7 @@ export class DatasetService {
         ]));
 
         return {
-            sequence: view.sequence,
+            sequence: version.sequence,
             rowCount,
             columns,
         };
@@ -430,16 +423,6 @@ export class DatasetService {
 
 
     // ── Helpers ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-    private readRows(query: string) {
-        return this.duckdb.with(async (connection) => {
-            const result = await connection.runAndReadAll(query);
-
-            return result.getRowsJson();
-        });
-    }
-
-
 
     // Rows with the columns they came with, typed as datasets type them.
     private readTable(query: string) {
@@ -462,8 +445,24 @@ export class DatasetService {
 
 
 
-    private getFileUrls(view: Dataset.View): string[] {
-        return view.files.map((file) => this.lake.url(file.key));
+    // A version: its files, replayed from its transactions, read with the acting view at it. getVersion's, ungated,
+    // for the reads here that are gated themselves.
+    private async resolveVersion(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        sequence?:  Dataset.Sequence,
+    ): Promise<Catalog.Version> {
+
+        const files  = await this.transactions.getVersionFiles(principal, datasetRid, BRANCH, sequence);
+        const schema = await this.views.getSchema(principal, datasetRid, BRANCH, files.sequence);
+
+        return { ...files, schema };
+    }
+
+
+
+    private getFileUrls(version: Pick<Catalog.Version, 'files'>): string[] {
+        return version.files.map((file) => this.lake.url(file.key));
     }
 
 

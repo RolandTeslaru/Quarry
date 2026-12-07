@@ -45,7 +45,7 @@ export namespace Source {
      */
     export namespace Definition {
         export const Capabilities = z.object({
-            explore: z.boolean(),                   // can list its tables
+            explore: z.enum(["tables", "files"]).nullable(),   // what Explore lists: its tables, its folders' files, or none
         })
         export type Capabilities = z.infer<typeof Capabilities>
 
@@ -70,6 +70,26 @@ export namespace Source {
         name:   z.string(),
     })
     export type Table = z.infer<typeof Table>
+
+    /** A file a source holds, as found by browsing it: its key (exports/orders/orders-2026-10.csv), size and date. */
+    export const File = z.object({
+        key:          z.string(),
+        bytes:        z.number().int().nonnegative(),
+        lastModified: z.iso.datetime(),
+    })
+    export type File = z.infer<typeof File>
+
+    /**
+     * One level of a folder a source holds, as found by browsing it: its subfolders, as their full prefixes
+     * (exports/orders/), and its files. Truncated: it has more than one listing shows.
+     */
+    export const Folder = z.object({
+        prefix:    z.string(),                     // "" for the root
+        folders:   z.string().array(),
+        files:     File.array(),
+        truncated: z.boolean(),
+    })
+    export type Folder = z.infer<typeof Folder>
 
     /** A table's first rows, read live from the source: its columns (as dataset types) and rows, one array per row in column order. */
     export const TablePreview = z.object({

@@ -32,16 +32,6 @@ export function requireFormat(file: IncomingFile): string {
 }
 
 
-export function assertSameFormat(view: Dataset.View, schema: TabularSchema): void {
-
-    if (view.files.some((file) => file.format !== schema.reader.format)) {
-        const message = `The dataset's files are ${view.files[0]!.format}; the schema's reader must be too`;
-
-        throw new BadRequestException(message);
-    }
-}
-
-
 export function getColumnList(schema: TabularSchema): string {
     return schema.columns.map((column) => identifier(column.name)).join(', ');
 }

@@ -191,7 +191,7 @@ export class PipelineService {
 
         // Forge builds only from inputs with data, and the merge reads the edits from its first run: an empty first version.
         if (edits.lastSequence === 0)
-            await this.catalog.transactions
+            await this.catalog
                 .begin(Holocron.ACCOUNT, edits.rid, 'append', { type: 'user-api' })
                 .commit();
 

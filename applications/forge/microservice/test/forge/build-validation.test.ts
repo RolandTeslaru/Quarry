@@ -204,7 +204,7 @@ describe('initializing a build', () => {
 
             await expect(harness.transactions.openMany(user, upload)).rejects.toMatchObject({ status: 409 });
 
-            await harness.transactions.commitMany(principal, { [datasets.out]: output.rid });
+            await harness.catalog.commitMany(principal, { [datasets.out]: output.rid });
             await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
 
             await expect(harness.transactions.openMany(user, upload)).resolves.toMatchObject([{ datasetRid: datasets.out, status: 'open' }]);

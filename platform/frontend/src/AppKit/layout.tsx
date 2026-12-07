@@ -186,7 +186,7 @@ function ContentToolbar({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
             data-slot='app-content-toolbar'
-            className={cn('surface-panel sticky top-0 z-10 flex h-10 shrink-0 items-center gap-2 border-b px-4', className)}
+            className={cn('sticky top-0 z-10 flex h-10 shrink-0 items-center gap-2 border-b px-4', className)}
             {...props}
         />
     )

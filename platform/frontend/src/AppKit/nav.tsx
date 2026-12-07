@@ -43,15 +43,17 @@ interface IconProps {
 
 /**
  * The app's square at the start of the nav — the same width as the left nav
- * below it. The square is the glyph's tile, filled with the app's accent tint.
+ * below it. The square is the glyph's tile, its tint watered down: a whole
+ * square of it reads stronger than the small tiles elsewhere.
  */
 function Icon({ glyph }: IconProps) {
     return (
         <div
             data-slot='app-nav-icon'
-            className={cn('grid w-(--app-nav-height) shrink-0 place-items-center self-stretch border-r border-border', glyph.tile)}
+            className='relative grid w-(--app-nav-height) shrink-0 place-items-center self-stretch border-r border-border'
         >
-            <Glyph glyph={glyph} size={28} bare />
+            <div className={cn('absolute inset-0 opacity-50', glyph.tile)} />
+            <Glyph glyph={glyph} size={32} bare className='relative' />
         </div>
     )
 }

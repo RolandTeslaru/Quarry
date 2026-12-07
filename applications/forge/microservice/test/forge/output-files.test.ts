@@ -85,7 +85,7 @@ describe('output files', () => {
         await harness.transactions.registerFile(principal, datasets.out, transactionRid, 'part-0.parquet', 100);
         await harness.transactions.registerFile(principal, datasets.out, transactionRid, 'part-1.parquet', 100);
 
-        await harness.transactions.commitMany(principal, { [datasets.out]: transactionRid });
+        await harness.catalog.commitMany(principal, { [datasets.out]: transactionRid });
         await harness.forge.finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null });
 
         const view = await harness.view(admin, datasets.out);

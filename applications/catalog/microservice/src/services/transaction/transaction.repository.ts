@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
-import { Catalog, Dataset, Foundations } from '@quarry/shared/domain';
+import { Catalog, Dataset, Foundations, Storage } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
 import { liveResources } from '@quarry/platform-kernel/db/liveness';
@@ -8,22 +8,26 @@ import { json } from '@quarry/platform-kernel/db/table';
 import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { CatalogDB } from '../../catalog.db';
 
-import DurableEvent  = Catalog.DurableEvent;
-import TabularSchema = Catalog.TabularSchema;
-import Transaction   = Catalog.Transaction;
+import DurableEvent = Catalog.DurableEvent;
+import History      = Catalog.API.Dataset.GetHistory;
+import Transaction  = Catalog.Transaction;
 
 const LEASE_FROM_NOW = sql<Date>`now() + make_interval(secs => ${Transaction.LEASE_MS / 1000})`;
 
-// One transaction to commit: its schema (left out: the one staged on it, registerFile's) and, for an incremental
-// writer, how far it got (left out: none recorded).
+// One transaction to commit, and, for an incremental writer, how far it got (left out: none recorded).
 export interface Committing {
     readonly rid:        Transaction.Rid;
     readonly datasetRid: Dataset.Rid;
-    readonly schema?:    TabularSchema | null;
     readonly cursor?:    string | null;
 }
 
-// The dataset write protocol (open → register → commit / abort) and view resolution.
+// An open transaction about to commit, with the files it adds: what the dataset's new views come from.
+export interface CommittingTransaction {
+    readonly transaction: Transaction;
+    readonly files:       Storage.File[];
+}
+
+// The dataset write protocol (open → register → commit / abort) and version resolution.
 @Injectable()
 export class TransactionRepository extends Repository(CatalogDB.database) {
 
@@ -119,39 +123,25 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
 
 
 
-    @Transactional()
-    public async registerChanges(
-        principal:      Principal,
-        datasetRid:     Dataset.Rid,
-        rid:            Transaction.Rid,
-        changes:        Transaction.FileChange[],
-    ): Promise<void> {
-        await this.requireOpen(datasetRid, rid);
-
-        if (changes.length === 0)
-            return;
-
-        await this.trx
-            .insertInto('catalog.transaction_change')
-            .values(changes.map((change) => CatalogDB.TransactionChange.fromDomain(rid, change)))
-            .execute();
-    }
-
-
-
-    // Adds one file to an open transaction — a job's output. Its files are all one format, since a version is read
-    // one way. Tabular ones also share one schema: the first file's is staged on the transaction (committed with it
-    // by `commitMany`); a later file must have the same columns. Raw files have none. The transaction's row lock
-    // serialises files registered at once.
+    // Adds one stored file to an open transaction, at a logical path. An append only adds: a name the dataset already has is
+    // refused, as Foundry refuses it. Its files are all one format, since a version is read one way. The
+    // transaction's row lock serialises files registered at once.
     @Transactional()
     public async registerFile(
         principal:  Principal,
         datasetRid: Dataset.Rid,
-        rid:        Transaction.Rid,
-        file:       Extract<Transaction.FileChange, { op: 'add' }>,
-        schema:     TabularSchema | null,
+        rid:         Transaction.Rid,
+        logicalPath: string,
+        file:        Storage.File,
     ): Promise<void> {
         const transaction = await this.requireOpen(datasetRid, rid);
+
+        if (transaction.type === 'append') {
+            const { files } = await this.getVersionFiles(principal, datasetRid, transaction.branch);
+
+            if (files.some((existing) => existing.logicalPath === logicalPath))
+                throw new ConflictException(`The dataset already has a file named ${logicalPath}: write it as a snapshot to replace its files`);
+        }
 
         const other = await this.trx
             .selectFrom('catalog.transaction_change')
@@ -162,29 +152,14 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             .executeTakeFirst();
 
         if (other && other.format !== file.format) {
-            const message = `${file.logicalPath} is ${file.format}; the output's other files are ${other.format}`;
-
-            throw new BadRequestException(message);
-        }
-
-        const staged = transaction.schema?.columns;
-
-        if (schema && !staged) {
-            await this.trx
-                .updateTable('catalog.transaction')
-                .set({ schema: json(schema) })
-                .where('rid', '=', rid)
-                .execute();
-        }
-        else if (schema && JSON.stringify(staged) !== JSON.stringify(schema.columns)) {
-            const message = `${file.logicalPath} doesn't have the same columns as the output's other files`;
+            const message = `${logicalPath} is ${file.format}; the output's other files are ${other.format}`;
 
             throw new BadRequestException(message);
         }
 
         await this.trx
             .insertInto('catalog.transaction_change')
-            .values(CatalogDB.TransactionChange.fromDomain(rid, file))
+            .values(CatalogDB.TransactionChange.fromDomain(rid, { op: 'add', logicalPath, ...file }))
             .execute();
     }
 
@@ -227,8 +202,8 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
     //
     //   1. each one still open and not lapsed, locked
     //   2. its branch's next sequence (the row lock serialises commits on a branch)
-    //   3. committed with that sequence, its schema and, where it applies, its cursor: on a snapshot that starts a
-    //      base, or on an append
+    //   3. committed with that sequence and, where it applies, its cursor: on a snapshot that starts a base, or on an
+    //      append
     //
     // Then `catalog:dataset:updated` for each, published in this transaction. One refused: why, as requireOpen says
     // it, and nothing committed.
@@ -239,11 +214,9 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             return [];
 
         // Each transaction as a row of the statement's input.
-        const committing = transactions.map(({ rid, datasetRid, schema, cursor }) => ({
+        const committing = transactions.map(({ rid, datasetRid, cursor }) => ({
             rid,
             dataset_rid:  datasetRid,
-            keeps_staged: schema === undefined,
-            schema:       schema ?? null,
             gives_cursor: cursor !== undefined,
             cursor:       cursor ?? null,
         }));
@@ -252,8 +225,7 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             with committing as (
                 select *
                   from jsonb_to_recordset(${JSON.stringify(committing)}::jsonb)
-                    as c(rid text, dataset_rid text, keeps_staged boolean, schema jsonb,
-                         gives_cursor boolean, cursor text)
+                    as c(rid text, dataset_rid text, gives_cursor boolean, cursor text)
             ),
             open as (
                 select t.rid, t.dataset_rid, t.branch
@@ -273,7 +245,6 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             update catalog.transaction t
                set status      = 'committed',
                    sequence    = bumped.last_sequence,
-                   schema      = case when c.keeps_staged then t.schema else c.schema end,
                    incremental = case
                        when c.gives_cursor and (t.incremental is not null or t.type = 'append')
                        then coalesce(t.incremental, '{}'::jsonb) || jsonb_build_object('cursor', c.cursor)
@@ -431,74 +402,90 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
 
 
 
-    // Each dataset's schema on the branch, as resolveView reads it — the newest one since the latest snapshot,
-    // since a snapshot resets it — in two queries. Null with nothing committed, for raw files, for a trashed
-    // dataset, or where RLS hides the transactions: what reads it treats them all as no columns.
+    // A page of the branch's open and committed transactions, newest first (open ones on top), each with the files it
+    // added, in one query. One more than asked, to tell whether another page follows.
     @Transactional()
-    public async getSchemas(
-        principal:   Principal,
-        datasetRids: Dataset.Rid[],
-        branch:      Foundations.Branch,
-    ): Promise<Record<Dataset.Rid, TabularSchema | null>> {
-        const schemas: Record<Dataset.Rid, TabularSchema | null> = {};
+    public async getHistory(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        branch:     Foundations.Branch,
+        offset:     number,
+        limit:      number,
+    ): Promise<History.Entry[]> {
 
-        for (const datasetRid of datasetRids)
-            schemas[datasetRid] = null;
-
-        const live = [...await liveResources(this.trx, datasetRids)] as Dataset.Rid[];
-
-        if (live.length === 0)
-            return schemas;
-
-        const committed = this.trx
-            .selectFrom('catalog.transaction')
-            .where('dataset_rid', 'in', live)
-            .where('branch', '=', branch)
-            .where('status', '=', 'committed');
-
-        const snapshots = await committed
-            .select(['dataset_rid', (eb) => eb.fn.max('sequence').as('sequence')])
-            .where('type', '=', 'snapshot')
-            .groupBy('dataset_rid')
+        const rows = await this.trx
+            .selectFrom('catalog.transaction as t')
+            .leftJoin('catalog.transaction_change as c', (join) => join
+                .onRef('c.transaction_rid', '=', 't.rid')
+                .on('c.op', '=', 'add'))
+            .selectAll('t')
+            .select((eb) => [
+                eb.fn.count<string>('c.logical_path').as('added_files'),
+                eb.fn.coalesce(eb.fn.sum<string>('c.bytes'), sql<string>`0`).as('added_bytes'),
+            ])
+            .where('t.dataset_rid', '=', datasetRid)
+            .where('t.branch', '=', branch)
+            .where('t.status', '!=', 'aborted')
+            .groupBy('t.rid')
+            .orderBy(sql`t.sequence desc nulls first`)
+            .orderBy('t.started_at', 'desc')
+            .offset(offset)
+            .limit(limit + 1)
             .execute();
 
-        const newest = await committed
-            .distinctOn('dataset_rid')
-            .select(['dataset_rid', 'sequence', 'schema'])
-            .where('schema', 'is not', null)
-            .orderBy('dataset_rid')
-            .orderBy('sequence', 'desc')
-            .execute();
-
-        const latestSnapshot = Object.fromEntries(snapshots.map((snapshot) => [
-            snapshot.dataset_rid,
-            snapshot.sequence,
-        ]));
-
-        // The newest schema counts only if no snapshot came after it. Committed rows always have a sequence.
-        for (const row of newest) {
-            const since = latestSnapshot[row.dataset_rid] ?? 0;
-
-            if (row.sequence! >= since)
-                schemas[row.dataset_rid] = row.schema;
-        }
-
-        return schemas;
+        return rows.map(({ added_files, added_bytes, ...row }) => ({
+            transaction: CatalogDB.Transaction.toDomain(row),
+            addedFiles:  Number(added_files),
+            addedBytes:  Number(added_bytes),
+        }));
     }
 
 
 
-    // Its schema left out: the one staged on it.
-    public async commit(
-        principal:  Principal,
-        datasetRid: Dataset.Rid,
-        rid:        Transaction.Rid,
-        schema?:    TabularSchema | null,
-    ): Promise<Transaction> {
+    public async commit(principal: Principal, datasetRid: Dataset.Rid, rid: Transaction.Rid): Promise<Transaction> {
 
-        const [committed] = await this.commitMany(principal, [{ rid, datasetRid, schema }]);
+        const [committed] = await this.commitMany(principal, [{ rid, datasetRid }]);
 
         return committed;
+    }
+
+
+
+    // These open transactions, each with the files it adds, in two queries: what the dataset's new views come from,
+    // before they commit.
+    @Transactional()
+    public async getCommittingMany(
+        principal:    Principal,
+        transactions: { rid: Transaction.Rid; datasetRid: Dataset.Rid }[],
+    ): Promise<CommittingTransaction[]> {
+
+        if (transactions.length === 0)
+            return [];
+
+        const rows = await this.trx
+            .selectFrom('catalog.transaction')
+            .selectAll()
+            .where((eb) => eb.or(transactions.map((transaction) => eb.and([
+                eb('rid', '=', transaction.rid),
+                eb('dataset_rid', '=', transaction.datasetRid),
+            ]))))
+            .where('status', '=', 'open')
+            .execute();
+
+        const changes = await this.trx
+            .selectFrom('catalog.transaction_change')
+            .selectAll()
+            .where('transaction_rid', 'in', rows.map((row) => row.rid))
+            .where('op', '=', 'add')
+            .orderBy('logical_path')
+            .execute();
+
+        return rows.map((row) => ({
+            transaction: CatalogDB.Transaction.toDomain(row),
+            files:       changes
+                .filter((change) => change.transaction_rid === row.rid)
+                .map((change) => CatalogDB.TransactionChange.toFile(change)),
+        }));
     }
 
 
@@ -534,16 +521,15 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
 
 
 
-    // The file set at `sequence` (default: the branch's head): the latest
-    // committed snapshot at or before it, then every later committed
-    // transaction in order, applied by logical path.
+    // A version's files, at `sequence` (default: the branch's head): the latest committed snapshot at or before it,
+    // then every later committed transaction in order, applied by logical path. Its schema is its views'.
     @Transactional()
-    public async resolveView(
+    public async getVersionFiles(
         principal:  Principal,
         datasetRid: Dataset.Rid,
         branch:     Foundations.Branch,
         sequence?:  Dataset.Sequence,
-    ): Promise<Dataset.View> {
+    ): Promise<Omit<Catalog.Version, 'schema'>> {
         let head = sequence;
 
         // Default: the branch's head.
@@ -562,7 +548,6 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             return {
                 branch,
                 sequence: head,
-                schema:   null,
                 files:    [],
                 rowCount: 0,
             };
@@ -594,30 +579,21 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
             .orderBy('t.sequence')
             .execute();
 
-        const view = new Map<string, Dataset.View.File>();
+        const byPath = new Map<string, Catalog.Version.File>();
 
         for (const change of changes) {
             if (change.op === 'remove') {
-                view.delete(change.logical_path);
+                byPath.delete(change.logical_path);
                 continue;
             }
 
-            view.set(change.logical_path, {
+            byPath.set(change.logical_path, {
                 ...CatalogDB.TransactionChange.toFile(change),
                 logicalPath: change.logical_path,
             });
         }
 
-        // A snapshot resets the schema: the newest one since it — none for raw files a snapshot brought.
-        const latestSchema = await committed
-            .select('schema')
-            .where('schema', 'is not', null)
-            .where('sequence', '>=', from)
-            .orderBy('sequence', 'desc')
-            .limit(1)
-            .executeTakeFirst();
-
-        const list = [...view.values()];
+        const list = [...byPath.values()];
         // Known only if every file is a Parquet file that reported its rows.
         let rowCount: number | null = 0;
 
@@ -633,7 +609,6 @@ export class TransactionRepository extends Repository(CatalogDB.database) {
         return {
             branch,
             sequence: head,
-            schema:   latestSchema?.schema ?? null,
             files:    list,
             rowCount,
         };
