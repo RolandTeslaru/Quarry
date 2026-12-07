@@ -3,6 +3,7 @@ import type { Library } from '@quarry/shared/domain'
 import type { App } from '@/AppKit'
 import { architectureApp } from '@/apps/architecture/definition'
 import { codeWorkspacesApp } from '@/apps/code-workspaces/definition'
+import { constellationApp } from '@/apps/constellation/definition'
 import { dataConnectionApp } from '@/apps/data-connection/definition'
 import { datasetsApp } from '@/apps/datasets/definition'
 import { directoryApp } from '@/apps/directory/definition'
@@ -12,6 +13,7 @@ import { layoutDemoApp } from '@/apps/layout-demo/definition'
 import { libraryApp } from '@/apps/library/definition'
 import { lineageExplorerApp } from '@/apps/lineage-explorer/definition'
 import { minimalDemoApp } from '@/apps/minimal-demo/definition'
+import { objectExplorerApp } from '@/apps/object-explorer/definition'
 import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
 
 /**
@@ -27,6 +29,8 @@ export const APPS: App.Definition[] = [
     forgeApp,
     lineageExplorerApp,
     ontologyStudioApp,
+    objectExplorerApp,
+    constellationApp,
     keychainApp,
     directoryApp,
     architectureApp,

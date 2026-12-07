@@ -5,6 +5,8 @@ import { Foundations, type Library } from '@quarry/shared/domain'
 import type { Creator } from '@/AppKit/definition'
 import { LibrarySDK } from '../../../sdk'
 import { App } from '@/AppKit'
+import { constellationApp } from '@/apps/constellation/definition'
+import { objectExplorerApp } from '@/apps/object-explorer/definition'
 import { AuthSDK } from '@/SDKs/AuthSDK/sdk'
 import { APPS, resourceGlyph } from '@/routes/shell.layout/components/apps'
 import { useLibraryExplorer } from '../root'
@@ -31,6 +33,12 @@ for (const app of APPS) {
     if (items.length > 1)
         GROUPS.push({ label: app.createsLabel ?? app.label, items })
 }
+
+// Temporary, to see them in New before their resource types exist: choosing one does nothing yet.
+const PREVIEWS = [
+    { app: objectExplorerApp, label: 'Object exploration' },
+    { app: constellationApp,  label: 'Constellation' },
+]
 
 /**
  * "+ New" for the open folder: a folder, then what the apps create (their definitions' `creates`) — or, at
@@ -73,6 +81,17 @@ export function CreateBtn() {
                         {group.items.map(item => <CreatableItem key={item[0]} item={item} parentRid={cwd} />)}
                     </DropdownMenu.Group>
                 ))}
+
+                <DropdownMenu.Group>
+                    <DropdownMenu.Separator />
+                    <DropdownMenu.Label>Search</DropdownMenu.Label>
+                    {PREVIEWS.map(({ app, label }) => (
+                        <DropdownMenu.Item key={app.id}>
+                            <App.Glyph glyph={app.glyph} size={16} bare />
+                            {label}
+                        </DropdownMenu.Item>
+                    ))}
+                </DropdownMenu.Group>
             </DropdownMenu.Content>
         </DropdownMenu.Root>
     )
