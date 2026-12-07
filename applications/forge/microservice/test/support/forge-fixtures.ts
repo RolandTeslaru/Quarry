@@ -223,7 +223,7 @@ export class ForgeHarness {
         const byDataset = Object.fromEntries(opened.map((transaction) => [transaction.datasetRid, transaction.rid]));
 
         if (status === 'succeeded')
-            await this.transactions.commitMany(principal, byDataset);
+            await this.catalog.commitMany(principal, byDataset);
         else
             await this.transactions.abortMany(principal, byDataset);
 
@@ -307,10 +307,10 @@ export class ForgeHarness {
     }
 
         /** A dataset's current version on main — Catalog's HTTP API, as the user. */
-    public async view(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.View> {
-        const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal), datasetRid);
+    public async version(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Catalog.Version> {
+        const { version } = await Catalog.API.Dataset.getVersion(await this.getApi(principal), datasetRid);
 
-        return view;
+        return version;
     }
 
     /** Simulates a failure the code can't produce on demand: sets a job's status directly. */

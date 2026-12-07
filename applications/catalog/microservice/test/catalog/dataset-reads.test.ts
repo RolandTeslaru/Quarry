@@ -29,8 +29,8 @@ describe('a dataset\'s page reads', () => {
 
         expect(await harness.catalog.datasets.getLatestTransaction(user, datasets.a)).toBeNull();
 
-        await harness.transaction.upload(user, datasets.a, 'snapshot', csv('part-0.csv', 'n\n1\n'));
-        await harness.transaction.upload(user, datasets.a, 'append', csv('part-1.csv', 'n\n2\n'));
+        await harness.catalog.upload(user, datasets.a, 'snapshot', csv('part-0.csv', 'n\n1\n'));
+        await harness.catalog.upload(user, datasets.a, 'append', csv('part-1.csv', 'n\n2\n'));
 
         expect(await harness.catalog.datasets.getLatestTransaction(user, datasets.a)).toMatchObject({
             type:      'append',
@@ -43,8 +43,8 @@ describe('a dataset\'s page reads', () => {
     it('column stats over every file: rows, nulls and distinct values per column', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
 
-        await harness.transaction.upload(user, datasets.a, 'snapshot', csv('part-0.csv', 'id,country\n1,PAN\n2,\n3,PAN\n'));
-        await harness.transaction.upload(user, datasets.a, 'append', csv('part-1.csv', 'id,country\n4,HKG\n'));
+        await harness.catalog.upload(user, datasets.a, 'snapshot', csv('part-0.csv', 'id,country\n1,PAN\n2,\n3,PAN\n'));
+        await harness.catalog.upload(user, datasets.a, 'append', csv('part-1.csv', 'id,country\n4,HKG\n'));
 
         expect(await harness.catalog.datasets.getColumnStats(user, datasets.a)).toEqual({
             sequence: 2,
@@ -64,18 +64,18 @@ describe('a dataset\'s page reads', () => {
 
     it('a preview with a draft schema reads the files that way, commits nothing — and names why when they don\'t read', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
-        const schema = await harness.transaction.upload(user, datasets.a, 'snapshot', csv('part-0.csv', 'id,role\n1,"owner, director"\n'));
+        const schema = await harness.catalog.upload(user, datasets.a, 'snapshot', csv('part-0.csv', 'id,role\n1,"owner, director"\n'));
 
         if (!schema)
             throw new Error('A CSV upload has a schema');
 
         const asText = { ...schema, columns: [{ name: 'id', type: 'string' as const, nullable: true }, schema.columns[1]] };
 
-        expect(await harness.catalog.datasets.previewWithSchema(user, datasets.a, asText, 10)).toEqual({ schema: asText, rows: [['1', 'owner, director']] });
+        expect(await harness.catalog.views.preview(user, datasets.a, asText, 10)).toEqual({ schema: asText, rows: [['1', 'owner, director']] });
 
         const unquoted = { ...schema, reader: { ...schema.reader, quote: '', escape: '' } };
 
-        await expect(harness.catalog.datasets.previewWithSchema(user, datasets.a, unquoted, 10)).rejects.toBeInstanceOf(BadRequestException);
+        await expect(harness.catalog.views.preview(user, datasets.a, unquoted, 10)).rejects.toBeInstanceOf(BadRequestException);
         expect((await harness.catalog.datasets.getLatestTransaction(user, datasets.a))?.sequence).toBe(1);
     });
 });

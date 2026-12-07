@@ -269,7 +269,7 @@ describe('transaction batches', () => {
                 [datasets.b]: SNAPSHOT,
             });
 
-            await harness.transaction.commit(user, datasets.b, b.rid, null);
+            await harness.transaction.commitMany(user, { [datasets.b]: b.rid });
             await harness.transaction.abortMany(user, { [datasets.a]: a.rid, [datasets.b]: b.rid });
 
             expect(await harness.transactionStatus(a.rid)).toBe('aborted');

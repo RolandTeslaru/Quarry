@@ -97,7 +97,7 @@ describe('claiming, heartbeating and finishing a job', () => {
 
         expect(opened.provenance).toEqual({ type: 'forge-job', buildRid: job.buildRid, jobRid: job.rid });
 
-        await harness.transactions.commitMany(principal, { [datasetRid]: opened.rid });
+        await harness.catalog.commitMany(principal, { [datasetRid]: opened.rid });
         await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
 
         expect((await harness.catalog.datasets.get(user, datasetRid)).lastSequence).toBe(1);

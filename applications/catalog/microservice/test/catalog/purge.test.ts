@@ -50,8 +50,8 @@ describe('purging a dataset', () => {
         const rid = datasets.orders;
         const lake = harness.get(Lake);
 
-        await harness.transaction.upload(user, rid, 'snapshot', file('part-0.csv', 'id\na\n'));
-        await harness.transaction.upload(user, rid, 'append', file('part-1.csv', 'id\nb\n'));
+        await harness.catalog.upload(user, rid, 'snapshot', file('part-0.csv', 'id\na\n'));
+        await harness.catalog.upload(user, rid, 'append', file('part-1.csv', 'id\nb\n'));
 
         expect((await lake.list(Dataset.getStorageRoot(rid))).length).toBeGreaterThanOrEqual(2);
 

@@ -50,7 +50,7 @@ export class CatalogController {
     ): Promise<API.Dataset.Upload.Response> {
         const { fields, file } = await readUpload(request, API.Dataset.Upload.Fields);
 
-        const schema = await this.catalog.transactions.upload(principal, rid, fields.mode, file);
+        const schema = await this.catalog.upload(principal, rid, fields.mode, file);
 
         return {
             dataset: await this.catalog.datasets.get(principal, rid),
@@ -74,7 +74,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Body(new ZodPipe(API.Dataset.PreviewWithSchema.Request)) body: API.Dataset.PreviewWithSchema.Request,
     ): Promise<API.Dataset.PreviewWithSchema.Response> {
-        return this.catalog.datasets.previewWithSchema(principal, rid, body.schema, body.limit);
+        return this.catalog.views.preview(principal, rid, body.schema, body.limit);
     }
 
     @Get(':rid/files/preview')
@@ -112,7 +112,7 @@ export class CatalogController {
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
     ): Promise<API.Dataset.DetectSchema.Response> {
-        return { schema: await this.catalog.transactions.detectSchema(principal, rid) };
+        return { schema: await this.catalog.views.detectSchema(principal, rid) };
     }
 
     @Put(':rid/schema')
@@ -121,7 +121,7 @@ export class CatalogController {
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
         @Body(new ZodPipe(API.Dataset.SetSchema.Request)) body: API.Dataset.SetSchema.Request,
     ): Promise<API.Dataset.SetSchema.Response> {
-        return { sequence: await this.catalog.transactions.setSchema(principal, rid, body.schema) };
+        return { sequence: await this.catalog.views.set(principal, rid, body.schema) };
     }
 
     @Delete(':rid/schema')
@@ -129,7 +129,7 @@ export class CatalogController {
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
     ): Promise<API.Dataset.RemoveSchema.Response> {
-        return { sequence: await this.catalog.transactions.removeSchema(principal, rid) };
+        return { sequence: await this.catalog.views.remove(principal, rid) };
     }
 
     @Get(':rid')
@@ -137,7 +137,7 @@ export class CatalogController {
         return { dataset: await this.catalog.datasets.get(principal, rid) };
     }
 
-    /** An app opened the dataset's page: the dataset and its latest view, the open recorded (audit). */
+    /** An app opened the dataset's page: the dataset and its latest version, the open recorded (audit). */
     @Post(':rid/open')
     @HttpCode(200)
     async open(
@@ -164,12 +164,13 @@ export class CatalogController {
         return this.catalog.datasets.getColumnStats(principal, rid);
     }
 
-    @Get(':rid/view')
-    async view(
+    // "latest": the branch's head.
+    @Get(':rid/versions/:sequence')
+    async version(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
-        @Query(new ZodPipe(API.Dataset.GetView.Query)) query: API.Dataset.GetView.Query,
-    ): Promise<API.Dataset.GetView.Response> {
-        return { view: await this.catalog.datasets.view(principal, rid, query.sequence) };
+        @Param('sequence', new ZodPipe(API.Dataset.GetVersion.Sequence)) sequence: API.Dataset.GetVersion.Sequence,
+    ): Promise<API.Dataset.GetVersion.Response> {
+        return { version: await this.catalog.datasets.getVersion(principal, rid, sequence === 'latest' ? undefined : sequence) };
     }
 }

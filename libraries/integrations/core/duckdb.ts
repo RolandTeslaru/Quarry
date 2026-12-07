@@ -62,6 +62,8 @@ export function scan(schema: Catalog.TabularSchema, urls: string[]): string {
         `escape = ${literal(escape)}`,
         `header = ${header}`,
         'auto_detect = false',
+        // A file from before an append added columns has fewer: they read as null.
+        'null_padding = true',
         `columns = {${columns.join(', ')}}`,
     ];
 

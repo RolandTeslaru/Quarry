@@ -4,6 +4,7 @@ import { Resource as ResourceD } from "../../Library/Resource"
 import { Application } from "../../Platform/Application"
 import { TabularSchema } from "../TabularSchema"
 import { Transaction } from "../Transaction"
+import { Version } from "../Version"
 import { Dataset as DatasetD } from "../../Dataset/Dataset"
 
 export namespace Dataset {
@@ -32,12 +33,12 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** The file set at `sequence` (default: latest) on branch main. Needs read. */
-    export namespace GetView {
-        export const Query = z.object({ sequence: z.coerce.number().int().positive().pipe(DatasetD.Sequence).optional() })
-        export type  Query = z.infer<typeof Query>
+    /** The dataset at a sequence on branch main, or at its latest (`latest`): its files and schema. Needs read. */
+    export namespace GetVersion {
+        export const Sequence = z.union([z.literal("latest"), z.coerce.number().int().positive().pipe(DatasetD.Sequence)])
+        export type  Sequence = z.infer<typeof Sequence>
 
-        export const Response = z.object({ view: DatasetD.View.Schema })
+        export const Response = z.object({ version: Version.Schema })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -66,9 +67,9 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** The first rows of the latest view, read with its schema. Needs read. */
+    /** The first rows of the latest version, read with its schema. Needs read. */
     /**
-     * A random sample of the latest view as a Parquet file, read with the dataset's
+     * A random sample of the latest version as a Parquet file, read with the dataset's
      * schema — what a transform preview runs on. The `X-Quarry-Sequence` header says
      * which version it came from.
      */
@@ -89,7 +90,7 @@ export namespace Dataset {
     }
 
     /**
-     * The latest view's first rows read with a draft schema, nothing committed — trying a CSV option or a type
+     * The latest version's first rows read with a draft schema, nothing committed — trying a CSV option or a type
      * before saving it. 400 if the files don't read that way. Needs read.
      */
     export namespace PreviewWithSchema {
@@ -104,15 +105,15 @@ export namespace Dataset {
     }
 
     /**
-     * One file of the latest view, read on its own: a raw dataset has no schema to read its files as one table.
+     * One file of the latest version, read on its own: a raw dataset has no schema to read its files as one table.
      * Parquet and CSV: the first rows, with the columns as DuckDB reads them. JSON: its text, the first
-     * MAX_TEXT_CHARS of it. 404 if the view has no file at that path. Needs read.
+     * MAX_TEXT_CHARS of it. 404 if the version has no file at that path. Needs read.
      */
     export namespace PreviewFile {
         export const MAX_TEXT_CHARS = 1_000_000
 
         export const Query = z.object({
-            path:  z.string().min(1),                               // the file's logical path in the view
+            path:  z.string().min(1),                               // the file's logical path in the version
             limit: z.coerce.number().int().min(1).max(1000).default(100),
         })
         export type  Query = z.infer<typeof Query>
@@ -130,7 +131,7 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** An app opening the dataset's page: the dataset and its latest view, the open recorded (audit). Rows aren't in it — the page reads its preview itself. Needs read. */
+    /** An app opening the dataset's page: the dataset and its latest version, the open recorded (audit). Rows aren't in it — the page reads its preview itself. Needs read. */
     export namespace Open {
         /** Which app opened it — recorded with the open. */
         export const Request = z.object({ application: Application.Id })
@@ -138,12 +139,12 @@ export namespace Dataset {
 
         export const Response = z.object({
             dataset: DatasetD.Schema,
-            view:    DatasetD.View.Schema,                 // the latest, on main
+            version: Version.Schema,                    // the latest, on main
         })
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Replaces the schema — fix an inferred type or a CSV option. A transaction that changes no files. Needs write. */
+    /** Sets the schema from the latest version on — apply one, fix an inferred type or a CSV option: a view, no new version. Needs write. */
     export namespace SetSchema {
         export const Request  = z.object({ schema: TabularSchema.Schema })
         export type  Request  = z.infer<typeof Request>
@@ -152,7 +153,7 @@ export namespace Dataset {
     }
 
     /**
-     * A schema for the latest view's files, detected from the first of them — a CSV's dialect and columns, a JSON
+     * A schema for the latest version's files, detected from the first of them — a CSV's dialect and columns, a JSON
      * file's fields — for Apply schema to start from. Nothing is saved. Needs read.
      */
     export namespace DetectSchema {
@@ -160,7 +161,7 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Takes the schema away: a new version, same files, read as raw files again. Needs write. */
+    /** Takes the schema away from the latest version on: a view, no new version; the files read as raw files again. Needs write. */
     export namespace RemoveSchema {
         export const Response = z.object({ sequence: DatasetD.Sequence })
         export type  Response = z.infer<typeof Response>
@@ -172,7 +173,7 @@ export namespace Dataset {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Each column's nulls and distinct values over the whole latest view — a full read, so asked for on demand. Needs read. */
+    /** Each column's nulls and distinct values over the whole latest version — a full read, so asked for on demand. Needs read. */
     export namespace GetColumnStats {
         export const Column = z.object({
             nullCount:     z.number().int().nonnegative(),
@@ -208,9 +209,9 @@ export namespace Dataset {
         return Open.Response.parse(data)
     }
 
-    export async function getView(api: AxiosInstance, rid: DatasetD.Rid, query: GetView.Query = {}): Promise<GetView.Response> {
-        const { data } = await api.get(`/api/catalog/datasets/${rid}/view`, { params: query })
-        return GetView.Response.parse(data)
+    export async function getVersion(api: AxiosInstance, rid: DatasetD.Rid, sequence: GetVersion.Sequence = "latest"): Promise<GetVersion.Response> {
+        const { data } = await api.get(`/api/catalog/datasets/${rid}/versions/${sequence}`)
+        return GetVersion.Response.parse(data)
     }
 
     /** Uploads have no size cap, so no request timeout either (the client's default would cut large files off). */

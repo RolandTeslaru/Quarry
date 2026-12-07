@@ -4,6 +4,9 @@ import { Catalog } from '@quarry/shared/domain';
 import { literal, toColumnType } from '@quarry/integrations/core/duckdb';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 
+const THREADS      = 2;
+const MEMORY_LIMIT = '1GB';
+
 /**
  * One in-memory DuckDB for the server, reading the dataset bucket — for what an
  * upload or a preview has to know about a file's contents (a CSV's columns and
@@ -28,6 +31,15 @@ export class DuckDb implements OnModuleDestroy {
         finally {
             connection.closeSync();
         }
+    }
+
+    /** The rows a query returns, each as JSON values in column order. */
+    async readRows(query: string) {
+        return this.with(async (connection) => {
+            const result = await connection.runAndReadAll(query);
+
+            return result.getRowsJson();
+        });
     }
 
     /** A Parquet file's columns and row count, from its footer. */
@@ -68,7 +80,8 @@ export class DuckDb implements OnModuleDestroy {
     }
 
     private async create(): Promise<DuckDBInstance> {
-        const instance = await DuckDBInstance.create(':memory:');
+        // Shared by every request in the server: capped, so a heavy preview or stats query can't take the machine.
+        const instance = await DuckDBInstance.create(':memory:', { threads: String(THREADS), memory_limit: MEMORY_LIMIT });
         const connection = await instance.connect();
         const { endpoint, useSsl, region, accessKey, secretKey, bucket } = this.lake.settings;
 

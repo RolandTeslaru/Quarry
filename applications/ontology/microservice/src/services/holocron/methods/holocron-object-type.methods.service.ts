@@ -215,7 +215,7 @@ export class ObjectTypeMethods {
             properties: JSON.stringify(edit.properties),
         }));
 
-        await this.catalog.transactions
+        await this.catalog
             .begin(Holocron.ACCOUNT, dataset.rid, 'append', { type: 'user-api' })
             .writeFromJsonToParquet(`edits-${upTo}.parquet`, rows)
             .commit();

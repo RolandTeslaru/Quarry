@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Dataset, Foundations } from '@quarry/shared/domain';
+import { Dataset } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { literal } from '@quarry/integrations/core/duckdb';
@@ -40,11 +40,11 @@ describe('job outputs', () => {
             await harness.transaction.registerFile(user, datasetRid, opened.rid, name, 1);
         }
 
-        await harness.transaction.commitMany(user, { [datasetRid]: opened.rid });
+        await harness.catalog.commitMany(user, { [datasetRid]: opened.rid });
     }
 
-    async function getView(datasetRid: Dataset.Rid) {
-        return harness.transaction.resolveView(user, datasetRid, Foundations.MAIN_BRANCH);
+    async function getVersion(datasetRid: Dataset.Rid) {
+        return harness.catalog.datasets.getVersion(user, datasetRid);
     }
 
     it('keeps each file under the name the job gave it', async () => {
@@ -52,10 +52,10 @@ describe('job outputs', () => {
 
         await runJob(datasets.orders, 'snapshot', { 'part-0-run1.parquet': 1, 'part-1-run1.parquet': 2 });
 
-        const view = await getView(datasets.orders);
+        const version = await getVersion(datasets.orders);
 
-        expect(view.files.map((file) => file.logicalPath).sort()).toEqual(['part-0-run1.parquet', 'part-1-run1.parquet']);
-        expect(view.rowCount).toBe(2);
+        expect(version.files.map((file) => file.logicalPath).sort()).toEqual(['part-0-run1.parquet', 'part-1-run1.parquet']);
+        expect(version.rowCount).toBe(2);
     });
 
     it("adds an incremental run's parts to the earlier runs': each run names its own", async () => {
@@ -65,15 +65,15 @@ describe('job outputs', () => {
         await runJob(datasets.orders, 'append',   { 'part-0-run2.parquet': 2 });
         await runJob(datasets.orders, 'append',   { 'part-0-run3.parquet': 3 });
 
-        const view = await getView(datasets.orders);
+        const version = await getVersion(datasets.orders);
 
-        expect(view.sequence).toBe(3);
-        expect(view.files.map((file) => file.logicalPath).sort()).toEqual([
+        expect(version.sequence).toBe(3);
+        expect(version.files.map((file) => file.logicalPath).sort()).toEqual([
             'part-0-run1.parquet',
             'part-0-run2.parquet',
             'part-0-run3.parquet',
         ]);
-        expect(view.rowCount).toBe(3);
+        expect(version.rowCount).toBe(3);
     });
 
     it("refuses an append bringing a name the dataset already has: 409, and the earlier run's file stays", async () => {
@@ -83,11 +83,11 @@ describe('job outputs', () => {
 
         await expect(runJob(datasets.orders, 'append', { 'part-0.parquet': 2 })).rejects.toBeInstanceOf(ConflictException);
 
-        const view = await getView(datasets.orders);
+        const version = await getVersion(datasets.orders);
 
-        expect(view.sequence).toBe(1);
-        expect(view.files.map((file) => file.logicalPath)).toEqual(['part-0.parquet']);
-        expect(view.rowCount).toBe(1);
+        expect(version.sequence).toBe(1);
+        expect(version.files.map((file) => file.logicalPath)).toEqual(['part-0.parquet']);
+        expect(version.rowCount).toBe(1);
     });
 
     it('lets a snapshot take any name again: it replaces every file', async () => {
@@ -96,10 +96,10 @@ describe('job outputs', () => {
         await runJob(datasets.orders, 'snapshot', { 'part-0.parquet': 1 });
         await runJob(datasets.orders, 'snapshot', { 'part-0.parquet': 2 });
 
-        const view = await getView(datasets.orders);
+        const version = await getVersion(datasets.orders);
 
-        expect(view.sequence).toBe(2);
-        expect(view.files.map((file) => file.logicalPath)).toEqual(['part-0.parquet']);
-        expect(view.rowCount).toBe(1);
+        expect(version.sequence).toBe(2);
+        expect(version.files.map((file) => file.logicalPath)).toEqual(['part-0.parquet']);
+        expect(version.rowCount).toBe(1);
     });
 });

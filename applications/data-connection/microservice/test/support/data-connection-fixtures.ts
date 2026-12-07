@@ -206,10 +206,10 @@ export class DataConnectionHarness {
     }
 
     /** The output dataset's current version on main — Catalog's HTTP API, as the user. */
-    public async view(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.View> {
-        const { view } = await Catalog.API.Dataset.getView(await this.getApi(principal), datasetRid);
+    public async version(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Catalog.Version> {
+        const { version } = await Catalog.API.Dataset.getVersion(await this.getApi(principal), datasetRid);
 
-        return view;
+        return version;
     }
 
     /** The status of a Catalog transaction (Data Connection can't read them; the test can). */
@@ -219,7 +219,7 @@ export class DataConnectionHarness {
         return rows[0]?.status;
     }
 
-    /** Whether a Catalog transaction replaces the view (snapshot) or adds to it (append). */
+    /** Whether a Catalog transaction replaces the version (snapshot) or adds to it (append). */
     public async transactionType(rid: Catalog.Transaction.Rid): Promise<string | undefined> {
         const { rows } = await sql<{ type: string }>`select type from catalog.transaction where rid = ${rid}`.execute(this.owner);
 
