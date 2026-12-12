@@ -1,5 +1,6 @@
 import { ObjectType } from "../Ontology/ObjectType"
 import type { Ontology } from "../Ontology/Ontology"
+import type { Resource } from "../Library/Resource"
 import { Pipeline } from "./Pipeline"
 
 // Each object type's pipeline code workspace, in its folder: a commit to it republishes only its recipes, and a failing
@@ -18,18 +19,18 @@ const CODE_WORKSPACE_NAME = "Pipeline"
 export namespace FS {
 
     // The ontology's folder: its object types' folders.
-    export const getOntologyFolder = (ontologyRid: Ontology.Rid): string =>
+    export const getOntologyFolder = (ontologyRid: Ontology.Rid): Resource.Path =>
         `/Holocron/${ontologyRid}`
 
-    export const getObjectTypeFolder = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid): string =>
+    export const getObjectTypeFolder = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid): Resource.Path =>
         `${getOntologyFolder(ontologyRid)}/Object types/${objectTypeRid}`
 
     // The object type's pipeline code workspace.
-    export const getCodeWorkspacePath = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid): string =>
+    export const getCodeWorkspacePath = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid): Resource.Path =>
         `${getObjectTypeFolder(ontologyRid, objectTypeRid)}/${CODE_WORKSPACE_NAME}`
 
     export namespace EditDataset {
-        export const getPath = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid): string =>
+        export const getPath = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid): Resource.Path =>
             `${getObjectTypeFolder(ontologyRid, objectTypeRid)}/edits`
     }
 
@@ -37,7 +38,11 @@ export namespace FS {
     export const getVersionFolderName = (version: Pipeline.Version): string => `v${version}`
 
     export namespace MergedDataset {
-        export const getPath = (ontologyRid: Ontology.Rid, objectTypeRid: ObjectType.Rid, version: Pipeline.Version): string =>
+        export const getPath = (
+            ontologyRid:   Ontology.Rid,
+            objectTypeRid: ObjectType.Rid,
+            version:       Pipeline.Version,
+        ): Resource.Path =>
             `${getObjectTypeFolder(ontologyRid, objectTypeRid)}/${getVersionFolderName(version)}/merged`
     }
 }

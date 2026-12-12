@@ -173,7 +173,7 @@ Each failed run's workspace gets its next run scheduled. A `scheduled` run waits
 }
 ```
 
-`CodeWorkspace.CI.Check.Manifest` in `@quarry/shared` (zod): `name` a `ModuleFunctionPath`, references `CodeTransform.DatasetReference` (a RID or a library path). Fails the step: the pipeline doesn't import, a decorator is malformed (traceback on stderr, exit 1, nothing on stdout). The server refuses a manifest where two transforms write the same output. **No transforms is fine**: there's nothing to publish (a new workspace without an example).
+In `CodeWorkspace.CI.Manifest`, each transform has a `ModuleFunctionPath` name. Its inputs and outputs use `Library.Resource.Reference<Dataset.Rid>`, which accepts a dataset RID or an absolute Library path. Fails the step: the pipeline doesn't import, a decorator is malformed (traceback on stderr, exit 1, nothing on stdout). The server refuses a manifest where two transforms write the same output. **No transforms is fine**: there's nothing to publish (a new workspace without an example).
 
 ## 5. Validating and publishing — the server
 

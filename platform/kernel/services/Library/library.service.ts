@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { z } from 'zod';
 import { Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-principal';
@@ -19,7 +20,7 @@ import Resource = Library.Resource;
 @Injectable()
 export class LibraryService {
 
-    constructor(
+    public constructor(
         private readonly repository:   ResourceRepository,
         private readonly folders:      FolderService,
         private readonly trashService: TrashService,
@@ -29,7 +30,7 @@ export class LibraryService {
 
 
     public async get(principal: Principal, rid: Resource.Rid): Promise<Resource.Base> {
-        const row = await this.repository.get(principal, rid);          // live rows only
+        const row = await this.repository.get(principal, rid);
 
         if (!row)
             throw new NotFoundException('Not found');
@@ -39,7 +40,6 @@ export class LibraryService {
 
 
 
-    // The open recorded with the read (audit).
     @RequireUserPrincipal('Only users open pages')
     public async open(
         principal:   Principal.User,
@@ -56,8 +56,23 @@ export class LibraryService {
 
 
 
-    // `/Project/folder/name`; 404 if there's none, or it (or a folder on the way) is hidden.
-    public async getByPath(principal: Principal, path: string): Promise<Resource.Base> {
+    public async resolveReference<R extends Resource.Rid>(
+        principal: Principal,
+        reference: Resource.Reference<NoInfer<R>>,
+        schema:    z.ZodType<R, string>,
+    ): Promise<R> {
+
+        if (!Resource.Reference.isPath(reference))
+            return reference;
+
+        const resource = await this.getByPath(principal, reference);
+
+        return schema.parse(resource.rid);
+    }
+
+
+
+    public async getByPath(principal: Principal, path: Resource.Path): Promise<Resource.Base> {
         const resource = await this.findByPath(principal, path);
 
         if (!resource)
@@ -68,7 +83,7 @@ export class LibraryService {
 
 
 
-    public async findByPath(principal: Principal, path: string): Promise<Resource.Base | null> {
+    public async findByPath(principal: Principal, path: Resource.Path): Promise<Resource.Base | null> {
         const row = await this.repository.getByPath(principal, Resource.parsePath(path));
 
         if (!row)
@@ -80,14 +95,21 @@ export class LibraryService {
 
 
     // Its parent and its name, folders missing on the way created. The project must exist: 404 otherwise.
-    public async ensureDestination(principal: Principal, path: string): Promise<{ parentRid: Resource.Rid; name: string }> {
+    public async ensureDestination(
+        principal: Principal,
+        path:      Resource.Path,
+    ): Promise<Pick<Resource.Creation, 'parentRid' | 'name'>> {
 
-        const names = Resource.parsePath(path).map(name => Resource.Name.parse(name));
-        const parentPath = Resource.getPath(names.slice(0, -1).map(name => ({ name })));
+        const names      = Resource.parsePath(path);
+        const name       = Resource.Name.parse(names.pop());
+        const parentPath = Resource.getPath(names.map(name => ({ name })));
 
         const parent = await this.folders.ensure(principal, parentPath);
 
-        return { parentRid: parent.rid, name: names.at(-1)! };
+        return {
+            parentRid: parent.rid,
+            name,
+        };
     }
 
 

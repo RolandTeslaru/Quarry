@@ -13,8 +13,8 @@
     },
     "dependencies": {
         "@duckdb/node-api": "1.4.5-r.1",
-        "@nestjs/common": "^11.1.16",
-        "@nestjs/core": "^11.1.16",
+        "@nestjs/common": "^12.6.3",
+        "@nestjs/core": "^12.6.3",
         "@quarry/catalog-microservice": "*",
         "@quarry/forge-microservice": "*",
         "@quarry/integrations": "*",

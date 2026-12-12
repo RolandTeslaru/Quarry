@@ -1,4 +1,5 @@
 export { Foundations }    from "./Foundations"
+export { MCP }            from "./MCP"
 export { Durable }        from "./Durable"
 export { Platform }       from "./Platform"
 export { Storage }        from "./Storage"

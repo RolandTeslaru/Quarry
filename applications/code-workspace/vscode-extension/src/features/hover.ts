@@ -50,7 +50,7 @@ export class ReferenceHover implements vscode.HoverProvider {
             if (url)
                 actions.push(`[Open in Quarry](${url.toString()})`)
 
-            if (!Reference.isRid(reference.value)) {
+            if (reference.value !== resource.rid) {
                 const commandArgs = [
                     document.uri.toString(),
                     reference,

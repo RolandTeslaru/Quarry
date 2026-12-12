@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { McpModule } from '@nestjs/mcp';
 import { SchemaMapModule } from '@quarry/architecture-microservice';
 import { CatalogModule } from '@quarry/catalog-microservice';
 import { CodeWorkspaceModule, IDEProxyModule, RunCheckModule } from '@quarry/code-workspace-microservice';
@@ -15,6 +16,7 @@ import { GrantsController } from '@/services/Gatekeeper/controllers/http.control
 import { IdentityController } from '@/services/Identity/controllers/http.controller';
 import { KeychainController } from '@/services/Keychain/controllers/http.controller';
 import { LibraryController } from '@/services/Library/controllers/http.controller';
+import { LibraryTools } from '@/services/Library/controllers/library.tools';
 import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.module';
 
 /**
@@ -25,6 +27,10 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
 @Module({
     imports: [
         KernelModule,
+        McpModule.forRoot({
+            name:    'quarry',
+            version: '0.0.1',
+        }),
         RealtimeGatewayModule,
         CatalogModule,
         DataConnectionModule,
@@ -40,6 +46,7 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         OntologyModule,
         KubesModule,
     ],
+    providers: [LibraryTools],
     controllers: [
         IdentityController,
         LibraryController,

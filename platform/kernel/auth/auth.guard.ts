@@ -5,20 +5,31 @@ import {
     type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { McpContextType } from '@nestjs/mcp';
 import type { Request } from 'express';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
-import { PUBLIC } from './current-principal';
+import { getCurrentPrincipal, PUBLIC } from './current-principal';
 
 /** Authentication: a member's token on every route but the public ones (IdentityService.verifyUserToken). */
 @Injectable()
 export class AuthGuard implements CanActivate {
 
-    constructor(
+    public constructor(
         private readonly reflector: Reflector,
         private readonly identity:  IdentityService,
     ) {}
 
-    async canActivate(context: ExecutionContext): Promise<boolean> {
+
+
+    public async canActivate(context: ExecutionContext): Promise<boolean> {
+
+        // Nest runs the guard twice for tools. The enclosing HTTP request already authenticated the caller.
+        if (context.getType<McpContextType>() === 'mcp') {
+            getCurrentPrincipal(context);
+
+            return true;
+        }
+
         if (this.reflector.getAllAndOverride<boolean>(PUBLIC, [context.getHandler(), context.getClass()]))
             return true;
 

@@ -15,7 +15,7 @@ from quarry.foundations import KeychainCredential
 
 CONTEXT_PARAMETER = "ctx"
 
-# Mirrors CodeWorkspace.Transform.DatasetReference.
+# Mirrors Library.Resource.Reference.generateSchema(Dataset.Rid).
 DATASET_RID = re.compile(r"^ri\.catalog\.main\.dataset\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 LIBRARY_PATH = re.compile(r"^/[^/]")
 

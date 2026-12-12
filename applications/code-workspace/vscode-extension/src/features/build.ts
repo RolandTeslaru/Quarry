@@ -127,8 +127,8 @@ async function getOutputRids(api: AxiosInstance, transform: CodeWorkspace.Transf
     const rids: Dataset.Rid[] = []
 
     for (const value of Object.values(transform.outputs)) {
-        if (Dataset.Rid.safeParse(value).success) {
-            rids.push(Dataset.Rid.parse(value))
+        if (!Library.Resource.Reference.isPath(value)) {
+            rids.push(value)
 
             continue
         }

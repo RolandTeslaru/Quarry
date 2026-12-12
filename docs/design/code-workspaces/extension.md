@@ -35,7 +35,7 @@ sequenceDiagram
 
 ## Finding references
 
-`domain/Reference.ts` — `Reference.findAll(text)` matches `Input(…)` / `Output(…)` whose first argument is a string literal (`"…"`, `'…'`, or `ref="…"`) and records the **offsets of the string's contents**, so hovers, warnings and Use RID all address exactly the text inside the quotes. `Reference.isRid` tells a RID from a path.
+`domain/Reference.ts` — `Reference.findAll(text)` matches `Input(…)` / `Output(…)` whose first argument is a string literal (`"…"`, `'…'`, or `ref="…"`) and records the **offsets of the string's contents**, so hovers, warnings and Use RID all address exactly the text inside the quotes. The extension parses the text with `Library.Resource.Reference.Schema` and uses `Library.Resource.Reference.isPath` to choose the lookup.
 
 ```mermaid
 flowchart LR

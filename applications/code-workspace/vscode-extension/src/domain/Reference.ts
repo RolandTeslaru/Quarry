@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { Foundations } from '@quarry/shared/domain'
 
 /**
  * A transform's reference to a dataset, as written in its code:
@@ -39,6 +38,4 @@ export namespace Reference {
     /** The reference whose string covers this offset (quotes included). */
     export const findAt = (references: Schema[], offset: number): Schema | undefined =>
         references.find(reference => offset >= reference.start - 1 && offset <= reference.end + 1)
-
-    export const isRid = (value: string): boolean => Foundations.Rid.Any.safeParse(value).success
 }

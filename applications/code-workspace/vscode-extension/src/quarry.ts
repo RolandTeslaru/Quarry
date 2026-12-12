@@ -2,7 +2,6 @@ import * as fs from 'node:fs'
 import axios, { isAxiosError, type AxiosInstance } from 'axios'
 import * as vscode from 'vscode'
 import { Library } from '@quarry/shared/domain'
-import { Reference } from './domain/Reference'
 import { SessionFile } from './domain/SessionFile'
 
 /** How long a looked-up resource is reused while you type — renames and moves show after this. */
@@ -90,23 +89,34 @@ export class Quarry implements vscode.Disposable {
     }
 
     private async lookUp(value: string): Promise<ResolvedResource | null> {
-        const api = this.api
 
-        if (!api)
+        const api       = this.api
+        const reference = Library.Resource.Reference.Schema.safeParse(value)
+
+        if (!api || !reference.success)
             return null
 
         try {
-            if (Reference.isRid(value)) {
-                const { path } = await Library.API.Resource.path(api, Library.Resource.Rid.parse(value))
-                const resource = path[path.length - 1]
+            if (Library.Resource.Reference.isPath(reference.data)) {
+                const { resource } = await Library.API.Resource.getByPath(api, { path: reference.data })
+                const names        = Library.Resource.parsePath(reference.data)
 
-                return resource ? { resource, location: Library.Resource.getPath(path.slice(0, -1)) } : null
+                return {
+                    resource,
+                    location: `/${names.slice(0, -1).join('/')}`,
+                }
             }
 
-            const { resource } = await Library.API.Resource.getByPath(api, { path: value })
-            const names = Library.Resource.parsePath(value)
+            const { path } = await Library.API.Resource.path(api, reference.data)
+            const resource = path[path.length - 1]
 
-            return { resource, location: `/${names.slice(0, -1).join('/')}` }
+            if (!resource)
+                return null
+
+            return {
+                resource,
+                location: Library.Resource.getPath(path.slice(0, -1)),
+            }
         }
         catch (error) {
             if (isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 400))

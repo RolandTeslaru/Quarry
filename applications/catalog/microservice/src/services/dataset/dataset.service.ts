@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Catalog, Dataset, Foundations, type Platform } from '@quarry/shared/domain';
+import { Catalog, Dataset, Foundations, Library, type Platform } from '@quarry/shared/domain';
 import { identifier, literal, scan, toColumnType } from '@quarry/integrations/core/duckdb';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-principal';
@@ -22,6 +22,7 @@ import { ViewService } from '../view/view.service';
 import TabularSchema = Catalog.TabularSchema;
 import DatasetAPI    = Catalog.API.Dataset;
 import SignedUrl     = Catalog.SignedUrl;
+import Resource      = Library.Resource;
 
 // Datasets have no other branches yet.
 const BRANCH = Foundations.MAIN_BRANCH;
@@ -46,9 +47,9 @@ export interface DatasetSample {
 @Injectable()
 export class DatasetService {
 
-    constructor(
+    public constructor(
         private readonly gatekeeper:   GatekeeperService,
-        public readonly audit:         AuditService,
+        public readonly audit:         AuditService, // @Audit's
         private readonly repository:   DatasetRepository,
         private readonly transactions: TransactionService,
         private readonly views:        ViewService,
@@ -106,25 +107,25 @@ export class DatasetService {
 
 
 
-    public async getByReference(principal: Principal, reference: string): Promise<Dataset> {
-        const rid = Dataset.Rid.safeParse(reference);
+    public async getByReference(
+        principal: Principal,
+        reference: Resource.Reference<Dataset.Rid>,
+    ): Promise<Dataset> {
 
-        if (rid.success)
-            return this.get(principal, rid.data);
+        const rid = await this.library.resolveReference(principal, reference, Dataset.Rid);
 
-        const resource = await this.library.getByPath(principal, reference);
-
-        return this.get(principal, Dataset.Rid.parse(resource.rid));
+        return this.get(principal, rid);
     }
 
 
 
-    // By RID or library path, or, for a path nothing is at yet, a new empty one there.
-    public async getOrCreateByReference(principal: Principal, reference: string): Promise<Dataset> {
-        const rid = Dataset.Rid.safeParse(reference);
+    public async getOrCreateByReference(
+        principal: Principal,
+        reference: Resource.Reference<Dataset.Rid>,
+    ): Promise<Dataset> {
 
-        if (rid.success)
-            return this.get(principal, rid.data);
+        if (!Resource.Reference.isPath(reference))
+            return this.get(principal, reference);
 
         const existing = await this.library.findByPath(principal, reference);
 
@@ -133,7 +134,10 @@ export class DatasetService {
 
         const destination = await this.library.ensureDestination(principal, reference);
 
-        return this.create(principal, { ...destination, description: null });
+        return this.create(principal, {
+            ...destination,
+            description: null,
+        });
     }
 
 

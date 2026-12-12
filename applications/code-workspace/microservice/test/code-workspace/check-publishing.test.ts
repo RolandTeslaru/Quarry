@@ -32,11 +32,15 @@ describe('publishing recipes', () => {
         await harness.stop();
     });
 
-    async function getPath(rid: Library.Resource.Rid): Promise<string> {
+    async function getPath(rid: Library.Resource.Rid): Promise<Library.Resource.Path> {
         return Library.Resource.getPath(await harness.library.path(admin, rid));
     }
 
-    function transform(name: string, inputs: Record<string, string>, outputs: Record<string, string>): Transform {
+    function transform(
+        name:    string,
+        inputs:  Record<string, Library.Resource.Reference<Dataset.Rid>>,
+        outputs: Record<string, Library.Resource.Reference<Dataset.Rid>>,
+    ): Transform {
         return {
             name:              CodeWorkspace.ModuleFunctionPath.Schema.parse(name),
             inputs,

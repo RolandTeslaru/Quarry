@@ -53,6 +53,22 @@ Quarry's CRUD backend is **one server process**. Each application's backend (`ap
 | `libraries/standard-ui` | Shared React components, theme styles, icons, and DialogSDK |
 | `libraries/integrations` | One folder per external system (Postgres, …): source definition and credential template |
 
+## Library over MCP
+
+Connect a Streamable HTTP client to `$QUARRY_SERVER_URL/api/mcp` (locally
+`http://localhost:4000/api/mcp`). Send `Authorization: Bearer <access-token>`
+with each request, using the workspace member's Quarry access token.
+
+1. Call `quarry_library_list_projects` with `{}` to get the projects visible to that member.
+2. Call `quarry_library_open` with `{"reference":"/Sales/Analytics"}` or pass a project
+   or folder RID in `reference`. It records the visit under `mcp` and returns the
+   name, type, description and a short handle bound to the resolved RID.
+3. Call `quarry_library_list_children` with `{"handle":"<handle>"}` to list immediate
+   children. To descend into a folder, open its path or RID and use the new handle.
+
+Each handle belongs to the member who opened the resource and expires 30 minutes
+after opening. Multiple folders can stay open at once. Library checks access on each call.
+
 ## Application logs
 
 The server uses `System.log` from `@quarry/shared/server/system`.

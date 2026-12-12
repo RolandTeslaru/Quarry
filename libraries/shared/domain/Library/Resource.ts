@@ -85,14 +85,29 @@ export namespace Resource {
     export type Creation = z.infer<typeof Creation>
 
     /** `/Project/folder/name` */
-    export const Path = z.string().regex(/^\/[^/]/, "A library path starts with '/' and a project")
-    export type  Path = z.infer<typeof Path>
+    export const Path = z.string()
+        .regex(/^\/[^/]/, "A library path starts with '/' and a project")
+        .transform(value => value as `/${string}`)
+    export type Path = z.infer<typeof Path>
 
     /** A resource's library path from its path (root first, itself last): `/Project/folder/name`. */
-    export const getPath = (path: readonly Pick<Base, "name">[]): string =>
+    export const getPath = (path: readonly Pick<Base, "name">[]): Path =>
         `/${path.map(resource => resource.name).join("/")}`
 
     /** `/Project/folder/name` → its names, root first. */
     export const parsePath = (path: string): string[] =>
         path.split("/").filter(name => name.length > 0)
+
+
+
+    export namespace Reference {
+
+        export const generateSchema = <R extends Rid>(rid: z.ZodType<R, string>) =>
+            z.union([rid, Path])
+
+        export const Schema = generateSchema(Rid)
+
+        export const isPath = (reference: Reference): reference is Path => reference.startsWith("/")
+    }
+    export type Reference<R extends Rid = Rid> = R | Path
 }
