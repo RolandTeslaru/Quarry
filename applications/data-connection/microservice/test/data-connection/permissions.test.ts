@@ -1,5 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataConnection, type Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DataConnectionHarness } from '../support/data-connection-fixtures';
@@ -101,6 +101,51 @@ describe('source and sync permissions', () => {
         it('an editor may', async () => {
             await expect(harness.sources.create(editor, { ...request(), name: 'By editor' })).resolves.toMatchObject({ parentRid: projectRid });
         });
+
+        it('rolls back the source, Library resource and grants together if granting fails', async () => {
+
+            const grant = harness.gatekeeper.grantMany.bind(harness.gatekeeper);
+            const error = new Error('grant failed');
+
+            const grants = vi.spyOn(harness.gatekeeper, 'grantMany').mockImplementationOnce(async (principal, entries) => {
+                await grant(principal, entries);
+                throw error;
+            });
+
+            try {
+                await expect(harness.sources.create(editor, {
+                    ...request(),
+                    name: 'Rolled back',
+                })).rejects.toBe(error);
+
+                const sourceRid = grants.mock.calls[0][1][0].resourceRid;
+
+                expect(await harness.countRows('data_connection.source', 'rid', sourceRid)).toBe(0);
+                expect(await harness.countRows('library.resource', 'rid', sourceRid)).toBe(0);
+                expect(await harness.countRows('gatekeeper.role_grant', 'resource_rid', sourceRid)).toBe(0);
+            }
+            finally {
+                grants.mockRestore();
+            }
+        });
+
+
+
+        it('keeps the denial audit when the source transaction rolls back', async () => {
+
+            await expect(harness.sources.create(viewer, {
+                ...request(),
+                name: 'Denied',
+            })).rejects.toBeInstanceOf(ForbiddenException);
+
+            expect(await harness.auditEvents(projectRid)).toContainEqual(expect.objectContaining({
+                user_rid: viewer.userRid,
+                action:   'denied',
+                detail:   { action: 'write' },
+            }));
+        });
+
+
 
         it.each(['viewer', 'discoverer'] as const)('a %s may not: 403', async (who) => {
             await expect(harness.sources.create(members()[who], { ...request(), name: `By ${who}` }))

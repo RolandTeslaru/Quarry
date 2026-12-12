@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Identity } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { IdentityDB } from './identity.db';
 
 /** Row operations on identity.group and identity.group_member. */
@@ -9,6 +10,7 @@ import { IdentityDB } from './identity.db';
 export class GroupRepository extends Repository<IdentityDB.Tables> {
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<IdentityDB.Group.Row[]> {
         return this.trx
             .selectFrom('identity.group')
@@ -20,6 +22,7 @@ export class GroupRepository extends Repository<IdentityDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async insert(principal: Principal, values: {
         rid:         Identity.Group.Rid;
         name:        string;
@@ -35,6 +38,7 @@ export class GroupRepository extends Repository<IdentityDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async addMember(principal: Principal, groupRid: Identity.Group.Rid, userRid: Identity.User.Rid): Promise<void> {
         await this.trx
             .insertInto('identity.group_member')
@@ -46,6 +50,7 @@ export class GroupRepository extends Repository<IdentityDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async removeMember(principal: Principal, groupRid: Identity.Group.Rid, userRid: Identity.User.Rid): Promise<void> {
         await this.trx
             .deleteFrom('identity.group_member')

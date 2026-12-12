@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql, type CreateTableBuilder, type Kysely, type RawBuilder } from 'kysely';
 import type { Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { TabularIndexDatabase } from './tabular-index.database';
 import { TabularDB } from './tabular-index.db';
@@ -18,7 +19,7 @@ const TERMINATE_TIMEOUT_MS = 5_000;
 
 
 // One type's tables on one branch: every generation of them, `ot_<uuid>_g<n>`. One object, not loose arguments:
-// @Transactional checks top-level resource RIDs for liveness against library.resource, which lives on the main
+// @Repository.Operation checks top-level resource RIDs for liveness against library.resource, which lives on the main
 // server, not this one.
 export interface TableFamily {
     readonly resourceRid: Ontology.ObjectType.Rid | Ontology.LinkType.Rid;
@@ -55,11 +56,12 @@ export interface FamilyEdits {
 @Injectable()
 export class TabularIndexRepository extends Repository<TabularDB.Tables> {
 
-    public override readonly database = TabularIndexDatabase.database; // @Transactional's
+    protected override readonly connectionName = TabularIndexDatabase.connectionName;
 
 
 
-    @Transactional('service')
+    @Transactional(TabularIndexDatabase.connectionName)
+    @Repository.Operation({ accepts: ['service'] })
     public async createGeneration(
         principal:        Principal.Service,
         family:           TableFamily,
@@ -89,7 +91,8 @@ export class TabularIndexRepository extends Repository<TabularDB.Tables> {
 
 
     // A login that may only INSERT into the generation's table, until it expires.
-    @Transactional('service')
+    @Transactional(TabularIndexDatabase.connectionName)
+    @Repository.Operation({ accepts: ['service'] })
     public async createLoaderRole(principal: Principal.Service, family: TableFamily, generation: number): Promise<JobConnection> {
 
         const tableName  = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
@@ -110,7 +113,8 @@ export class TabularIndexRepository extends Repository<TabularDB.Tables> {
 
 
     // Committed before its sessions are ended (dropGeneration): a loader that reconnects in between is refused.
-    @Transactional('service')
+    @Transactional(TabularIndexDatabase.connectionName)
+    @Repository.Operation({ accepts: ['service'] })
     public async refuseLoader(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
 
         const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
@@ -124,7 +128,8 @@ export class TabularIndexRepository extends Repository<TabularDB.Tables> {
 
     // Whatever of it exists. A load still running is cut off: its session ends, its transaction rolls back, and the
     // table's lock is free to drop it.
-    @Transactional('service')
+    @Transactional(TabularIndexDatabase.connectionName)
+    @Repository.Operation({ accepts: ['service'] })
     public async dropGeneration(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
 
         const tableName = TabularDB.getTableName(family.prefix, family.resourceRid, generation);
@@ -137,7 +142,8 @@ export class TabularIndexRepository extends Repository<TabularDB.Tables> {
     // Readers see the old generation or this one, never between: the edits made while it was built applied first, then
     // its lookup indexes and statistics, and its loader's login dropped: it's loaded. Holocron points at it once this
     // has committed.
-    @Transactional('service')
+    @Transactional(TabularIndexDatabase.connectionName)
+    @Repository.Operation({ accepts: ['service'] })
     public async prepareGeneration(
         principal:        Principal.Service,
         family:           TableFamily,
@@ -161,7 +167,8 @@ export class TabularIndexRepository extends Repository<TabularDB.Tables> {
 
     // One action's edits on each of its types' live generations, in one transaction: a read sees the whole action or
     // none of it. In order: a create replaces the object, a modify sets the properties it names, a delete removes it.
-    @Transactional('service')
+    @Transactional(TabularIndexDatabase.connectionName)
+    @Repository.Operation({ accepts: ['service'] })
     public async applyEdits(principal: Principal.Service, families: FamilyEdits[]): Promise<void> {
 
         for (const { family, generation, primaryKeyColumn, edits } of families) {
@@ -213,7 +220,8 @@ export class TabularIndexRepository extends Repository<TabularDB.Tables> {
 
     // Every generation table of the family but `keep`, and their logins: the one a commit retired, and any a crash
     // left behind.
-    @Transactional('service')
+    @Transactional(TabularIndexDatabase.connectionName)
+    @Repository.Operation({ accepts: ['service'] })
     public async dropOthers(principal: Principal.Service, family: TableFamily, keep: number): Promise<void> {
 
         const kept     = TabularDB.getTableName(family.prefix, family.resourceRid, keep);

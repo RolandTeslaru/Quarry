@@ -1,3 +1,4 @@
+import { Transactional, TransactionNotActiveError } from '@nestjs-cls/transactional';
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +7,7 @@ import { Durable, Foundations } from '@quarry/shared/domain';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db } from '@quarry/platform-kernel/db/pool';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { DurableQueueHandle, DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import type { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
 import { RELAY } from '@quarry/platform-kernel/infra/durable/queue/durable-queues';
@@ -35,6 +36,7 @@ class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async schedule(principal: Principal, jobs: { n: number; jobId: string }[]): Promise<void> {
 
         const messages = jobs.map(({ n, jobId }) => ({
@@ -48,6 +50,7 @@ class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async scheduleTogether(principal: Principal, fail = false): Promise<void> {
 
         await this.schedule(principal, [{
@@ -67,6 +70,7 @@ class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async take(principal: Principal, jobIds: string[], fail = false): Promise<void> {
         await this.testQueue.ack(jobIds);
 
@@ -152,7 +156,7 @@ describe('durable queues', () => {
         });
 
         it('refuses to run outside a transaction — that would be a dual write again', async () => {
-            await expect(handle.add([{ message: { n: 1 }, jobId: 'a' }])).rejects.toThrow(/No open transaction/);
+            await expect(handle.add([{ message: { n: 1 }, jobId: 'a' }])).rejects.toBeInstanceOf(TransactionNotActiveError);
         });
 
         it('ignores a job id already in the outbox', async () => {

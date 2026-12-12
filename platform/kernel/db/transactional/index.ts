@@ -1,4 +1,4 @@
 export { Repository } from './repository';
-export { Transactional } from './transactional';
-export { afterCommit, afterRollback, afterCompletion } from './transaction';
+export { afterCommit, afterRollback, afterCompletion } from './callbacks';
 export { AllowTrashed, assertLive, isLive, liveResources } from './liveness';
+export { transactionPlugin } from './transaction';

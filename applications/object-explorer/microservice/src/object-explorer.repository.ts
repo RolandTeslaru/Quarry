@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { ObjectExplorer, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -23,6 +24,7 @@ export class ObjectExplorerRepository extends Repository<ObjectExplorerDB.Tables
 
 
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('object-exploration')
     public async create(
         principal: Principal,
@@ -40,6 +42,7 @@ export class ObjectExplorerRepository extends Repository<ObjectExplorerDB.Tables
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<Exploration[]> {
 
         const rows = await this.trx
@@ -56,6 +59,7 @@ export class ObjectExplorerRepository extends Repository<ObjectExplorerDB.Tables
 
 
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: Exploration.Rid): Promise<Exploration | null> {
 
         const row = await this.trx
@@ -73,7 +77,8 @@ export class ObjectExplorerRepository extends Repository<ObjectExplorerDB.Tables
 
 
 
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async open(
         principal:   Principal.User,
         rid:         Exploration.Rid,
@@ -95,7 +100,8 @@ export class ObjectExplorerRepository extends Repository<ObjectExplorerDB.Tables
 
 
 
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: Exploration.Rid): Promise<void> {
         await this.trx
             .deleteFrom('object_explorer.exploration')

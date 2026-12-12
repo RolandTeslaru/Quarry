@@ -1,16 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import type { Gatekeeper, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { GatekeeperDB } from './gatekeeper.db';
 
 /** Grants, and the one query that answers every permission check. */
 @Injectable()
 export class GrantRepository extends Repository<GatekeeperDB.Tables> {
 
-    @Transactional('user', 'delegate')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user', 'delegate'] })
     public async getEffectiveRanks(
         principal: Principal.User | Principal.Delegate,
         rids:      Library.Resource.Rid[],
@@ -33,6 +35,7 @@ export class GrantRepository extends Repository<GatekeeperDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal, rid: Library.Resource.Rid): Promise<GatekeeperDB.RoleGrant.Row[]> {
         return this.trx
             .selectFrom('gatekeeper.role_grant')
@@ -45,6 +48,7 @@ export class GrantRepository extends Repository<GatekeeperDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async putMany(principal: Principal, grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[]): Promise<GatekeeperDB.RoleGrant.Row[]> {
         const rows: GatekeeperDB.RoleGrant.Row[] = [];
 
@@ -61,6 +65,7 @@ export class GrantRepository extends Repository<GatekeeperDB.Tables> {
      * so concurrent puts don't collide and the row keeps its identity.
      */
     @Transactional()
+    @Repository.Operation()
     public async put(principal: Principal, rid: Library.Resource.Rid, subject: Gatekeeper.Grant.Subject, role: Gatekeeper.Role.Name): Promise<GatekeeperDB.RoleGrant.Row> {
         const grantedBy = Principal.actorOf(principal);
 
@@ -84,6 +89,7 @@ export class GrantRepository extends Repository<GatekeeperDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async revoke(principal: Principal, rid: Library.Resource.Rid, subject: Gatekeeper.Grant.Subject): Promise<void> {
         await this.delete(rid, subject);
     }

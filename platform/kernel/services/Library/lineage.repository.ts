@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { LibraryDB } from './library.db';
 
 import Lineage  = Library.Lineage;
@@ -13,6 +14,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
     // Everything the declarer has on the branch.
     @Transactional()
+    @Repository.Operation()
     public async replace(
         principal:     Principal,
         declaredByRid: Resource.Rid,
@@ -44,6 +46,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
     // Everything the declarer has, on every branch: a purged producer's. Gone already is fine: a purge may run twice.
     @Transactional()
+    @Repository.Operation()
     public async removeAll(principal: Principal, @AllowTrashed() declaredByRid: Resource.Rid): Promise<void> {
         await this.trx
             .deleteFrom('library.lineage_edge')
@@ -54,6 +57,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async getUpstream(
         principal: Principal,
         rid:       Resource.Rid,
@@ -67,6 +71,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
     // One walk from all of them: only through resources of these types, if given.
     @Transactional()
+    @Repository.Operation()
     public async getUpstreamOfMany(
         principal: Principal,
         rids:      Resource.Rid[],
@@ -80,6 +85,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async getDownstream(
         principal: Principal,
         rid:       Resource.Rid,
@@ -93,6 +99,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
     // Both ends among these, both live and visible.
     @Transactional()
+    @Repository.Operation()
     public async getEdgesBetween(
         principal: Principal,
         rids:      Resource.Rid[],
@@ -118,6 +125,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
     // Those that are live and visible, and the edges among them.
     @Transactional()
+    @Repository.Operation()
     public async getGraph(
         principal: Principal,
         rids:      Resource.Rid[],
@@ -142,6 +150,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
     // The live, visible resources outside these that one of them feeds directly, on any branch, by name.
     @Transactional()
+    @Repository.Operation()
     public async getDownstreamOutsideMany(principal: Principal, rids: Resource.Rid[]): Promise<LibraryDB.Resource.Row[]> {
         return this.trx
             .selectFrom('library.resource as resource')
@@ -160,6 +169,7 @@ export class LineageRepository extends Repository<LibraryDB.Tables> {
 
     // Every branch with an edge whose ends are both live and visible.
     @Transactional()
+    @Repository.Operation()
     public async getBranches(principal: Principal): Promise<Foundations.Branch[]> {
         const rows = await this.trx
             .selectFrom('library.lineage_edge as edge')

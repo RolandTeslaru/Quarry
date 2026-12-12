@@ -38,8 +38,11 @@ export function requireAffected(result: { numUpdatedRows?: bigint; numDeletedRow
         throw new NotFoundException('Not found');
 }
 
-export function catchDatabaseErrors(fn: (...args: unknown[]) => unknown, operation: string) {
-    return async function (this: unknown, ...args: unknown[]) {
+export function catchDatabaseErrors<Args extends unknown[], Result>(
+    fn:        (...args: Args) => Promise<Result>,
+    operation: string,
+) {
+    return async function (this: unknown, ...args: Args): Promise<Result> {
         try {
             return await fn.apply(this, args);
         }

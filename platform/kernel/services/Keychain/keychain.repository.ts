@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Keychain, type Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { KeychainDB } from './keychain.db';
@@ -26,6 +27,7 @@ export class KeychainRepository extends Repository<KeychainDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('credential')
     public async create(principal: Principal, values: {
         rid:         Credential.Rid;
@@ -51,8 +53,9 @@ export class KeychainRepository extends Repository<KeychainDB.Tables> {
 
 
 
-    // Live only: @Transactional checks it and its ancestors aren't trashed.
+    // Live only: @Repository.Operation checks it and its ancestors aren't trashed.
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: Credential.Rid): Promise<StoredCredential | null> {
         const row = await this.trx
             .selectFrom('keychain.credential as c')
@@ -76,6 +79,7 @@ export class KeychainRepository extends Repository<KeychainDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal, templateId?: Template.Id): Promise<Credential[]> {
         let query = this.trx
             .selectFrom('keychain.credential as c')
@@ -96,6 +100,7 @@ export class KeychainRepository extends Repository<KeychainDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async setBlob(principal: Principal, rid: Credential.Rid, blob: Credential.Blob): Promise<void> {
         requireAffected(await this.trx
             .updateTable('keychain.credential')
@@ -111,7 +116,8 @@ export class KeychainRepository extends Repository<KeychainDB.Tables> {
 
 
     // Gone already is fine: a purge may run twice.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: Credential.Rid): Promise<void> {
         await this.trx
             .deleteFrom('keychain.credential')

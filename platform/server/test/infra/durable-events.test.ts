@@ -1,3 +1,4 @@
+import { Transactional, TransactionNotActiveError } from '@nestjs-cls/transactional';
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +7,7 @@ import { Durable } from '@quarry/shared/domain';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db } from '@quarry/platform-kernel/db/pool';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { DurableEventHandle, DurableQueueHandle, DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import type { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
 import { RELAY } from '@quarry/platform-kernel/infra/durable/queue/durable-queues';
@@ -42,6 +43,7 @@ class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async happen(principal: Principal, events: { n: number; eventId: string }[], fail = false): Promise<void> {
 
         const messages = events.map(({ n, eventId }) => ({
@@ -58,6 +60,7 @@ class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async happenUnheard(principal: Principal, eventId: string): Promise<void> {
         await this.unheardEvent.publish([{ payload: {}, eventId }]);
     }
@@ -65,6 +68,7 @@ class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async publishBothTopics(principal: Principal): Promise<void> {
 
         await this.happenUnheard(principal, 'unheard');
@@ -83,6 +87,7 @@ class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async takeAsA(principal: Principal, eventIds: string[]): Promise<void> {
         await this.listenerA.ack(eventIds);
     }
@@ -177,7 +182,7 @@ describe('durable events', () => {
         });
 
         it('refuses to run outside a transaction — that would be a dual write again', async () => {
-            await expect(testEvent.publish([{ payload: { n: 1 }, eventId: 'e1' }])).rejects.toThrow(/No open transaction/);
+            await expect(testEvent.publish([{ payload: { n: 1 }, eventId: 'e1' }])).rejects.toBeInstanceOf(TransactionNotActiveError);
         });
 
         it('ignores an event id a listener hasn\'t acked yet', async () => {

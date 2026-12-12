@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Catalog, Dataset, Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional, liveResources } from '@quarry/platform-kernel/db/transactional';
+import { Repository, liveResources } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { CatalogDB } from '../../catalog.db';
 
@@ -21,6 +22,7 @@ export interface NewView {
 export class ViewRepository extends Repository<CatalogDB.Tables> {
 
     @Transactional()
+    @Repository.Operation()
     public async insertMany(principal: Principal, views: View[]): Promise<void> {
 
         if (views.length === 0)
@@ -49,6 +51,7 @@ export class ViewRepository extends Repository<CatalogDB.Tables> {
     // Each dataset's acting view at its branch's head: its newest. Null with none yet, for a trashed dataset, or
     // where RLS hides them. Datasets are a list here, so their liveness is checked here.
     @Transactional()
+    @Repository.Operation()
     public async getActingViewMany(
         principal:   Principal,
         datasetRids: Dataset.Rid[],
@@ -87,6 +90,7 @@ export class ViewRepository extends Repository<CatalogDB.Tables> {
 
     // Every view holding from a version in `from`…`to`, newest first: replaced ones too.
     @Transactional()
+    @Repository.Operation()
     public async listBetween(
         principal:  Principal,
         datasetRid: Dataset.Rid,
@@ -113,6 +117,7 @@ export class ViewRepository extends Repository<CatalogDB.Tables> {
 
     // The acting view at one version: the newest at or before it.
     @Transactional()
+    @Repository.Operation()
     public async getActingView(
         principal:  Principal,
         datasetRid: Dataset.Rid,

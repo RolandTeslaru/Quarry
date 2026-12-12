@@ -456,14 +456,18 @@ if (projectsRequest.isError)
   (`OSEnvironment.API.AudienceNode`). Older names (`Forge.API.Agent`,
   `CodeWorkspace.API.Worker`) are renamed only when asked.
 
-## 12. Comments and verification
+## 12. Comments, staging and verification
 
 - No comment unless it says why. Keep it short, factual and one line. Put extended
   design explanations in documentation.
 - A change that touches a service or repository also gets a small cleanup pass of
   that file: `public` on public members, three-line spacing, aliases, comments that
-  only restate the code removed, dense lines expanded. It stays behaviour-neutral
-  and is staged apart from the logic.
+  only restate the code removed, dense lines expanded. Keep it behaviour-neutral.
+- Stage your changes by hunk so the user can review the implementation in
+  `git diff`. Stage Markdown files, tests, `*.module.ts` files and mechanical
+  changes such as renames, imports, aliases, spacing, comments and configuration.
+  Leave logic unstaged, even in files that also contain mechanical edits.
+  Preserve unrelated work and its staging state.
 - Do not add apology comments, conversation history, dated progress notes, or
   essays explaining routine code.
 - Read the finished files before presenting them. Passing a formatter or

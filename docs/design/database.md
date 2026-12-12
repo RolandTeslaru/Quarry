@@ -660,7 +660,11 @@ What RLS does to errors: hidden rows are simply absent — a get is a 404, an UP
 
 Application facades and typed database modules enforce schema ownership (rule 1). PostgreSQL enforces the acting principal's permissions across schemas. Each repository extends `Repository<SchemaDB.Tables>`. The schema's `Tables` interface includes the read-only foundation tables it needs. Repositories use the main database by default.
 
-A nested `@Transactional` repository call on that database joins the open transaction for the same principal, including across applications. A different principal is refused. Holocron's tabular index uses a different PostgreSQL server and opens its own transactions.
+NestJS CLS owns transaction propagation through its Kysely adapter. Put `@Transactional()` from `@nestjs-cls/transactional` on a service method when its writes must commit together. For example, `SourceService.create` creates the Library resource, the source and its grants in one transaction.
+
+On repository methods, put `@Transactional()` above `@Repository.Operation()`. CLS's default `Required` propagation joins the current transaction or starts one for a standalone call. `@Repository.Operation` applies the principal passed as the first argument. By default all principal kinds are accepted. For example, `@Repository.Operation({ accepts: ['service'] })` requires the caller to supply a service principal. It never grants a caller service privileges. The main transaction starts as `quarry_user` with no user selected. Each call sets the role, user RID, delegate identity and token scope together. A nested call restores its caller's identity when it returns. A service principal uses `quarry_service` with the user settings cleared.
+
+Await repository calls sequentially inside a transaction. PostgreSQL shares the acting identity across the connection, so overlapping sibling calls are refused. Independent transactions have their own connection and callbacks. Audit uses `RequiresNew` for denials so the caller's rollback preserves the record. Holocron's tabular index uses a named connection to its own server as `holocron_service`.
 
 Each hook takes `(principal, key, callback)`. The callback receives that principal as its first argument. It passes the principal on to any repository calls, which open their own transactions.
 
@@ -700,7 +704,7 @@ Where each schema's tables are used in code (DB modules, repositories) is in [ar
 ## 10. Open questions
 
 
-_Settled:_ trash cascades by ancestry — only the trashed resource gets `trashed_at`; descendants are hidden because an ancestor is trashed, and `@Transactional` 404s on them (architecture.md §6).
+_Settled:_ trash cascades by ancestry — only the trashed resource gets `trashed_at`; descendants are hidden because an ancestor is trashed, and `@Repository.Operation` 404s on them (architecture.md §6).
 - **Large file lists** — snapshots with tens of thousands of files: is `transaction_change` enough, or do we need manifest files in object storage (Iceberg-style)?
 - **Encryption key rotation** — one `QUARRY_ENCRYPTION_KEY` per workspace; rotating means re-encrypting every `keychain.credential.blob` (keychain.md §4).
 - **GoTrue user sync** — copy email from GoTrue on login, or treat `identity.user.email` as authoritative?

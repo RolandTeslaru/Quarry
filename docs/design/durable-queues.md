@@ -109,7 +109,7 @@ Each domain declares its own beside its queue: `<Service>.DurableQueue.<Name>`.
 
 ### Automatic relay
 
-`add` and `publish` write to the outbox inside the caller's transaction. Each handle registers an
+The outbox uses `@Transactional(Propagation.Mandatory)` for `add`, `publish` and `ack` so they require the caller's transaction. Each handle registers an
 `afterCommit` callback with the relay's service principal, keyed by queue name or event topic. Joined calls share the same callbacks.
 Adding ten jobs to one queue triggers one relay for that queue. Acknowledging a message never schedules a relay.
 
@@ -213,7 +213,8 @@ export class InvitationRepository extends Repository<IdentityDB.Tables> {
     }
 
     /** The invitation and its message, in one transaction. */
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async create(principal: Principal.User, email: string): Promise<Identity.Invitation.Schema> {
         const row = await this.trx.insertInto('identity.invitation')
             .values({ rid: Identity.Invitation.createRid(), email, invited_by: principal.userRid })
@@ -228,7 +229,8 @@ export class InvitationRepository extends Repository<IdentityDB.Tables> {
     }
 
     /** The mailer takes it — once: scheduled → sending, and its message acknowledged. Null if it's moved on. */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async take(principal: Principal.Service, rid: Identity.Invitation.Rid): Promise<Identity.Invitation.Schema | null> {
         const row = await this.trx.updateTable('identity.invitation')
             .set({ status: 'sending' })
@@ -242,7 +244,8 @@ export class InvitationRepository extends Repository<IdentityDB.Tables> {
     }
 
     /** An admin withdraws it before it's sent — and its message goes too (rule 5). */
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async cancel(principal: Principal.User, rid: Identity.Invitation.Rid): Promise<boolean> { … status → canceled, ack(rid) … }
 }
 ```

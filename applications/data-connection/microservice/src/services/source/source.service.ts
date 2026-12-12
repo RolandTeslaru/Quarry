@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { z } from 'zod';
 import { DataConnection, type Gatekeeper, Keychain, Library, type Platform } from '@quarry/shared/domain';
 import type { SourceDefinition } from '@quarry/integrations/core/definition';
@@ -37,16 +38,15 @@ export class SourceService {
 
 
 
-    // Every source type, with its config forms as JSON Schema.
     public definitions(): Record<Source.DefinitionId, Source.Definition> {
         return SOURCE_DEFINITIONS_WIRE;
     }
 
 
 
-    // The config is validated against its definition here: the shared request only knows it's a record. Write on
-    // the parent is asserted before Data Connection's account is granted anything (RLS checks it again on the row).
+    @Transactional()
     public async create(principal: Principal, request: API.Create.Request): Promise<Source> {
+
         const definition = findDefinition(request.definitionId);
 
         if (!definition)
@@ -94,8 +94,8 @@ export class SourceService {
 
 
 
-    // Live, and discoverable (RLS).
     public async get(principal: Principal, rid: Source.Rid): Promise<Source> {
+
         const source = await this.repository.get(principal, rid);
 
         if (!source)
@@ -106,13 +106,13 @@ export class SourceService {
 
 
 
-    // The open recorded with the read (audit).
     @RequireUserPrincipal('Only users open pages')
     public async open(
         principal:   Principal.User,
         rid:         Source.Rid,
         application: Platform.Application.Id,
     ): Promise<Source> {
+
         const source = await this.repository.open(principal, rid, application);
 
         if (!source)

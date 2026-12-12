@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Propagation, Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import type { Durable, Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { OutboxDB } from './outbox.db';
 
@@ -19,7 +20,7 @@ export interface OutboxMessage {
 @Injectable()
 export class OutboxRepository extends Repository<OutboxDB.Tables> {
 
-    /** Inside a @Transactional method only. A job id already in the outbox is ignored. */
+    @Transactional(Propagation.Mandatory)
     public async add(queueName: Foundations.Queue.Name, messages: OutboxMessage[]): Promise<void> {
         if (messages.length === 0)
             return;
@@ -37,10 +38,7 @@ export class OutboxRepository extends Repository<OutboxDB.Tables> {
 
 
 
-    /**
-     * Inside a @Transactional method only: one message per listener of the topic (durable.event_listener),
-     * the event id as each one's job id. One a listener hasn't acked yet is ignored.
-     */
+    @Transactional(Propagation.Mandatory)
     public async publish(topic: Durable.Event.Topic, events: OutboxMessage[]): Promise<void> {
         for (const event of events)
             await sql`
@@ -50,7 +48,7 @@ export class OutboxRepository extends Repository<OutboxDB.Tables> {
 
 
 
-    /** Inside a @Transactional method only: the work was taken or canceled — stop sending it. */
+    @Transactional(Propagation.Mandatory)
     public async ack(queueName: Foundations.Queue.Name, jobIds: string[]): Promise<void> {
         if (jobIds.length === 0)
             return;
@@ -61,7 +59,8 @@ export class OutboxRepository extends Repository<OutboxDB.Tables> {
 
 
     /** The same, in a transaction of its own — for consumers acking through the internal API. */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async ackAlone(principal: Principal.Service, queueName: Foundations.Queue.Name, jobIds: string[]): Promise<void> {
         await this.ack(queueName, jobIds);
     }
@@ -69,7 +68,8 @@ export class OutboxRepository extends Repository<OutboxDB.Tables> {
 
 
     /** What to send: never sent, or sent over `staleSentMinutes` ago (0: only never sent). Oldest first. */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async listToSend(principal: Principal.Service, queueName: Foundations.Queue.Name, staleSentMinutes: number | null): Promise<OutboxDB.Message.Row[]> {
         let query = this.trx
             .selectFrom('durable.outbox')
@@ -91,7 +91,8 @@ export class OutboxRepository extends Repository<OutboxDB.Tables> {
 
 
     /** Sent: `sent_at = now()`, one more send. False if it was acked meanwhile. */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async markSent(principal: Principal.Service, id: number): Promise<OutboxDB.Message.Row | null> {
         const row = await this.trx
             .updateTable('durable.outbox')
@@ -106,7 +107,8 @@ export class OutboxRepository extends Repository<OutboxDB.Tables> {
 
 
     /** Queues with messages waiting that nothing has registered — a removed queue, a typo. */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async listUnknownQueues(principal: Principal.Service, known: Foundations.Queue.Name[]): Promise<{ queueName: string; messages: number }[]> {
         let query = this.trx
             .selectFrom('durable.outbox')

@@ -38,7 +38,7 @@ const CONTENT_TYPES: Record<Storage.File.Format, string> = {
 //
 // A transaction is always addressed through its dataset (datasetRid, then
 // transactionRid): RLS needs write on that dataset for every step, and
-// @Transactional checks it's live; the repository 404s if the transaction isn't
+// @Repository.Operation checks it's live; the repository 404s if the transaction isn't
 // that dataset's.
 @Injectable()
 export class TransactionService {

@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { DataConnection, Keychain, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
@@ -25,6 +26,7 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('source')
     public async create(principal: Principal, values: {
         rid:             Source.Rid;
@@ -55,6 +57,7 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
     // Live only.
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: Source.Rid): Promise<Source | null> {
         const row = await this.trx
             .selectFrom('data_connection.source as s')
@@ -85,7 +88,8 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
 
     // With the audit `open`, in one transaction. Null: not there, or not theirs to see.
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async open(
         principal:   Principal.User,
         rid:         Source.Rid,
@@ -102,6 +106,7 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<Source[]> {
         const rows = await this.trx
             .selectFrom('data_connection.source as s')
@@ -129,7 +134,8 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
 
     // Its syncs go with it (cascade). Gone already is fine: a purge may run twice.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: Source.Rid): Promise<void> {
         await this.trx
             .deleteFrom('data_connection.source')

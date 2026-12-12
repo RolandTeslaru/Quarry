@@ -20,7 +20,7 @@ export const isGated = (method: object): boolean => gatedMethods.has(method);
 // when the method's effect isn't a row (a queued job, a probe, object storage, Git), when its action is stricter than
 // the row's policy (revealing a credential), when RLS would answer with a silent empty result, or when side effects
 // come before the guarded row. Compound checks call `this.gatekeeper.assert` themselves. Never on the same method as
-// @Transactional.
+// @Repository.Operation.
 export function SecurityGate(action: Gatekeeper.Action.Name, options: AssertOptions = {}) {
 
     // Any principal type: a method may take a narrower one (Principal.User) that an outer decorator guarantees.

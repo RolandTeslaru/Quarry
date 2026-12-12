@@ -1,15 +1,17 @@
 import { NotFoundException } from '@nestjs/common';
-import { sql, type Kysely, type Transaction } from 'kysely';
+import { TransactionHost } from '@nestjs-cls/transactional';
+import type { TransactionalAdapterKysely } from '@nestjs-cls/transactional-adapter-kysely';
+import { sql, type QueryExecutorProvider } from 'kysely';
 import { Library } from '@quarry/shared/domain';
 import { db } from '../pool';
 
 // Whether library resources are live — they exist, aren't trashed, and no
 // ancestor is. Asks `library.is_live`, which sees the whole tree whatever the
-// user may see (RLS). Infrastructure, not a repository: @Transactional checks
+// user may see (RLS). Infrastructure, not a repository: @Repository.Operation checks
 // liveness before every method, so it can't go through one.
 
 /** Which of these RIDs are live. One query for any number, in the caller's transaction. */
-export async function liveResources(trx: Transaction<any> | Kysely<any>, rids: Library.Resource.Rid[]): Promise<Set<Library.Resource.Rid>> {
+export async function liveResources(trx: QueryExecutorProvider, rids: Library.Resource.Rid[]): Promise<Set<Library.Resource.Rid>> {
     if (rids.length === 0)
         return new Set();
 
@@ -30,7 +32,9 @@ export async function assertLive(rids: Iterable<Library.Resource.Rid>): Promise<
     if (list.length === 0)
         return;
 
-    const live = await liveResources(db(), list);
+    const host = TransactionHost.getInstance<TransactionalAdapterKysely<unknown>>();
+    const trx  = host.isTransactionActive() ? host.tx : db();
+    const live = await liveResources(trx, list);
 
     for (const rid of list)
         if (!live.has(rid))
@@ -42,7 +46,7 @@ export async function assertLive(rids: Iterable<Library.Resource.Rid>): Promise<
 const ALLOW_TRASHED = Symbol.for('quarry.repository.allowTrashed');
 
 /**
- * Exempts one parameter from @Transactional's liveness check — for the few
+ * Exempts one parameter from @Repository.Operation's liveness check — for the few
  * paths that act on trashed resources on purpose (restore, purge, trash
  * listing). Decided per parameter: restore(principal, @AllowTrashed() rid, parentRid)
  * still requires the destination to be live.
@@ -70,7 +74,7 @@ export function getLivenessCheck(args: unknown[], exempt: Set<number>) {
 
     const rids = resourceRidsOf(args, exempt);
 
-    return async (trx: Transaction<unknown>): Promise<void> => {
+    return async (trx: QueryExecutorProvider): Promise<void> => {
         if (rids.length === 0)
             return;
 

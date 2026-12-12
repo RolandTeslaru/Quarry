@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { Audit, Identity, type Library, Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json, type Table } from '@quarry/platform-kernel/db/table';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
@@ -74,7 +75,8 @@ export class AuditRepository extends Repository<AuditDB.Tables> {
 
 
     // A denied resource may be trashed, so its RID stays in the event payload.
-    @Transactional('user', 'delegate')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user', 'delegate'] })
     public async record(principal: Principal.User | Principal.Delegate, event: NewEvent): Promise<void> {
         await this.recordQueue.add([{
             jobId:   randomUUID(),
@@ -93,7 +95,8 @@ export class AuditRepository extends Repository<AuditDB.Tables> {
 
 
 
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async recordOpen(principal: Principal.User, opened: {
         rid:         Library.Resource.Rid;
         type:        Library.Resource.Type;
@@ -116,7 +119,8 @@ export class AuditRepository extends Repository<AuditDB.Tables> {
 
 
 
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async store(principal: Principal.Service, jobId: string, record: Audit.Queue.Record.Job): Promise<void> {
         await this.trx
             .insertInto('audit.access_event')
@@ -140,7 +144,8 @@ export class AuditRepository extends Repository<AuditDB.Tables> {
 
 
 
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async recents(
         principal: Principal.User,
         query:     { application: Platform.Application.Id; limit: number },
@@ -177,7 +182,8 @@ export class AuditRepository extends Repository<AuditDB.Tables> {
 
 
 
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async list(_principal: Principal.Service, filter: {
         resourceRid?: string;
         userRid?:     Identity.User.Rid | string;

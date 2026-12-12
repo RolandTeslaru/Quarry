@@ -1,6 +1,9 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ClsModule } from 'nestjs-cls';
+import { db } from '@quarry/platform-kernel/db/pool';
+import { transactionPlugin } from '@quarry/platform-kernel/db/transactional';
 import { AuthGuard } from '@quarry/platform-kernel/auth/auth.guard';
 import { HealthController } from '@quarry/platform-kernel/http/health.controller';
 import { DurableModule } from '@quarry/platform-kernel/infra/durable';
@@ -23,6 +26,7 @@ import { RealtimeModule } from '@quarry/platform-kernel/services/Realtime/realti
  */
 @Module({
     imports: [
+        ClsModule.forRoot({ plugins: [transactionPlugin(db)] }),
         InfraModule,
         BullModule.forRootAsync({ useFactory: () => ({ connection: redisConnection(), prefix: QUEUE_PREFIX }) }),
         DurableModule.forRoot(),

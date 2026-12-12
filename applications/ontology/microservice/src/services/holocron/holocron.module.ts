@@ -1,5 +1,6 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module, forwardRef } from '@nestjs/common';
+import { ClsModule } from 'nestjs-cls';
 import { Holocron } from '@quarry/shared/domain';
 import { DurableModule } from '@quarry/platform-kernel/infra/durable';
 import { CatalogModule } from '@quarry/catalog-microservice';
@@ -30,6 +31,7 @@ import { TabularIndexRepository } from './object-database/tabular/tabular-index.
 /** Holocron: the ontology's object storage — where its objects are indexed, and later read from. Indexes object types' definitions. */
 @Module({
     imports:     [
+        ClsModule.registerPlugins([TabularIndexDatabase.transactions]),
         forwardRef(() => ObjectTypeModule), forwardRef(() => LinkTypeModule), CatalogModule, CodeWorkspaceModule, ForgeModule, IdentityModule, KubesModule, LibraryModule,
         // the durable events it listens to: their queues, relayed and swept, and consumed here (listeners/)
         DurableModule.registerQueue(

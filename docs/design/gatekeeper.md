@@ -57,7 +57,7 @@ type Principal =
 
 - **User** — a human acting through the API. Every check applies.
 - **Delegate** — background work **on behalf of a user**: a sync run they triggered, or a scheduled run of a sync they created (`Principal.onBehalfOf(userRid, 'sync:<id>')`); a source probe they requested. Gatekeeper checks it **exactly as that user** — it can never do more than they could, and if they lose access the work stops (verified: a scheduled run for a user whose grant was revoked fails with *Not found* before opening a transaction). `via` is for audit only, never an access-control input. Delegates can't create projects (admins only). Mirrors PretzelGraph's `delegate`.
-- **Service** — the system acting on its own: authentication bootstrap, Gatekeeper's own permission lookup, housekeeping (the outbox relay, the sweeps), and failure cleanup that must succeed even if a user lost access mid-run. **Bypasses checks.** Each use names a `reason` so it's greppable — same convention as Pretzel's `asService`.
+- **Service** — the system acting on its own: authentication bootstrap, housekeeping (the outbox relay, the sweeps), and failure cleanup that must succeed even if a user lost access mid-run. **Bypasses checks.** Each use names a `reason` so it's greppable — same convention as Pretzel's `asService`.
 - **Workspace admin** (`workspaceRole = 'admin'`) — manages users and groups and is implicitly **owner of every resource**. A break-glass role for a single-workspace silo; see §10 for the alternative.
 
 ---
@@ -113,7 +113,7 @@ Inheritance comes from the **closure table** `library.resource_ancestor`, which 
 gatekeeper.effective_rank(resource_rid, user_rid) → 0..4
 ```
 
-Trash is **not** a Gatekeeper concern. Gatekeeper answers "would be allowed"; the repository layer answers "does it exist right now" (not trashed, no trashed ancestor): `@Transactional` checks every top-level resource-RID argument, unless that parameter is marked `@AllowTrashed()`. Both fail with 404, so a trashed resource and an invisible one look the same.
+Trash is **not** a Gatekeeper concern. Gatekeeper answers "would be allowed"; the repository layer answers "does it exist right now" (not trashed, no trashed ancestor): `@Repository.Operation` checks every top-level resource-RID argument, unless that parameter is marked `@AllowTrashed()`. Both fail with 404, so a trashed resource and an invisible one look the same.
 
 A gated **service** method whose work isn't a repository call with that RID — an IDE session, its token, Git over HTTP — has nothing that would check liveness: Gatekeeper ranks a trashed resource like any other (and an admin ranks owner on any RID, even one that doesn't exist). Such a method marks the parameter **`@RequireLive()`** — the service-side counterpart of `@AllowTrashed()`, both in the liveness layer (`db/transactional/liveness.ts`): `openSession(principal, @RequireLive() rid)`. A parameter decorator only marks; the method's `@SecurityGate` enforces it — the rank, then the marked RIDs live, else 404 — and `test/architecture/security-gates` fails a `@RequireLive()` on an ungated method. (Before 2026-10-28 these methods read the resource just for its liveness: `await this.get(principal, rid)`.)
 
@@ -150,7 +150,7 @@ type Subject = { type: 'user'; userRid: User.Rid } | { type: 'group'; groupRid: 
 
 ### `@SecurityGate` — the usual way to check
 
-A method decorator for service methods shaped **principal first, resource RID second** — the service-layer counterpart of the repositories' `@Transactional`.
+A method decorator for service methods shaped **principal first, resource RID second** — the service-layer counterpart of the repositories' `@Repository.Operation`.
 
 ```ts
 type RidSecond<M> = M extends (principal: Principal, rid: infer R, ...rest: never[]) => unknown
@@ -199,16 +199,16 @@ Compile-time guarantees (verified with `tsc --strict --experimentalDecorators`):
 
 **Outside the decorator's shape** — compound checks (move needs `write` on the target folder too; running a sync needs `write` on source and dataset) or methods whose second parameter isn't the resource — call `this.gatekeeper.assert(...)` in the method body. The decorator deliberately has only this one positional form.
 
-**`@SecurityGate` goes on services, `@Transactional` on repositories — never both on one method.**
+**`@SecurityGate` goes on services, `@Repository.Operation` on repositories — never both on one method.**
 
 ### Layering and nesting
 
-Services check with the caller's principal (`@SecurityGate`, `assert`), then **pass that same principal to the repositories they call** — repositories don't re-check; the service layer is the one place authorization happens. Passing the real principal down means the transaction carries `app.user_rid` (and `app.via` for delegates) for audit, and repositories derive `created_by` / `started_by` / `granted_by` / `trashed_by` from it with `Principal.actorOf` — callers never pass an actor by hand. Repository methods are `@Transactional()` (any principal) unless system-only (`@Transactional('service')`). `app.user_rid` also drives row-level security: the policies ask `gatekeeper.can(rid, action)` for that user, so a repository call a service forgot to gate is still filtered or refused by Postgres.
+Services check with the caller's principal (`@SecurityGate`, `assert`), then **pass that same principal to the repositories they call** — repositories don't re-check; the service layer is the one place authorization happens. Passing the real principal down means the transaction carries `app.user_rid` (and `app.via` for delegates) for audit, and repositories derive `created_by` / `started_by` / `granted_by` / `trashed_by` from it with `Principal.actorOf` — callers never pass an actor by hand. Repository methods use `@Transactional()` above `@Repository.Operation()`. Restrict system-only methods with `@Repository.Operation({ accepts: ['service'] })`. `app.user_rid` also drives row-level security: the policies ask `gatekeeper.can(rid, action)` for that user, so a repository call a service forgot to gate is still filtered or refused by Postgres.
 
-Nesting gated service calls is **safe** — unlike `@Transactional`, a gate holds no transaction or connection, it's just a read. Three rules:
+Gated services can call other gated services. Each gate checks the supplied principal.
 
 1. **Pass the caller's principal down service → service.** Every hop is then checked against what that user may do; checking the same resource twice costs nothing (request memo).
-2. **`Principal.SELF` is an explicit escalation — only for genuine system work** (housekeeping, Gatekeeper's lookup, auth bootstrap, failure cleanup). Never to replace a user's or delegate's principal: that's the confused-deputy bug — the work does something the user couldn't. Background work for a user is a **delegate**, not `SELF`.
+2. **`Principal.SELF` is an explicit escalation — only for genuine system work** (housekeeping, auth bootstrap, failure cleanup). Never to replace a user's or delegate's principal: that's the confused-deputy bug — the work does something the user couldn't. Background work for a user is a **delegate**, not `SELF`.
 3. **The request memo is keyed by `(principal, rid, action)`**, never `(rid, action)` alone — a check made as `SELF` must not answer a later check made as the user.
 
 ### Listings

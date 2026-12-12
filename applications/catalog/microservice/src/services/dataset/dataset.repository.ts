@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Dataset, Foundations, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -21,6 +22,7 @@ export class DatasetRepository extends Repository<CatalogDB.Tables> {
 
     // With its branch `main`.
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('dataset')
     public async create(principal: Principal, values: {
         rid:         Dataset.Rid;
@@ -49,6 +51,7 @@ export class DatasetRepository extends Repository<CatalogDB.Tables> {
 
     // Live only.
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: Dataset.Rid): Promise<Dataset | null> {
         const row = await this.trx
             .selectFrom('catalog.dataset as d')
@@ -78,7 +81,8 @@ export class DatasetRepository extends Repository<CatalogDB.Tables> {
 
 
     // It and the audit `open` in one transaction: never read unrecorded. Null: not there, or not theirs to see.
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async open(
         principal:   Principal.User,
         rid:         Dataset.Rid,
@@ -97,6 +101,7 @@ export class DatasetRepository extends Repository<CatalogDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<Dataset[]> {
         const rows = await this.trx
             .selectFrom('catalog.dataset as d')
@@ -123,7 +128,8 @@ export class DatasetRepository extends Repository<CatalogDB.Tables> {
 
 
     // Its branches, transactions and file changes cascade. Gone already is fine: a purge may run twice.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: Dataset.Rid): Promise<void> {
         await this.trx
             .deleteFrom('catalog.dataset')

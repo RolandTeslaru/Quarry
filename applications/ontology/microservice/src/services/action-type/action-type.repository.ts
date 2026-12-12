@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -25,6 +26,7 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('action-type')
     public async create(principal: Principal, values: ActionType.Definition & {
         rid:         ActionType.Rid;
@@ -55,6 +57,7 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async replace(principal: Principal, rid: ActionType.Rid, definition: ActionType.Definition): Promise<void> {
 
         const result = await this.trx
@@ -81,6 +84,7 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<ActionType[]> {
 
         const rows = await this.selectJoined()
@@ -93,6 +97,7 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<ActionType[]> {
 
         const rows = await this.selectJoined()
@@ -106,8 +111,9 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // Null if the principal can't read it; a trashed one is @Transactional's 404.
+    // Null if the principal can't read it; a trashed one is @Repository.Operation's 404.
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: ActionType.Rid): Promise<ActionType | null> {
 
         const row = await this.selectJoined()
@@ -120,7 +126,8 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
 
 
     // Its object types' rows cascade. Gone already is fine: a purge may run twice.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: ActionType.Rid): Promise<void> {
 
         await this.trx

@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import { type Dataset, Forge, type Identity, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -40,6 +41,7 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('schedule')
     public async create(principal: Principal, values: ScheduleDefinition & {
         rid:         Schedule.Rid;
@@ -66,8 +68,9 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
 
 
-    // Live, and the principal may read it (RLS); null otherwise: trashed is a null here, not @Transactional's 404.
+    // Live, and the principal may read it (RLS); null otherwise: trashed is a null here, not @Repository.Operation's 404.
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, @AllowTrashed() rid: Schedule.Rid): Promise<Schedule | null> {
         const row = await this.selectJoined()
             .where('s.rid', '=', rid)
@@ -81,6 +84,7 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
     // The live schedules the principal can read, by name; with a resource, those that build it or fire on it.
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal, filter: API.Schedule.List.Query): Promise<Schedule[]> {
         let query = this.selectJoined()
             .where(isLive('r.rid'))
@@ -101,6 +105,7 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
     // Its trigger, target and options replaced; its owner, pause and last firing kept.
     @Transactional()
+    @Repository.Operation()
     public async replace(
         principal:  Principal,
         rid:        Schedule.Rid,
@@ -123,6 +128,7 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async setPaused(principal: Principal, rid: Schedule.Rid, paused: boolean): Promise<Schedule> {
         requireAffected(await this.trx
             .updateTable('forge.schedule')
@@ -136,7 +142,8 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
 
     // The firing's outcome, written as the service: whoever's build it started, the schedule records it.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async recordFiring(
         principal: Principal.Service,
         rid:       Schedule.Rid,
@@ -154,7 +161,8 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
 
     // Every live time-triggered schedule that isn't paused: the timers Redis should hold.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async listTimeTriggered(principal: Principal.Service): Promise<Schedule[]> {
         const rows = await this.selectJoined()
             .where(sql<boolean>`s.trigger ->> 'type' = 'time'`)
@@ -168,7 +176,8 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
 
     // Every live schedule that isn't paused and fires on this event on this dataset.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async listTriggeredBy(
         principal:  Principal.Service,
         event:      Schedule.Trigger.Event,
@@ -187,7 +196,8 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
 
     // Its builds keep its RID: they point at its Library row, the tombstone. Gone already is fine: a purge may run twice.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: Schedule.Rid): Promise<void> {
         await this.trx
             .deleteFrom('forge.schedule')

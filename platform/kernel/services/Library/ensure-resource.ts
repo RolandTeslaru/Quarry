@@ -29,6 +29,7 @@ type ValuesSecond<M> = M extends (principal: Principal, values: infer V, ...rest
  * so both commit or neither.
  *
  *   @Transactional()
+ *   @Repository.Operation()
  *   @EnsureResource('dataset')
  *   async create(principal, values: { rid, name, description, parentRid, … }) {
  *       this.resource            // the library row, like this.trx
@@ -37,7 +38,7 @@ type ValuesSecond<M> = M extends (principal: Principal, values: infer V, ...rest
  *
  * The parent must be live and visible to the user (404 otherwise); whether they
  * may write into it is RLS's call on the insert (403). Must sit under
- * @Transactional; the class injects ResourceRepository as `resources`.
+ * @Repository.Operation; the class injects ResourceRepository as `resources`.
  */
 export function EnsureResource(type: Exclude<Library.Resource.Type, 'project' | 'folder'>) {
     return function <M extends (principal: Principal, values: never, ...rest: never[]) => Promise<unknown>>(

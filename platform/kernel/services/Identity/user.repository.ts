@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Identity } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { IdentityDB } from './identity.db';
 
 /** Row operations on identity.user. */
@@ -9,6 +10,7 @@ import { IdentityDB } from './identity.db';
 export class UserRepository extends Repository<IdentityDB.Tables> {
 
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: Identity.User.Rid): Promise<IdentityDB.User.Row | null> {
         const row = await this.trx
             .selectFrom('identity.user')
@@ -22,6 +24,7 @@ export class UserRepository extends Repository<IdentityDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<IdentityDB.User.Row[]> {
         return this.trx
             .selectFrom('identity.user')
@@ -36,7 +39,8 @@ export class UserRepository extends Repository<IdentityDB.Tables> {
      * Creates the member as admin only if the workspace has none yet — the
      * bootstrap path for the very first login. Returns null if an admin exists.
      */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async insertFirstAdmin(principal: Principal.Service, values: {
         rid:         Identity.User.Rid;
         email:       string;
@@ -70,6 +74,7 @@ export class UserRepository extends Repository<IdentityDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async insert(principal: Principal, values: {
         rid:           Identity.User.Rid;
         email:         string;

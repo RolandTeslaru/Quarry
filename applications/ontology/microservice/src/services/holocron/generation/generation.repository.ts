@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import { type Forge, type Foundations, Holocron, type Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { HolocronDB } from '../holocron.db';
 
 import Generation = Holocron.Generation;
@@ -19,7 +20,8 @@ export interface GenerationKey {
 @Injectable()
 export class GenerationRepository extends Repository<HolocronDB.Tables> {
 
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async withLock<T>(principal: Principal.Service, keys: GenerationKey[], work: () => Promise<T>): Promise<T> {
 
         const ordered = [...keys].sort(byResourceRid);
@@ -33,7 +35,8 @@ export class GenerationRepository extends Repository<HolocronDB.Tables> {
 
 
     // Null if none is open.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async getOpen(principal: Principal.Service, key: GenerationKey): Promise<Generation | null> {
         return this.getByStatus(key, 'open');
     }
@@ -41,7 +44,8 @@ export class GenerationRepository extends Repository<HolocronDB.Tables> {
 
 
     // Each type's live generation on the branch; a type never indexed is left out.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async getLiveMany(
         principal:    Principal.Service,
         resourceRids: GenerationKey['resourceRid'][],
@@ -65,7 +69,8 @@ export class GenerationRepository extends Repository<HolocronDB.Tables> {
 
 
     // A new open generation, the type's next number: never one used before, aborted ones included.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async open(principal: Principal.Service, key: GenerationKey, jobRid: Forge.Job.Rid, lease: Generation.Lease): Promise<Generation> {
 
         const { last } = await this.trx
@@ -94,7 +99,8 @@ export class GenerationRepository extends Repository<HolocronDB.Tables> {
 
 
     // The open generation aborted: its lease no longer answers.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async abort(principal: Principal.Service, key: GenerationKey, generation: number): Promise<void> {
 
         await this.trx
@@ -110,7 +116,8 @@ export class GenerationRepository extends Repository<HolocronDB.Tables> {
 
 
     // The open generation goes live, built from this source; the live one before it retires.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async goLive(
         principal:  Principal.Service,
         key:        GenerationKey,

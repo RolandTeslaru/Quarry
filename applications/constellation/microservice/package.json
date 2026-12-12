@@ -9,6 +9,7 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
+        "@nestjs-cls/transactional": "^4.0.4",
         "@nestjs/common": "^12.6.3",
         "@quarry/platform-kernel": "*",
         "@quarry/shared": "*",

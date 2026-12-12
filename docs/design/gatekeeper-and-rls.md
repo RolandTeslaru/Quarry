@@ -8,7 +8,7 @@ In one sentence: **Postgres decides about rows, and `GatekeeperService` decides 
 flowchart LR
     subgraph Node["API server (Node)"]
         SG["@SecurityGate / gatekeeper.assert<br/>(effects that aren't rows)"]
-        T["@Transactional<br/>(opens the transaction as the principal)"]
+        T["@Transactional → @Repository.Operation<br/>(applies the principal in the transaction)"]
     end
     subgraph PG["Postgres"]
         RLS["RLS policies<br/>gatekeeper.can(rid, action)"]
@@ -93,7 +93,7 @@ sequenceDiagram
     participant A as AuthGuard
     participant C as Controller
     participant S as Service
-    participant R as Repository (@Transactional)
+    participant R as Repository (@Transactional, @Repository.Operation)
     participant P as Postgres
 
     B->>A: Authorization: Bearer {jwt}
@@ -118,10 +118,10 @@ sequenceDiagram
 What makes this work (`platform/kernel/db/pool.ts`, `platform/kernel/db/transactional/`):
 
 - **`set_config(…, true)` and `SET LOCAL`** last only for the transaction. A pooled connection goes back to the pool clean, and one request's user can never leak into another's.
-- **`quarry_user`** is a `NOLOGIN` role (`migrations/foundations/001_initial.sql`). Every table's policies are written `TO quarry_user`. **Since phase 1 of the split ([architecture-split.md](architecture-split.md)) it holds no privileges:** it's the group the policies name. Each process's user role is a member: `main_user` (the main server, holding today's grants), `catalog_user` (the Catalog service, its own grants only). A user's transaction switches to its process's role (`SET LOCAL ROLE`), so every policy applies, and that role's grants decide which tables it may touch at all. The diagrams below say `quarry_user` for that role. The owner role, used for the main server's service work, has no policies applied; the Catalog service's own work runs as `catalog_service`, with policies of its own on its own tables.
+- **`quarry_user`** runs user and delegate queries under RLS. System calls run as `quarry_service` with the user RID, delegate and token scope cleared. Both roles are shared by the applications in the server.
 - **`gatekeeper.my_rank(rid)`** reads `current_setting('app.user_rid', true)`. Without a user it is 0, so a `quarry_user` transaction that somehow had no user sees nothing.
-- **Joining.** A decorated repository method called inside another joins its transaction, but only as the **same principal** (`samePrincipal`). A user's call can't join a service transaction and pick up its unrestricted role, or the other way around; trying throws.
-- **Liveness is separate from permission.** `@Transactional` checks every top-level RID argument with `library.is_live` (also `SECURITY DEFINER`: a trashed folder you can't see still hides the dataset you can). `@AllowTrashed()` exempts a parameter for restore, purge and trash listings.
+- **Joining.** `@Transactional()` joins the active CLS transaction or opens one. `@Repository.Operation` runs inside it. Calls share a connection, so each nested call restores its caller’s role and settings before the next one runs.
+- **Liveness is separate from permission.** `@Repository.Operation` checks every top-level RID argument with `library.is_live` (also `SECURITY DEFINER`: a trashed folder you can't see still hides the dataset you can). `@AllowTrashed()` exempts a parameter for restore, purge and trash listings.
 
 ---
 
@@ -217,7 +217,7 @@ Real examples:
 | `IDESessionService.open`, `restart` | `@SecurityGate('read')` | a Kubes environ (the session's pod) |
 | `CodeWorkspaceService.authorizeGit` | `assert(push ? 'write' : 'read')` | the action depends on the git operation |
 
-Never put `@SecurityGate` on the same method as `@Transactional`. The gate belongs on the service, RLS belongs in the repository it calls, and the two layers stay separate.
+Never put `@SecurityGate` on the same method as `@Repository.Operation`. The gate belongs on the service, RLS belongs in the repository it calls, and the two layers stay separate.
 
 ---
 
@@ -241,7 +241,8 @@ public async sample(principal: Principal, datasetRid: Dataset.Rid, rows: number)
 And in a repository creating a resource subtype:
 
 ```ts
-@Transactional()                // opens the quarry_user transaction, checks liveness
+@Transactional()
+@Repository.Operation()                // applies the user role and checks liveness
 @EnsureResource('dataset')      // inserts library.resource first (RLS: write on the parent → 403)
 public async create(principal, values) {
     this.resource               // the library row, in this transaction

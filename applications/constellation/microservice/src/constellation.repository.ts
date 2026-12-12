@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Constellation, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -22,6 +23,7 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
 
 
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('constellation')
     public async create(
         principal: Principal,
@@ -39,6 +41,7 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<Constellation[]> {
 
         const rows = await this.trx
@@ -55,6 +58,7 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
 
 
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: Constellation.Rid): Promise<Constellation | null> {
 
         const row = await this.trx
@@ -72,7 +76,8 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
 
 
 
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async open(
         principal:   Principal.User,
         rid:         Constellation.Rid,
@@ -94,7 +99,8 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
 
 
 
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: Constellation.Rid): Promise<void> {
         await this.trx
             .deleteFrom('constellation.constellation')

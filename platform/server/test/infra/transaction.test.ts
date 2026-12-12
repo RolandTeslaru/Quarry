@@ -1,23 +1,85 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { ForbiddenException } from '@nestjs/common';
+import { Propagation, Transactional, TransactionHost } from '@nestjs-cls/transactional';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Holocron } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { type Database, destroyPool, mainDatabase } from '@quarry/platform-kernel/db/pool';
-import { afterCommit, afterCompletion, afterRollback } from '@quarry/platform-kernel/db/transactional';
-import { getTransactionContext, runInTransaction } from '@quarry/platform-kernel/db/transactional/transaction';
+import { afterCommit, afterCompletion, afterRollback, Repository } from '@quarry/platform-kernel/db/transactional';
+import { TransactionCallbacks } from '@quarry/platform-kernel/db/transactional/callbacks';
+import { MainServerHarness } from '../support/main-server-fixtures';
 
 const SERVICE = Principal.SELF('transaction.test');
 
 
 
-function run<R>(work: () => Promise<R>, database: Database = mainDatabase): Promise<R> {
-    return runInTransaction(database, SERVICE, 'test', async () => {}, work);
+class RoleRepository extends Repository<unknown> {
+
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
+    public async getServiceRole(principal: Principal.Service): Promise<string> {
+        return this.getRole();
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
+    public async readOutbox(principal: Principal.User): Promise<void> {
+        await sql`select payload from durable.outbox`.execute(this.trx);
+    }
+
+
+
+    public async getRole(): Promise<string> {
+
+        const { rows } = await sql<{ role: string }>`select current_user as role`.execute(this.trx);
+
+        return rows[0].role;
+    }
 }
 
 
 
-describe('transaction callbacks', () => {
+function run<R>(work: () => Promise<R>, propagation = Propagation.Required): Promise<R> {
+    return TransactionHost.getInstance().withTransaction(propagation, work);
+}
 
-    afterAll(destroyPool);
+
+
+describe('transactions', () => {
+
+    let harness: MainServerHarness;
+
+    beforeAll(async () => {
+        harness = await MainServerHarness.start();
+    });
+
+    afterAll(async () => {
+        await harness.stop();
+    });
+
+
+
+    it('drops the owner role before service work and restores the unprivileged role between calls', async () => {
+
+        const repository = new RoleRepository();
+
+        await run(async () => {
+            expect(await repository.getRole()).toBe('quarry_user');
+            expect(await repository.getServiceRole(SERVICE)).toBe('quarry_service');
+            expect(await repository.getRole()).toBe('quarry_user');
+        });
+    });
+
+
+
+    it('preserves the original database error when PostgreSQL has aborted the transaction', async () => {
+
+        const repository = new RoleRepository();
+        const user       = await harness.createUser();
+
+        await expect(run(() => repository.readOutbox(user))).rejects.toBeInstanceOf(ForbiddenException);
+    });
 
 
 
@@ -104,7 +166,6 @@ describe('transaction callbacks', () => {
 
     it('keeps an independent commit and its callbacks outside the enclosing rollback', async () => {
 
-        const independent      = { ...mainDatabase };
         const events: string[] = [];
 
         await expect(run(async () => {
@@ -112,10 +173,10 @@ describe('transaction callbacks', () => {
 
             await run(async () => {
                 afterCommit(SERVICE, 'inner', () => {
-                    expect(getTransactionContext).toThrow('No open transaction');
+                    expect(TransactionHost.getInstance().isTransactionActive()).toBe(false);
                     events.push('commit');
                 });
-            }, independent);
+            }, Propagation.RequiresNew);
 
             throw new Error('cancel');
         })).rejects.toThrow('cancel');
@@ -130,19 +191,18 @@ describe('transaction callbacks', () => {
         const events: string[] = [];
         const failure          = new Error('commit response lost');
 
-        const database: Database = {
-            ...mainDatabase,
-            asService: async (reason, work) => {
-                await mainDatabase.asService(reason, work);
-                throw failure;
-            },
-        };
+        const callbacks = new TransactionCallbacks();
 
-        await expect(run(async () => {
-            afterCommit(SERVICE, 'publish', () => events.push('commit'));
-            afterRollback(SERVICE, 'undo', () => events.push('rollback'));
-            afterCompletion(SERVICE, 'release', () => events.push('complete'));
-        }, database)).rejects.toBe(failure);
+        await run(async () => {
+            await expect(callbacks.run(async work => {
+                await work();
+                throw failure;
+            }, async () => {
+                afterCommit(SERVICE, 'publish', () => events.push('commit'));
+                afterRollback(SERVICE, 'undo', () => events.push('rollback'));
+                afterCompletion(SERVICE, 'release', () => events.push('complete'));
+            })).rejects.toBe(failure);
+        });
 
         expect(events).toEqual(['complete']);
     });

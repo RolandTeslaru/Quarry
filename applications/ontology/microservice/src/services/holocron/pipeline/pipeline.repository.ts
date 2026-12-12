@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { type Dataset, Holocron, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository } from '@quarry/platform-kernel/db/transactional';
 import { HolocronDB } from '../holocron.db';
 
 import Pipeline = Holocron.Pipeline;
@@ -21,6 +22,7 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
 
     // Null if the object type has none yet.
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<Pipeline | null> {
 
         const row = await this.trx
@@ -37,6 +39,7 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
     // The pipeline whose latest version writes this dataset: null if none does, an older version or another's. A dataset
     // trashed or purged since its event was published writes no pipeline's: null, not a 404.
     @Transactional()
+    @Repository.Operation()
     public async getByMergedDataset(principal: Principal, @AllowTrashed() datasetRid: Dataset.Rid): Promise<Pipeline | null> {
 
         const row = await this.trx
@@ -52,6 +55,7 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
 
     // Its first version, never run.
     @Transactional()
+    @Repository.Operation()
     public async create(
         principal:        Principal,
         objectTypeRid:    ObjectType.Rid,
@@ -77,6 +81,7 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
     // The latest run's status, and what comes with it: its build when it starts, the live version and when once it
     // succeeds, why once it fails. A field left out keeps its value. The pipeline as it is after.
     @Transactional()
+    @Repository.Operation()
     public async setStatus(principal: Principal, objectTypeRid: ObjectType.Rid, update: StatusUpdate): Promise<Pipeline | null> {
 
         const { status, buildRid, liveVersion, indexedAt, error } = update;
@@ -101,6 +106,7 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
 
     // Its latest version live: the generation job committed it. The pipeline as it is after.
     @Transactional()
+    @Repository.Operation()
     public async setIndexed(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<Pipeline | null> {
 
         const row = await this.trx
@@ -122,6 +128,7 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
 
     // The pipeline whose latest run is this build failed, with why: as it is after. A build no pipeline runs now: null.
     @Transactional()
+    @Repository.Operation()
     public async setFailed(principal: Principal, buildRid: BuildRid, error: string | null): Promise<Pipeline | null> {
 
         const row = await this.trx
@@ -141,6 +148,7 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
 
     // A replacement: the newest version and its merged dataset, while the live one keeps serving.
     @Transactional()
+    @Repository.Operation()
     public async setLatestVersion(
         principal:        Principal,
         objectTypeRid:    ObjectType.Rid,

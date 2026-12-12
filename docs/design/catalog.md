@@ -144,14 +144,14 @@ sequenceDiagram
 
 | Step | Permission | Liveness |
 |---|---|---|
-| `open`, `registerChanges`, `commit` | `@SecurityGate('write')` on the dataset | automatic — `@Transactional` checks the dataset (a top-level argument); 404 if it or a folder above it is trashed |
+| `open`, `registerChanges`, `commit` | `@SecurityGate('write')` on the dataset | automatic — `@Repository.Operation` checks the dataset (a top-level argument); 404 if it or a folder above it is trashed |
 | `abort` | `@SecurityGate('write')` on the dataset | **skipped**: the repository marks the dataset `@AllowTrashed()` — aborting is how a writer cleans up after a trash |
 
 The repository matches on **both** RIDs (`WHERE rid = $transaction AND dataset_rid = $dataset`), so write on dataset A can't be used to commit or abort a transaction of dataset B — that's a 404 (or a no-op abort). Service principals skip the permission check, as everywhere, but not liveness.
 
 Writers act as the principal they were given: a sync run as a **delegate** of the user it runs for, so if that user loses write on the dataset, their runs stop at `open`. Cleanup (`abort`) runs as `SELF` so it succeeds regardless.
 
-**Accepted race:** a trash landing between `@Transactional`'s liveness check and the commit lets that one commit through. Its data is still unreachable — every read path checks liveness. Closing it would mean locking every ancestor on each commit.
+**Accepted race:** a trash landing between `@Repository.Operation`'s liveness check and the commit lets that one commit through. Its data is still unreachable — every read path checks liveness. Closing it would mean locking every ancestor on each commit.
 
 ---
 

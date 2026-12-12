@@ -1,21 +1,53 @@
 import { ConflictException } from '@nestjs/common';
-import { sql } from 'kysely';
+import { Transactional } from '@nestjs-cls/transactional';
+import { sql, type Transaction } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Dataset } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { mainDatabase } from '@quarry/platform-kernel/db/pool';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { db } from '@quarry/platform-kernel/db/pool';
+import { setPrincipal } from '@quarry/platform-kernel/db/transactional/principal-scope';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import type { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 import { CatalogHarness } from '../support/catalog-fixtures';
 
 
 
+function readAs<R>(principal: Principal, work: (trx: Transaction<unknown>) => Promise<R>): Promise<R> {
+    return db().transaction().execute(async trx => {
+        await setPrincipal(trx, principal);
+
+        return work(trx);
+    });
+}
+
+
+
 class LibraryTransaction extends Repository<LibraryDB.Tables> {
 
     @Transactional()
+    @Repository.Operation()
     public async run(principal: Principal, work: () => Promise<void>): Promise<void> {
         await work();
+    }
+
+
+
+    public async getIdentity() {
+
+        const { rows } = await sql<{
+            role:     string;
+            user_rid: string;
+            via:      string;
+            scope:    string;
+        }>`
+            select current_user as role,
+                   current_setting('app.user_rid') as user_rid,
+                   current_setting('app.via') as via,
+                   current_setting('app.scope') as scope
+        `.execute(this.trx);
+
+        return rows[0];
     }
 }
 
@@ -72,7 +104,7 @@ describe('Shared database roles', () => {
 
         const member = await harness.createUser('member');
 
-        const read = (principal: Principal.User) => mainDatabase.asUser(principal, async trx => {
+        const read = (principal: Principal.User) => readAs(principal, async trx => {
 
             const { rows } = await sql<{ rid: Dataset.Rid }>`
                 select d.rid from catalog.dataset d
@@ -113,25 +145,94 @@ describe('Shared database roles', () => {
 
 
 
-    it('refuses to join a transaction opened by a different user', async () => {
+    it('switches roles, users and token scopes, then restores each caller', async () => {
 
         const transaction = new LibraryTransaction();
         const member      = await harness.createUser('member');
+        const delegate    = Principal.delegate(member.userRid, 'catalog.test');
+        const service     = Principal.SELF('roles');
 
-        await expect(transaction.run(user, async () => {
-            await harness.catalog.datasets.get(member, datasetRid);
-        })).rejects.toThrow("can't join a transaction opened as another principal");
+        const scoped: Principal.User = {
+            ...user,
+            scope: { [datasetRid]: 'read' },
+        };
+
+        await transaction.run(scoped, async () => {
+
+            const original = await transaction.getIdentity();
+
+            expect(original.scope).toBe(JSON.stringify(scoped.scope));
+
+            await transaction.run(member, async () => {
+                expect((await transaction.getIdentity()).user_rid).toBe(member.userRid);
+                expect((await transaction.getIdentity()).scope).toBe('');
+            });
+
+            await transaction.run(delegate, async () => {
+
+                const delegated = await transaction.getIdentity();
+
+                expect(delegated).toEqual({
+                    role:     'quarry_user',
+                    user_rid: member.userRid,
+                    via:      'catalog.test',
+                    scope:    '',
+                });
+
+                await transaction.run(service, async () => {
+                    expect(await transaction.getIdentity()).toEqual({
+                        role:     'quarry_service',
+                        user_rid: '',
+                        via:      '',
+                        scope:    '',
+                    });
+                });
+
+                expect(await transaction.getIdentity()).toEqual(delegated);
+            });
+
+            await expect(transaction.run(service, async () => {
+                throw new ConflictException('cancel');
+            })).rejects.toThrow('cancel');
+
+            expect(await transaction.getIdentity()).toEqual(original);
+        });
+    });
+
+
+
+    it('rejects overlapping siblings before they can change the connection identity', async () => {
+
+        const transaction = new LibraryTransaction();
+        const service     = Principal.SELF('roles');
+
+        await transaction.run(user, async () => {
+
+            const results = await Promise.allSettled([
+                transaction.run(service, async () => {
+                    expect((await transaction.getIdentity()).role).toBe('quarry_service');
+                }),
+                transaction.run(user, async () => {}),
+            ]);
+
+            expect(results[0].status).toBe('fulfilled');
+            expect(results[1]).toMatchObject({
+                status: 'rejected',
+                reason: expect.objectContaining({ message: expect.stringContaining('Overlapping repository calls') }),
+            });
+            expect((await transaction.getIdentity()).user_rid).toBe(user.userRid);
+        });
     });
 
 
 
     it('keeps audit writes and outbox payloads out of user transactions', async () => {
 
-        await expect(mainDatabase.asUser(user, trx =>
+        await expect(readAs(user, trx =>
             sql`insert into audit.access_event default values`.execute(trx),
         )).rejects.toThrow(/permission denied for table access_event/);
 
-        await expect(mainDatabase.asUser(user, trx =>
+        await expect(readAs(user, trx =>
             sql`select payload from durable.outbox`.execute(trx),
         )).rejects.toThrow(/permission denied for table outbox/);
     });
@@ -140,7 +241,7 @@ describe('Shared database roles', () => {
 
     it('allows system work across applications without granting migration access', async () => {
 
-        const { rows } = await mainDatabase.asService('roles', async trx => {
+        const { rows } = await readAs(Principal.SELF('roles'), async trx => {
 
             await sql`select 1 from forge.job limit 1`.execute(trx);
 
@@ -154,7 +255,7 @@ describe('Shared database roles', () => {
             rid:  datasetRid,
         }]);
 
-        await expect(mainDatabase.asService('roles', trx =>
+        await expect(readAs(Principal.SELF('roles'), trx =>
             sql`select * from catalog.kysely_migration`.execute(trx),
         )).rejects.toThrow(/permission denied for table kysely_migration/);
     });

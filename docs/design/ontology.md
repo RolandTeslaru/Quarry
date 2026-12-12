@@ -236,7 +236,7 @@ An example. Ana trashes the folder `Intel`, holding the object type `Entity`, th
 - **Restore** is instant: nothing was torn down.
 - **Purge** removes them for good: `Entity`'s handler drops its generation tables and loader logins, `Owns`' deletes its row and re-syncs its object types' lookup indexes, `closeTicket`'s deletes its row.
 
-This is an exception to the platform's rule that trashed reads as absent (`@Transactional` answers 404 for a trashed RID, repositories filter with `isLive`). Ontology's reads of its own types accept trashed ones: `@AllowTrashed()` on their RID parameters, and no `isLive` filter where they serve data. Library's listings and Ontology Studio's lists still hide them. Projections of the ontology, such as a graph database, therefore see no change at trash or restore: only purge has side effects.
+This is an exception to the platform's rule that trashed reads as absent (`@Repository.Operation` answers 404 for a trashed RID, repositories filter with `isLive`). Ontology's reads of its own types accept trashed ones: `@AllowTrashed()` on their RID parameters, and no `isLive` filter where they serve data. Library's listings and Ontology Studio's lists still hide them. Projections of the ontology, such as a graph database, therefore see no change at trash or restore: only purge has side effects.
 
 Purge, per type ([purge.md](purge.md) §5): action types and link types are built (`@Purges('action-type')`, `@Purges('link-type')`: a link type's row, its lineage, and its object types' lookup indexes synced without its keys); object types aren't, and a folder holding one can't be purged. An object type's purge would take its link types with it, as Foundry does, and refuse while an action type writes it.
 

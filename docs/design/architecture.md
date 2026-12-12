@@ -164,8 +164,8 @@ platform/server/
     │   └── gotrue.ts             GoTrue admin client (invites)
     │
     ├── db/                       database plumbing — no tables here
-    │   ├── pool.ts               Kysely pool and mainDatabase.asUser / asService
-    │   ├── transactional/        Repository<Tables>, @Transactional, liveness and transaction callbacks
+    │   ├── pool.ts               Kysely pool
+    │   ├── transactional/        NestJS CLS, Repository<Tables>, @Transactional, @Repository.Operation and callbacks
     │   ├── table.ts              Table<RowSchema, Generated> helper; ReadOnly<Table>
     │   ├── errors.ts             catchDatabaseErrors → HTTP exceptions
     │   ├── migrator.ts           one Kysely Migrator per schema
@@ -499,7 +499,8 @@ One per Postgres schema (the counterpart of PretzelCloud's `db/portal/index.ts`)
 1. **Row schemas** — zod, snake_case, column for column; parse what Kysely returns.
 2. **`toDomain` mappers** — row → shared domain model (`LibraryDB.Resource.toFolder`, …). Index-only tables (`resource_ancestor`) have rows but no `toDomain`.
 3. **Table types** — `Tables` (own repositories: read + write) and, for foundation schemas, `ReadTables` (other services: read only).
-4. **Transaction openers** — `asUser` / `asService`, which `@Transactional` calls; `asUser` sets `app.user_rid` and switches to the `quarry_user` role, so row-level security applies (database.md §8).
+
+NestJS CLS manages transactions across schemas. `@Repository.Operation` selects the acting PostgreSQL role and identity for repository calls (database.md §8).
 
 All `*.db.ts` modules share the one pool in `db/pool.ts` — they differ only in TypeScript type.
 
@@ -511,6 +512,7 @@ A dataset (or source) is one thing split across two schemas: its `library.resour
 
 ```ts
 @Transactional()
+@Repository.Operation()
 @EnsureResource('dataset')                 // inserts library.resource first, in this same transaction
 async create(principal: Principal, values: { rid, name, description, parentRid }) {
     await this.trx.insertInto('catalog.dataset')…     // the subtype's own rows
@@ -518,7 +520,7 @@ async create(principal: Principal, values: { rid, name, description, parentRid }
 }
 ```
 
-Both commit or neither (verified: a body that throws after both inserts leaves no library row). The SQL stays Library's: the decorator calls `ResourceRepository.insert` (the class injects it as `resources`; LibraryModule exports it), which joins the create's transaction; `@EnsureResource` must sit under `@Transactional` (wrong order fails with a clear error), the method's second parameter must carry `rid, name, description, parentRid` (compile-time), and the parent must be live (404 otherwise). Projects and folders go to the same `ResourceRepository.insert`, from LibraryService. Liveness (`liveResources`, `isLive`) is infrastructure in `db/transactional/liveness.ts` — @Transactional checks it before every method, so it can't be a repository call.
+Both commit or neither (verified: a body that throws after both inserts leaves no library row). The SQL stays Library's: the decorator calls `ResourceRepository.insert` (the class injects it as `resources`; LibraryModule exports it), which joins the create's transaction; `@EnsureResource` must sit under `@Repository.Operation` (wrong order fails with a clear error), the method's second parameter must carry `rid, name, description, parentRid` (compile-time), and the parent must be live (404 otherwise). Projects and folders go to the same `ResourceRepository.insert`, from LibraryService. Liveness (`liveResources`, `isLive`) is infrastructure in `db/transactional/liveness.ts` — @Repository.Operation checks it before every method, so it can't be a repository call.
 
 ---
 
@@ -533,14 +535,14 @@ flowchart LR
 |---|---|
 | **Controller** | zod in/out; builds the `Principal` |
 | **Service** | `@SecurityGate`; business rules, orchestration; object storage, queues, events |
-| **Repository** | `@Transactional`; one transaction per method, principal first; SQL for one schema; row → domain |
+| **Repository** | `@Transactional()` selects the transaction. `@Repository.Operation` applies the first argument as its acting identity. The repository owns SQL for its schema and maps rows to domain objects. |
 
 | Rule | Enforced by |
 |---|---|
-| `@SecurityGate` on services, `@Transactional` on repositories, never both | Review; decorator target types |
-| Trashed resources read as absent: `@Transactional` 404s unless every top-level library-resource RID argument exists, isn't trashed, and has no trashed ancestor (one query, same transaction). Exempt a parameter with `@AllowTrashed()` (restore, purge, trash listing) | Runtime, detected by value (`Library.Resource.Rid` pattern) — so resources you act on are top-level parameters, payloads are objects |
+| `@SecurityGate` on services, `@Repository.Operation` on repositories, never both | Review; decorator target types |
+| Trashed resources read as absent: `@Repository.Operation` 404s unless every top-level library-resource RID argument exists, isn't trashed, and has no trashed ancestor (one query, same transaction). Exempt a parameter with `@AllowTrashed()` (restore, purge, trash listing) | Runtime, detected by value (`Library.Resource.Rid` pattern) — so resources you act on are top-level parameters, payloads are objects |
 | Names say what they hold: `rid`, `parentRid`, `datasetRid`, `sourceRid` — never `…Id` for a RID | Review |
-| A `@Transactional` call inside another joins it — same principal only; another service's repository only when its module exports it, to share a transaction | Runtime throw on a different principal; DI (unexported providers don't resolve) |
+| Service `@Transactional()` groups writes across applications. Repository `@Transactional()` joins that transaction or opens one for standalone calls. Await nested calls sequentially. | NestJS CLS `Required` propagation and Quarry’s principal scope |
 | A repository touches only its own schema (+ foundation reads) | `Repository(CatalogDB)` typing |
 | A schema with several entities has a `repository/` folder: one repository per entity, and a facade (`ForgeRepository`) that services use. The facade exposes, as a `Pick`, only the sub-repository methods that are a complete state change on their own (or reads); a write that must commit with another is a facade method, so the sub-repositories' calls join one transaction. Reads that may disagree for a moment are combined in the service | `test/architecture/repositories.test.ts` (sub-repositories imported only by their facade and module); `Pick` typing |
 | Services import other services' **public services**, never their repositories or `.db.ts` | Lint (`eslint-plugin-boundaries` or `dependency-cruiser`) |

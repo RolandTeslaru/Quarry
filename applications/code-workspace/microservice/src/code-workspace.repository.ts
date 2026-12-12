@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { CodeWorkspace, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -24,6 +25,7 @@ export class CodeWorkspaceRepository extends Repository<CodeWorkspaceDB.Tables> 
 
 
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('workspace')
     public async create(principal: Principal, values: {
         rid:         CodeWorkspace.Rid;
@@ -46,8 +48,9 @@ export class CodeWorkspaceRepository extends Repository<CodeWorkspaceDB.Tables> 
 
 
 
-    // Live only: @Transactional checks the workspace and its ancestors aren't trashed.
+    // Live only: @Repository.Operation checks the workspace and its ancestors aren't trashed.
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: CodeWorkspace.Rid): Promise<CodeWorkspace | null> {
         const row = await this.trx
             .selectFrom('code_workspace.workspace as w')
@@ -68,7 +71,8 @@ export class CodeWorkspaceRepository extends Repository<CodeWorkspaceDB.Tables> 
 
 
     // With the audit `open`, in one transaction. Null: not there, or not theirs to see.
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async open(
         principal:   Principal.User,
         rid:         CodeWorkspace.Rid,
@@ -85,6 +89,7 @@ export class CodeWorkspaceRepository extends Repository<CodeWorkspaceDB.Tables> 
 
 
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<CodeWorkspace[]> {
         const rows = await this.trx
             .selectFrom('code_workspace.workspace as w')
@@ -102,7 +107,8 @@ export class CodeWorkspaceRepository extends Repository<CodeWorkspaceDB.Tables> 
 
 
     // Its check runs go with it (cascade). Gone already is fine: a purge may run twice.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: CodeWorkspace.Rid): Promise<void> {
         await this.trx
             .deleteFrom('code_workspace.workspace')

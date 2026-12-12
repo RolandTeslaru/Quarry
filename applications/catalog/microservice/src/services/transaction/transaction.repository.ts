@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import { Catalog, Dataset, Foundations, Storage } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional, liveResources } from '@quarry/platform-kernel/db/transactional';
+import { Repository, liveResources } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { CatalogDB } from '../../catalog.db';
@@ -40,6 +41,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async open(principal: Principal, datasetRid: Dataset.Rid, values: {
         rid:        Transaction.Rid;
         branch:     Foundations.Branch;
@@ -72,6 +74,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // the payload, so their liveness is checked here; one already being
     // written is a conflict, named (transaction_one_open is the backstop).
     @Transactional()
+    @Repository.Operation()
     public async openMany(principal: Principal, branch: Foundations.Branch, values: {
         rid:               Transaction.Rid;
         datasetRid:        Dataset.Rid;
@@ -126,6 +129,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // refused, as Foundry refuses it. Its files are all one format, since a version is read one way. The
     // transaction's row lock serialises files registered at once.
     @Transactional()
+    @Repository.Operation()
     public async registerFile(
         principal:  Principal,
         datasetRid: Dataset.Rid,
@@ -166,6 +170,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
     // 404 unless the transaction is this dataset's, 409 unless it's still open: before a file is uploaded into it.
     @Transactional()
+    @Repository.Operation()
     public async assertOpen(principal: Principal, datasetRid: Dataset.Rid, rid: Transaction.Rid): Promise<void> {
         await this.requireOpen(datasetRid, rid);
     }
@@ -174,6 +179,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
     // Renews these leases, all or none: 409 if one has lapsed or finished, since nothing revives it.
     @Transactional()
+    @Repository.Operation()
     public async heartbeatMany(
         principal:    Principal,
         transactions: { rid: Transaction.Rid; datasetRid: Dataset.Rid }[],
@@ -207,6 +213,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // Then `catalog:dataset:updated` for each, published in this transaction. One refused: why, as requireOpen says
     // it, and nothing committed.
     @Transactional()
+    @Repository.Operation()
     public async commitMany(principal: Principal, transactions: Committing[]): Promise<Transaction[]> {
 
         if (transactions.length === 0)
@@ -283,6 +290,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // Appends without a cursor, updates and deletes are skipped. Datasets are a list here, so their liveness is
     // checked here.
     @Transactional()
+    @Repository.Operation()
     public async getIncrementalCursors(
         principal: Principal,
         datasets:  { datasetRid: Dataset.Rid; column: string }[],
@@ -364,6 +372,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // Each dataset's newest committed transaction on the branch, in one query; null if it has none. Datasets are a
     // list here, so their liveness is checked here.
     @Transactional()
+    @Repository.Operation()
     public async getLatestMany(
         principal:   Principal,
         datasetRids: Dataset.Rid[],
@@ -404,6 +413,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // A page of the branch's open and committed transactions, newest first (open ones on top), each with the files it
     // added, in one query. One more than asked, to tell whether another page follows.
     @Transactional()
+    @Repository.Operation()
     public async getHistory(
         principal:  Principal,
         datasetRid: Dataset.Rid,
@@ -453,6 +463,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // These open transactions, each with the files it adds, in two queries: what the dataset's new views come from,
     // before they commit.
     @Transactional()
+    @Repository.Operation()
     public async getCommittingMany(
         principal:    Principal,
         transactions: { rid: Transaction.Rid; datasetRid: Dataset.Rid }[],
@@ -493,6 +504,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // repeat. Each is addressed through its dataset, which may be trashed: aborting is how a writer cleans up after
     // one.
     @Transactional()
+    @Repository.Operation()
     public async abortMany(
         principal:    Principal,
         transactions: { rid: Transaction.Rid; datasetRid: Dataset.Rid }[],
@@ -523,6 +535,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // A version's files, at `sequence` (default: the branch's head): the latest committed snapshot at or before it,
     // then every later committed transaction in order, applied by logical path. Its schema is its views'.
     @Transactional()
+    @Repository.Operation()
     public async getVersionFiles(
         principal:  Principal,
         datasetRid: Dataset.Rid,
@@ -618,7 +631,8 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // ── Housekeeping ─────────────────────────────────────────────────────────────────────────────────────────────────
 
     // Aborts transactions left open longer than `hours`, and lapsed ones; returns their RIDs.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async abortStale(principal: Principal.Service, hours: number): Promise<Transaction.Rid[]> {
         const rows = await this.trx
             .updateTable('catalog.transaction')
@@ -637,7 +651,8 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
 
     // Transactions aborted within the last `days` — their storage prefixes are swept (idempotently).
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async getRecentlyAborted(
         principal: Principal.Service,
         days:      number,
@@ -653,7 +668,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
 
     // The transaction, locked, if it belongs to this dataset and is still open — and, if leased, renewed in time.
-    // (The dataset's liveness was checked by @Transactional — it's a top-level
+    // (The dataset's liveness was checked by @Repository.Operation — it's a top-level
     // argument — so a dataset trashed mid-write takes no more files or commits.)
     private async requireOpen(datasetRid: Dataset.Rid, rid: Transaction.Rid): Promise<CatalogDB.Transaction.Row> {
         const row = await this.trx

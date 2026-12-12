@@ -1,7 +1,8 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import type { ForgeDB } from '../forge.db';
 
 import Build    = Forge.Build;
@@ -18,6 +19,7 @@ export class OutputLockRepository extends Repository<ForgeDB.Tables> {
 
     // Each resource locked for the job that writes it. 409 naming those another build holds, and none is taken.
     @Transactional()
+    @Repository.Operation()
     public async take(
         principal: Principal,
         build:     Pick<Build, 'rid' | 'branch'>,
@@ -59,6 +61,7 @@ export class OutputLockRepository extends Repository<ForgeDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async release(principal: Principal, jobs: Pick<Job, 'rid'>[]): Promise<void> {
         if (jobs.length === 0)
             return;

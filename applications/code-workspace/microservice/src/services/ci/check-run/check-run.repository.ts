@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import { CodeWorkspace, type Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { CodeWorkspaceDB } from '../../../code-workspace.db';
@@ -51,7 +52,8 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
      * first (their messages acked), so only the newest head is ever checked; the workspace's next run
      * scheduled, if it's free. Write on the workspace (RLS).
      */
-    @Transactional('user')
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
     public async queue(principal: Principal.User, workspaceRid: CodeWorkspace.Rid, runs: NewCheckRun[]): Promise<QueuedCheckRuns> {
         if (runs.length === 0)
             return { queued: [], canceled: [], scheduled: await this.scheduleNext(principal, workspaceRid) };
@@ -99,6 +101,7 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
      * (a run's RID — keyset paging, so runs arriving meanwhile don't shift the pages). Read on the workspace (RLS).
      */
     @Transactional()
+    @Repository.Operation()
     public async list(
         principal:    Principal,
         workspaceRid: CodeWorkspace.Rid,
@@ -124,6 +127,7 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
 
     /** One of the workspace's check runs. Null if there's no such run there, or it isn't the principal's to see (RLS). */
     @Transactional()
+    @Repository.Operation()
     public async getInWorkspace(principal: Principal, workspaceRid: CodeWorkspace.Rid, rid: CheckRun.Rid): Promise<CheckRun | null> {
         const row = await this.trx
             .selectFrom('code_workspace.check_run')
@@ -140,7 +144,8 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
     // ── running them (the worker, the sweep — as the service) ──
 
     /** One check run, whatever its state. */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async get(principal: Principal.Service, rid: CheckRun.Rid): Promise<CheckRun | null> {
         const row = await this.trx
             .selectFrom('code_workspace.check_run')
@@ -160,6 +165,7 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
      * the caller's whole transaction.
      */
     @Transactional()
+    @Repository.Operation()
     private async scheduleNext(principal: Principal, workspaceRid: CodeWorkspace.Rid): Promise<CheckRun | null> {
         await sql`select pg_advisory_xact_lock(hashtextextended(${workspaceRid}, 0))`.execute(this.trx);
 
@@ -195,7 +201,8 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
 
 
     /** A worker takes it: `scheduled → running` — once — and its message acked. Null if it isn't scheduled (taken, or canceled). */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async take(principal: Principal.Service, rid: CheckRun.Rid): Promise<CheckRun | null> {
         const now = new Date();
         const row = await this.trx
@@ -219,7 +226,8 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
 
 
     /** One step's state, at its position in `steps`. Null if the run isn't running (any more). */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async reportStep(principal: Principal.Service, rid: CheckRun.Rid, position: number, step: CheckRun.Step): Promise<CheckRun | null> {
         const row = await this.trx
             .updateTable('code_workspace.check_run')
@@ -238,7 +246,8 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
 
 
     /** `running → succeeded | failed`, with its final steps — and whether its recipes were published — and the workspace's next run scheduled. Null if the run isn't running (any more). */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async finish(
         principal: Principal.Service,
         rid:       CheckRun.Rid,
@@ -269,7 +278,8 @@ export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
 
 
     /** Running, then silent for `minutes`: the worker died. Failed, and each workspace's next run scheduled. */
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async failSilent(principal: Principal.Service, minutes: number, failure: CheckRun.Failure): Promise<{ failed: CheckRun[]; scheduled: CheckRun[] }> {
         const rows = await this.trx
             .updateTable('code_workspace.check_run')

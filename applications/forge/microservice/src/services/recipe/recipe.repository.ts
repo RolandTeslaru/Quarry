@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Dataset, Durable, Forge, Foundations, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -39,6 +40,7 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
     // dataset, or the producer → each for a recipe with no inputs. An output another producer owns is a conflict.
     // `RecipeChanged` for each output dataset now computed differently, or no longer computed.
     @Transactional()
+    @Repository.Operation()
     public async publish(
         principal:   Principal,
         producerRid: Resource.Rid,
@@ -129,6 +131,7 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
     // Every pointer to the producer's recipes, on every branch, removed; its recipes stay, as history.
     // `RecipeChanged` for each dataset no longer computed. Gone already is fine: a purge may run twice.
     @Transactional()
+    @Repository.Operation()
     public async removePublisher(principal: Principal, @AllowTrashed() producerRid: Resource.Rid): Promise<void> {
         const removed = await this.trx
             .deleteFrom('forge.current_recipe')
@@ -152,6 +155,7 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
 
     // On the first of `branches` that has one; null if none does.
     @Transactional()
+    @Repository.Operation()
     public async forResourceGet(
         principal:   Principal,
         resourceRid: Resource.Rid,
@@ -166,6 +170,7 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
 
     // Each resource's on the first of `branches` that has one, by resource; one none has is left out.
     @Transactional()
+    @Repository.Operation()
     public async forResourceGetMany(
         principal:    Principal,
         resourceRids: Resource.Rid[],
@@ -203,6 +208,7 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
 
 
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: Recipe.Rid): Promise<Recipe | null> {
         const recipes = await this.getMany(principal, [rid]);
 
@@ -213,6 +219,7 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
 
     // With their inputs and outputs; one that isn't there is left out.
     @Transactional()
+    @Repository.Operation()
     public async getMany(principal: Principal, rids: Recipe.Rid[]): Promise<Record<Recipe.Rid, Recipe>> {
         const recipes: Record<Recipe.Rid, Recipe> = {};
 

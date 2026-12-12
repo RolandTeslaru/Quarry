@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import type { Architecture } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { SCHEMAS } from '@quarry/platform-kernel/db/migrator';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { ArchitectureDB } from './architecture.db';
 
 import Catalog = ArchitectureDB.Catalog;
@@ -17,6 +18,7 @@ const RID_CHECK = String.raw`(\w+)\)?(?:::text)? ~~ '(ri\.[a-z0-9.-]+\.)%'`;
 export class SchemaMapRepository extends Repository<ArchitectureDB.Tables> {
 
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal): Promise<Architecture.SchemaMap> {
         const schemas = [...SCHEMAS];
 

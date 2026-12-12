@@ -1,8 +1,8 @@
-import { Injectable, InternalServerErrorException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import { migrateAll } from '@quarry/platform-kernel/db/migrator';
-import type { Database } from '@quarry/platform-kernel/db/pool';
+import { transactionPlugin } from '@quarry/platform-kernel/db/transactional';
 import { setLogin } from '@quarry/platform-kernel/db/service-logins';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { MIGRATIONS_FOLDER } from '../../../../migrations-folder';
@@ -31,13 +31,10 @@ const getDb = () =>
 @Injectable()
 export class TabularIndexDatabase implements OnModuleInit, OnModuleDestroy {
 
-    /** What TabularIndexRepository's @Transactional opens its transactions on. */
-    public static readonly database: Database = {
-        asUser: () => {
-            throw new InternalServerErrorException('The tabular index has no users: its repository runs as the service');
-        },
-        asService: (_reason, fn) => getDb().transaction().execute(fn),
-    };
+    public static readonly connectionName = 'holocron-tabular-index';
+    public static readonly transactions   = transactionPlugin(getDb, TabularIndexDatabase.connectionName);
+
+
 
     /** For what Postgres refuses inside a transaction (CREATE INDEX CONCURRENTLY): the pool's connection, autocommitting. */
     public static outsideTransaction<T>(work: (db: Kysely<unknown>) => Promise<T>): Promise<T> {

@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Catalog } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import type { CatalogDB } from '../catalog.db';
 import { type Committing, TransactionRepository } from '../services/transaction/transaction.repository';
 import { type NewView, ViewRepository } from '../services/view/view.repository';
@@ -27,6 +28,7 @@ export class CatalogRepository extends Repository<CatalogDB.Tables> {
     // The transactions committed, and the new views they bring added at the versions they committed as. A transaction
     // that can't commit throws, and nothing commits.
     @Transactional()
+    @Repository.Operation()
     public async commitMany(
         principal:    Principal,
         transactions: Committing[],

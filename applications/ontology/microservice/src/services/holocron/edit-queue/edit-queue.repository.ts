@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import { Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { HolocronDB } from '../holocron.db';
 
@@ -18,6 +19,7 @@ export class EditQueueRepository extends Repository<HolocronDB.Tables> {
     // One action's edits, all or none. Each object type's take the type's next place in its queue, the types in
     // RID order, so two actions on the same types can't wait on each other.
     @Transactional()
+    @Repository.Operation()
     public async append(principal: Principal, edits: Edit.Draft[]): Promise<Edit[]> {
 
         const appended: Edit[] = [];
@@ -53,6 +55,7 @@ export class EditQueueRepository extends Repository<HolocronDB.Tables> {
 
     // An object type's edits, oldest first: all of them, or only those after a place in its queue.
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal, objectTypeRid: ObjectType.Rid, after?: Edit.Sequence): Promise<Edit[]> {
 
         let query = this.trx
@@ -74,7 +77,8 @@ export class EditQueueRepository extends Repository<HolocronDB.Tables> {
 
 
     // The object types with edits still queued: those an indexation would drain.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async listQueuedObjectTypes(principal: Principal.Service): Promise<ObjectType.Rid[]> {
 
         const rows = await this.trx
@@ -90,6 +94,7 @@ export class EditQueueRepository extends Repository<HolocronDB.Tables> {
 
     // Deletes an object type's edits up to a place in its queue: a pipeline run took them into its edits dataset.
     @Transactional()
+    @Repository.Operation()
     public async drain(principal: Principal, objectTypeRid: ObjectType.Rid, upTo: Edit.Sequence): Promise<void> {
 
         await this.trx

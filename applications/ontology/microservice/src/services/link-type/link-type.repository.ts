@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import { Foundations, Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
+import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -32,6 +33,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
     // With its lineage, in one transaction.
     @Transactional()
+    @Repository.Operation()
     @EnsureResource('link-type')
     public async create(principal: Principal, values: LinkTypeDefinition & {
         rid:         LinkType.Rid;
@@ -62,6 +64,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
     // Replaces its sides and backing, and redeclares its lineage, in one transaction.
     @Transactional()
+    @Repository.Operation()
     public async replace(principal: Principal, rid: LinkType.Rid, definition: LinkTypeDefinition): Promise<void> {
         requireAffected(await this.trx
             .updateTable('ontology.link_type')
@@ -79,8 +82,9 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // Null if the principal can't read it. A trashed one — or one in something trashed — is @Transactional's 404.
+    // Null if the principal can't read it. A trashed one — or one in something trashed — is @Repository.Operation's 404.
     @Transactional()
+    @Repository.Operation()
     public async get(principal: Principal, rid: LinkType.Rid): Promise<LinkType | null> {
         const row = await this.trx
             .selectFrom('ontology.link_type as l')
@@ -100,6 +104,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
     // Every live one the principal can read (RLS), by name.
     @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal): Promise<LinkType[]> {
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
@@ -122,6 +127,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
     // The live link types the principal can read with this object type on either side, by name.
     @Transactional()
+    @Repository.Operation()
     public async listForObjectType(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<LinkType[]> {
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
@@ -148,6 +154,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
     // The live link types using the object type: from either side, or as their intermediary. Unordered.
     @Transactional()
+    @Repository.Operation()
     public async listUsing(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<LinkType[]> {
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
@@ -171,6 +178,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
     // as a restore would bring them back. Read it as the service (Principal.SELF): a name is taken whoever can see the
     // link.
     @Transactional()
+    @Repository.Operation()
     public async getTakenApiNames(
         principal:      Principal,
         objectTypeRids: ObjectType.Rid[],
@@ -203,7 +211,8 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
     // The object types it named, to re-sync their lookup indexes. None if it's gone already: a purge may run twice.
-    @Transactional('service')
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
     public async delete(principal: Principal.Service, @AllowTrashed() rid: LinkType.Rid): Promise<ObjectType.Rid[]> {
         const row = await this.trx
             .deleteFrom('ontology.link_type')

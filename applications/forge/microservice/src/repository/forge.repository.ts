@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { JobRepository, type PlannedJob } from '../services/job/job.repository';
 import type { ForgeDB } from '../forge.db';
@@ -52,6 +53,7 @@ export class ForgeRepository extends Repository<ForgeDB.Tables> {
     // The build, its jobs, each output locked for the job that writes it, and its roots' messages. 409 if another
     // build holds one of the outputs.
     @Transactional()
+    @Repository.Operation()
     public async initializeBuild(
         principal:   Principal,
         build:       NewBuild,
@@ -87,6 +89,7 @@ export class ForgeRepository extends Repository<ForgeDB.Tables> {
 
     // Null if the build had already finished; otherwise the jobs canceled.
     @Transactional()
+    @Repository.Operation()
     public async cancelBuild(principal: Principal, rid: Build.Rid): Promise<Job[] | null> {
 
         await this.builds.lock(principal, rid);
@@ -118,6 +121,7 @@ export class ForgeRepository extends Repository<ForgeDB.Tables> {
     // As the build's failure strategy says: the failed job's descendants are canceled, or every unfinished job is.
     // The build ends, failed, once nothing is left unfinished.
     @Transactional()
+    @Repository.Operation()
     public async cancelForFailure(principal: Principal, failed: Job): Promise<Job[]> {
 
         const build      = await this.builds.lock(principal, failed.buildRid);
@@ -145,6 +149,7 @@ export class ForgeRepository extends Repository<ForgeDB.Tables> {
 
     // A ForgeAgent claims the job, its inputs pinned. Null if this attempt isn't waiting to be claimed.
     @Transactional()
+    @Repository.Operation()
     public async claimJob(
         principal: Principal,
         rid:       Job.Rid,
@@ -169,6 +174,7 @@ export class ForgeRepository extends Repository<ForgeDB.Tables> {
     // queued again instead (`queued`, `attempt + 1`), its outputs still its own. Null if this attempt wasn't
     // running.
     @Transactional()
+    @Repository.Operation()
     public async finishJob(
         principal: Principal,
         rid:       Job.Rid,

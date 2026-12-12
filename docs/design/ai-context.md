@@ -83,7 +83,7 @@ points to. Written 2026-10-18.
 ## 3. Code patterns (the ones the user cares about)
 
 ### Layers
-Controller (zod in/out) → Service (`@SecurityGate`) → Repository (`@Transactional`) → Postgres (own schema; foundation schemas read-only).
+Controller (zod in/out) → Service (`@SecurityGate`) → Repository (`@Transactional`, `@Repository.Operation`) → Postgres (own schema; foundation schemas read-only).
 Services import other services' public services, never their repositories or
 `*.db.ts`. Repositories never call other repositories.
 
@@ -91,25 +91,28 @@ Services import other services' public services, never their repositories or
 ```ts
 @Injectable()
 export class DatasetRepository extends Repository<CatalogDB.Tables> {
-    @Transactional()               // any principal; @Transactional('service') = system-only
+    @Transactional()
+    @Repository.Operation()               // any principal; @Repository.Operation({ accepts: ['service'] }) = system-only
     @EnsureResource('dataset')     // writes library.resource first, same transaction
     async create(principal: Principal, values: { rid, name, description, parentRid }) {
-        … this.trx …               // AsyncLocalStorage handle
+        … this.trx …               // Kysely transaction from TransactionHost
         … this.resource …          // the library row @EnsureResource inserted
     }
 }
 ```
-- Principal is always the first parameter. One transaction per outermost call;
-  a decorated method called inside one joins it (same principal only — another
-  throws), so `open` calls `this.get`.
+- Use NestJS CLS `@Transactional()` on services to group related writes.
+  On repositories, `@Transactional()` joins the transaction or opens one.
+  Put `@Repository.Operation` below it to apply the principal from the first argument.
+  Await calls sequentially so a nested role change
+  completes and restores the caller's identity before the next call.
 - `@EnsureResource('<type>')`: the owning service (Catalog for datasets,
   DataConnection for sources) is the entry point for creating its resource.
-  Atomic with the subtype row. Must sit under `@Transactional`; compile-time
+  Atomic with the subtype row. Must sit under `@Repository.Operation`; compile-time
   check that values carry `rid, name, description, parentRid`; parent must be
   live.
 
 ### Liveness (latest change, 2026-10-18)
-- **Repository-level, default-on.** `@Transactional` checks, inside the
+- **Repository-level, default-on.** `@Repository.Operation` checks, inside the
   transaction, that every top-level argument matching `Library.Resource.Rid`
   (detected **by value** with the regex — no TypeScript metadata) is live;
   otherwise 404. One query (`db/transactional.liveResources`).
@@ -162,7 +165,7 @@ export class DatasetRepository extends Repository<CatalogDB.Tables> {
     └── src/
         ├── api.ts, main-server.module.ts, load-env.ts (ENV_FILE override, then root .env)
         ├── auth/       principal.ts · auth.guard.ts · current-principal.ts (@Public)
-        ├── db/         transactional/ (Repository, @Transactional, @AllowTrashed) · pool.ts · migrator.ts · errors.ts · table.ts
+        ├── db/         transactional/ (Repository, @Transactional, @Repository.Operation, @AllowTrashed) · pool.ts · migrator.ts · errors.ts · table.ts
         ├── infra/      redis.ts · queue.ts (producer only) · file-storage.ts
         └── services/
             ├── Identity/        users, groups, /me
@@ -206,14 +209,14 @@ Against a throwaway Postgres (port 55432) + redis-server (56379), no Docker:
 - Principals are well thought out. `delegate` in particular avoids the common
   mistake of running user-initiated background work as an all-powerful system
   identity.
-- The decorator family (`@Transactional`, `@EnsureResource`, `@AllowTrashed`,
+- The decorator family (`@Transactional`, `@Repository.Operation`, `@EnsureResource`, `@AllowTrashed`,
   `@SecurityGate`) is consistent and cheap to read.
 
 **Risks / things to watch**
 - **Liveness by value is implicit.** It relies on the convention "acted-on
   RIDs are top-level params". A RID tucked into a payload object silently
   skips the check. Worth a lint rule or a review checklist item.
-- **Every `@Transactional` call with a resource RID now costs one extra
+- **Every `@Repository.Operation` call with a resource RID now costs one extra
   query**, including system paths (outbox, GC, housekeeping). Fine now;
   measure if hot paths appear. System paths that must see trashed data
   (purge, restore, GC of trashed datasets) need `@AllowTrashed()`.
