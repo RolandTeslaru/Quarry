@@ -12,7 +12,7 @@ export default defineConfig({
     resolve: {
         alias: [
             { find: /^@quarry\/code-workspace-microservice\/(.*)$/, replacement: path.resolve(__dirname, 'src/$1') },
-            { find: /^@quarry\/catalog-microservice$/, replacement: path.resolve(__dirname, '../../catalog/microservice/src/index.ts') },
+            { find: /^@quarry\/datasets-microservice$/, replacement: path.resolve(__dirname, '../../datasets/microservice/src/index.ts') },
             { find: /^@quarry\/forge-microservice$/, replacement: path.resolve(__dirname, '../../forge/microservice/src/index.ts') },
             { find: /^@quarry\/kubes-microservice$/, replacement: path.resolve(__dirname, '../../kubes/microservice/src/index.ts') },
             { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../../../platform/kernel/$1') },

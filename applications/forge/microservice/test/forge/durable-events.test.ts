@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Catalog, CodeWorkspace, Forge, type Dataset, type Durable } from '@quarry/shared/domain';
+import { CodeWorkspace, Forge, Dataset, type Durable } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness, MAIN } from '../support/forge-fixtures';
 
@@ -29,7 +29,7 @@ describe('Forge\'s durable events', () => {
         await harness.listen(Forge.DurableEvent.JobSucceeded.topic, LISTENERS.jobSucceeded);
         await harness.listen(Forge.DurableEvent.JobFailed.topic, LISTENERS.jobFailed);
         await harness.listen(Forge.DurableEvent.RecipeChanged.topic, LISTENERS.recipeChanged);
-        await harness.listen(Catalog.DurableEvent.DatasetUpdated.topic, LISTENERS.datasetUpdated);
+        await harness.listen(Dataset.DurableEvent.DatasetUpdated.topic, LISTENERS.datasetUpdated);
     });
 
     afterAll(async () => {
@@ -46,7 +46,7 @@ describe('Forge\'s durable events', () => {
     }
 
     async function getDatasetUpdates(datasetRid: Dataset.Rid) {
-        const events = await harness.getEvents<Payload<typeof Catalog.DurableEvent.DatasetUpdated>>(LISTENERS.datasetUpdated);
+        const events = await harness.getEvents<Payload<typeof Dataset.DurableEvent.DatasetUpdated>>(LISTENERS.datasetUpdated);
 
         return events.filter((event) => event.payload.transaction.datasetRid === datasetRid);
     }

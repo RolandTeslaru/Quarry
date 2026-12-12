@@ -4,7 +4,7 @@ import { Forge } from '@quarry/shared/domain';
 import { DurableModule } from '@quarry/platform-kernel/infra/durable';
 import { IdentityModule } from '@quarry/platform-kernel/services/Identity/identity.module';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
-import { CatalogModule } from '@quarry/catalog-microservice';
+import { DatasetModule } from '@quarry/datasets-microservice';
 import { ForgeService } from './forge.service';
 import { BuildService } from './services/build/build.service';
 import { ForgeController } from './controllers/http.controller';
@@ -29,13 +29,13 @@ import { ScheduleJobSucceededProcessor } from './services/schedule/listeners/sch
  * module — ForgeRepository's writes span builds and jobs, ForgeService reads jobs through JobService and recipes
  * through RecipeService, and ScheduleService starts builds through ForgeService.
  * Other applications import this module and inject ForgeService, its one way in. Datasets' versions are
- * read from Catalog (CatalogService); a job's token is minted by IdentityService.
+ * read through DatasetService; a job's token is minted by IdentityService.
  */
 @Module({
     imports:     [
         IdentityModule,
         LibraryModule,
-        CatalogModule,
+        DatasetModule,
         DurableModule.registerQueue(Forge.DurableQueue.RunJob),
         DurableModule.registerEvent(Forge.DurableEvent.RecipeChanged, Forge.DurableEvent.JobSucceeded, Forge.DurableEvent.JobFailed, Forge.DurableEvent.BuildCanceled),
         // the durable events event-triggered schedules fire on: their queues, relayed and swept, and consumed here

@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
-import type { Catalog, Dataset } from '@quarry/shared/domain'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import type { Dataset } from '@quarry/shared/domain'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { Detail, Details } from '@/components/Details'
 import { number } from '@/utils/format'
 
 interface Props {
     rid:  Dataset.Rid
-    version: Catalog.Version
+    version: Dataset.Version
 }
 
 /**
@@ -20,7 +20,7 @@ export function DatasetColumns({ rid, version }: Props) {
     const [filter, setFilter] = useState('')
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
-    const [, [statsRequest]] = CatalogSDK.useWith(
+    const [, [statsRequest]] = DatasetsSDK.useWith(
         () => null,
         query => [{ ...query.columnStats(rid), enabled: false }],
     )
@@ -34,7 +34,7 @@ export function DatasetColumns({ rid, version }: Props) {
     const stats = statsRequest.data
     const outdated = stats !== undefined && stats.sequence !== version.sequence
     const needle = filter.trim().toLowerCase()
-    const columns: Catalog.TabularSchema.Column[] = []
+    const columns: Dataset.TabularSchema.Column[] = []
 
     for (const column of version.schema.columns)
         if (!needle || column.name.toLowerCase().includes(needle) || column.type.toLowerCase().includes(needle))
@@ -71,7 +71,7 @@ export function DatasetColumns({ rid, version }: Props) {
                     icon='calculator'
                     loading={statsRequest.isFetching}
                     disabled={version.files.length === 0}
-                    onClick={() => void CatalogSDK.fetch({ ...CatalogSDK.query.columnStats(rid), staleTime: 0 })}
+                    onClick={() => void DatasetsSDK.fetch({ ...DatasetsSDK.query.columnStats(rid), staleTime: 0 })}
                 >
                     {stats && !outdated ? 'Recompute stats' : 'Compute stats'}
                 </Button>
@@ -131,7 +131,7 @@ export function DatasetColumns({ rid, version }: Props) {
 }
 
 /** Foundry's type glyphs: quotes for text, 123 for numbers, a calendar for dates. */
-function typeIcon(type: Catalog.TabularSchema.Type): IconName {
+function typeIcon(type: Dataset.TabularSchema.Type): IconName {
     if (type === 'string')
         return 'citation'
 

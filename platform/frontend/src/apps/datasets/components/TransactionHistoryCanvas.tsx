@@ -18,9 +18,9 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { NonIdealState } from '@quarry/standard-ui/foundations/nonIdealState'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import type { Catalog, Dataset } from '@quarry/shared/domain'
+import type { Dataset } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { readTheme } from '@/routes/shell.layout/components/preferences'
 import { number } from '@/utils/format'
@@ -64,7 +64,7 @@ export function TransactionHistoryCanvas(props: Props) {
 
 
 function HistoryCanvas({ rid, selected, onSelect }: Props) {
-    const historyRequest = useInfiniteQuery(CatalogSDK.query.history(rid))
+    const historyRequest = useInfiniteQuery(DatasetsSDK.query.history(rid))
     const container      = useRef<HTMLDivElement>(null)
     const reactFlow      = useReactFlow()
 
@@ -218,7 +218,7 @@ const canvasProps = Object.freeze({
 
 
 // One under the other, newest first, centred on x = 0.
-function getNodes(transactions: Catalog.Transaction[], shown: Dataset.Sequence | null): VersionNode[] {
+function getNodes(transactions: Dataset.Transaction[], shown: Dataset.Sequence | null): VersionNode[] {
     return transactions.map((transaction, index) => ({
         id:       transaction.rid,
         type:     'version',
@@ -233,7 +233,7 @@ function getNodes(transactions: Catalog.Transaction[], shown: Dataset.Sequence |
 
 
 // From each transaction up to the one after it.
-function getEdges(transactions: Catalog.Transaction[]): Edge[] {
+function getEdges(transactions: Dataset.Transaction[]): Edge[] {
     return transactions.slice(1).map((older, index) => ({
         id:        `${older.rid}-${transactions[index].rid}`,
         source:    older.rid,

@@ -1,7 +1,6 @@
 import { z } from "zod"
-import { Catalog } from "../Catalog"
 import { Source } from "../DataConnection/Source"
-import { Dataset } from "../Dataset/Dataset"
+import { Dataset } from "../Dataset"
 import { Credential } from "../Keychain/Credential"
 
 // The image Python transforms run in (images/python-transforms): Python, uv, git, and Quarry's own packages
@@ -64,7 +63,7 @@ export namespace PythonTransforms {
         /**
          * One transform, from the project (where it finds its pipeline): its handoff, then the answers to its requests,
          * on stdin; its requests and events alone on stdout (fd 3, given the exec's stdout), in Stdio's envelopes:
-         * Catalog.DatasetsOutput's, for its outputs. Everything else it prints goes to stderr.
+         * Dataset.DatasetsOutput's, for its outputs. Everything else it prints goes to stderr.
          */
         export const Run: string[] = asUser([
             "sh", "-c", `cd ${CODE} && QUARRY_EVENTS_FD=3 exec ${VENV}/bin/python -m quarry.transforms.run 3>&1 1>&2`,
@@ -80,7 +79,7 @@ export namespace PythonTransforms {
         const Version = z.object({
             sequence: Dataset.Sequence,
             files:    z.string().array(),                           // signed read URLs
-            schema:   Catalog.TabularSchema.Schema.nullable(),
+            schema:   Dataset.TabularSchema.Schema.nullable(),
         })
 
         export const Schema = z.object({
@@ -106,8 +105,8 @@ export namespace PythonTransforms {
         export const Request = Schema.omit({ inputs: true, outputs: true }).extend({
             inputs:  z.record(z.string(), z.object({
                 rid:     Dataset.Rid,
-                version: Catalog.SignedUrl.Read.Schema,
-                lastRun: Catalog.SignedUrl.Read.Schema.nullable(),
+                version: Dataset.SignedUrl.Read.Schema,
+                lastRun: Dataset.SignedUrl.Read.Schema.nullable(),
             })),
             outputs: z.record(z.string(), Dataset.Rid),
         })
@@ -136,7 +135,7 @@ export namespace PythonTransforms {
             return handoff
         }
 
-        const getVersion = ({ sequence, files, schema }: Catalog.SignedUrl.Read) => ({
+        const getVersion = ({ sequence, files, schema }: Dataset.SignedUrl.Read) => ({
             sequence,
             files: files.map(file => file.url),
             schema,

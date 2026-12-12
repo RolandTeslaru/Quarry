@@ -26,7 +26,7 @@ describe('syncs', () => {
             const { source, projectRid } = await harness.createSource(user);
             const sync = await harness.createSync(user, source);
 
-            const dataset = await harness.catalog.datasets.get(user, sync.outputDatasetRid);
+            const dataset = await harness.datasets.get(user, sync.outputDatasetRid);
 
             expect(sync).toMatchObject({ sourceRid: source.rid, schedule: null, enabled: true, createdBy: user.userRid });
             expect(dataset).toMatchObject({ parentRid: projectRid, lastSequence: 0 });
@@ -134,7 +134,7 @@ describe('syncs', () => {
             expect((await harness.syncs.list(user, source.rid)).map((sync) => sync.rid)).toEqual([kept.rid]);
             expect(await harness.getCurrentRecipe(user, deleted.outputDatasetRid)).toBeNull();
             expect(await harness.getCurrentRecipe(user, kept.outputDatasetRid)).not.toBeNull();
-            await expect(harness.catalog.datasets.get(user, deleted.outputDatasetRid)).resolves.toMatchObject({ rid: deleted.outputDatasetRid });
+            await expect(harness.datasets.get(user, deleted.outputDatasetRid)).resolves.toMatchObject({ rid: deleted.outputDatasetRid });
         });
 
         it("is for those who may write the source: a viewer is refused, and nothing changes", async () => {

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Catalog, type Dataset, Forge } from '@quarry/shared/domain';
+import { Dataset, Forge } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RecipeService } from '../recipe/recipe.service';
 import { JobRepository } from './job.repository';
@@ -7,7 +7,7 @@ import { JobRepository } from './job.repository';
 import Build       = Forge.Build;
 import Job         = Forge.Job;
 import Recipe      = Forge.Recipe;
-import Transaction = Catalog.Transaction;
+import Transaction = Dataset.Transaction;
 
 /** What built a version: the job, and the recipe it ran. */
 export interface BuiltWith {

@@ -12,9 +12,9 @@ export default defineConfig({
     resolve: {
         alias: [
             { find: /^@quarry\/forge-microservice\/(.*)$/, replacement: path.resolve(__dirname, 'src/$1') },
-            { find: /^@quarry\/catalog-microservice$/, replacement: path.resolve(__dirname, '../../catalog/microservice/src/index.ts') },
-            // The tests only: Catalog's DuckDB writes real Parquet where a job's runtime would.
-            { find: /^@quarry\/catalog-microservice\/(.*)$/, replacement: path.resolve(__dirname, '../../catalog/microservice/src/$1') },
+            { find: /^@quarry\/datasets-microservice$/, replacement: path.resolve(__dirname, '../../datasets/microservice/src/index.ts') },
+            // The tests only: the Datasets DuckDB client writes real Parquet where a job's runtime would.
+            { find: /^@quarry\/datasets-microservice\/(.*)$/, replacement: path.resolve(__dirname, '../../datasets/microservice/src/$1') },
             { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../../../platform/kernel/$1') },
             { find: /^@quarry\/shared\/(.*)$/,          replacement: path.resolve(__dirname, '../../../libraries/shared/$1') },
             { find: /^@quarry\/integrations\/(.*)$/,    replacement: path.resolve(__dirname, '../../../libraries/integrations/$1') },

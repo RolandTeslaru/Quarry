@@ -12,9 +12,9 @@ import { NonIdealState } from '@quarry/standard-ui/foundations/nonIdealState'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Textarea } from '@quarry/standard-ui/foundations/textarea'
-import { Dataset, Foundations, Library, Ontology } from '@quarry/shared/domain'
+import { Dataset, Library, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { DEFAULT_OBJECT_TYPE_UI, TypeIcon } from '../ui/TypeIcon'
@@ -209,7 +209,7 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
         const datasetRid = form.getValues('backingDatasetRid') as Dataset.Rid
 
         try {
-            const { version } = await CatalogSDK.fetch(CatalogSDK.query.version(datasetRid))
+            const { version } = await DatasetsSDK.fetch(DatasetsSDK.query.version(datasetRid))
 
             if (!version.schema) {
                 form.setError('backingDatasetRid', { message: 'This dataset has no columns: it has no data yet, or holds raw files.' })
@@ -413,7 +413,7 @@ function PropertiesStep({ datasetRid }: PropertiesStepProps) {
     const properties = useFieldArray({ control: form.control, name: 'properties' })
 
     // Read already by the wizard's first step; editing reads it here.
-    const [, [versionRequest]] = CatalogSDK.useWith(() => null, query => [query.version(datasetRid)])
+    const [, [versionRequest]] = DatasetsSDK.useWith(() => null, query => [query.version(datasetRid)])
 
     if (versionRequest.isPending)
         return <PropertiesSkeleton />
@@ -714,7 +714,7 @@ interface EditPropertiesDialogProps {
 }
 
 function EditPropertiesDialog({ objectType, dialog }: EditPropertiesDialogProps) {
-    const rows = Foundations.getEntries(objectType.properties).map(([apiName, property]) => ({
+    const rows = Object.entries(objectType.properties).map(([apiName, property]) => ({
         column:      property.column,
         type:        property.type,
         displayName: property.displayName,

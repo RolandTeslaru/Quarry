@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
 import { type Dataset, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeRepository } from './object-type.repository';
@@ -36,7 +36,7 @@ export class ObjectTypeService {
     constructor(
         private readonly gatekeeper: GatekeeperService,
         private readonly repository: ObjectTypeRepository,
-        private readonly catalog:    CatalogService,
+        private readonly datasets:   DatasetService,
 
         @Inject(forwardRef(() => HolocronService))
         private readonly holocron:   HolocronService,
@@ -46,7 +46,7 @@ export class ObjectTypeService {
     async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
-        const schemas = await this.catalog.datasets.getSchemas(principal, [request.backingDatasetRid]);
+        const schemas = await this.datasets.getSchemas(principal, [request.backingDatasetRid]);
         const schema = schemas[request.backingDatasetRid];
         const problems = Validation.validate(request, schema);
 
@@ -140,7 +140,7 @@ export class ObjectTypeService {
         const all         = Object.values(objectTypes);
         const datasetRids = all.map(objectType => objectType.backingDatasetRid);
 
-        const schemas = await this.catalog.datasets.getSchemas(principal, datasetRids);
+        const schemas = await this.datasets.getSchemas(principal, datasetRids);
 
         return Object.fromEntries(
             all.map(objectType => [
@@ -164,7 +164,7 @@ export class ObjectTypeService {
         if (options.includeMappingHealth === false)
             return { objectType };
 
-        const schemas = await this.catalog.datasets.getSchemas(principal, [objectType.backingDatasetRid]);
+        const schemas = await this.datasets.getSchemas(principal, [objectType.backingDatasetRid]);
 
         return { 
             objectType, 
@@ -180,7 +180,7 @@ export class ObjectTypeService {
         await this.gatekeeper.assert(principal, 'write', rid);
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
-        const schemas = await this.catalog.datasets.getSchemas(principal, [request.backingDatasetRid]);
+        const schemas = await this.datasets.getSchemas(principal, [request.backingDatasetRid]);
         const schema = schemas[request.backingDatasetRid];
         const problems = Validation.validate(request, schema);
 

@@ -5,7 +5,7 @@ import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
-import { Catalog, type Dataset, Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
+import { Dataset, Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
@@ -88,7 +88,7 @@ export class OntologyHarness {
 
     /** A dataset in Catalog, with one version from this CSV — or none, for an empty dataset. */
     public async createDataset(principal: Principal.User, parentRid: Library.Resource.Rid, name: string, csv: string | null): Promise<Dataset.Rid> {
-        const { dataset } = await Catalog.API.Dataset.create(await this.getApi(principal), { parentRid, name, description: null });
+        const { dataset } = await Dataset.API.create(await this.getApi(principal), { parentRid, name, description: null });
 
         if (csv !== null)
             await this.upload(principal, dataset.rid, csv);
@@ -98,7 +98,7 @@ export class OntologyHarness {
 
     /** A new version of the dataset: this CSV, as a snapshot — its columns and types sniffed. */
     public async upload(principal: Principal.User, datasetRid: Dataset.Rid, csv: string): Promise<void> {
-        await Catalog.API.Dataset.upload(await this.getApi(principal), datasetRid, { mode: 'snapshot' }, new Blob([csv]), `${randomUUID()}.csv`);
+        await Dataset.API.upload(await this.getApi(principal), datasetRid, { mode: 'snapshot' }, new Blob([csv]), `${randomUUID()}.csv`);
     }
 
     /** Gives a member a role on a resource (and everything under it); the owner writes it here. */

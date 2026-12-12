@@ -1,6 +1,5 @@
 import { z } from "zod"
-import type { TabularSchema } from "../Catalog/TabularSchema"
-import { Foundations } from "../Foundations"
+import type { TabularSchema } from "../Dataset/TabularSchema"
 import type { ActionType as ActionTypeD } from "./ActionType"
 import { LinkType as LinkTypeD } from "./LinkType"
 import type { ObjectType as ObjectTypeD } from "./ObjectType"
@@ -47,7 +46,7 @@ export namespace Validation {
         export function getMappingHealth(objectType: Pick<ObjectTypeD, "properties">, schema: TabularSchema | null): MappingHealth {
             const health: MappingHealth = {}
 
-            for (const [apiName, property] of Foundations.getEntries(objectType.properties))
+            for (const [apiName, property] of Object.entries(objectType.properties))
                 health[apiName] = getColumnHealth(property.type, property.column, schema)
 
             return health
@@ -65,13 +64,13 @@ export namespace Validation {
 
             const health = getMappingHealth(definition, schema)
 
-            for (const apiName of Foundations.getKeys(health)) {
+            for (const [apiName, status] of Object.entries(health)) {
                 const column = definition.properties[apiName].column
 
-                if (schema && health[apiName] === "missing-column")
+                if (schema && status === "missing-column")
                     problems.push(`${apiName}: the backing dataset has no column ${column}`)
 
-                if (health[apiName] === "incompatible-type")
+                if (status === "incompatible-type")
                     problems.push(`${apiName}: column ${column} isn't a ${definition.properties[apiName].type}`)
             }
 
@@ -273,7 +272,7 @@ export namespace Validation {
 
             const problems: string[] = []
 
-            for (const [apiName, health] of Foundations.getEntries(mappingHealth))
+            for (const [apiName, health] of Object.entries(mappingHealth))
                 if (health !== "ok")
                     problems.push(`${objectType.apiName}.${apiName} isn't healthy: ${health}`)
 
@@ -320,7 +319,7 @@ export namespace Validation {
 
             const problems: string[] = []
 
-            for (const [apiName, mapping] of Foundations.getEntries(effect.mappings)) {
+            for (const [apiName, mapping] of Object.entries(effect.mappings)) {
                 const property = objectType.properties[apiName]
 
                 if (!property) {
@@ -415,7 +414,7 @@ export namespace Validation {
                 .filter((apiName) => !(apiName in actionType.parameters))
                 .map((apiName) => `${apiName} isn't one of its parameters`)
 
-            const invalid = Foundations.getEntries(actionType.parameters)
+            const invalid = Object.entries(actionType.parameters)
                 .map(([apiName, parameter]) => getParameterProblem(apiName, parameter, parameters[apiName]))
                 .filter((problem) => problem !== null)
 

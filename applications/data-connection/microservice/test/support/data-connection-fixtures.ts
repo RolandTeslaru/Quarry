@@ -11,7 +11,7 @@ import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { ForgeService } from '@quarry/forge-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -48,7 +48,7 @@ export class DataConnectionHarness {
     public readonly sources:        SourceService;
     public readonly syncs:          SyncService;
     /** Catalog, as Data Connection calls it. */
-    public readonly catalog:        CatalogService;
+    public readonly datasets:       DatasetService;
     public readonly keychain:       KeychainService;
     public readonly library:        LibraryService;
     public readonly folders:        FolderService;
@@ -61,7 +61,7 @@ export class DataConnectionHarness {
         this.dataConnection = app.get(DataConnectionService);
         this.sources = app.get(SourceService);
         this.syncs = app.get(SyncService);
-        this.catalog = app.get(CatalogService);
+        this.datasets = app.get(DatasetService);
         this.keychain = app.get(KeychainService);
         this.library = app.get(LibraryService);
         this.folders = app.get(FolderService);
@@ -206,8 +206,8 @@ export class DataConnectionHarness {
     }
 
     /** The output dataset's current version on main — Catalog's HTTP API, as the user. */
-    public async version(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Catalog.Version> {
-        const { version } = await Catalog.API.Dataset.getVersion(await this.getApi(principal), datasetRid);
+    public async version(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.Version> {
+        const { version } = await Dataset.API.getVersion(await this.getApi(principal), datasetRid);
 
         return version;
     }

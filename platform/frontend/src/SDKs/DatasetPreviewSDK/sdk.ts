@@ -5,7 +5,7 @@ import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { BaseSDK } from '../core/BaseSDK'
 import { DatasetPreviewActions } from './actions'
 
-/** The dataset preview app's own state: how its screen is laid out. The dataset itself is CatalogSDK's. */
+/** The dataset preview app's own state: how its screen is laid out. The dataset itself is DatasetsSDK's. */
 @SDK('DatasetPreview')
 export class DatasetPreviewSDKImpl extends BaseSDK<DatasetPreviewSDK.State> {
 

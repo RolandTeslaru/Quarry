@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { Fragment, type ReactNode } from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import type { Dataset } from '@quarry/shared/domain'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { Copyable } from '@/components/Copyable'
 import { Detail, Details } from '@/components/Details'
@@ -21,7 +21,7 @@ interface Props {
 
 /** A dataset a type reads: its name and place, its latest version, what the type reads from it, and its RID. */
 export function DatasetCard({ title, datasetRid, children }: Props) {
-    const [dataset, [datasetRequest, latestRequest]] = CatalogSDK.useWith(
+    const [dataset, [datasetRequest, latestRequest]] = DatasetsSDK.useWith(
         state => state.datasets[datasetRid],
         query => [query.dataset(datasetRid), query.latestTransaction(datasetRid)],
     )

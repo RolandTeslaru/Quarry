@@ -3,7 +3,7 @@ import { z } from "zod"
 /** The application database's tables, and every reference between them, as Postgres's catalog describes them. */
 export namespace SchemaMap {
 
-    /** As Postgres names it: `catalog.dataset`. */
+    /** As Postgres names it: `datasets.dataset`. */
     export const TableName = z.string().regex(/^[a-z_]+\.[a-z_]+$/)
     export type  TableName = z.infer<typeof TableName>
 

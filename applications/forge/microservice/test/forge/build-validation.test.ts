@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Forge, Foundations } from '@quarry/shared/domain';
+import { type Dataset, Forge, Foundations } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness, MAIN } from '../support/forge-fixtures';
 
@@ -191,7 +191,10 @@ describe('initializing a build', () => {
             const { jobs } = await harness.build(user, [datasets.out]);
             const [job] = Object.values(jobs);
 
-            const upload = { [datasets.out]: { type: 'append' as const, incrementalColumn: null } };
+            const upload: Dataset.Transaction.Opening[] = [{
+                datasetRid: datasets.out,
+                type:       'append',
+            }];
 
             // The build's lock keeps out other builds only.
             const [opened] = await harness.transactions.openMany(user, upload);
@@ -204,7 +207,7 @@ describe('initializing a build', () => {
 
             await expect(harness.transactions.openMany(user, upload)).rejects.toMatchObject({ status: 409 });
 
-            await harness.catalog.commitMany(principal, { [datasets.out]: output.rid });
+            await harness.datasets.commitMany(principal, { [datasets.out]: output.rid });
             await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
 
             await expect(harness.transactions.openMany(user, upload)).resolves.toMatchObject([{ datasetRid: datasets.out, status: 'open' }]);

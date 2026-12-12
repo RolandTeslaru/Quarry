@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Dataset, Foundations, Ontology } from '@quarry/shared/domain';
+import { Dataset, Ontology } from '@quarry/shared/domain';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
@@ -81,7 +81,7 @@ export namespace OntologyDB {
         export function toPropertyRows(properties: Ontology.ObjectType['properties']): PropertyRow[] {
             const rows: PropertyRow[] = [];
 
-            for (const [apiName, property] of Foundations.getEntries(properties))
+            for (const [apiName, property] of Object.entries(properties))
                 rows.push({ apiName, ...property });
 
             return rows;
@@ -199,7 +199,7 @@ export namespace OntologyDB {
 
         // Its parameters as stored, in form order.
         export function toParameterRows(parameters: Ontology.ActionType['parameters']): ParameterRow[] {
-            return Foundations.getEntries(parameters).map(([apiName, parameter]) => ({
+            return Object.entries(parameters).map(([apiName, parameter]) => ({
                 apiName,
                 ...parameter,
             }));

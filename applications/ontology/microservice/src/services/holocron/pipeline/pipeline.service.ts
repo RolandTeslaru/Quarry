@@ -5,7 +5,7 @@ import { CodeWorkspace, type Dataset, Forge, Foundations, Holocron, Ontology } f
 import { REPOSITORY_ROOT } from '@quarry/platform-kernel/repository-root';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { CodeWorkspaceService } from '@quarry/code-workspace-microservice';
 import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 import { ForgeService } from '@quarry/forge-microservice';
@@ -50,7 +50,7 @@ export class PipelineService {
     constructor(
         private readonly repository:     PipelineRepository,
         private readonly forge:          ForgeService,
-        private readonly catalog:        CatalogService,
+        private readonly datasets:       DatasetService,
         private readonly codeWorkspaces: CodeWorkspaceService,
         private readonly library:        LibraryService,
         private readonly realtime:       RealtimeService,
@@ -187,15 +187,15 @@ export class PipelineService {
         const editsPath  = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
         const mergedPath = Holocron.FS.MergedDataset.getPath(objectType.ontologyRid, objectType.rid, version);
 
-        const edits = await this.catalog.datasets.getOrCreateByReference(Holocron.ACCOUNT, editsPath);
+        const edits = await this.datasets.getOrCreateByReference(Holocron.ACCOUNT, editsPath);
 
         // Forge builds only from inputs with data, and the merge reads the edits from its first run: an empty first version.
         if (edits.lastSequence === 0)
-            await this.catalog
+            await this.datasets
                 .begin(Holocron.ACCOUNT, edits.rid, 'append', { type: 'user-api' })
                 .commit();
 
-        const merged = await this.catalog.datasets.getOrCreateByReference(Holocron.ACCOUNT, mergedPath);
+        const merged = await this.datasets.getOrCreateByReference(Holocron.ACCOUNT, mergedPath);
 
         return merged.rid;
     }
@@ -236,7 +236,7 @@ export class PipelineService {
     private async publishGenerationRecipe(objectType: ObjectType, mergedRid: Dataset.Rid): Promise<void> {
 
         const properties: GenerationConfig['properties'] = Object.fromEntries(
-            Foundations.getEntries(objectType.properties).map(([apiName, property]) => [
+            Object.entries(objectType.properties).map(([apiName, property]) => [
                 apiName,
                 { type: property.type, column: apiName },
             ]),
@@ -289,7 +289,7 @@ export class PipelineService {
 
 function getColumns(objectType: ObjectType): Record<string, string> {
     return Object.fromEntries(
-        Foundations.getEntries(objectType.properties).map(([apiName, property]) => [apiName, property.column]),
+        Object.entries(objectType.properties).map(([apiName, property]) => [apiName, property.column]),
     );
 }
 

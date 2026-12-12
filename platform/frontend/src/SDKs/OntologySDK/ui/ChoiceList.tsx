@@ -24,7 +24,7 @@ export function ChoiceList<Value extends string>({ value, choices, onChange, cla
             className={cn('surface gap-0 overflow-hidden rounded-lg border', className)}
             {...props}
         >
-            {(Object.entries(choices) as [Value, Choice][]).map(([choice, { icon, title, description }]) => (
+            {Object.entries(choices).map(([choice, { icon, title, description }]) => (
                 <label
                     key={choice}
                     className={cn(

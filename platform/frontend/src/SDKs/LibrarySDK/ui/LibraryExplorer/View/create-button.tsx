@@ -1,7 +1,7 @@
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { FolderFlatIllustration } from '@quarry/standard-ui/icons'
-import { Foundations, type Library } from '@quarry/shared/domain'
+import type { Library } from '@quarry/shared/domain'
 import type { Creator } from '@/AppKit/definition'
 import { LibrarySDK } from '../../../sdk'
 import { App } from '@/AppKit'
@@ -25,7 +25,7 @@ const SINGLES: Creatable[] = []
 const GROUPS: CreatableGroup[] = []
 
 for (const app of APPS) {
-    const items = Foundations.getEntries(app.creates ?? {})
+    const items = Object.entries(app.creates ?? {})
 
     if (items.length === 1)
         SINGLES.push(...items)

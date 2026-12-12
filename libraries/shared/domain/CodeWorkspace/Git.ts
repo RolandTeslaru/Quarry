@@ -29,6 +29,6 @@ export namespace Git {
     /** The branches a push created or moved, at their new heads. Deleted branches aren't in it — they run nothing. */
     export const getMovedHeads = (before: Heads, after: Heads): Heads =>
         Object.fromEntries(
-            Object.entries(after).filter(([branch, commit]) => before[branch as Foundations.Branch] !== commit),
+            Object.entries(after).filter(([branch, commit]) => before[branch] !== commit),
         ) as Heads
 }

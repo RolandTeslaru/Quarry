@@ -4,12 +4,12 @@ import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.
 import { ObjectTypeRepository } from './object-type.repository';
 import { ObjectTypeService } from './object-type.service';
 import { ObjectTypeController } from './controllers/http.controller';
-import { CatalogModule } from '@quarry/catalog-microservice';
+import { DatasetModule } from '@quarry/datasets-microservice';
 import { HolocronModule } from '../holocron/holocron.module';
 
 /** Object types, checked against their backing datasets' schemas (Catalog's), each with Holocron's pipeline: they need each other (forwardRef). */
 @Module({
-    imports:     [LibraryModule, GatekeeperModule, CatalogModule, forwardRef(() => HolocronModule)],
+    imports:     [LibraryModule, GatekeeperModule, DatasetModule, forwardRef(() => HolocronModule)],
     controllers: [ObjectTypeController],
     providers:   [ObjectTypeService, ObjectTypeRepository],
     exports:     [ObjectTypeService],

@@ -7,8 +7,8 @@
             "@/*": [
                 "./src/*"
             ],
-            "@quarry/catalog-microservice": [
-                "../../applications/catalog/microservice/src/index.ts"
+            "@quarry/datasets-microservice": [
+                "../../applications/datasets/microservice/src/index.ts"
             ],
             "@quarry/forge-microservice": [
                 "../../applications/forge/microservice/src/index.ts"

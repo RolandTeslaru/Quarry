@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { TabularSchema } from "../Catalog/TabularSchema"
+import type { TabularSchema } from "../Dataset/TabularSchema"
 import { Foundations } from "../Foundations"
 
 /** A field of an object type, mapped from a column of its backing dataset (docs/design/ontology.md §4). Part of its object type, not a resource. */

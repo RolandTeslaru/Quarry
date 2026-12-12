@@ -11,9 +11,9 @@ import { LazyTooltip } from '@quarry/standard-ui/foundations/LazyTooltip'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@quarry/standard-ui/foundations/input-group'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
-import { Dataset, Foundations, Library, Ontology } from '@quarry/shared/domain'
+import { Dataset, Library, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { TypeIcon } from '../ui/TypeIcon'
@@ -372,7 +372,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
 
     const joinDatasetRid = backing.kind === 'dataset' && backing.datasetRid ? backing.datasetRid as Dataset.Rid : null
 
-    const [, [versionRequest]] = CatalogSDK.useWith(
+    const [, [versionRequest]] = DatasetsSDK.useWith(
         () => null,
         query => (joinDatasetRid ? [query.version(joinDatasetRid)] : []),
     )
@@ -393,7 +393,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
         if (!objectType)
             return properties
 
-        for (const [apiName, property] of Foundations.getEntries(objectType.properties))
+        for (const [apiName, property] of Object.entries(objectType.properties))
             if (!keyType || property.type === keyType)
                 properties[apiName] = property
 
@@ -690,7 +690,7 @@ function PropertySelect({ value, properties, placeholder, disabled, onChange }: 
                 </Select.Trigger>
             </Form.Control>
             <Select.Content>
-                {Foundations.getEntries(properties).map(([apiName, property]) => (
+                {Object.entries(properties).map(([apiName, property]) => (
                     <Select.Item key={apiName} value={apiName}>
                         <span className='flex items-center gap-2'>
                             <PropertyTypeIcon type={property.type} />

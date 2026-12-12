@@ -7,7 +7,7 @@ import { ObjectTypeModule } from './services/object-type/object-type.module';
 
 /**
  * The Ontology application (docs/design/ontology.md): object types, link types and action types, the type layer on top of
- * datasets; Holocron, which indexes them; and Kinetics, which runs action types into Holocron's edit queue. Dataset schemas are Catalog's (CatalogService); lineage is the
+ * datasets; Holocron, which indexes them; and Kinetics, which runs action types into Holocron's edit queue. Dataset schemas come from DatasetService; lineage is the
  * kernel's Library. Nothing of it is for other applications.
  */
 @Module({

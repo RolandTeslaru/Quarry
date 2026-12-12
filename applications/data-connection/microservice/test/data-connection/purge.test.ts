@@ -33,7 +33,7 @@ describe('purging a source', () => {
 
         for (const sync of [first, second]) {
             expect(await harness.getCurrentRecipe(user, sync.outputDatasetRid)).toBeNull();
-            await expect(harness.catalog.datasets.get(user, sync.outputDatasetRid)).resolves.toMatchObject({ rid: sync.outputDatasetRid });
+            await expect(harness.datasets.get(user, sync.outputDatasetRid)).resolves.toMatchObject({ rid: sync.outputDatasetRid });
         }
 
         expect(await harness.countRows('library.lineage_edge', 'declared_by_rid', source.rid)).toBe(0);

@@ -7,7 +7,7 @@ import { Input } from '@quarry/standard-ui/foundations/input'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
-import { Foundations, Ontology } from '@quarry/shared/domain'
+import { Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
@@ -51,7 +51,7 @@ interface ExecuteActionDialogProps {
 }
 
 function ExecuteActionDialog({ actionType, dialog }: ExecuteActionDialogProps) {
-    const parameters = Foundations.getEntries(actionType.parameters)
+    const parameters = Object.entries(actionType.parameters)
 
     const form = useForm<FormValues, unknown, FormOutput>({
         resolver:      zodResolver(getSchema(actionType)),
@@ -166,7 +166,7 @@ export function openTrashActionTypeDialog(actionType: ActionType) {
 
 // A field per parameter: required ones must be filled; each reads as its parameter's type.
 function getSchema(actionType: ActionType) {
-    const fields = Foundations.getEntries(actionType.parameters).map(
+    const fields = Object.entries(actionType.parameters).map(
         ([apiName, parameter]) => [apiName, getFieldSchema(parameter)] as const,
     )
 

@@ -10,7 +10,7 @@ import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
-import { Catalog, CodeWorkspace, type Dataset, Forge, Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
+import { CodeWorkspace, Dataset, Forge, Foundations, type Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
@@ -109,12 +109,12 @@ export class CodeWorkspaceHarness {
             values (${projectRid}, 'project', ${`Test ${randomUUID()}`}, ${principal.userRid})`.execute(this.owner);
 
         for (const name of names) {
-            const { dataset } = await Catalog.API.Dataset.create(catalog, { parentRid: projectRid, name, description: null });
+            const { dataset } = await Dataset.API.create(catalog, { parentRid: projectRid, name, description: null });
 
             datasets[name] = dataset.rid;
 
             if (withData.includes(name))
-                await Catalog.API.Dataset.upload(catalog, dataset.rid, { mode: 'snapshot' }, new Blob(['n\n1\n']), 'part-0.csv');
+                await Dataset.API.upload(catalog, dataset.rid, { mode: 'snapshot' }, new Blob(['n\n1\n']), 'part-0.csv');
         }
 
         return { projectRid, datasets };
@@ -162,8 +162,8 @@ export class CodeWorkspaceHarness {
     }
 
     /** A dataset's current version on main — Catalog's HTTP API, as the user. */
-    public async version(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Catalog.Version> {
-        const { version } = await Catalog.API.Dataset.getVersion(await this.getApi(principal), datasetRid);
+    public async version(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.Version> {
+        const { version } = await Dataset.API.getVersion(await this.getApi(principal), datasetRid);
 
         return version;
     }

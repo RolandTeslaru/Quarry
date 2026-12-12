@@ -3,7 +3,7 @@ import { z } from "zod"
 /**
  * Messages over a process's stdin and stdout, one JSON line each: how the server and a process in a Kubes job talk
  * (StdioApp, its middlewares). A domain's requests, responses and events extend these envelopes with their own fields
- * (Catalog.DatasetsOutput); a domain's fields never use the envelope's names.
+ * (Dataset.DatasetsOutput); a domain's fields never use the envelope's names.
  */
 export namespace Stdio {
 

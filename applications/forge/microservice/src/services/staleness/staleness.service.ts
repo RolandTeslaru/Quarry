@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
-import { Catalog, type Dataset, Forge, type Foundations, Library } from '@quarry/shared/domain';
+import { Dataset, Forge, type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { type BuiltWith, JobService } from '../job/job.service';
 import { RecipeService } from '../recipe/recipe.service';
 
@@ -11,7 +11,7 @@ import Build       = Forge.Build;
 import Recipe      = Forge.Recipe;
 import Lineage     = Library.Lineage;
 import Resource    = Library.Resource;
-import Transaction = Catalog.Transaction;
+import Transaction = Dataset.Transaction;
 
 
 // Whether datasets are what their recipes would compute now. Worked out on every read, never stored. get() in order:
@@ -30,7 +30,7 @@ export class StalenessService {
     constructor(
         private readonly recipes: RecipeService,
         private readonly jobs:    JobService,
-        private readonly catalog: CatalogService,
+        private readonly datasets: DatasetService,
         private readonly library: LibraryService,
     ) {}
 
@@ -53,7 +53,7 @@ export class StalenessService {
         const upstream = Object.keys(graph.resources) as Dataset.Rid[];
 
         const recipes   = await this.recipes.forResource.getMany(principal, upstream, branches);
-        const versions  = await this.catalog.datasets.getLatestTransactions(principal, upstream);
+        const versions  = await this.datasets.getLatestTransactions(principal, upstream);
         const builtWith = await this.jobs.getBuiltWith(principal, versions);
 
         const reasons:       Record<Resource.Rid, Lineage.Staleness.Reason[]> = {};
@@ -100,8 +100,8 @@ export class StalenessService {
 
             // Below a stale dataset, an input is about to change.
             for (const child of Build.Plan.getDescendants(plan, producers[rid].rid))
-                for (const output of this.getDatasetOutputs(recipes[child]))
-                    rebuild.add(output);
+                for (const { datasetRid } of Recipe.getDatasetOutputs(recipes[child]))
+                    rebuild.add(datasetRid);
         }
 
         return rebuild;
@@ -173,23 +173,9 @@ export class StalenessService {
         const producers: Record<Dataset.Rid, Recipe> = {};
 
         for (const recipe of Object.values(recipes))
-            for (const rid of this.getDatasetOutputs(recipe))
-                producers[rid] = recipe;
+            for (const { datasetRid } of Recipe.getDatasetOutputs(recipe))
+                producers[datasetRid] = recipe;
 
         return producers;
-    }
-
-
-
-    // The datasets a recipe writes: not its other outputs, such as an object type's index.
-    private getDatasetOutputs(recipe: Recipe): Dataset.Rid[] {
-
-        const datasets: Dataset.Rid[] = [];
-
-        for (const [rid, output] of Object.entries(recipe.outputs))
-            if (output.kind === 'dataset')
-                datasets.push(rid as Dataset.Rid);
-
-        return datasets;
     }
 }

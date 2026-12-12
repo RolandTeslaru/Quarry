@@ -167,7 +167,7 @@ function WorkspaceLayout({ rid }: WorkspaceLayoutProps) {
 /** Which tab's route is showing. */
 function useWorkspaceTab(rid: CodeWorkspace.Rid): WorkspaceTab {
     const matchRoute = useMatchRoute()
-    const tabs = Object.entries(WORKSPACE_TABS) as [WorkspaceTab, (typeof WORKSPACE_TABS)[WorkspaceTab]][]
+    const tabs = Object.entries(WORKSPACE_TABS)
 
     return tabs.find(([, { to }]) => matchRoute({ to, params: { rid } }))?.[0] ?? 'code'
 }

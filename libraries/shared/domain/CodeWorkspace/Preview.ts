@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { Dataset } from "../Dataset/Dataset"
-import { TabularSchema } from "../Catalog/TabularSchema"
+import { TabularSchema } from "../Dataset/TabularSchema"
 import { Transform } from "./Transform"
 import { ModuleFunctionPath } from "./ModuleFunctionPath"
 

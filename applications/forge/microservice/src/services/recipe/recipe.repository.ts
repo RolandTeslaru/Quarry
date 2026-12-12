@@ -92,10 +92,10 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
 
             const inputDatasetRids = Recipe.getDatasetInputs(recipe);
             const upstreamRids     = inputDatasetRids.length > 0 ? inputDatasetRids : [producerRid];
-            const datasetRids      = Object.keys(Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
+            const datasetOutputs   = Recipe.getDatasetOutputs(recipe);
 
             for (const upstreamRid of upstreamRids)
-                for (const downstreamRid of datasetRids)
+                for (const { datasetRid: downstreamRid } of datasetOutputs)
                     edges.push({ upstreamRid, downstreamRid });
         }
 
@@ -107,7 +107,7 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
         const changes: Durable.Event.InputOf<typeof Forge.DurableEvent.RecipeChanged>[] = [];
 
         for (const recipe of published)
-            for (const datasetRid of Object.keys(Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[]) {
+            for (const { datasetRid } of Recipe.getDatasetOutputs(recipe)) {
                 const before = previous[datasetRid];
 
                 if (!before || !isDeepStrictEqual(Recipe.getComputation(before, datasetRid), Recipe.getComputation(recipe, datasetRid)))
@@ -348,5 +348,5 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
 function writesDatasets(recipes: PublishedRecipe[], previous: Recipe[]): boolean {
     const all = [...recipes, ...previous];
 
-    return all.some(recipe => Object.keys(Recipe.getDatasetOutputs(recipe)).length > 0);
+    return all.some(recipe => Recipe.getDatasetOutputs(recipe).length > 0);
 }

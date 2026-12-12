@@ -27,7 +27,5 @@ export namespace Foundations {
 
     export const uuidv7 = RidMod.uuidv7
 
-    /** Object.keys and Object.entries keeping a record's key type. */
-    export const getKeys    = RecordsMod.getKeys
-    export const getEntries = RecordsMod.getEntries
+    export const getKeys = RecordsMod.getKeys
 }

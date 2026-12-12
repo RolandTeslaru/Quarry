@@ -2,10 +2,10 @@ import { z } from "zod"
 import { Storage } from "../Storage"
 import { Foundations } from "../Foundations"
 import { User } from "../Identity/User"
-import { Dataset } from "../Dataset/Dataset"
+import { Resource } from "../Library/Resource"
 
 
-// One change to a dataset's files: opened, given files, then committed as the dataset's next version, or aborted.
+// One change to a resource’s files, committed as its next version or aborted.
 // Only committed ones are ever read. A writer in another process leases its transactions and renews them while it
 // works: if it dies, they lapse.
 export namespace Transaction {
@@ -15,8 +15,7 @@ export namespace Transaction {
     export const Rid = Foundations.Rid.generateSchema("catalog", "transaction")
     export const createRid = () => Foundations.Rid.create("catalog", "transaction")
 
-    // Its place in its branch's commit order: 1, 2, … as transactions commit. Version n of the dataset is the one
-    // transaction n leaves it at; 0 = nothing committed yet.
+    // Sequence zero is the empty head. Only a commit advances it.
     export const Sequence = z.number().int().nonnegative().brand("Transaction.Sequence")
     export type  Sequence = z.infer<typeof Sequence>
 
@@ -31,25 +30,9 @@ export namespace Transaction {
 
 
 
-    // ─── Incremental ────────────────────────────────────────────────────────
-    // How far an incremental writer got: its cursor, where the next run continues from. A snapshot starts a base,
-    // naming the column it reads by; the appends after it continue that base, each with its cursor. Cursors are set
-    // when they commit, so a failed run leaves the cursor where it was.
-    export namespace Incremental {
-
-        // A snapshot that starts a base: the column, and how far its full copy got.
-        export const Snapshot = z.object({
-            column: z.string().min(1),
-            cursor: z.string().nullable(),      // that column's last value, opaque to Catalog
-        })
-        export type  Snapshot = z.infer<typeof Snapshot>
-
-        // An append continuing its base: how far it got. Its column is its base's.
-        export const Append = z.object({
-            cursor: z.string().nullable(),
-        })
-        export type  Append = z.infer<typeof Append>
-    }
+    // Only the owning domain interprets the state an incremental writer commits.
+    export const Incremental = z.record(z.string(), z.unknown())
+    export type  Incremental = z.infer<typeof Incremental>
 
 
 
@@ -95,33 +78,13 @@ export namespace Transaction {
 
 
 
-    // ─── Opening ────────────────────────────────────────────────────────────
-    // What opening one takes. Its provenance is the opener's, not the request's.
     export namespace Opening {
 
-        export const Snapshot = z.object({
-            type:              z.literal("snapshot"),
-            incrementalColumn: z.string().min(1).optional(),     // set: it starts an incremental base, read by this column
+        export const Schema = z.object({
+            targetRid:   Resource.Rid,
+            type:        Type,
+            incremental: Incremental.optional(),
         })
-
-        export const Append = z.object({
-            type: z.literal("append"),
-        })
-
-        export const Update = z.object({
-            type: z.literal("update"),
-        })
-
-        export const Delete = z.object({
-            type: z.literal("delete"),
-        })
-
-        export const Schema = z.discriminatedUnion("type", [
-            Snapshot,
-            Append,
-            Update,
-            Delete,
-        ])
     }
     export type Opening = z.infer<typeof Opening.Schema>
 
@@ -130,7 +93,6 @@ export namespace Transaction {
     // ─── Transaction ────────────────────────────────────────────────────────
     const Base = z.object({
         rid:        Rid,
-        datasetRid: Dataset.Rid,
         branch:     Foundations.Branch,
         provenance: Provenance.Schema,
         startedBy:  User.Rid.nullable(),
@@ -140,29 +102,47 @@ export namespace Transaction {
     })
 
     // A sequence is set when it commits: an open or aborted transaction has none, a committed one always has one.
-    const Uncommitted = Base.extend({ status: z.enum(["open", "aborted"]), sequence: z.null() })
-    const Committed   = Base.extend({ status: z.literal("committed"),       sequence: Sequence })
+    const Uncommitted = Base.extend({
+        status:   z.enum(["open", "aborted"]),
+        sequence: z.null(),
+    })
 
-    // Each type of transaction, on one of the two.
-    const getTypes = <S extends typeof Uncommitted | typeof Committed>(base: S) => z.discriminatedUnion("type", [
-        base.extend({ type: z.literal("snapshot"), incremental: Incremental.Snapshot.nullable() }),   // null: not an incremental base
-        base.extend({ type: z.literal("append"),   incremental: Incremental.Append.nullable() }),     // null: no cursor
-        base.extend({ type: z.literal("update") }),
-        base.extend({ type: z.literal("delete") }),
-    ])
+    const Committed = Base.extend({
+        status:   z.literal("committed"),
+        sequence: Sequence,
+    })
 
-    export const Schema = z.union([getTypes(Uncommitted), getTypes(Committed)])
+    const Details = z.union([Uncommitted, Committed])
+
+    export const generateSchema = <T extends z.ZodRawShape>(target: T) => Details.and(z.object(target))
+
+    export const Schema = generateSchema({
+        targetRid:   Resource.Rid,
+        type:        Type,
+        incremental: Incremental.nullable(),
+    })
+
+    export interface Address {
+        readonly targetRid: Resource.Rid
+        readonly rid:       Rid
+    }
+
+    export interface HistoryEntry {
+        readonly transaction: Transaction
+        readonly addedFiles:  number
+        readonly addedBytes:  number
+    }
 
 
 
     // ─── FileChange ─────────────────────────────────────────────────────────
-    // An instruction, not a file: add a stored file at a logical path, or remove a path from the view.
+    // An instruction, not a file: add a stored file at a logical path, or remove a path from the version.
     export namespace FileChange {
 
         export const Op = z.enum(["add", "remove"])
         export type  Op = z.infer<typeof Op>
 
-        // The file's name within the dataset.
+        // The file's name within the resource.
         export const LogicalPath = z.string().min(1)
 
         export const Add = Storage.File.Schema.and(z.object({

@@ -3,7 +3,7 @@ import { Transactional } from '@nestjs-cls/transactional';
 import { DataConnection } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { DataConnectionDB } from '../../data-connection.db';
 import { SourceService } from '../source/source.service';
@@ -25,7 +25,7 @@ export class SyncService {
     constructor(
         private readonly gatekeeper:   GatekeeperService,
         private readonly sources:      SourceService,
-        private readonly catalog:      CatalogService,
+        private readonly datasets:     DatasetService,
         private readonly publisher:    PublisherService,
         private readonly repository:   SyncRepository,
     ) {}
@@ -40,7 +40,7 @@ export class SyncService {
         const source = await this.sources.get(principal, sourceRid);
         const config = validateSyncConfig(source, request.config);
 
-        const dataset = await this.catalog.datasets.create(principal, {
+        const dataset = await this.datasets.create(principal, {
             parentRid:   request.output.parentRid,
             name:        request.output.name,
             description: `Raw copy written by sync "${request.name}"`,

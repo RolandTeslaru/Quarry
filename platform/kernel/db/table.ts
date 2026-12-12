@@ -3,7 +3,7 @@ import { sql, type ColumnType, type Generated, type SelectType } from 'kysely';
 
 /**
  * Kysely is generic over an interface of these — keys are schema-qualified
- * table names (`'catalog.dataset'`), which is what `selectFrom` resolves
+ * table names (`'datasets.dataset'`), which is what `selectFrom` resolves
  * against. `Gen` lists the columns Postgres fills in, so they stay optional on
  * insert.
  */

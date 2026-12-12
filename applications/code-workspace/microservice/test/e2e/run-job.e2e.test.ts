@@ -2,7 +2,7 @@ import { format } from 'node:util';
 import { Module } from '@nestjs/common';
 import { isAxiosError, type AxiosInstance } from 'axios';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Catalog, CodeWorkspace, type Dataset, Forge } from '@quarry/shared/domain';
+import { CodeWorkspace, Dataset, Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { ForgeService, RunJobModule, type PublishedRecipe } from '@quarry/forge-microservice';
@@ -215,13 +215,13 @@ describe('builds run in Kubes jobs', () => {
         expect(log).toContain(`Picked up ${job.rid}`);
 
         // Cloned, installed, found and called at the commit; its one row uploaded and committed.
-        expect(await harness.view(user, datasets.a)).toMatchObject({ sequence: 1, rowCount: 1 });
+        expect(await Dataset.API.getColumnStats(await harness.getApi(user), datasets.a)).toMatchObject({ sequence: 1, rowCount: 1 });
     });
 
     it('reads its input from storage, by signed URLs', async () => {
         const { datasets } = await harness.createDatasets(user, ['raw', 'r'], []);
 
-        await Catalog.API.Dataset.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
+        await Dataset.API.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
             new Blob(['id,amount\n1,10\n2,20\n3,30\n']), 'orders.csv');
         await publish(datasets, [{ name: 'R', inputs: ['raw'], outputs: ['r'] }]);
 
@@ -229,13 +229,13 @@ describe('builds run in Kubes jobs', () => {
         const done = await finished(build.rid);
 
         expect(done.build.status).toBe('succeeded');
-        expect(await harness.view(user, datasets.r)).toMatchObject({ sequence: 1, rowCount: 3 });
+        expect(await Dataset.API.getColumnStats(await harness.getApi(user), datasets.r)).toMatchObject({ sequence: 1, rowCount: 3 });
     });
 
     it("writes its outputs as new versions, which the next job in the build reads", async () => {
         const { datasets } = await harness.createDatasets(user, ['raw', 'w', 'x'], []);
 
-        await Catalog.API.Dataset.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
+        await Dataset.API.upload(await harness.getApi(user), datasets.raw, { mode: 'snapshot' },
             new Blob(['id,amount\n1,10\n2,20\n3,30\n']), 'orders.csv');
         await publish(datasets, [
             { name: 'W', inputs: ['raw'], outputs: ['w'] },
@@ -248,12 +248,16 @@ describe('builds run in Kubes jobs', () => {
         expect(done.build.status).toBe('succeeded');
 
         // W kept amount > 10: 2 of 3; X read them.
-        const w = await harness.view(user, datasets.w);
-        const x = await harness.view(user, datasets.x);
+        const api = await harness.getApi(user);
+        const w   = await Dataset.API.getColumnStats(api, datasets.w);
+        const x   = await Dataset.API.getColumnStats(api, datasets.x);
 
         expect(w).toMatchObject({ sequence: 1, rowCount: 2 });
         expect(x).toMatchObject({ sequence: 1, rowCount: 2 });
-        expect(w.schema?.columns.map((column) => column.name)).toEqual(['id', 'amount']);
+
+        const version = await harness.version(user, datasets.w);
+
+        expect(version.schema?.columns.map((column) => column.name)).toEqual(['id', 'amount']);
     });
 
     it("fails the job when the commit doesn't have its transform", async () => {

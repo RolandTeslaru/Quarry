@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { Dataset } from "../Dataset/Dataset"
+import type { Transaction as DatasetTransaction } from "../Dataset/Transaction"
 import { Resource } from "../Library/Resource"
 import { Scope } from "../Gatekeeper/Scope"
 import { User } from "../Identity/User"
@@ -106,18 +107,20 @@ export namespace Recipe {
         return scope
     }
 
-    /** The datasets the recipe writes, and how a job writes each. */
-    export function getDatasetOutputs(recipe: Pick<Recipe, "outputs">): Record<Dataset.Rid, OutputTransaction> {
-        const datasets: Record<Dataset.Rid, OutputTransaction> = {}
+    export function getDatasetOutputs(recipe: Pick<Recipe, "outputs">): DatasetTransaction.Opening[] {
 
-        for (const rid of getOutputs(recipe)) {
-            const output = recipe.outputs[rid]
+        const openings: DatasetTransaction.Opening[] = []
 
-            if (output.kind === "dataset")
-                datasets[rid as Dataset.Rid] = output.transaction
+        for (const [rid, output] of Object.entries(recipe.outputs)) {
+            if (output.kind === "dataset") {
+                openings.push({
+                    datasetRid: rid as Dataset.Rid,
+                    ...output.transaction,
+                })
+            }
         }
 
-        return datasets
+        return openings
     }
 
     /** The object types whose indexes the recipe writes. */

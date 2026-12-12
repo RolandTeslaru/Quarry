@@ -7,7 +7,7 @@ const ROOT = path.resolve(__dirname, '../../../..');
 /** Every package with services' code: the main server's, and each service's. */
 const SOURCES = [
     'platform/server',
-    'applications/catalog/microservice',
+    'applications/datasets/microservice',
     'applications/data-connection/microservice',
     'applications/forge/microservice',
     'applications/code-workspace/microservice',
@@ -20,21 +20,18 @@ const SOURCES = [
 
 /** A service's facade repository: `…/repository/<name>.repository.ts` whose class composes the rest. */
 const FACADES = [
-    'applications/catalog/microservice/src/repository/catalog.repository.ts',
     'applications/forge/microservice/src/repository/forge.repository.ts',
 ];
 
 /** Sub-repositories in their concept's folder, not beside a facade: only their service, the facade if it composes them, and the module that provides them may import these. */
 const CONCEPT_SUB_REPOSITORIES: Record<string, string[]> = {
-    'applications/catalog/microservice/src/services/transaction/transaction.repository.ts': [
-        'applications/catalog/microservice/src/services/transaction/transaction.service.ts',
-        'applications/catalog/microservice/src/repository/catalog.repository.ts',
-        'applications/catalog/microservice/src/catalog.module.ts',
+    'applications/datasets/microservice/src/services/transaction/transaction.repository.ts': [
+        'applications/datasets/microservice/src/services/transaction/transaction.service.ts',
+        'applications/datasets/microservice/src/dataset.module.ts',
     ],
-    'applications/catalog/microservice/src/services/view/view.repository.ts': [
-        'applications/catalog/microservice/src/services/view/view.service.ts',
-        'applications/catalog/microservice/src/repository/catalog.repository.ts',
-        'applications/catalog/microservice/src/catalog.module.ts',
+    'applications/datasets/microservice/src/services/view/view.repository.ts': [
+        'applications/datasets/microservice/src/services/view/view.service.ts',
+        'applications/datasets/microservice/src/dataset.module.ts',
     ],
     'applications/forge/microservice/src/services/job/job.repository.ts': [
         'applications/forge/microservice/src/services/job/job.service.ts',
@@ -121,7 +118,7 @@ function resolveImport(from: string, specifier: string): string | null {
     if (specifier.startsWith('@/'))
         return `${path.join(SOURCES.find((source) => from.startsWith(source))!, specifier.slice(2))}.ts`;
 
-    const service = /^@quarry\/(catalog|data-connection|forge|code-workspace|lineage-explorer|object-explorer|constellation|architecture|ontology)-microservice\/(.*)$/.exec(specifier);
+    const service = /^@quarry\/(datasets|data-connection|forge|code-workspace|lineage-explorer|object-explorer|constellation|architecture|ontology)-microservice\/(.*)$/.exec(specifier);
 
     if (service)
         return `${path.join(ROOT, 'applications', service[1], 'microservice/src', service[2])}.ts`;
