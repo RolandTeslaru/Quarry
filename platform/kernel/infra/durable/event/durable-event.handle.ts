@@ -1,6 +1,6 @@
 import type { Durable } from '@quarry/shared/domain';
 import { afterCommit } from '@quarry/platform-kernel/db/transactional';
-import type { DurableQueues } from '../queue/durable-queues';
+import { RELAY, type DurableQueues } from '../queue/durable-queues';
 import type { OutboxRepository } from '../outbox/outbox.repository';
 
 export class DurableEventHandle<E extends Durable.Event.Definition> {
@@ -22,6 +22,8 @@ export class DurableEventHandle<E extends Durable.Event.Definition> {
 
         await this.outbox.publish(this.definition.topic, messages);
 
-        afterCommit(`event:${this.definition.topic}`, () => this.durableQueues.relayEvent(this.definition));
+        afterCommit(RELAY, `event:${this.definition.topic}`, principal =>
+            this.durableQueues.relayEvent(principal, this.definition),
+        );
     }
 }

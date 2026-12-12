@@ -10,7 +10,7 @@ import type { OutboxDB } from '../outbox/outbox.db';
 
 type Definition = Durable.Queue.Definition;
 
-const RELAY = Principal.SELF('durable-queue.relay');
+export const RELAY = Principal.SELF('durable-queue.relay');
 
 /**
  * The durable queues' runtime (docs/design/durable-queues.md): which are registered,
@@ -22,7 +22,11 @@ export class DurableQueues {
 
     private readonly log = System.log.withContext('DurableQueues');
 
+
+
     private readonly definitions = new Map<Foundations.Queue.Name, Definition>();
+
+
 
     constructor(
         private readonly outbox:         OutboxRepository,
@@ -30,7 +34,10 @@ export class DurableQueues {
         private readonly queues:         QueueManager,
     ) {}
 
+
+
     public register(definition: Definition): void {
+
         const registered = this.definitions.get(definition.name);
 
         if (registered && registered !== definition)
@@ -39,18 +46,25 @@ export class DurableQueues {
         this.definitions.set(definition.name, definition);
     }
 
+
+
     public get(name: Foundations.Queue.Name): Definition | undefined {
         return this.definitions.get(name);
     }
 
+
+
     /** One queue's unsent messages — or, sweeping, its stale ones too. Returns how many were sent. */
-    public async relay(definition: Definition, sweeping = false): Promise<number> {
-        const messages = await this.outbox.listToSend(RELAY, definition.name, sweeping ? definition.staleSentMinutes : null);
+    public async relay(principal: Principal.Service, definition: Definition, sweeping = false): Promise<number> {
+
+        const staleSentMinutes = sweeping ? definition.staleSentMinutes : null;
+        const messages         = await this.outbox.listToSend(principal, definition.name, staleSentMinutes);
+
         let sent = 0;
 
         for (const message of messages) {
             try {
-                await this.send(definition, message);
+                await this.send(principal, definition, message);
             }
             catch (error) {
                 this.log.warning(`Couldn't send ${definition.name} messages — they stay in the outbox`, {
@@ -67,26 +81,38 @@ export class DurableQueues {
         return sent;
     }
 
+
+
     /**
      * An event's unsent messages, every listener's — the publisher's, after its commit. Each listener's queue
      * follows from the event and its name, so the publisher needn't register them; their sweep is the listener's.
      */
-    public async relayEvent(event: Durable.Event.Definition): Promise<number> {
+    public async relayEvent(principal: Principal.Service, event: Durable.Event.Definition): Promise<number> {
+
         let sent = 0;
 
-        for (const listener of await this.eventListeners.listByTopic(RELAY, event.topic))
-            sent += await this.relay(Durable.EventListener.define({ event, queue: listener.queue_name }));
+        for (const listener of await this.eventListeners.listByTopic(principal, event.topic)) {
+            const definition = Durable.EventListener.define({
+                event,
+                queue: listener.queue_name,
+            });
+
+            sent += await this.relay(principal, definition);
+        }
 
         return sent;
     }
 
+
+
     /** Every registered queue, stale messages included; the outbox's minute. */
     @Sweep(Durable.Sweep.Outbox.Definition)
     public async sweep(): Promise<Durable.Sweep.Outbox.Result> {
+
         let sent = 0;
 
         for (const definition of this.definitions.values())
-            sent += await this.relay(definition, true);
+            sent += await this.relay(RELAY, definition, true);
 
         for (const unknown of await this.outbox.listUnknownQueues(RELAY, [...this.definitions.keys()]))
             this.log.error(`${unknown.messages} outbox message(s) for ${unknown.queueName}, which no durable queue registers — left in place`);
@@ -94,10 +120,19 @@ export class DurableQueues {
         return { relayed: sent };
     }
 
-    private async send(definition: Definition, message: OutboxDB.Message.Row): Promise<void> {
-        await this.queues.add(definition.queue, definition.queue.job.parse(message.payload), { jobId: message.job_id });
 
-        const marked = await this.outbox.markSent(RELAY, message.id);
+
+    private async send(
+        principal:  Principal.Service,
+        definition: Definition,
+        message:    OutboxDB.Message.Row,
+    ): Promise<void> {
+
+        const job = definition.queue.job.parse(message.payload);
+
+        await this.queues.add(definition.queue, job, { jobId: message.job_id });
+
+        const marked = await this.outbox.markSent(principal, message.id);
 
         if (marked && marked.sends >= Durable.Queue.SUSPICIOUS_SENDS && marked.sends % Durable.Queue.SUSPICIOUS_SENDS === 0)
             this.log.warning(`${definition.name} ${message.job_id} has been sent ${marked.sends} times — is its ack missing?`);

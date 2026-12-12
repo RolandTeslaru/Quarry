@@ -9,6 +9,7 @@ import { db } from '@quarry/platform-kernel/db/pool';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { DurableQueueHandle, DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import type { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
+import { RELAY } from '@quarry/platform-kernel/infra/durable/queue/durable-queues';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { QueueManager } from '@quarry/platform-kernel/infra/queue';
 import { MainServerHarness } from '../support/main-server-fixtures';
@@ -130,7 +131,7 @@ describe('durable queues', () => {
 
             await domain.scheduleTogether(user);
 
-            expect(relay).toHaveBeenCalledExactlyOnceWith(TestDurableQueue);
+            expect(relay).toHaveBeenCalledExactlyOnceWith(RELAY, TestDurableQueue);
             expect(await getWaiting()).toEqual(['a', 'b']);
         });
 

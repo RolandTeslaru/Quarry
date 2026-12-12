@@ -9,6 +9,7 @@ import { db } from '@quarry/platform-kernel/db/pool';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { DurableEventHandle, DurableQueueHandle, DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import type { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
+import { RELAY } from '@quarry/platform-kernel/infra/durable/queue/durable-queues';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { MainServerHarness } from '../support/main-server-fixtures';
 
@@ -208,8 +209,8 @@ describe('durable events', () => {
             await domain.publishBothTopics(user);
 
             expect(relay).toHaveBeenCalledTimes(2);
-            expect(relay).toHaveBeenNthCalledWith(1, UnheardEvent);
-            expect(relay).toHaveBeenNthCalledWith(2, TestEvent);
+            expect(relay).toHaveBeenNthCalledWith(1, RELAY, UnheardEvent);
+            expect(relay).toHaveBeenNthCalledWith(2, RELAY, TestEvent);
             expect((await redisA.getJob('e1'))?.data).toEqual({ n: 1 });
             expect((await redisB.getJob('e2'))?.data).toEqual({ n: 2 });
         });

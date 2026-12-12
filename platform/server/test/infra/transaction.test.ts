@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { Holocron } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { type Database, destroyPool, mainDatabase } from '@quarry/platform-kernel/db/pool';
 import { afterCommit, afterCompletion, afterRollback } from '@quarry/platform-kernel/db/transactional';
@@ -25,12 +26,12 @@ describe('transaction callbacks', () => {
         const events: string[] = [];
 
         const result = await run(async () => {
-            afterCommit('relay', () => events.push('replaced'));
-            afterRollback('relay', () => events.push('rollback'));
-            afterCompletion('relay', () => events.push('complete'));
+            afterCommit(SERVICE, 'relay', () => events.push('replaced'));
+            afterRollback(SERVICE, 'relay', () => events.push('rollback'));
+            afterCompletion(SERVICE, 'relay', () => events.push('complete'));
 
             await run(async () => {
-                afterCommit('relay', async () => {
+                afterCommit(SERVICE, 'relay', async () => {
                     await Promise.resolve();
                     events.push('commit');
                 });
@@ -47,18 +48,47 @@ describe('transaction callbacks', () => {
 
 
 
+    it('passes the principal selected for each hook, including when a joined call replaces a registration', async () => {
+
+        const account  = Holocron.ACCOUNT;
+        const delegate = Principal.delegate(account.userRid, 'transaction.test');
+
+        const actors: Principal[] = [];
+
+        await run(async () => {
+            afterCommit(SERVICE, 'publish', principal => actors.push(principal));
+            afterCompletion(delegate, 'release', principal => actors.push(principal));
+
+            await run(async () => {
+                afterCommit(account, 'publish', principal => actors.push(principal));
+            });
+        });
+
+        const failure = new Error('cancel');
+
+        await expect(run(async () => {
+            afterRollback(delegate, 'undo', principal => actors.push(principal));
+
+            throw failure;
+        })).rejects.toBe(failure);
+
+        expect(actors).toEqual([account, delegate, delegate]);
+    });
+
+
+
     it('unwinds joined work in reverse order and preserves the original error if cleanup fails', async () => {
 
         const events: string[] = [];
         const failure          = new Error('cancel');
 
         await expect(run(async () => {
-            afterCommit('publish', () => events.push('commit'));
-            afterRollback('parent', () => events.push('parent'));
-            afterCompletion('release', () => events.push('complete'));
+            afterCommit(SERVICE, 'publish', () => events.push('commit'));
+            afterRollback(SERVICE, 'parent', () => events.push('parent'));
+            afterCompletion(SERVICE, 'release', () => events.push('complete'));
 
             await run(async () => {
-                afterRollback('child', () => {
+                afterRollback(SERVICE, 'child', () => {
                     events.push('child');
                     throw new Error('cleanup failed');
                 });
@@ -78,10 +108,10 @@ describe('transaction callbacks', () => {
         const events: string[] = [];
 
         await expect(run(async () => {
-            afterRollback('outer', () => events.push('rollback'));
+            afterRollback(SERVICE, 'outer', () => events.push('rollback'));
 
             await run(async () => {
-                afterCommit('inner', () => {
+                afterCommit(SERVICE, 'inner', () => {
                     expect(getTransactionContext).toThrow('No open transaction');
                     events.push('commit');
                 });
@@ -109,9 +139,9 @@ describe('transaction callbacks', () => {
         };
 
         await expect(run(async () => {
-            afterCommit('publish', () => events.push('commit'));
-            afterRollback('undo', () => events.push('rollback'));
-            afterCompletion('release', () => events.push('complete'));
+            afterCommit(SERVICE, 'publish', () => events.push('commit'));
+            afterRollback(SERVICE, 'undo', () => events.push('rollback'));
+            afterCompletion(SERVICE, 'release', () => events.push('complete'));
         }, database)).rejects.toBe(failure);
 
         expect(events).toEqual(['complete']);

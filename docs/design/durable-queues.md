@@ -110,7 +110,7 @@ Each domain declares its own beside its queue: `<Service>.DurableQueue.<Name>`.
 ### Automatic relay
 
 `add` and `publish` write to the outbox inside the caller's transaction. Each handle registers an
-`afterCommit` callback keyed by queue name or event topic. Joined calls share the same callbacks.
+`afterCommit` callback with the relay's service principal, keyed by queue name or event topic. Joined calls share the same callbacks.
 Adding ten jobs to one queue triggers one relay for that queue. Acknowledging a message never schedules a relay.
 
 After Postgres commits, the transaction owner awaits each callback outside the transaction context.

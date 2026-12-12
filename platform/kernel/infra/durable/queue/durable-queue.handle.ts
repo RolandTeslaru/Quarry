@@ -1,7 +1,7 @@
 import type { Durable, Foundations } from '@quarry/shared/domain';
 import { afterCommit } from '@quarry/platform-kernel/db/transactional';
 import type { OutboxRepository } from '../outbox/outbox.repository';
-import type { DurableQueues } from './durable-queues';
+import { RELAY, type DurableQueues } from './durable-queues';
 
 export class DurableQueueHandle<Q extends Foundations.Queue.Definition> {
 
@@ -22,7 +22,9 @@ export class DurableQueueHandle<Q extends Foundations.Queue.Definition> {
 
         await this.outbox.add(this.definition.name, entries);
 
-        afterCommit(`queue:${this.definition.name}`, () => this.durableQueues.relay(this.definition));
+        afterCommit(RELAY, `queue:${this.definition.name}`, principal =>
+            this.durableQueues.relay(principal, this.definition),
+        );
     }
 
 

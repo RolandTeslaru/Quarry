@@ -5,16 +5,17 @@ import { System } from '@quarry/shared/server/system';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import type { Database } from '../pool';
 
-type TransactionCallback = () => unknown;
+type TransactionCallback<P extends Principal> = (principal: P) => unknown;
+type RegisteredCallback                      = () => unknown;
 
 interface TransactionContext {
 
     readonly trx:             Transaction<unknown>;
     readonly principal:       Principal;
     readonly database:        Database;
-    readonly afterCommit:     Map<string, TransactionCallback>;
-    readonly afterRollback:   Map<string, TransactionCallback>;
-    readonly afterCompletion: Map<string, TransactionCallback>;
+    readonly afterCommit:     Map<string, RegisteredCallback>;
+    readonly afterRollback:   Map<string, RegisteredCallback>;
+    readonly afterCompletion: Map<string, RegisteredCallback>;
 }
 
 const log = System.log.withContext('Database');
@@ -36,20 +37,20 @@ export function getTransactionContext(): TransactionContext {
 
 
 // Joined calls share one callback per key, even when several repositories publish to the same queue.
-export function afterCommit(key: string, callback: TransactionCallback): void {
-    getTransactionContext().afterCommit.set(key, callback);
+export function afterCommit<P extends Principal>(principal: P, key: string, callback: TransactionCallback<P>): void {
+    getTransactionContext().afterCommit.set(key, () => callback(principal));
 }
 
 
 
-export function afterRollback(key: string, callback: TransactionCallback): void {
-    getTransactionContext().afterRollback.set(key, callback);
+export function afterRollback<P extends Principal>(principal: P, key: string, callback: TransactionCallback<P>): void {
+    getTransactionContext().afterRollback.set(key, () => callback(principal));
 }
 
 
 
-export function afterCompletion(key: string, callback: TransactionCallback): void {
-    getTransactionContext().afterCompletion.set(key, callback);
+export function afterCompletion<P extends Principal>(principal: P, key: string, callback: TransactionCallback<P>): void {
+    getTransactionContext().afterCompletion.set(key, () => callback(principal));
 }
 
 
@@ -75,9 +76,9 @@ export async function runInTransaction<R>(
     }
 
     const callbacks = {
-        afterCommit:     new Map<string, TransactionCallback>(),
-        afterRollback:   new Map<string, TransactionCallback>(),
-        afterCompletion: new Map<string, TransactionCallback>(),
+        afterCommit:     new Map<string, RegisteredCallback>(),
+        afterRollback:   new Map<string, RegisteredCallback>(),
+        afterCompletion: new Map<string, RegisteredCallback>(),
     };
 
     let workFailure: { error: unknown } | undefined;
@@ -125,7 +126,7 @@ export async function runInTransaction<R>(
 
 
 
-async function runCallbacks(phase: string, callbacks: Iterable<[string, TransactionCallback]>): Promise<void> {
+async function runCallbacks(phase: string, callbacks: Iterable<[string, RegisteredCallback]>): Promise<void> {
 
     // An independent transaction can still have its caller's context on the stack.
     for (const [key, callback] of callbacks) {

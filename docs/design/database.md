@@ -662,7 +662,9 @@ Application facades and typed database modules enforce schema ownership (rule 1)
 
 A nested `@Transactional` repository call on that database joins the open transaction for the same principal, including across applications. A different principal is refused. Holocron's tabular index uses a different PostgreSQL server and opens its own transactions.
 
-Joined calls share one callback per key per phase. Registering the same key again replaces the callback in place. The call that opened the transaction runs the callbacks sequentially, outside any transaction context.
+Each hook takes `(principal, key, callback)`. The callback receives that principal as its first argument. It passes the principal on to any repository calls, which open their own transactions.
+
+Joined calls share one callback per key per phase. Registering the same key again replaces both the callback and its principal in place. The call that opened the transaction runs the callbacks sequentially, outside any transaction context.
 
 - `afterCommit` runs in registration order once the database confirms the commit.
 - `afterRollback` runs in reverse order when the work throws and the database rolls it back.
