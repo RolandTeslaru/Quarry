@@ -1,9 +1,54 @@
 # Access tokens
 
-_Design, 2026-11-30. Not built. Its first users were to be OS Environment's nodes and the ForgeAgents; both were deleted
-on 2026-12-02, when containers moved to Kubes ([kubes.md](kubes.md)), so the first user is now personal access tokens
-for a CLI or SDK. The machine-token parts (§2's node example) stay as the design for a machine that calls Quarry
-again._
+Personal access tokens belong to Identity. The [table](../../platform/server/migrations/identity/003_access_token.sql)
+and [domain model](../../libraries/shared/domain/Identity/AccessToken.ts) describe the owner's token metadata.
+Only a personal session can manage its own tokens. Forge jobs, checks and IDE sessions keep using their
+existing JWTs. Bearer authentication for personal tokens is pending.
+
+## Management
+
+The [client](../../libraries/shared/domain/Identity/api/access-token.ts) calls the following endpoints.
+
+| Request | Result |
+| --- | --- |
+| `POST /api/me/access-tokens` | Accepts a name, scope and optional expiry. Returns the metadata and the secret once. |
+| `GET /api/me/access-tokens` | Lists this user's token metadata, including revoked tokens, newest first. |
+| `POST /api/me/access-tokens/:rid/revoke` | Records revocation and returns the updated metadata. |
+
+Identity generates `quarry_pat_` followed by 32 random bytes encoded as base64url. It stores a SHA-256 digest
+of the full token and a display prefix. The user role can insert the digest but cannot select it. PostgreSQL
+limits each user to their own rows. Audit records creation and revocation by token RID in the same transaction.
+
+## Personal token scopes
+
+The required `scope` column stores a [Gatekeeper.Scope](../../libraries/shared/domain/Gatekeeper/Scope.ts).
+Each service has a default permission and a map of exact Library resource RIDs to overrides. An omitted service
+allows nothing. An explicit `none` overrides a broader default. A project RID covers only the project itself.
+The user's current grants remain the upper bound.
+
+For example, a token may read Library metadata while Catalog can write just one dataset.
+
+```json
+{
+    "library": {
+        "default": "read",
+        "resources": {}
+    },
+    "catalog": {
+        "default": "none",
+        "resources": {
+            "ri.catalog.main.dataset.0192f3a1-7c2e-7b4d-9a10-3f5e8c2d1b6a": "write"
+        }
+    }
+}
+```
+
+Forge job JWTs still carry `Gatekeeper.ResourceScope`, the flat RID-to-action map understood by the current
+principal and PostgreSQL policies. Personal tokens require service-aware enforcement before they can authenticate.
+
+## Historical proposal for machine tokens
+
+The original proposal below predates the move to Kubes and the personal token API above.
 
 An **access token** is how something that isn't a person's browser session proves who it is to Quarry: a node, a
 ForgeAgent, later a user's script or CLI. Identity issues and checks them, as it already checks users' sessions.
@@ -58,7 +103,7 @@ ever checked, so they're stored **hashed** and can't be revealed, by anyone. "Wh
 
 ---
 
-## 3. The model
+## 3. Historical proposal for multiple subject kinds
 
 ```sql
 CREATE TABLE identity.access_token (
@@ -119,7 +164,7 @@ Every issue and revoke is audited.
 1. ~~Nodes~~ and ~~ForgeAgents~~: gone (2026-12-02). Kubernetes runs the containers; nothing outside the server
    calls it with a machine token today.
 2. **Personal access tokens** for users, when there's a CLI or SDK: `identity.access_token`, issued from their profile
-   (the Directory app), with an expiry and perhaps a scope.
+   (the Directory app), with a required scope and optional expiry.
 
 `QUARRY_INTERNAL_TOKEN` stays as it is: only the server holds it.
 
@@ -128,7 +173,5 @@ Every issue and revoke is audited.
 ## 5. Open questions
 
 - **Expiry:** machines' tokens until revoked; users' with an expiry they choose (30, 90 days)?
-- **Scopes for users' tokens:** the user's full access, or capped to resources (`Gatekeeper.Scope`, as jobs' tokens
-  are)?
 - **Where they're managed:** each subject's own page (the node's in OS Environment, the user's profile), and one
   admin list of every live token?

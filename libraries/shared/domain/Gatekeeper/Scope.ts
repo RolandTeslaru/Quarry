@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { Resource } from "../Library/Resource"
+import { Service as PlatformService } from "../Platform/Service"
 import { Action } from "./Action"
 import { Role } from "./Role"
 

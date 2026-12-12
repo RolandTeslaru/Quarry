@@ -2,6 +2,7 @@ import * as TransactionMod    from "./Transaction"
 import * as TabularSchemaMod  from "./TabularSchema"
 import * as SweepMod          from "./sweep"
 import * as ApiMod            from "./api"
+import * as McpMod            from "./mcp"
 import * as SignedUrlMod      from "./SignedUrl"
 import * as DurableEventMod   from "./durable-event"
 import * as DatasetsOutputMod from "./DatasetsOutput"
@@ -18,6 +19,7 @@ export namespace Catalog {
     export import View           = ViewMod.View
 
     export import API          = ApiMod.API
+    export import MCP          = McpMod.MCP
     export import Sweep        = SweepMod.Sweep
     export import DurableEvent = DurableEventMod.DurableEvent
 }

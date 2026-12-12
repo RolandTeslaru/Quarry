@@ -53,11 +53,16 @@ Quarry's CRUD backend is **one server process**. Each application's backend (`ap
 | `libraries/standard-ui` | Shared React components, theme styles, icons, and DialogSDK |
 | `libraries/integrations` | One folder per external system (Postgres, …): source definition and credential template |
 
-## Library over MCP
+## Quarry over MCP
 
 Connect a Streamable HTTP client to `$QUARRY_SERVER_URL/api/mcp` (locally
 `http://localhost:4000/api/mcp`). Send `Authorization: Bearer <access-token>`
 with each request, using the workspace member's Quarry access token.
+
+Each handle belongs to the member who opened the resource and expires 30 minutes
+after opening. Multiple resources can stay open at once. Each call checks access.
+
+### Library
 
 1. Call `quarry_library_list_projects` with `{}` to get the projects visible to that member.
 2. Call `quarry_library_open` with `{"reference":"/Sales/Analytics"}` or pass a project
@@ -66,8 +71,31 @@ with each request, using the workspace member's Quarry access token.
 3. Call `quarry_library_list_children` with `{"handle":"<handle>"}` to list immediate
    children. To descend into a folder, open its path or RID and use the new handle.
 
-Each handle belongs to the member who opened the resource and expires 30 minutes
-after opening. Multiple folders can stay open at once. Library checks access on each call.
+### Dataset Preview
+
+Call `quarry_dataset_open` with `{"reference":"/Sales/Analytics/orders"}` or a dataset
+RID in `reference`. The handle follows the latest commit. To pin a handle to one
+version, open with `{"reference":"/Sales/Analytics/orders","sequence":3}`.
+The result includes the selected `sequence`, the latest `lastSequence`, name,
+description, schema, file count and row count when known.
+
+- `quarry_dataset_list_versions` returns committed versions newest first, with
+  commit times, transaction types, file additions and schema changes. Use
+  `nextOffset` as `offset` to continue. Open two listed sequences to compare
+  their schemas and use their handles to compare rows, files or statistics.
+- `quarry_dataset_preview` returns the first rows in schema column order. A pinned
+  handle always reads its version. On a handle following latest, pass `sequence`
+  to preview a committed version for one call.
+- `quarry_dataset_get_column_stats` scans the selected version for row count, nulls
+  and approximate distinct values per column. This reads the whole table.
+- `quarry_dataset_list_files` lists the selected version's files by logical path.
+  Use this when the schema is null and there are files. Pass `nextOffset` as
+  `offset` for the next page.
+- `quarry_dataset_preview_file` takes the file's `path` from that listing and reads
+  the selected version. CSV and Parquet return rows. JSON returns up to 8,000
+  characters and a `truncated` flag.
+
+Both row previews accept `limit` from 1 to 100 and default to 10.
 
 ## Application logs
 

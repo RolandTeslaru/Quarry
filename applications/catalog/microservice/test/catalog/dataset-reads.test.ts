@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Dataset } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogHarness } from '../support/catalog-fixtures';
 
@@ -38,6 +39,46 @@ describe('a dataset\'s page reads', () => {
             sequence:  2,
             startedBy: user.userRid,
         });
+    });
+
+    it('rejects a future sequence before the first commit and after a snapshot', async () => {
+
+        const { datasets } = await harness.createDatasets(user, ['orders']);
+        const first        = Dataset.Sequence.parse(1);
+        const second       = Dataset.Sequence.parse(2);
+
+        await expect(harness.catalog.datasets.open(user, datasets.orders, 'mcp', first))
+            .rejects.toBeInstanceOf(NotFoundException);
+
+        await harness.catalog.upload(user, datasets.orders, 'snapshot', csv('orders.csv', 'id\n1\n'));
+
+        await expect(harness.catalog.datasets.getVersion(user, datasets.orders, second))
+            .rejects.toBeInstanceOf(NotFoundException);
+        await expect(harness.catalog.datasets.preview(user, datasets.orders, 10, second))
+            .rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('reads an earlier snapshot after a newer commit replaces the same file', async () => {
+
+        const { datasets } = await harness.createDatasets(user, ['orders']);
+        const first        = Dataset.Sequence.parse(1);
+
+        await harness.catalog.upload(user, datasets.orders, 'snapshot', csv('orders.csv', 'id,country\n1,PAN\n'));
+        await harness.catalog.upload(user, datasets.orders, 'snapshot', csv('orders.csv', 'id,country\n2,HKG\n3,GBR\n'));
+
+        const selected = await harness.catalog.datasets.open(user, datasets.orders, 'mcp', first);
+        const latest   = await harness.catalog.datasets.open(user, datasets.orders, 'mcp');
+
+        expect(selected.version.sequence).toBe(1);
+        expect(latest.version.sequence).toBe(2);
+
+        const preview = await harness.catalog.datasets.preview(user, datasets.orders, 10, first);
+        const file    = await harness.catalog.datasets.previewFile(user, datasets.orders, 'orders.csv', 10, first);
+        const stats   = await harness.catalog.datasets.getColumnStats(user, datasets.orders, first);
+
+        expect(preview.rows.map(row => row[1])).toEqual(['PAN']);
+        expect(file).toMatchObject({ rows: [[expect.anything(), 'PAN']] });
+        expect(stats.rowCount).toBe(1);
     });
 
     it('column stats over every file: rows, nulls and distinct values per column', async () => {

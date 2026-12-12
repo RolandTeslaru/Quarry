@@ -14,6 +14,7 @@ import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { AuditController } from '@/services/Audit/controllers/http.controller';
 import { GrantsController } from '@/services/Gatekeeper/controllers/http.controller';
 import { IdentityController } from '@/services/Identity/controllers/http.controller';
+import { AccessTokenController } from '@/services/Identity/services/access-token/controllers/http.controller';
 import { KeychainController } from '@/services/Keychain/controllers/http.controller';
 import { LibraryController } from '@/services/Library/controllers/http.controller';
 import { LibraryTools } from '@/services/Library/controllers/library.tools';
@@ -49,6 +50,7 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
     providers: [LibraryTools],
     controllers: [
         IdentityController,
+        AccessTokenController,
         LibraryController,
         GrantsController,
         KeychainController,

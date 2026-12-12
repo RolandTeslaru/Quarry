@@ -31,7 +31,7 @@ export interface CommittingTransaction {
 @Injectable()
 export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
-    constructor(
+    public constructor(
         @InjectDurableEvent(DurableEvent.DatasetUpdated)
         private readonly durableDatasetUpdatedEvent: DurableEventHandle<typeof DurableEvent.DatasetUpdated>,
     ) {
@@ -532,8 +532,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
 
 
-    // A version's files, at `sequence` (default: the branch's head): the latest committed snapshot at or before it,
-    // then every later committed transaction in order, applied by logical path. Its schema is its views'.
+    // Replay from the last snapshot at or before the requested commit.
     @Transactional()
     @Repository.Operation()
     public async getVersionFiles(
@@ -542,9 +541,9 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
         branch:     Foundations.Branch,
         sequence?:  Dataset.Sequence,
     ): Promise<Omit<Catalog.Version, 'schema'>> {
+
         let head = sequence;
 
-        // Default: the branch's head.
         if (head === undefined) {
             const tip = await this.trx
                 .selectFrom('catalog.branch')
@@ -569,15 +568,22 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
             .selectFrom('catalog.transaction')
             .where('dataset_rid', '=', datasetRid)
             .where('branch', '=', branch)
-            .where('status', '=', 'committed')
-            .where('sequence', '<=', head);
+            .where('status', '=', 'committed');
 
-        const snapshot = await committed
+        const snapshot = committed
             .select((eb) => eb.fn.max('sequence').as('sequence'))
             .where('type', '=', 'snapshot')
+            .where('sequence', '<=', head);
+
+        const version = await committed
+            .select(snapshot.as('snapshot'))
+            .where('sequence', '=', head)
             .executeTakeFirst();
 
-        const from = snapshot?.sequence ?? Dataset.Sequence.parse(1);
+        if (!version)
+            throw new NotFoundException(`Dataset version ${head} not found`);
+
+        const from = version.snapshot ?? Dataset.Sequence.parse(1);
 
         const changes = await this.trx
             .selectFrom('catalog.transaction as t')

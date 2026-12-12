@@ -2,9 +2,13 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { User as UserD } from "../User"
 import { Group as GroupD } from "../Group"
+import * as AccessTokenMod from "./access-token"
 
-/** Identity's HTTP surface — mirrors me.controller and users.controller. */
 export namespace API {
+
+    export import AccessToken = AccessTokenMod.AccessToken
+
+
 
     export namespace Me {
         export namespace Get {

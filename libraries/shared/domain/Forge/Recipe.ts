@@ -2,7 +2,7 @@ import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { Dataset } from "../Dataset/Dataset"
 import { Resource } from "../Library/Resource"
-import { Scope } from "../Gatekeeper/Scope"
+import { ResourceScope } from "../Gatekeeper/ResourceScope"
 import { User } from "../Identity/User"
 import { ObjectType } from "../Ontology/ObjectType"
 import { Config as RuntimeConfig } from "./Runtime/Config"
@@ -92,16 +92,16 @@ export namespace Recipe {
      * input at its action, write on its outputs — the higher where one appears twice. Nothing else, whatever its user
      * may do.
      */
-    export function getJobScope(recipe: Pick<Recipe, "producerRid" | "inputs" | "outputs">): Scope {
-        const scope: Scope = {}
+    export function getJobScope(recipe: Pick<Recipe, "producerRid" | "inputs" | "outputs">): ResourceScope {
+        const scope: ResourceScope = {}
 
-        Scope.allow(scope, recipe.producerRid, "read")
+        ResourceScope.allow(scope, recipe.producerRid, "read")
 
         for (const rid of getInputs(recipe))
-            Scope.allow(scope, rid, recipe.inputs[rid].gatekeeperAction)
+            ResourceScope.allow(scope, rid, recipe.inputs[rid].gatekeeperAction)
 
         for (const rid of getOutputs(recipe))
-            Scope.allow(scope, rid, "write")
+            ResourceScope.allow(scope, rid, "write")
 
         return scope
     }
@@ -136,7 +136,7 @@ export namespace Recipe {
         producerOf:   Record<Resource.Rid, Recipe>         // which of them writes each output
         outputs:      Set<Resource.Rid>
         inputs:       Set<Dataset.Rid>
-        inputActions: Scope                                // the highest any of them needs, where two share an input
+        inputActions: ResourceScope                        // the highest any of them needs, where two share an input
     }
 
     export function getResources(recipes: Record<Rid, Recipe>): Resources {
@@ -152,7 +152,7 @@ export namespace Recipe {
                 resources.inputs.add(datasetRid)
 
             for (const rid of getInputs(recipe))
-                Scope.allow(resources.inputActions, rid, recipe.inputs[rid].gatekeeperAction)
+                ResourceScope.allow(resources.inputActions, rid, recipe.inputs[rid].gatekeeperAction)
         }
 
         return resources

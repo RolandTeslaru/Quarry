@@ -157,10 +157,10 @@ Writers act as the principal they were given: a sync run as a **delegate** of th
 
 ## 4. Reading: view resolution
 
-`TransactionRepository.resolveView(datasetRid, branch, sequence?)` — the file set at `sequence` (default: the branch's `last_sequence`):
+`TransactionRepository.getVersionFiles` resolves a dataset's files at a sequence on its branch. If the caller omits the sequence, Catalog uses the branch's `last_sequence`.
 
 1. `sequence = 0` → empty view (nothing committed yet).
-2. Find the latest committed `snapshot` at or before it (none → start at 1).
+2. Look up the exact committed transaction and the latest committed `snapshot` at or before it. A missing commit returns 404. If there is no snapshot, replay starts at 1.
 3. Apply every committed transaction from there up to `sequence`, in order, by logical path: `add` sets, `remove` deletes.
 4. Schema = the latest non-null schema at or before `sequence`. Row count = sum of file row counts, if all are known.
 

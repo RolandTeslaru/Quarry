@@ -7,13 +7,14 @@ import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { IdentityDB } from './identity.db';
 import { UserRepository } from './user.repository';
 import { GroupRepository } from './group.repository';
+import { AccessTokenService } from './services/access-token/access-token.service';
 
 /** How long a minted token works: a working day. */
 const USER_TOKEN_TTL_MS = 12 * 60 * 60_000;
 
 /** What a minted token carries besides who and why. */
 export interface MintedClaims {
-    readonly scope?:      Gatekeeper.Scope;
+    readonly scope?:      Gatekeeper.ResourceScope;
     readonly provenance?: Catalog.Transaction.Provenance;
 }
 
@@ -28,23 +29,36 @@ export class IdentityService {
 
     private readonly log = System.log.withContext('Identity');
 
+
+
     private secret: Uint8Array | undefined;
 
-    constructor(
+
+
+    public constructor(
+        public readonly accessTokens:     AccessTokenService,
         private readonly userRepository:  UserRepository,
         private readonly groupRepository: GroupRepository,
     ) {}
 
-    /**
-     * The member a token proves, as requests act: 401 if it's invalid or expired, 403 if they aren't an active
-     * member. A minted token's `quarry_via` names its work; its `quarry_scope` caps it (Gatekeeper.Scope), and a
-     * scoped token is never an admin. Its `quarry_provenance` is what its work records on what it writes.
-     */
-    async verifyUserToken(token: string): Promise<Principal.User> {
-        let claims: { sub?: string; email?: unknown; quarry_via?: unknown; quarry_scope?: unknown; quarry_provenance?: unknown };
+
+
+    // ── Tokens ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public async verifyUserToken(token: string): Promise<Principal.User> {
+
+        let claims: {
+            sub?:               string;
+            email?:             unknown;
+            quarry_via?:        unknown;
+            quarry_scope?:      unknown;
+            quarry_provenance?: unknown;
+        };
 
         try {
-            ({ payload: claims } = await jwtVerify(token, this.secret ??= new TextEncoder().encode(requireEnv('GOTRUE_JWT_SECRET')), { audience: 'authenticated' }));
+            this.secret ??= new TextEncoder().encode(requireEnv('GOTRUE_JWT_SECRET'));
+
+            ({ payload: claims } = await jwtVerify(token, this.secret, { audience: 'authenticated' }));
         }
         catch {
             throw new UnauthorizedException('Invalid or expired token');
@@ -60,7 +74,7 @@ export class IdentityService {
             throw new UnauthorizedException('Invalid token subject');
         }
 
-        const email = typeof claims.email === 'string' ? claims.email : null;
+        const email  = typeof claims.email === 'string' ? claims.email : null;
         const member = await this.resolveMember(userRid, email);
 
         if (!member || member.deactivated_at)
@@ -69,24 +83,35 @@ export class IdentityService {
         const via        = typeof claims.quarry_via === 'string' ? claims.quarry_via : undefined;
         const provenance = claims.quarry_provenance as Catalog.Transaction.Provenance | undefined;     // only ever minted here
 
-        if (claims.quarry_scope === undefined)
-            return { type: 'user', userRid: member.rid, workspaceRole: member.workspace_role, via, provenance };
+        if (claims.quarry_scope === undefined) {
+            return {
+                type:          'user',
+                userRid:       member.rid,
+                workspaceRole: member.workspace_role,
+                via,
+                provenance,
+            };
+        }
 
-        const scope = Gatekeeper.Scope.Schema.safeParse(claims.quarry_scope);
+        const scope = Gatekeeper.ResourceScope.Schema.safeParse(claims.quarry_scope);
 
         if (!scope.success)
             throw new UnauthorizedException('Invalid token scope');
 
         // A scoped token does work for its user within the scope: never what only an admin may.
-        return { type: 'user', userRid: member.rid, workspaceRole: 'member', via, scope: scope.data, provenance };
+        return {
+            type:          'user',
+            userRid:       member.rid,
+            workspaceRole: 'member',
+            via,
+            scope:         scope.data,
+            provenance,
+        };
     }
 
-    /**
-     * A token for a user, for work done as them outside their request — a job, a check run, an IDE session. `via`
-     * names the work; a scope caps it to those resources, and provenance is what it records on what it writes (a
-     * Forge job's). It works for a working day, and only while they're an active member.
-     */
-    async mintUserToken(userRid: Identity.User.Rid, via: string, minted: MintedClaims = {}): Promise<string> {
+
+
+    public async mintUserToken(userRid: Identity.User.Rid, via: string, minted: MintedClaims = {}): Promise<string> {
 
         const { scope, provenance } = minted;
 
@@ -107,17 +132,18 @@ export class IdentityService {
             .sign(this.secret ??= new TextEncoder().encode(requireEnv('GOTRUE_JWT_SECRET')));
     }
 
-    /**
-     * The member behind a verified GoTrue identity, or null if they aren't one.
-     * The very first login by QUARRY_BOOTSTRAP_ADMIN_EMAIL becomes the workspace
-     * admin — otherwise nobody could ever get in.
-     */
-    async resolveMember(userRid: Identity.User.Rid, email: string | null): Promise<IdentityDB.User.Row | null> {
+
+
+    // ── Membership ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public async resolveMember(userRid: Identity.User.Rid, email: string | null): Promise<IdentityDB.User.Row | null> {
+
         const existing = await this.userRepository.get(Principal.SELF('auth.resolveMember'), userRid);
 
         if (existing)
             return existing;
 
+        // Only the configured first administrator can join without an existing membership.
         const bootstrap = process.env.QUARRY_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
 
         if (!bootstrap || !email || email.toLowerCase() !== bootstrap)
@@ -135,8 +161,10 @@ export class IdentityService {
         return admin;
     }
 
-    /** A member by RID, as the principal may see them. */
-    async getUser(principal: Principal, userRid: Identity.User.Rid): Promise<Identity.User> {
+
+
+    public async getUser(principal: Principal, userRid: Identity.User.Rid): Promise<Identity.User> {
+
         const row = await this.userRepository.get(principal, userRid);
 
         if (!row)
@@ -145,7 +173,10 @@ export class IdentityService {
         return IdentityDB.User.toDomain(row);
     }
 
-    async me(principal: Principal.User): Promise<Identity.User> {
+
+
+    public async me(principal: Principal.User): Promise<Identity.User> {
+
         const row = await this.userRepository.get(principal, principal.userRid);
 
         if (!row)
@@ -154,13 +185,19 @@ export class IdentityService {
         return IdentityDB.User.toDomain(row);
     }
 
-    async listUsers(principal: Principal.User): Promise<Identity.User[]> {
+
+
+    public async listUsers(principal: Principal.User): Promise<Identity.User[]> {
+
         const rows = await this.userRepository.list(principal);
 
         return rows.map(IdentityDB.User.toDomain);
     }
 
-    async listGroups(principal: Principal.User): Promise<Identity.Group[]> {
+
+
+    public async listGroups(principal: Principal.User): Promise<Identity.Group[]> {
+
         const rows = await this.groupRepository.list(principal);
 
         return rows.map(IdentityDB.Group.toDomain);

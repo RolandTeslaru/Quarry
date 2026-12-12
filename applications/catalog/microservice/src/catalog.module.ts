@@ -3,6 +3,7 @@ import { Catalog } from '@quarry/shared/domain';
 import { DurableModule } from '@quarry/platform-kernel/infra/durable';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { CatalogService } from './catalog.service';
+import { DatasetTools } from './controllers/dataset.tools';
 import { CatalogController } from './controllers/http.controller';
 import { CatalogRepository } from './repository/catalog.repository';
 import { DatasetService } from './services/dataset/dataset.service';
@@ -27,6 +28,7 @@ import { DuckDb } from './storage/duckdb';
     providers:   [
         CatalogService,
         CatalogRepository,
+        DatasetTools,
         DatasetService,
         DatasetRepository,
         FileInferenceService,

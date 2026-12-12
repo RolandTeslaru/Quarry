@@ -34,7 +34,7 @@ export interface AssertOptions {
 @Injectable()
 export class GatekeeperService {
 
-    constructor(
+    public constructor(
         private readonly repository: GrantRepository,
         private readonly audit:      AuditService,
     ) {}
@@ -170,7 +170,7 @@ export class GatekeeperService {
         // The user's own ranks are what's remembered; a scoped token gets no more than its scope allows.
         if (principal.type === 'user' && principal.scope) {
             for (const rid of rids) {
-                const cap = Gatekeeper.Scope.getRankCap(principal.scope, rid);
+                const cap = Gatekeeper.ResourceScope.getRankCap(principal.scope, rid);
 
                 if (cap < ranks[rid])
                     ranks[rid] = cap;

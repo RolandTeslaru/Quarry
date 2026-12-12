@@ -212,24 +212,32 @@ export class DatasetService {
 
 
 
-    // An app opening the dataset's page: the dataset, read with the audit `open` recorded (one transaction), then its
-    // latest version. Gated like version: it hands out storage keys.
+    // The version includes storage keys, so opening needs read access.
     @RequireUserPrincipal('Only users open pages')
     @SecurityGate('read')
     public async open(
         principal:   Principal.User,
         rid:         Dataset.Rid,
         application: Platform.Application.Id,
+        sequence?:   Dataset.Sequence,
     ): Promise<DatasetAPI.Open.Response> {
+
+        // Resolve an explicit sequence before recording the visit. Latest uses the head read with the open.
+        const selected = sequence === undefined
+            ? undefined
+            : await this.resolveVersion(principal, rid, sequence);
 
         const dataset = await this.repository.open(principal, rid, application);
 
         if (!dataset)
             throw new NotFoundException('Not found');
 
-        const version = await this.resolveVersion(principal, rid);
+        const version = selected ?? await this.resolveVersion(principal, rid, dataset.lastSequence);
 
-        return { dataset, version };
+        return {
+            dataset,
+            version,
+        };
     }
 
 
@@ -333,18 +341,24 @@ export class DatasetService {
 
     // One file read on its own, as its format says: a raw dataset has no schema to read its files as one table.
     // Parquet and CSV: rows, with the columns DuckDB reads (a CSV sniffed). JSON: its text, the first MAX_TEXT_CHARS.
-    @Audit('read', (path: string, limit: number) => ({ op: 'preview-file', path, limit }))
+    @Audit('read', (path: string, limit: number, sequence?: Dataset.Sequence) => ({
+        op: 'preview-file',
+        path,
+        limit,
+        sequence,
+    }))
     @SecurityGate('read')
     public async previewFile(
         principal:  Principal,
         datasetRid: Dataset.Rid,
         path:       string,
         limit:      number,
+        sequence?:  Dataset.Sequence,
     ): Promise<DatasetAPI.PreviewFile.Response> {
 
-        const version = await this.resolveVersion(principal, datasetRid);
+        const version = await this.resolveVersion(principal, datasetRid, sequence);
         const files   = Object.fromEntries(version.files.map(file => [file.logicalPath, file]));
-        const file  = files[path];
+        const file    = files[path];
 
         if (!file)
             throw new NotFoundException(`This dataset has no file ${path}`);
@@ -374,14 +388,18 @@ export class DatasetService {
 
 
     // Each column's nulls and approximate distinct values, in one pass over every file.
-    @Audit('read', () => ({ op: 'column-stats' }))
+    @Audit('read', (sequence?: Dataset.Sequence) => ({
+        op: 'column-stats',
+        sequence,
+    }))
     @SecurityGate('read')
     public async getColumnStats(
         principal:  Principal,
         datasetRid: Dataset.Rid,
+        sequence?:  Dataset.Sequence,
     ): Promise<DatasetAPI.GetColumnStats.Response> {
 
-        const version = await this.resolveVersion(principal, datasetRid);
+        const version = await this.resolveVersion(principal, datasetRid, sequence);
 
         if (!version.schema || version.files.length === 0) {
             return {
