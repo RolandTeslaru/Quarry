@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
+import { routes } from './src/routes.config'
 
 const WORKSPACE_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -45,7 +46,7 @@ export default defineConfig(({ mode }) => {
                     ],
                 },
                 // The shell's routes plus each app's own (src/apps/<app>/routes), mounted at /<app>.
-                virtualRouteConfig: './src/routes.config.ts',
+                virtualRouteConfig: routes,
             }),
             // Babel (dev, Fast Refresh) must parse the SDKs' @SDK decorators like TypeScript's
             // experimentalDecorators: legacy decorators, with class fields compiled loosely to match.

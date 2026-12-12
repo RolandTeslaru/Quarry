@@ -39,6 +39,7 @@ function End({ className, ...props }: ComponentProps<'div'>) {
 
 interface IconProps {
     glyph: GlyphDefinition
+    bare?: boolean
 }
 
 /**
@@ -46,13 +47,13 @@ interface IconProps {
  * below it. The square is the glyph's tile, its tint watered down: a whole
  * square of it reads stronger than the small tiles elsewhere.
  */
-function Icon({ glyph }: IconProps) {
+function Icon({ glyph, bare = false }: IconProps) {
     return (
         <div
             data-slot='app-nav-icon'
             className='relative grid w-(--app-nav-height) shrink-0 place-items-center self-stretch border-r border-border'
         >
-            <div className={cn('absolute inset-0 opacity-50', glyph.tile)} />
+            {!bare && <div className={cn('absolute inset-0 opacity-50', glyph.tile)} />}
             <Glyph glyph={glyph} size={32} bare className='relative' />
         </div>
     )

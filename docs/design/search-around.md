@@ -48,6 +48,50 @@ there is no V3. The main page: [Saved Search Around V2](https://www.palantir.com
 | Parameters | filter values set when it runs, without rebuilding it |
 | Saving | a resource, reused in graphs and templates, shippable through Marketplace |
 
+Images are Palantir's, embedded from their docs page; local copies are in
+`~/Desktop/Palantir Foundry Gallery/Vertex Search Around V2 (docs)/`, numbered in page order.
+
+**The panel.** Opened from a relation's Open button or the Search Around tab: a START block (the selected objects,
+counted by type), then link pills and step cards down to the END flag.
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_open_relation.png" width="350" alt="The Search Around menu with Open on a relation row">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_panel.png" width="300" alt="The panel: two airports at START, one link type, a Runway step at END">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_start_end_blocks.png" width="500" alt="START with one airport, an Any link, an Any Object Type step repeating up to 10 times at END">
+
+**Adding steps.** Add step below, or Add section below.
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_add_menu.png" width="250" alt="The Add menu">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_steps.png" width="400" alt="A Runway step, an Any link, an Any Object Type step marked END">
+
+**The link pill.** Each link type with its direction: Any, Forward or Reverse.
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_link_types.png" width="500" alt="The link types popover: Airport to Runway, Forward">
+
+**Filters.** On each object type in a card; on an object-backed link, on its backing object.
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_filters.png" width="450" alt="A Runway step filtered to lengths between 3000 and 7000">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_link_object_filter.png" width="450" alt="An object-backed Route link filtered to distances between 1000 and 2000">
+
+**Intersection objects.** A step restricted to specific objects.
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_intersection_objects.png" width="450" alt="A Runway step restricted to five runways">
+
+**Repeat and skip.** A step's repeat (maximum visits, looping link types, display as section); a section's repeat; a
+skip line drawn from one block to a later one.
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_repeat_step.png" width="400" alt="The repeat popover: maximum visits 4, looping link types, display as section">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_repeat_section.png" width="300" alt="A section repeating up to 5 times: Flight, then Airport">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_skip_loop.gif" width="450" alt="Drawing a skip line from START to END">
+
+**Parameters, saving.**
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_parameters_add.png" width="500" alt="The Parameters section with Add parameter">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_parameters_edit.png" width="450" alt="Editing a parameter: name, description, default, required">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_parameter_filter.png" width="450" alt="An Airport filter using the AirportCode parameter">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_save_dialog.png" width="550" alt="Saving: starting object types, file name, location">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_new_menu.png" width="400" alt="Create or load a Search Around">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_migration_warning.png" width="450" alt="A Search Around migrated from V1, to verify before saving">
+
 ### 2.3 Planning, then execution
 
 **Path planning** turns the search into a list of concrete **query paths**, each a fixed chain of object and link
@@ -66,6 +110,13 @@ Flight is an object here, not a link: Airport has *departing flights* (from `fli
 
 starting at SFO, ending at BOS, at most 2 legs, the result is SFO → UA100 → ORD → UA200 → BOS.
 
+The connecting-flights search, planned into five paths (one to five flights), and the warning when planning hits its
+limit:
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_example.png" width="500" alt="The connecting-flights search: a 5x section of Flight and Airport (not SFO), END at JFK, a skip from Flight to END">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_query_paths.png" width="600" alt="Query paths: 5 of 5 selected">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_query_plan_warning.png" width="500" alt="Warning: maximum number of query paths exceeded">
+
 **Path execution** runs the paths one at a time, each in three stages:
 
 1. **Search forward** from the starts, one step at a time, recording every connection explored.
@@ -74,6 +125,10 @@ starting at SFO, ending at BOS, at most 2 legs, the result is SFO → UA100 → 
 3. **Connect links**: only the links on surviving paths are added to the graph.
 
 Each path's results appear as it finishes; a run can be paused, resumed or restarted.
+
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_how_it_works.gif" width="600" alt="Searching forward, pruning backward, connecting links">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_example_paused.png" width="600" alt="Paused at 3 of 5 paths; path 3 hovered, step by step">
+<img src="https://www.palantir.com/docs/resources/foundry/vertex/saved_search_around_v2_results.png" width="700" alt="The result: SFO to JFK through Denver or Albuquerque, then Atlanta">
 
 **Why plan at all:** their object storage has one primitive, "from this object set, follow one link type". Loops,
 Any Object Type and alternate routes must be unrolled into fixed chains of that primitive.
@@ -249,9 +304,93 @@ every answer checked against a reference.
 | **a filter per step** | **no** |
 | **every supporting link in the drawing** | **no**: a tree, one route per match |
 
+### 5.6 Memory
+
+Read from the code, not measured; at 7.3M nodes and 45M links.
+
+| What | Size |
+| --- | --- |
+| the packed graph | 1.4 GB (about 18 bytes per link); 1.6 GB for the settled container |
+| a rebuild | briefly about twice the packed graph; the container peaked at 3.55 GB right after loading |
+| `reach` (counts) | a visited bitset (1 bit per node), frontier and reached lists (8 bytes per node reached): up to about 120 MB if a walk reaches the whole graph |
+| a filter | one bitset per condition per type: under 1 MB |
+| `neighbourhood` (drawing) | parent and seen hash maps and a queue, about 100 bytes per visited node, at most 50 visits per match: 5 MB at the default 1,000 matches, 50 MB at the maximum 10,000 |
+| `path_length` (shortest path) | two 4-byte distance arrays per node, **kept per thread and never shrunk**: 58 MB per thread that has answered one; about 700 MB on 12 threads, 350 MB in the 6-CPU container |
+
+Reads run on rayon's pool, at most one per core: the worst case at once is about cores × 120 MB. The shortest-path
+scratch is permanent memory outside the graph's 1.4 GB; the C++ port could cap or share it.
+
+Wayfinder's additions (§6.2): one visited bitset per state (about 1 MB each); frontier entries of about 16 bytes (node
+and state), worst case about 580 MB for 5 states each reaching every node, bounded by a cap on objects reached as
+Palantir's per-step limits do; distances for drawing every supporting link, a few MB in a hash map of what was reached,
+or about 73 MB as full arrays for 5 states.
+
+At OSINT scale (about 1M objects, 6M links): a graph of about 200 MB, at most about 16 MB per query, about 8 MB of
+shortest-path scratch per thread.
+
+Palantir publishes no memory figures; its object-count limits (§2.5) bound it, and loading objects past its memory
+limit fails with `ResultSizeLimitExceeded`.
+
 ## 6. What we'd build
 
-### 6.1 One walk over (object, state) pairs
+### 6.1 The search definition: segments
+
+Palantir's builder is three kinds of piece (§2.2): a **link pill** between cards, a **step card**, and a **section**
+around cards, with START, END and skip lines. A **segment** is a link pill plus the card below it: every card has
+exactly one pill above it, and START is the only node without one. A segment is an edge pattern followed by a node
+pattern in GQL, and one state of the walk (§6.2).
+
+| UI | GQL | Walk |
+| --- | --- | --- |
+| START | the first node pattern: `(s:Airport WHERE s.key IN $start)` | the start state |
+| link pill | the segment's edge pattern: `-[:A\|B]->`, `<-[…]-` (Reverse), `-[…]-` (Any); a backing-object filter is a `WHERE` on the edge | the state's link types and direction |
+| step card | the segment's node pattern: `(n:Flight\|Airport WHERE …)`; Any Object Type is `(n)` | the state's object types |
+| filters for each type in a card | `WHERE (n:Flight AND n.airTime <= 150) OR (n:Airport AND …)` | a bitset per type on the state |
+| intersection objects | `AND n.key IN ['JFK']` | a bitset of those objects |
+| step repeat N | the segment quantified: `{1,N}` | a transition back to itself, N times at most |
+| section ×N | the section's segments in parentheses, quantified: `( … ){1,N}` | a transition from its last state to its first |
+| skip line | path union: `( long route \| short route )` | an extra transition forward |
+| END | the last node pattern, the variable returned | the matching states |
+| parameters | `$name` | values bound before the walk |
+| counts on each card | not GQL | objects reached in each state |
+
+Stored as JSON, edited by the UI; GQL text is generated from it for display and a console:
+
+```
+start:  { objects }
+blocks: [ Segment | Section ]
+    Segment: { id, link: { types: [{ linkType, direction, filters }] | 'any' },
+               step: { types: [{ objectType, filters }] | 'any', intersect?, repeat? } }
+    Section: { id, blocks: Segment[], repeat }
+end:    segmentId
+skips:  [{ from: segmentId, to: segmentId, link }]
+```
+
+**Skips only go forward**, as Palantir draws them: from a step to a later one, possibly out of a section. Every search
+is then a regular pattern and always compiles to GQL, sometimes by copying a segment. A backward skip would be a loop
+GQL can't write cleanly; that's what sections are for.
+
+The connecting-flights search (§2.3: START at SFO; a ×5 section of Flight, air time at most 150 and departing 1–10
+January, then Airport, not SFO; END at Airport JFK; a skip from Flight to END) compiles to:
+
+```
+MATCH ANY SHORTEST
+  (s:Airport WHERE s.key = 'SFO')
+  ( -[:departs]->  (:Flight  WHERE airTime <= 150 AND departure IN [$from, $to])
+    -[:arrives]->  (:Airport WHERE key <> 'SFO') ){0,4}
+  -[:departs]->    (:Flight  WHERE airTime <= 150 AND departure IN [$from, $to])
+  -[:arrives]->    (e:Airport WHERE e.key = 'JFK')
+RETURN e
+```
+
+Simplified: GQL wants each quantified group to begin and end on a node, and juxtaposed node patterns merge. The skip
+from Flight to END means "the last flight may land at the end airport": the section 0 to 4 times, then one flight into
+JFK. These are the one-to-five-flight paths in Palantir's query paths.
+
+`ANY SHORTEST` is ProximaDB's meaning of a match (each end object once, at its shortest distance), so its answers are
+correct by the standard without enumerating paths.
+
+### 6.2 One walk over (object, state) pairs
 
 A **state** is a position in the search: "which step am I at". The walk tracks pairs (object, state), not objects.
 
@@ -294,7 +433,7 @@ Also needed:
 - **Link via:** an intermediary object is either one edge carrying its properties (as Vertex draws it) or two steps
   through the object. The definition allows both.
 
-### 6.2 Live results while the search is built
+### 6.3 Live results while the search is built
 
 A preview feels live under about 100 ms per edit; ProximaDB walks take 2–30 ms. So, unlike Vertex's "Stage Query":
 
@@ -308,7 +447,7 @@ fast; the drawing stops at its limit and says "12,400 found, showing 1,000"), an
 
 Object Explorer can feel the same on Postgres at OSINT scale: a filtered `COUNT` per card, a `GROUP BY` per histogram.
 
-### 6.3 Where each question runs
+### 6.4 Where each question runs
 
 | Question | Where |
 | --- | --- |
@@ -319,7 +458,7 @@ Object Explorer can feel the same on Postgres at OSINT scale: a filtered `COUNT`
 | histogram over what's on the canvas | Postgres, by key |
 | histogram over a whole deep result (100k objects) | ProximaDB, counting by property itself |
 
-### 6.4 Still to do in ProximaDB
+### 6.5 Still to do in ProximaDB
 
 1. Port to C++ with no behaviour change.
 2. The state-machine walk: chains, per-step filters, section and skip loops.

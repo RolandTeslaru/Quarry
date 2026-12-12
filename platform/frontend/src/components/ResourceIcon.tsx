@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Library } from '@quarry/shared/domain'
 import { BoxFlatIllustration, BoxFrontIllustration, BoxIllustration, CodeWorkspaceFrontIllustration, DataConnectionFlatIllustration, DataConnectionFrontIllustration, DataConnectionIllustration, DatasetIllustration, FolderFlatIllustration, FolderFrontIllustration, FolderIllustration, Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { App } from '@/AppKit'
+import { Glyph } from '@/AppKit/glyph/Glyph'
 import { resourceGlyph } from '@/routes/shell.layout/components/apps'
 import { resourceIcon } from './ResourceLink'
 
@@ -84,7 +84,7 @@ export function ResourceIcon({ type, size = 'xs', className }: Props) {
     const glyph = resourceGlyph(type)
 
     if (glyph)
-        return <App.Glyph glyph={glyph} size={pixels} bare className={cn('shrink-0', className)} />
+        return <Glyph glyph={glyph} size={pixels} bare className={cn('shrink-0', className)} />
 
     return <Icon name={resourceIcon(type)} size={pixels} className={cn('shrink-0 text-muted-foreground', className)} />
 }

@@ -24,17 +24,19 @@ export namespace LibrarySelector {
 }
 
 const NOUNS: Record<Library.Resource.Type, string> = {
-    'project':        'a project',
-    'folder':         'a folder',
-    'dataset':        'a dataset',
-    'source':         'a source',
-    'credential':     'a credential',
-    'workspace':      'a code workspace',
+    'project':             'a project',
+    'folder':              'a folder',
+    'dataset':             'a dataset',
+    'source':              'a source',
+    'credential':          'a credential',
+    'workspace':           'a code workspace',
     'lineage-exploration': 'a lineage exploration',
-    'object-type':    'an object type',
-    'link-type':      'a link type',
-    'action-type':    'an action type',
-    'schedule':       'a schedule',
+    'object-exploration':  'an object exploration',
+    'constellation':       'a constellation',
+    'object-type':         'an object type',
+    'link-type':           'a link type',
+    'action-type':         'an action type',
+    'schedule':            'a schedule',
 }
 
 const titleOf = (accept: readonly LibrarySelector.Accept[]) =>

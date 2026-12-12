@@ -266,10 +266,13 @@ function Recents({ className }: { className?: string }) {
 
 function RecentRow({ recent }: { recent: Audit.AccessEvent.Recent }) {
     const { resource } = recent
+    const app          = useApp()
+    const open         = app.opens[resource.type]
+    const destination  = open ? open(resource.rid) : resourceRoute(resource.type, resource.rid)
 
     return (
         <Link
-            {...resourceRoute(resource.type, resource.rid)}
+            {...destination}
             className='-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-muted/60'
         >
             <ResourceIcon type={resource.type} size='sm' />

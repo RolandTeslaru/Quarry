@@ -1,6 +1,5 @@
 import type { App } from '@/AppKit'
 
-/** Object Explorer: search the ontology's objects and narrow them down, filter by filter. A shell for now. */
 export const objectExplorerApp: App.Definition = {
     id:           'object-explorer',
     label:        'Object Explorer',
@@ -16,5 +15,20 @@ export const objectExplorerApp: App.Definition = {
         tint: '--color-orange-600',
         wave: { speed: 0.05, frequency: 1.5, amplitude: 0.24 },
     },
-    opens:        {},
+    opens: {
+        'object-exploration': rid => ({
+            to:     '/object-explorer/$rid',
+            params: { rid },
+        }),
+    },
+    creates: {
+        'object-exploration': {
+            label: 'Object exploration',
+            open:  async parentRid => {
+                const { ObjectExplorerSDK } = await import('@/SDKs/ObjectExplorerSDK/sdk')
+
+                ObjectExplorerSDK.dialogs.exploration.openCreate({ parentRid })
+            },
+        },
+    },
 }

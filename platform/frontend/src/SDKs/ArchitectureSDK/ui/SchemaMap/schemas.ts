@@ -20,6 +20,14 @@ export const SCHEMAS: Record<string, SchemaLook> = {
     code_workspace:   { tint: '--color-lime-600', domain: 'compute' },
     forge:            { tint: '--color-yellow-600', domain: 'compute' },
     lineage_explorer: { tint: '--color-sky-500', domain: 'library' },
+    object_explorer:  {
+        tint:   '--color-orange-600',
+        domain: 'ontology',
+    },
+    constellation:    {
+        tint:   '--color-cyan-600',
+        domain: 'ontology',
+    },
     ontology:         { tint: '--color-cyan-500', domain: 'ontology' },
     holocron:         { tint: '--color-red-500', domain: 'ontology' },
     audit:            { tint: '--color-slate-500', domain: 'platform' },

@@ -6,6 +6,8 @@ import { DataConnectionModule } from '@quarry/data-connection-microservice';
 import { ForgeModule, RunJobModule } from '@quarry/forge-microservice';
 import { KubesModule } from '@quarry/kubes-microservice';
 import { ExplorationModule } from '@quarry/lineage-explorer-microservice';
+import { ObjectExplorerModule } from '@quarry/object-explorer-microservice';
+import { ConstellationModule } from '@quarry/constellation-microservice';
 import { OntologyModule } from '@quarry/ontology-microservice';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { AuditController } from '@/services/Audit/controllers/http.controller';
@@ -32,6 +34,8 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         RunCheckModule,
         IDEProxyModule,
         ExplorationModule,
+        ObjectExplorerModule,
+        ConstellationModule,
         SchemaMapModule,
         OntologyModule,
         KubesModule,

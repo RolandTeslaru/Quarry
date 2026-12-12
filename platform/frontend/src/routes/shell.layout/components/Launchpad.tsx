@@ -28,7 +28,7 @@ export function Launchpad({ children }: Props) {
 
                 <div className='grid grid-cols-3 gap-1'>
                     {APPS.map(app => (
-                        <AppTile key={app.id} app={app} onOpen={() => setOpen(false)} />
+                        <AppTile key={app.to} app={app} onOpen={() => setOpen(false)} />
                     ))}
                 </div>
             </Popover.Content>

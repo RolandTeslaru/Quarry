@@ -39,7 +39,24 @@ class SqlMigrationProvider implements MigrationProvider {
  * its own history (`<schema>.kysely_migration`), so a schema can move to its
  * own database with its migrations.
  */
-export const SCHEMAS = ['foundations', 'durable', 'identity', 'library', 'gatekeeper', 'keychain', 'catalog', 'data_connection', 'code_workspace', 'forge', 'lineage_explorer', 'ontology', 'holocron', 'audit'] as const;
+export const SCHEMAS = [
+    'foundations',
+    'durable',
+    'identity',
+    'library',
+    'gatekeeper',
+    'keychain',
+    'catalog',
+    'data_connection',
+    'code_workspace',
+    'forge',
+    'lineage_explorer',
+    'object_explorer',
+    'constellation',
+    'ontology',
+    'holocron',
+    'audit',
+] as const;
 
 /**
  * Every schema from `migrationsRoot` (`<root>/<schema>/*.sql`), in order — the main server's own database by

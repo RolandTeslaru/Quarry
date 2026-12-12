@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { EditorProps } from '@monaco-editor/react'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import { readTheme } from '@/routes/shell.layout/components/preferences'
+import { useDocumentTheme } from '@quarry/standard-ui/foundations/theme'
 
 // Monaco and its workers load with the first editor shown, not with the app.
 const LazyEditor = lazy(() => import('./editor'))
@@ -36,8 +36,10 @@ interface Props {
  *   <div className='relative flex-1'><MonacoEditor language='json' value={text} /></div>
  */
 export function MonacoEditor({ language, value, onChange, options }: Props) {
+
+    const theme        = useDocumentTheme()
     const containerRef = useRef<HTMLDivElement>(null)
-    const rootRef = useRef<Root | null>(null)
+    const rootRef      = useRef<Root | null>(null)
 
     // @monaco-editor/react's mount effect breaks under StrictMode's probe (a second create races the half-disposed
     // first). A root of our own isn't under the app's <StrictMode>, so the editor mounts once.
@@ -70,7 +72,7 @@ export function MonacoEditor({ language, value, onChange, options }: Props) {
                     height='100%'
                     language={language}
                     value={value}
-                    theme={readTheme() === 'dark' ? 'vs-dark' : 'light'}
+                    theme={theme === 'dark' ? 'vs-dark' : 'light'}
                     onChange={next => onChange?.(next ?? '')}
                     options={{
                         readOnly:             !onChange,
@@ -85,7 +87,7 @@ export function MonacoEditor({ language, value, onChange, options }: Props) {
                 />
             </Suspense>,
         )
-    }, [language, value, onChange, options])
+    }, [language, value, onChange, options, theme])
 
     // The editor's own backgrounds off: it takes its parent's surface.
     return (

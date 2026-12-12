@@ -15,6 +15,7 @@ import { Route as authIndexRouteImport } from './routes/auth/index'
 import { Route as playgroundIndexRouteImport } from './routes/playground/index'
 import { Route as ArchitectureRouteRouteImport } from './apps/architecture/routes/route'
 import { Route as CodeWorkspacesRouteRouteImport } from './apps/code-workspaces/routes/route'
+import { Route as ConstellationRouteRouteImport } from './apps/constellation/routes/route'
 import { Route as DataConnectionRouteRouteImport } from './apps/data-connection/routes/route'
 import { Route as DatasetsRouteRouteImport } from './apps/datasets/routes/route'
 import { Route as DirectoryRouteRouteImport } from './apps/directory/routes/route'
@@ -22,14 +23,18 @@ import { Route as ForgeRouteRouteImport } from './apps/forge/routes/route'
 import { Route as KeychainRouteRouteImport } from './apps/keychain/routes/route'
 import { Route as LayoutDemoRouteRouteImport } from './apps/layout-demo/routes/route'
 import { Route as LibraryRouteRouteImport } from './apps/library/routes/route'
+import { Route as LibraryNextRouteRouteImport } from './apps/library-next/routes/route'
 import { Route as LineageExplorerRouteRouteImport } from './apps/lineage-explorer/routes/route'
 import { Route as MinimalDemoRouteRouteImport } from './apps/minimal-demo/routes/route'
+import { Route as ObjectExplorerRouteRouteImport } from './apps/object-explorer/routes/route'
 import { Route as OntologyStudioRouteRouteImport } from './apps/ontology-studio/routes/route'
 import { Route as playgroundBlueprintIndexRouteImport } from './routes/playground/blueprint/index'
 import { Route as playgroundStandardIndexRouteImport } from './routes/playground/standard/index'
 import { Route as ArchitectureIndexRouteImport } from './apps/architecture/routes/index'
 import { Route as CodeWorkspacesIndexRouteImport } from './apps/code-workspaces/routes/index'
 import { Route as CodeWorkspacesRidRouteRouteImport } from './apps/code-workspaces/routes/$rid/route'
+import { Route as ConstellationIndexRouteImport } from './apps/constellation/routes/index'
+import { Route as ConstellationRidRouteImport } from './apps/constellation/routes/$rid'
 import { Route as DataConnectionIndexRouteImport } from './apps/data-connection/routes/index'
 import { Route as DatasetsIndexRouteImport } from './apps/datasets/routes/index'
 import { Route as DatasetsRidRouteImport } from './apps/datasets/routes/$rid'
@@ -37,11 +42,15 @@ import { Route as DirectoryIndexRouteImport } from './apps/directory/routes/inde
 import { Route as ForgeIndexRouteImport } from './apps/forge/routes/index'
 import { Route as KeychainIndexRouteImport } from './apps/keychain/routes/index'
 import { Route as LayoutDemoIndexRouteImport } from './apps/layout-demo/routes/index'
+import { Route as LibraryNextIndexRouteImport } from './apps/library-next/routes/index'
+import { Route as LibraryNextRidRouteImport } from './apps/library-next/routes/$rid'
 import { Route as LibraryIndexRouteImport } from './apps/library/routes/index'
 import { Route as LibraryExplorerRouteImport } from './apps/library/routes/_explorer'
 import { Route as LineageExplorerIndexRouteImport } from './apps/lineage-explorer/routes/index'
 import { Route as LineageExplorerRidRouteImport } from './apps/lineage-explorer/routes/$rid'
 import { Route as MinimalDemoIndexRouteImport } from './apps/minimal-demo/routes/index'
+import { Route as ObjectExplorerIndexRouteImport } from './apps/object-explorer/routes/index'
+import { Route as ObjectExplorerRidRouteImport } from './apps/object-explorer/routes/$rid'
 import { Route as OntologyStudioIndexRouteImport } from './apps/ontology-studio/routes/index'
 import { Route as CodeWorkspacesRidIndexRouteImport } from './apps/code-workspaces/routes/$rid/index'
 import { Route as CodeWorkspacesRidBranchesRouteImport } from './apps/code-workspaces/routes/$rid/branches'
@@ -86,6 +95,11 @@ const CodeWorkspacesRouteRoute = CodeWorkspacesRouteRouteImport.update({
   path: '/code-workspaces',
   getParentRoute: () => shellDotlayoutIndexRoute,
 } as any)
+const ConstellationRouteRoute = ConstellationRouteRouteImport.update({
+  id: '/constellation',
+  path: '/constellation',
+  getParentRoute: () => shellDotlayoutIndexRoute,
+} as any)
 const DataConnectionRouteRoute = DataConnectionRouteRouteImport.update({
   id: '/data-connection',
   path: '/data-connection',
@@ -121,6 +135,11 @@ const LibraryRouteRoute = LibraryRouteRouteImport.update({
   path: '/library',
   getParentRoute: () => shellDotlayoutIndexRoute,
 } as any)
+const LibraryNextRouteRoute = LibraryNextRouteRouteImport.update({
+  id: '/library-next',
+  path: '/library-next',
+  getParentRoute: () => shellDotlayoutIndexRoute,
+} as any)
 const LineageExplorerRouteRoute = LineageExplorerRouteRouteImport.update({
   id: '/lineage-explorer',
   path: '/lineage-explorer',
@@ -129,6 +148,11 @@ const LineageExplorerRouteRoute = LineageExplorerRouteRouteImport.update({
 const MinimalDemoRouteRoute = MinimalDemoRouteRouteImport.update({
   id: '/minimal-demo',
   path: '/minimal-demo',
+  getParentRoute: () => shellDotlayoutIndexRoute,
+} as any)
+const ObjectExplorerRouteRoute = ObjectExplorerRouteRouteImport.update({
+  id: '/object-explorer',
+  path: '/object-explorer',
   getParentRoute: () => shellDotlayoutIndexRoute,
 } as any)
 const OntologyStudioRouteRoute = OntologyStudioRouteRouteImport.update({
@@ -161,6 +185,16 @@ const CodeWorkspacesRidRouteRoute = CodeWorkspacesRidRouteRouteImport.update({
   id: '/$rid',
   path: '/$rid',
   getParentRoute: () => CodeWorkspacesRouteRoute,
+} as any)
+const ConstellationIndexRoute = ConstellationIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ConstellationRouteRoute,
+} as any)
+const ConstellationRidRoute = ConstellationRidRouteImport.update({
+  id: '/$rid',
+  path: '/$rid',
+  getParentRoute: () => ConstellationRouteRoute,
 } as any)
 const DataConnectionIndexRoute = DataConnectionIndexRouteImport.update({
   id: '/',
@@ -197,6 +231,16 @@ const LayoutDemoIndexRoute = LayoutDemoIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LayoutDemoRouteRoute,
 } as any)
+const LibraryNextIndexRoute = LibraryNextIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => LibraryNextRouteRoute,
+} as any)
+const LibraryNextRidRoute = LibraryNextRidRouteImport.update({
+  id: '/$rid',
+  path: '/$rid',
+  getParentRoute: () => LibraryNextRouteRoute,
+} as any)
 const LibraryIndexRoute = LibraryIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -220,6 +264,16 @@ const MinimalDemoIndexRoute = MinimalDemoIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => MinimalDemoRouteRoute,
+} as any)
+const ObjectExplorerIndexRoute = ObjectExplorerIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ObjectExplorerRouteRoute,
+} as any)
+const ObjectExplorerRidRoute = ObjectExplorerRidRouteImport.update({
+  id: '/$rid',
+  path: '/$rid',
+  getParentRoute: () => ObjectExplorerRouteRoute,
 } as any)
 const OntologyStudioIndexRoute = OntologyStudioIndexRouteImport.update({
   id: '/',
@@ -304,6 +358,7 @@ export interface FileRoutesByFullPath {
   '/playground': typeof playgroundIndexRoute
   '/architecture': typeof ArchitectureRouteRouteWithChildren
   '/code-workspaces': typeof CodeWorkspacesRouteRouteWithChildren
+  '/constellation': typeof ConstellationRouteRouteWithChildren
   '/data-connection': typeof DataConnectionRouteRouteWithChildren
   '/datasets': typeof DatasetsRouteRouteWithChildren
   '/directory': typeof DirectoryRouteRouteWithChildren
@@ -311,25 +366,33 @@ export interface FileRoutesByFullPath {
   '/keychain': typeof KeychainRouteRouteWithChildren
   '/layout-demo': typeof LayoutDemoRouteRouteWithChildren
   '/library': typeof LibraryRouteRouteWithChildren
+  '/library-next': typeof LibraryNextRouteRouteWithChildren
   '/lineage-explorer': typeof LineageExplorerRouteRouteWithChildren
   '/minimal-demo': typeof MinimalDemoRouteRouteWithChildren
+  '/object-explorer': typeof ObjectExplorerRouteRouteWithChildren
   '/ontology-studio': typeof OntologyStudioRouteRouteWithChildren
   '/playground/blueprint': typeof playgroundBlueprintIndexRoute
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
+  '/constellation/$rid': typeof ConstellationRidRoute
   '/datasets/$rid': typeof DatasetsRidRoute
+  '/library-next/$rid': typeof LibraryNextRidRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/object-explorer/$rid': typeof ObjectExplorerRidRoute
   '/architecture/': typeof ArchitectureIndexRoute
   '/code-workspaces/': typeof CodeWorkspacesIndexRoute
+  '/constellation/': typeof ConstellationIndexRoute
   '/data-connection/': typeof DataConnectionIndexRoute
   '/datasets/': typeof DatasetsIndexRoute
   '/directory/': typeof DirectoryIndexRoute
   '/forge/': typeof ForgeIndexRoute
   '/keychain/': typeof KeychainIndexRoute
   '/layout-demo/': typeof LayoutDemoIndexRoute
+  '/library-next/': typeof LibraryNextIndexRoute
   '/library/': typeof LibraryIndexRoute
   '/lineage-explorer/': typeof LineageExplorerIndexRoute
   '/minimal-demo/': typeof MinimalDemoIndexRoute
+  '/object-explorer/': typeof ObjectExplorerIndexRoute
   '/ontology-studio/': typeof OntologyStudioIndexRoute
   '/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
@@ -351,19 +414,25 @@ export interface FileRoutesByTo {
   '/playground': typeof playgroundIndexRoute
   '/playground/blueprint': typeof playgroundBlueprintIndexRoute
   '/playground/standard': typeof playgroundStandardIndexRoute
+  '/constellation/$rid': typeof ConstellationRidRoute
   '/datasets/$rid': typeof DatasetsRidRoute
+  '/library-next/$rid': typeof LibraryNextRidRoute
   '/library': typeof LibraryIndexRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/object-explorer/$rid': typeof ObjectExplorerRidRoute
   '/architecture': typeof ArchitectureIndexRoute
   '/code-workspaces': typeof CodeWorkspacesIndexRoute
+  '/constellation': typeof ConstellationIndexRoute
   '/data-connection': typeof DataConnectionIndexRoute
   '/datasets': typeof DatasetsIndexRoute
   '/directory': typeof DirectoryIndexRoute
   '/forge': typeof ForgeIndexRoute
   '/keychain': typeof KeychainIndexRoute
   '/layout-demo': typeof LayoutDemoIndexRoute
+  '/library-next': typeof LibraryNextIndexRoute
   '/lineage-explorer': typeof LineageExplorerIndexRoute
   '/minimal-demo': typeof MinimalDemoIndexRoute
+  '/object-explorer': typeof ObjectExplorerIndexRoute
   '/ontology-studio': typeof OntologyStudioIndexRoute
   '/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
@@ -387,6 +456,7 @@ export interface FileRoutesById {
   '/playground': typeof playgroundIndexRoute
   '/_shell/architecture': typeof ArchitectureRouteRouteWithChildren
   '/_shell/code-workspaces': typeof CodeWorkspacesRouteRouteWithChildren
+  '/_shell/constellation': typeof ConstellationRouteRouteWithChildren
   '/_shell/data-connection': typeof DataConnectionRouteRouteWithChildren
   '/_shell/datasets': typeof DatasetsRouteRouteWithChildren
   '/_shell/directory': typeof DirectoryRouteRouteWithChildren
@@ -394,26 +464,34 @@ export interface FileRoutesById {
   '/_shell/keychain': typeof KeychainRouteRouteWithChildren
   '/_shell/layout-demo': typeof LayoutDemoRouteRouteWithChildren
   '/_shell/library': typeof LibraryRouteRouteWithChildren
+  '/_shell/library-next': typeof LibraryNextRouteRouteWithChildren
   '/_shell/lineage-explorer': typeof LineageExplorerRouteRouteWithChildren
   '/_shell/minimal-demo': typeof MinimalDemoRouteRouteWithChildren
+  '/_shell/object-explorer': typeof ObjectExplorerRouteRouteWithChildren
   '/_shell/ontology-studio': typeof OntologyStudioRouteRouteWithChildren
   '/playground/blueprint': typeof playgroundBlueprintIndexRoute
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/_shell/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
+  '/_shell/constellation/$rid': typeof ConstellationRidRoute
   '/_shell/datasets/$rid': typeof DatasetsRidRoute
+  '/_shell/library-next/$rid': typeof LibraryNextRidRoute
   '/_shell/library/_explorer': typeof LibraryExplorerRouteWithChildren
   '/_shell/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/_shell/object-explorer/$rid': typeof ObjectExplorerRidRoute
   '/_shell/architecture/': typeof ArchitectureIndexRoute
   '/_shell/code-workspaces/': typeof CodeWorkspacesIndexRoute
+  '/_shell/constellation/': typeof ConstellationIndexRoute
   '/_shell/data-connection/': typeof DataConnectionIndexRoute
   '/_shell/datasets/': typeof DatasetsIndexRoute
   '/_shell/directory/': typeof DirectoryIndexRoute
   '/_shell/forge/': typeof ForgeIndexRoute
   '/_shell/keychain/': typeof KeychainIndexRoute
   '/_shell/layout-demo/': typeof LayoutDemoIndexRoute
+  '/_shell/library-next/': typeof LibraryNextIndexRoute
   '/_shell/library/': typeof LibraryIndexRoute
   '/_shell/lineage-explorer/': typeof LineageExplorerIndexRoute
   '/_shell/minimal-demo/': typeof MinimalDemoIndexRoute
+  '/_shell/object-explorer/': typeof ObjectExplorerIndexRoute
   '/_shell/ontology-studio/': typeof OntologyStudioIndexRoute
   '/_shell/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/_shell/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
@@ -437,6 +515,7 @@ export interface FileRouteTypes {
     | '/playground'
     | '/architecture'
     | '/code-workspaces'
+    | '/constellation'
     | '/data-connection'
     | '/datasets'
     | '/directory'
@@ -444,25 +523,33 @@ export interface FileRouteTypes {
     | '/keychain'
     | '/layout-demo'
     | '/library'
+    | '/library-next'
     | '/lineage-explorer'
     | '/minimal-demo'
+    | '/object-explorer'
     | '/ontology-studio'
     | '/playground/blueprint'
     | '/playground/standard'
     | '/code-workspaces/$rid'
+    | '/constellation/$rid'
     | '/datasets/$rid'
+    | '/library-next/$rid'
     | '/lineage-explorer/$rid'
+    | '/object-explorer/$rid'
     | '/architecture/'
     | '/code-workspaces/'
+    | '/constellation/'
     | '/data-connection/'
     | '/datasets/'
     | '/directory/'
     | '/forge/'
     | '/keychain/'
     | '/layout-demo/'
+    | '/library-next/'
     | '/library/'
     | '/lineage-explorer/'
     | '/minimal-demo/'
+    | '/object-explorer/'
     | '/ontology-studio/'
     | '/code-workspaces/$rid/branches'
     | '/code-workspaces/$rid/checks'
@@ -484,19 +571,25 @@ export interface FileRouteTypes {
     | '/playground'
     | '/playground/blueprint'
     | '/playground/standard'
+    | '/constellation/$rid'
     | '/datasets/$rid'
+    | '/library-next/$rid'
     | '/library'
     | '/lineage-explorer/$rid'
+    | '/object-explorer/$rid'
     | '/architecture'
     | '/code-workspaces'
+    | '/constellation'
     | '/data-connection'
     | '/datasets'
     | '/directory'
     | '/forge'
     | '/keychain'
     | '/layout-demo'
+    | '/library-next'
     | '/lineage-explorer'
     | '/minimal-demo'
+    | '/object-explorer'
     | '/ontology-studio'
     | '/code-workspaces/$rid/branches'
     | '/code-workspaces/$rid/checks'
@@ -519,6 +612,7 @@ export interface FileRouteTypes {
     | '/playground'
     | '/_shell/architecture'
     | '/_shell/code-workspaces'
+    | '/_shell/constellation'
     | '/_shell/data-connection'
     | '/_shell/datasets'
     | '/_shell/directory'
@@ -526,26 +620,34 @@ export interface FileRouteTypes {
     | '/_shell/keychain'
     | '/_shell/layout-demo'
     | '/_shell/library'
+    | '/_shell/library-next'
     | '/_shell/lineage-explorer'
     | '/_shell/minimal-demo'
+    | '/_shell/object-explorer'
     | '/_shell/ontology-studio'
     | '/playground/blueprint'
     | '/playground/standard'
     | '/_shell/code-workspaces/$rid'
+    | '/_shell/constellation/$rid'
     | '/_shell/datasets/$rid'
+    | '/_shell/library-next/$rid'
     | '/_shell/library/_explorer'
     | '/_shell/lineage-explorer/$rid'
+    | '/_shell/object-explorer/$rid'
     | '/_shell/architecture/'
     | '/_shell/code-workspaces/'
+    | '/_shell/constellation/'
     | '/_shell/data-connection/'
     | '/_shell/datasets/'
     | '/_shell/directory/'
     | '/_shell/forge/'
     | '/_shell/keychain/'
     | '/_shell/layout-demo/'
+    | '/_shell/library-next/'
     | '/_shell/library/'
     | '/_shell/lineage-explorer/'
     | '/_shell/minimal-demo/'
+    | '/_shell/object-explorer/'
     | '/_shell/ontology-studio/'
     | '/_shell/code-workspaces/$rid/branches'
     | '/_shell/code-workspaces/$rid/checks'
@@ -615,6 +717,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CodeWorkspacesRouteRouteImport
       parentRoute: typeof shellDotlayoutIndexRoute
     }
+    '/_shell/constellation': {
+      id: '/_shell/constellation'
+      path: '/constellation'
+      fullPath: '/constellation'
+      preLoaderRoute: typeof ConstellationRouteRouteImport
+      parentRoute: typeof shellDotlayoutIndexRoute
+    }
     '/_shell/data-connection': {
       id: '/_shell/data-connection'
       path: '/data-connection'
@@ -664,6 +773,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryRouteRouteImport
       parentRoute: typeof shellDotlayoutIndexRoute
     }
+    '/_shell/library-next': {
+      id: '/_shell/library-next'
+      path: '/library-next'
+      fullPath: '/library-next'
+      preLoaderRoute: typeof LibraryNextRouteRouteImport
+      parentRoute: typeof shellDotlayoutIndexRoute
+    }
     '/_shell/lineage-explorer': {
       id: '/_shell/lineage-explorer'
       path: '/lineage-explorer'
@@ -676,6 +792,13 @@ declare module '@tanstack/react-router' {
       path: '/minimal-demo'
       fullPath: '/minimal-demo'
       preLoaderRoute: typeof MinimalDemoRouteRouteImport
+      parentRoute: typeof shellDotlayoutIndexRoute
+    }
+    '/_shell/object-explorer': {
+      id: '/_shell/object-explorer'
+      path: '/object-explorer'
+      fullPath: '/object-explorer'
+      preLoaderRoute: typeof ObjectExplorerRouteRouteImport
       parentRoute: typeof shellDotlayoutIndexRoute
     }
     '/_shell/ontology-studio': {
@@ -719,6 +842,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/code-workspaces/$rid'
       preLoaderRoute: typeof CodeWorkspacesRidRouteRouteImport
       parentRoute: typeof CodeWorkspacesRouteRoute
+    }
+    '/_shell/constellation/': {
+      id: '/_shell/constellation/'
+      path: '/'
+      fullPath: '/constellation/'
+      preLoaderRoute: typeof ConstellationIndexRouteImport
+      parentRoute: typeof ConstellationRouteRoute
+    }
+    '/_shell/constellation/$rid': {
+      id: '/_shell/constellation/$rid'
+      path: '/$rid'
+      fullPath: '/constellation/$rid'
+      preLoaderRoute: typeof ConstellationRidRouteImport
+      parentRoute: typeof ConstellationRouteRoute
     }
     '/_shell/data-connection/': {
       id: '/_shell/data-connection/'
@@ -769,6 +906,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutDemoIndexRouteImport
       parentRoute: typeof LayoutDemoRouteRoute
     }
+    '/_shell/library-next/': {
+      id: '/_shell/library-next/'
+      path: '/'
+      fullPath: '/library-next/'
+      preLoaderRoute: typeof LibraryNextIndexRouteImport
+      parentRoute: typeof LibraryNextRouteRoute
+    }
+    '/_shell/library-next/$rid': {
+      id: '/_shell/library-next/$rid'
+      path: '/$rid'
+      fullPath: '/library-next/$rid'
+      preLoaderRoute: typeof LibraryNextRidRouteImport
+      parentRoute: typeof LibraryNextRouteRoute
+    }
     '/_shell/library/': {
       id: '/_shell/library/'
       path: '/'
@@ -803,6 +954,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/minimal-demo/'
       preLoaderRoute: typeof MinimalDemoIndexRouteImport
       parentRoute: typeof MinimalDemoRouteRoute
+    }
+    '/_shell/object-explorer/': {
+      id: '/_shell/object-explorer/'
+      path: '/'
+      fullPath: '/object-explorer/'
+      preLoaderRoute: typeof ObjectExplorerIndexRouteImport
+      parentRoute: typeof ObjectExplorerRouteRoute
+    }
+    '/_shell/object-explorer/$rid': {
+      id: '/_shell/object-explorer/$rid'
+      path: '/$rid'
+      fullPath: '/object-explorer/$rid'
+      preLoaderRoute: typeof ObjectExplorerRidRouteImport
+      parentRoute: typeof ObjectExplorerRouteRoute
     }
     '/_shell/ontology-studio/': {
       id: '/_shell/ontology-studio/'
@@ -951,6 +1116,19 @@ const CodeWorkspacesRouteRouteChildren: CodeWorkspacesRouteRouteChildren = {
 const CodeWorkspacesRouteRouteWithChildren =
   CodeWorkspacesRouteRoute._addFileChildren(CodeWorkspacesRouteRouteChildren)
 
+interface ConstellationRouteRouteChildren {
+  ConstellationRidRoute: typeof ConstellationRidRoute
+  ConstellationIndexRoute: typeof ConstellationIndexRoute
+}
+
+const ConstellationRouteRouteChildren: ConstellationRouteRouteChildren = {
+  ConstellationRidRoute: ConstellationRidRoute,
+  ConstellationIndexRoute: ConstellationIndexRoute,
+}
+
+const ConstellationRouteRouteWithChildren =
+  ConstellationRouteRoute._addFileChildren(ConstellationRouteRouteChildren)
+
 interface DataConnectionRouteRouteChildren {
   DataConnectionIndexRoute: typeof DataConnectionIndexRoute
   DataConnectionSourcesDotridRoute: typeof DataConnectionSourcesDotridRoute
@@ -1060,6 +1238,19 @@ const LibraryRouteRouteWithChildren = LibraryRouteRoute._addFileChildren(
   LibraryRouteRouteChildren,
 )
 
+interface LibraryNextRouteRouteChildren {
+  LibraryNextRidRoute: typeof LibraryNextRidRoute
+  LibraryNextIndexRoute: typeof LibraryNextIndexRoute
+}
+
+const LibraryNextRouteRouteChildren: LibraryNextRouteRouteChildren = {
+  LibraryNextRidRoute: LibraryNextRidRoute,
+  LibraryNextIndexRoute: LibraryNextIndexRoute,
+}
+
+const LibraryNextRouteRouteWithChildren =
+  LibraryNextRouteRoute._addFileChildren(LibraryNextRouteRouteChildren)
+
 interface LineageExplorerRouteRouteChildren {
   LineageExplorerRidRoute: typeof LineageExplorerRidRoute
   LineageExplorerIndexRoute: typeof LineageExplorerIndexRoute
@@ -1084,6 +1275,19 @@ const MinimalDemoRouteRouteChildren: MinimalDemoRouteRouteChildren = {
 const MinimalDemoRouteRouteWithChildren =
   MinimalDemoRouteRoute._addFileChildren(MinimalDemoRouteRouteChildren)
 
+interface ObjectExplorerRouteRouteChildren {
+  ObjectExplorerRidRoute: typeof ObjectExplorerRidRoute
+  ObjectExplorerIndexRoute: typeof ObjectExplorerIndexRoute
+}
+
+const ObjectExplorerRouteRouteChildren: ObjectExplorerRouteRouteChildren = {
+  ObjectExplorerRidRoute: ObjectExplorerRidRoute,
+  ObjectExplorerIndexRoute: ObjectExplorerIndexRoute,
+}
+
+const ObjectExplorerRouteRouteWithChildren =
+  ObjectExplorerRouteRoute._addFileChildren(ObjectExplorerRouteRouteChildren)
+
 interface OntologyStudioRouteRouteChildren {
   OntologyStudioIndexRoute: typeof OntologyStudioIndexRoute
   OntologyStudioLinkTypesDotridRoute: typeof OntologyStudioLinkTypesDotridRoute
@@ -1102,6 +1306,7 @@ const OntologyStudioRouteRouteWithChildren =
 interface shellDotlayoutIndexRouteChildren {
   ArchitectureRouteRoute: typeof ArchitectureRouteRouteWithChildren
   CodeWorkspacesRouteRoute: typeof CodeWorkspacesRouteRouteWithChildren
+  ConstellationRouteRoute: typeof ConstellationRouteRouteWithChildren
   DataConnectionRouteRoute: typeof DataConnectionRouteRouteWithChildren
   DatasetsRouteRoute: typeof DatasetsRouteRouteWithChildren
   DirectoryRouteRoute: typeof DirectoryRouteRouteWithChildren
@@ -1109,14 +1314,17 @@ interface shellDotlayoutIndexRouteChildren {
   KeychainRouteRoute: typeof KeychainRouteRouteWithChildren
   LayoutDemoRouteRoute: typeof LayoutDemoRouteRouteWithChildren
   LibraryRouteRoute: typeof LibraryRouteRouteWithChildren
+  LibraryNextRouteRoute: typeof LibraryNextRouteRouteWithChildren
   LineageExplorerRouteRoute: typeof LineageExplorerRouteRouteWithChildren
   MinimalDemoRouteRoute: typeof MinimalDemoRouteRouteWithChildren
+  ObjectExplorerRouteRoute: typeof ObjectExplorerRouteRouteWithChildren
   OntologyStudioRouteRoute: typeof OntologyStudioRouteRouteWithChildren
 }
 
 const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
   ArchitectureRouteRoute: ArchitectureRouteRouteWithChildren,
   CodeWorkspacesRouteRoute: CodeWorkspacesRouteRouteWithChildren,
+  ConstellationRouteRoute: ConstellationRouteRouteWithChildren,
   DataConnectionRouteRoute: DataConnectionRouteRouteWithChildren,
   DatasetsRouteRoute: DatasetsRouteRouteWithChildren,
   DirectoryRouteRoute: DirectoryRouteRouteWithChildren,
@@ -1124,8 +1332,10 @@ const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
   KeychainRouteRoute: KeychainRouteRouteWithChildren,
   LayoutDemoRouteRoute: LayoutDemoRouteRouteWithChildren,
   LibraryRouteRoute: LibraryRouteRouteWithChildren,
+  LibraryNextRouteRoute: LibraryNextRouteRouteWithChildren,
   LineageExplorerRouteRoute: LineageExplorerRouteRouteWithChildren,
   MinimalDemoRouteRoute: MinimalDemoRouteRouteWithChildren,
+  ObjectExplorerRouteRoute: ObjectExplorerRouteRouteWithChildren,
   OntologyStudioRouteRoute: OntologyStudioRouteRouteWithChildren,
 }
 

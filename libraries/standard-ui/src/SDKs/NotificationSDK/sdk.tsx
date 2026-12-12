@@ -1,6 +1,7 @@
-import { memo, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, type CSSProperties } from 'react'
 import { Toaster, toast } from 'sonner'
 import { Spinner } from '../../foundations/spinner'
+import { useDocumentTheme } from '../../foundations/theme'
 import { Icon } from '../../icons'
 import { SDK } from '../SDKManager'
 
@@ -67,20 +68,3 @@ const TOASTER_COLORS = {
 
     '--toast-icon-margin-end': '10px',
 } as CSSProperties
-
-/** The page's theme, read from `.dark` on <html> (whoever sets it — the workspace shell's theme select). */
-function useDocumentTheme(): 'light' | 'dark' {
-    return useSyncExternalStore(subscribeToThemeClass, readThemeClass, () => 'light')
-}
-
-function readThemeClass(): 'light' | 'dark' {
-    return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
-}
-
-function subscribeToThemeClass(onChange: () => void): () => void {
-    const observer = new MutationObserver(onChange)
-
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-
-    return () => observer.disconnect()
-}

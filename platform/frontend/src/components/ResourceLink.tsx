@@ -5,17 +5,19 @@ import { ResourceIcon, type ResourceIconSize } from './ResourceIcon'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 
 const RESOURCE_ICONS: Record<Library.Resource.Type, IconName> = {
-    project: 'projects',
-    folder: 'folder-close',
-    source: 'database',
-    dataset: 'th',
-    credential: 'key',
-    workspace: 'code',
+    project:               'projects',
+    folder:                'folder-close',
+    source:                'database',
+    dataset:               'th',
+    credential:            'key',
+    workspace:             'code',
     'lineage-exploration': 'data-lineage',
-    'object-type': 'cube',
-    'link-type': 'link',
-    'action-type': 'take-action',
-    schedule: 'calendar',
+    'object-exploration':  'th-filtered',
+    'constellation':       'graph',
+    'object-type':         'cube',
+    'link-type':           'link',
+    'action-type':         'take-action',
+    schedule:              'calendar',
 }
 
 export function resourceIcon(type: Library.Resource.Type): IconName {

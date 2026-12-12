@@ -25,8 +25,6 @@ const COLLAPSIBLE = cn(
     'max-sm:invisible max-sm:opacity-0',
 )
 
-const SECTION_LABEL = cn(COLLAPSIBLE, 'px-3 py-3 text-[11px] font-semibold tracking-wider uppercase text-muted-foreground')
-
 // Every link's icon sits in a 32px slot (`NavIcon`): app glyphs fill it, 16px icons are
 // centred in it. With the sidebar's 8px and the link's 4px padding, every icon is
 // centred on the collapsed strip's middle (28px).
@@ -71,19 +69,23 @@ export function ShellSidebar({ expanded, onToggle }: ShellSidebarProps) {
                 'transition-[width] duration-200 ease-out motion-reduce:transition-none',
             )}
         >
-            <div className='mb-6 flex h-(--shell-bar-size) shrink-0 items-center gap-1.5'>
+            <div className='flex h-(--shell-bar-size) shrink-0 items-center gap-1.5 max-sm:hidden'>
                 <Button
                     variant='minimal'
-                    icon='menu'
+                    icon={
+                        <Icon
+                            name={expanded ? 'double-chevron-left' : 'double-chevron-right'}
+                            size={20}
+                            className='size-5'
+                        />
+                    }
                     aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
                     aria-expanded={expanded}
-                    className='size-10 shrink-0 justify-center text-muted-foreground max-sm:hidden'
+                    className='size-10 shrink-0 justify-center text-muted-foreground'
                     onClick={onToggle}
                 />
                 <Brand />
             </div>
-
-            <div className={SECTION_LABEL}>WORKSPACE</div>
 
             <nav className='flex flex-col gap-0.5'>
                 <LaunchpadItem expanded={expanded} />
@@ -114,8 +116,7 @@ function Brand() {
             aria-label='Quarry'
             className={cn(COLLAPSIBLE, 'flex min-w-0 flex-1 items-center justify-center pr-[46px] text-foreground no-underline hover:text-foreground hover:no-underline')}
         >
-            {/* Centred on the sidebar, not beside the menu button: the right padding matches the button and its gap.
-                18px: Spaceman is wide, and the wordmark has to fit that space. */}
+            {/* The right padding balances the toggle and its gap to centre the wordmark. */}
             <span className='font-title text-[18px] leading-none'>QUARRY</span>
         </Link>
     )
@@ -186,7 +187,9 @@ function ProjectList() {
 
     return (
         <div className={cn(COLLAPSIBLE, 'flex min-h-0 flex-col')}>
-            <div className={cn(SECTION_LABEL, 'mt-8')}>PROJECTS</div>
+            <div className='mt-8 px-3 py-3 text-[11px] font-semibold tracking-wider uppercase text-muted-foreground'>
+                PROJECTS
+            </div>
 
             <nav className='flex min-h-0 flex-col gap-0.5 overflow-y-auto'>
                 {projects.map(project => (

@@ -7,7 +7,21 @@ import { User } from "../Identity/User"
 export namespace Resource {
 
     /** Mirrors library.resource_type. */
-    export const Type = z.enum(["project", "folder", "dataset", "source", "credential", "workspace", "lineage-exploration", "object-type", "link-type", "action-type", "schedule"])
+    export const Type = z.enum([
+        "project",
+        "folder",
+        "dataset",
+        "source",
+        "credential",
+        "workspace",
+        "lineage-exploration",
+        "object-exploration",
+        "constellation",
+        "object-type",
+        "link-type",
+        "action-type",
+        "schedule",
+    ])
     export type  Type = z.infer<typeof Type>
 
     export const CONTAINERS: readonly Type[] = ["project", "folder"]
@@ -62,6 +76,13 @@ export namespace Resource {
 
     /** No slashes: names are path segments. */
     export const Name = z.string().trim().min(1).max(255).regex(/^[^/]+$/, "Names cannot contain '/'")
+
+    export const Creation = z.object({
+        parentRid:   Rid,
+        name:        Name,
+        description: Base.shape.description.default(null),
+    })
+    export type Creation = z.infer<typeof Creation>
 
     /** `/Project/folder/name` */
     export const Path = z.string().regex(/^\/[^/]/, "A library path starts with '/' and a project")

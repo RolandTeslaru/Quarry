@@ -11,6 +11,7 @@ import { forgeApp } from '@/apps/forge/definition'
 import { keychainApp } from '@/apps/keychain/definition'
 import { layoutDemoApp } from '@/apps/layout-demo/definition'
 import { libraryApp } from '@/apps/library/definition'
+import { libraryNextApp } from '@/apps/library-next/definition'
 import { lineageExplorerApp } from '@/apps/lineage-explorer/definition'
 import { minimalDemoApp } from '@/apps/minimal-demo/definition'
 import { objectExplorerApp } from '@/apps/object-explorer/definition'
@@ -34,6 +35,7 @@ export const APPS: App.Definition[] = [
     keychainApp,
     directoryApp,
     architectureApp,
+    libraryNextApp,
     // Test apps for the shell and AppKit; no backend.
     layoutDemoApp,
     minimalDemoApp,
@@ -53,6 +55,8 @@ export const RESOURCE_TYPE_LABELS: Record<Library.Resource.Type, string> = {
     'credential':          'Credential',
     'workspace':           'Code workspace',
     'lineage-exploration': 'Lineage exploration',
+    'object-exploration':  'Object exploration',
+    'constellation':       'Constellation',
     'object-type':         'Object type',
     'link-type':           'Link type',
     'action-type':         'Action type',

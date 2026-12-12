@@ -1,6 +1,5 @@
 import type { App } from '@/AppKit'
 
-/** Constellation: chart how objects connect, on a graph. A shell for now. */
 export const constellationApp: App.Definition = {
     id:           'constellation',
     label:        'Constellation',
@@ -16,5 +15,20 @@ export const constellationApp: App.Definition = {
         tint: '--color-cyan-600',
         wave: { speed: 0.05, frequency: 1.5, amplitude: 0.24 },
     },
-    opens:        {},
+    opens: {
+        'constellation': rid => ({
+            to:     '/constellation/$rid',
+            params: { rid },
+        }),
+    },
+    creates: {
+        'constellation': {
+            label: 'Constellation',
+            open:  async parentRid => {
+                const { ConstellationSDK } = await import('@/SDKs/ConstellationSDK/sdk')
+
+                ConstellationSDK.dialogs.constellation.openCreate({ parentRid })
+            },
+        },
+    },
 }

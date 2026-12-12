@@ -22,6 +22,12 @@
             "@quarry/lineage-explorer-microservice": [
                 "../../applications/lineage-explorer/microservice/src/index.ts"
             ],
+            "@quarry/object-explorer-microservice": [
+                "../../applications/object-explorer/microservice/src/index.ts"
+            ],
+            "@quarry/constellation-microservice": [
+                "../../applications/constellation/microservice/src/index.ts"
+            ],
             "@quarry/architecture-microservice": [
                 "../../applications/architecture/microservice/src/index.ts"
             ],

@@ -1,3 +1,4 @@
+import { Trash } from './Trash'
 import { Root } from './root'
 import { Content as TreeContent } from './Tree/content'
 import { Header as TreeHeader, SearchInput as TreeSearchInput } from './Tree/header'
@@ -16,6 +17,7 @@ export { LibraryContextMenu } from './context-menus'
  */
 export const LibraryExplorer = {
     Root,
+    Trash,
     Tree: Object.assign(TreeContent, {
         Header:      TreeHeader,
         SearchInput: TreeSearchInput,

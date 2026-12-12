@@ -1,0 +1,61 @@
+import type { Constellation } from '@quarry/shared/domain'
+import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
+import { createWithEqualityFn } from 'zustand/traditional'
+import { immer } from 'zustand/middleware/immer'
+import { shallow } from 'zustand/shallow'
+import { BaseSDK } from '../core/BaseSDK'
+import { ConstellationActions } from './actions'
+import { _createConstellationDialogs_, type _ConstellationSDKDialogs } from './dialogs'
+
+@SDK('Constellation')
+export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
+
+    public readonly useStore: BaseSDK.Store<ConstellationSDK.State> = createWithEqualityFn(
+        immer<ConstellationSDK.State>(() => ({
+            constellations: {},
+        })),
+        shallow,
+    )
+
+
+
+    public readonly actions: ConstellationSDK.Actions = new ConstellationActions(this)
+
+
+
+    public readonly dialogs: ConstellationSDK.Dialogs = _createConstellationDialogs_()
+
+
+
+    public override readonly query = {
+        constellations: {
+            queryKey:  ['constellation', 'constellations'] as const,
+            queryFn:   () => this.actions.list(),
+            staleTime: 0,
+        },
+
+        constellation: (rid: Constellation.Rid) => ({
+            queryKey:  ['constellation', 'constellation', rid] as const,
+            queryFn:   () => this.actions.get(rid),
+            staleTime: 0,
+        }),
+    }
+
+
+
+    public override cleanup(): void {
+        this.setState({ constellations: {} })
+    }
+}
+
+export const ConstellationSDK = SDK.get<ConstellationSDKImpl>('Constellation')
+
+export namespace ConstellationSDK {
+
+    export type State = {
+        constellations: Record<Constellation.Rid, Constellation>
+    }
+
+    export type Actions = ConstellationActions
+    export type Dialogs = _ConstellationSDKDialogs
+}
