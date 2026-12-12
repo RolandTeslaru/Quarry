@@ -1,31 +1,41 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { Principal } from './principal';
 
-/**
- * For a service method that only a signed-in user may call — their page, their
- * session — and whose first parameter is the principal: anything else (a
- * delegate, the system) gets a 403 before the method runs. The method then
- * types its principal as `Principal.User`.
- *
- *   @RequireUserPrincipal('Only users have sessions')
- *   @SecurityGate('read')
- *   async openSession(principal: Principal.User, rid: CodeWorkspace.Rid) { … }
- *
- * Above other gates, so the refusal comes first.
- */
+type UserMethod<Args extends unknown[], Result> = (principal: Principal.User, ...args: Args) => Promise<Result>;
+
+
+
 export function RequireUserPrincipal(reason = 'Only users can do this') {
-    return function <M extends (principal: Principal.User, ...rest: never[]) => Promise<unknown>>(
+    return requirePrincipal(principal => principal.type === 'user', reason);
+}
+
+
+
+export function RequirePersonalSession() {
+    return requirePrincipal(
+        principal => principal.type === 'user' && principal.via === undefined && principal.scope === undefined,
+        'Sign in with your own session to manage personal access tokens',
+    );
+}
+
+
+
+function requirePrincipal(accepts: (principal: Principal) => boolean, reason: string) {
+
+    return function <Args extends unknown[], Result>(
         _target:    object,
         _key:       string | symbol,
-        descriptor: TypedPropertyDescriptor<M>,
+        descriptor: TypedPropertyDescriptor<UserMethod<Args, Result>>,
     ): void {
-        const original = descriptor.value as unknown as (this: unknown, ...args: unknown[]) => Promise<unknown>;
 
-        descriptor.value = async function (this: unknown, principal: Principal, ...rest: unknown[]) {
-            if (principal.type !== 'user')
+        const original = descriptor.value as UserMethod<Args, Result>;
+
+        descriptor.value = async function (this: unknown, principal: Principal.User, ...rest: Args) {
+
+            if (!accepts(principal))
                 throw new ForbiddenException(reason);
 
             return original.call(this, principal, ...rest);
-        } as unknown as M;
+        };
     };
 }
