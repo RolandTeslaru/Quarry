@@ -2,7 +2,11 @@
 
 _Built, 2026-10-23. Principals and `via` are in [gatekeeper.md](gatekeeper.md#3-principals); schema rules in [database.md](database.md); application ids in `@quarry/shared` (`Platform.Application.Id`). Answers the audit-log open question in [gatekeeper.md §10](gatekeeper.md#10-open-questions) and the reveal audit in [keychain.md](keychain.md)._
 
-> **Since phase 1 of the split ([architecture-split.md](architecture-split.md) §7):** opens, reads and refusals are no longer inserted where they happen. `AuditRepository.record` / `recordOpen` add an **`audit.record` message to the outbox** in the same transaction (an open's still joins the open's); `AuditRelayMiddleware` relays it once the request has answered; the server's **`AuditRecordProcessor`** (`platform/kernel/services/Audit`) consumes it and stores it through `AuditService.store` **once** (`event_id` = the message's job id), acking it in the same transaction. (Until 2026-11-28 the system worker consumed it and handed it to the server over `POST /api/internal/audit/records`.) Users only read `audit.access_event` now. `modify` records are still the triggers', in the write's transaction. Where this page says a record is written in a transaction, read: queued in it.
+> `AuditRepository.record` and `recordOpen` queue an `audit.record` message in the transaction that
+> records the access. The [durable queue](durable-queues.md#automatic-relay) relays it after commit,
+> including for calls outside HTTP. `AuditRecordProcessor` stores the record once through
+> `AuditService.store` and acknowledges the message in the same transaction. The job ID becomes
+> `event_id`. Users only read `audit.access_event`. Triggers still write `modify` records directly.
 
 Audit records **who accessed what, how, and when** — one append-only event per meaningful access. It serves two readers:
 

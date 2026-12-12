@@ -10,7 +10,6 @@ import { json, type Table } from '@quarry/platform-kernel/db/table';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 import { isLive } from '@quarry/platform-kernel/db/liveness';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
-import { AuditRelay } from './audit-relay';
 
 /**
  * The `audit` schema: access events, append-only. Reads, opens and refusals arrive through the outbox
@@ -71,20 +70,17 @@ export class AuditRepository extends Repository(AuditDB.database) {
 
     constructor(
         @InjectDurableQueue(Audit.DurableQueue.Record)
-        private readonly _recordQueue: DurableQueueHandle<typeof Audit.Queue.Record.Definition>,
+        private readonly recordQueue: DurableQueueHandle<typeof Audit.Queue.Record.Definition>,
     ) {
         super();
     }
 
-    /**
-     * Queued, not stored: an audit.record message in the user's (or delegate's) transaction, for the
-     * main server to store (`store`) — whichever server the access happened in. The event is a payload,
-     * not a top-level RID, so @Transactional doesn't ask whether the resource is live: a denial of a
-     * trashed one is still recorded.
-     */
+
+
+    // A denied resource may be trashed, so its RID stays in the event payload.
     @Transactional('user', 'delegate')
-    async record(principal: Principal.User | Principal.Delegate, event: NewEvent): Promise<void> {
-        await this._recordQueue.add([{
+    public async record(principal: Principal.User | Principal.Delegate, event: NewEvent): Promise<void> {
+        await this.recordQueue.add([{
             jobId:   randomUUID(),
             message: {
                 at:            new Date(),
@@ -97,21 +93,17 @@ export class AuditRepository extends Repository(AuditDB.database) {
                 detail:        event.detail ?? {},
             },
         }]);
-
-        AuditRelay.markQueued();
     }
 
-    /**
-     * An app opened this resource's page. Called by the owning repository's `open`, inside its
-     * transaction — it joins it, so the page's data and its open's record commit together, or neither.
-     */
+
+
     @Transactional('user')
-    async recordOpen(principal: Principal.User, opened: {
+    public async recordOpen(principal: Principal.User, opened: {
         rid:         Library.Resource.Rid;
         type:        Library.Resource.Type;
         application: Platform.Application.Id;
     }): Promise<void> {
-        await this._recordQueue.add([{
+        await this.recordQueue.add([{
             jobId:   randomUUID(),
             message: {
                 at:            new Date(),
@@ -124,16 +116,12 @@ export class AuditRepository extends Repository(AuditDB.database) {
                 detail:        {},
             },
         }]);
-
-        AuditRelay.markQueued();
     }
 
-    /**
-     * The main server, for the system worker: one audit.record message stored and acked, together. Delivered again:
-     * stored once. The resource's name is read as it's stored, a moment after the access.
-     */
+
+
     @Transactional('service')
-    async store(principal: Principal.Service, jobId: string, record: Audit.Queue.Record.Job): Promise<void> {
+    public async store(principal: Principal.Service, jobId: string, record: Audit.Queue.Record.Job): Promise<void> {
         await this.trx
             .insertInto('audit.access_event')
             .values({
@@ -151,16 +139,17 @@ export class AuditRepository extends Repository(AuditDB.database) {
             .onConflict((conflict) => conflict.column('event_id').doNothing())
             .execute();
 
-        await this._recordQueue.ack([jobId]);
+        await this.recordQueue.ack([jobId]);
     }
 
-    /**
-     * The user's latest open per resource in one app, newest first — only live
-     * resources they can still discover (RLS on library.resource), with their
-     * parent's name when that's visible too.
-     */
+
+
     @Transactional('user')
-    async recents(principal: Principal.User, query: { application: Platform.Application.Id; limit: number }): Promise<Audit.AccessEvent.Recent[]> {
+    public async recents(
+        principal: Principal.User,
+        query:     { application: Platform.Application.Id; limit: number },
+    ): Promise<Audit.AccessEvent.Recent[]> {
+
         const latest = this.trx
             .selectFrom('audit.access_event')
             .distinctOn('resource_rid')
@@ -190,9 +179,10 @@ export class AuditRepository extends Repository(AuditDB.database) {
         }));
     }
 
-    /** Admins' view of the log: filtered, newest first, paged by id. The service checks the caller is an admin. */
+
+
     @Transactional('service')
-    async list(_principal: Principal.Service, filter: {
+    public async list(_principal: Principal.Service, filter: {
         resourceRid?: string;
         userRid?:     Identity.User.Rid | string;
         action?:      Audit.AccessEvent.Action;
@@ -201,14 +191,26 @@ export class AuditRepository extends Repository(AuditDB.database) {
         before?:      number;
         limit:        number;
     }): Promise<Audit.AccessEvent[]> {
+
         let query = this.trx.selectFrom('audit.access_event').selectAll();
 
-        if (filter.resourceRid) query = query.where('resource_rid', '=', filter.resourceRid);
-        if (filter.userRid)     query = query.where('user_rid', '=', filter.userRid);
-        if (filter.action)      query = query.where('action', '=', filter.action);
-        if (filter.from)        query = query.where('at', '>=', filter.from);
-        if (filter.to)          query = query.where('at', '<', filter.to);
-        if (filter.before)      query = query.where('id', '<', filter.before);
+        if (filter.resourceRid)
+            query = query.where('resource_rid', '=', filter.resourceRid);
+
+        if (filter.userRid)
+            query = query.where('user_rid', '=', filter.userRid);
+
+        if (filter.action)
+            query = query.where('action', '=', filter.action);
+
+        if (filter.from)
+            query = query.where('at', '>=', filter.from);
+
+        if (filter.to)
+            query = query.where('at', '<', filter.to);
+
+        if (filter.before)
+            query = query.where('id', '<', filter.before);
 
         const rows = await query.orderBy('id', 'desc').limit(filter.limit).execute();
 

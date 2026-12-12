@@ -25,14 +25,14 @@ Plain queues stay plain: timers and cron (sweeps, sync schedules) and best-effor
 ```
 domain transaction ─────────────────────────────┐
   insert/update the domain's row                │ one commit
-  durableQueues.add(queue, message, jobId) ─────┘──► foundations.outbox: a row, unsent
+  queue.add(messages) ──────────────────────────┘──► durable.outbox: a row, unsent
                                                          │
 relay (fast path after the commit; sweep every minute) ──┤ send to Redis, then set sent_at
                                                          ▼
                                                       Redis ──► consumer (processor)
                                                          │
 consumer's take step (the domain's, one transaction) ───┘ the domain's row moves on
-                                                           + durableQueues.ack(queue, jobId) → the outbox row is deleted
+                                                           + queue.ack(jobIds) → the outbox row is deleted
 ```
 
 ### Vocabulary
@@ -59,10 +59,10 @@ Delivery is at least once; taking is exactly once (rule 4). What happens after t
 
 ## 3. The pieces
 
-### The table — `foundations.outbox`
+### The table — `durable.outbox`
 
 ```sql
-CREATE TABLE foundations.outbox (
+CREATE TABLE durable.outbox (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     queue_name  text NOT NULL,                  -- the durable queue's name: 'identity.send-invitation'
     job_id      text NOT NULL,                  -- BullMQ's job id
@@ -73,14 +73,13 @@ CREATE TABLE foundations.outbox (
     UNIQUE (queue_name, job_id)
 );
 
-CREATE INDEX outbox_unsent ON foundations.outbox (created_at) WHERE sent_at IS NULL;
-CREATE INDEX outbox_sent   ON foundations.outbox (sent_at)    WHERE sent_at IS NOT NULL;
+CREATE INDEX outbox_unsent ON durable.outbox (queue_name, created_at) WHERE sent_at IS NULL;
+CREATE INDEX outbox_sent   ON durable.outbox (queue_name, sent_at)    WHERE sent_at IS NOT NULL;
 
--- Users only append (add runs in their transactions, under RLS); the relay and acks run as the system.
-GRANT INSERT ON foundations.outbox TO quarry_user;
+-- See durable/001_initial.sql for the grants and the functions for publishing and acknowledging.
 ```
 
-### Shared — `Foundations.DurableQueue`
+### Shared — `Durable.Queue`
 
 ```ts
 export namespace DurableQueue {
@@ -97,28 +96,27 @@ export namespace DurableQueue {
 
 Each domain declares its own beside its queue: `<Service>.DurableQueue.<Name>`.
 
-### Server — `platform/kernel/infra/durable-queue/`
+### Server — `platform/kernel/infra/durable/`
 
-| Piece | Nest pattern (as `@nestjs/bullmq`) | Does |
-|---|---|---|
-| `DurableQueueModule.forRoot()` | `BullModule.forRoot()` | global: `DurableQueues`, the relay, the sweep's service |
-| `DurableQueueModule.registerQueue(def)` | `BullModule.registerQueue({ name })` | registers `def` with the relay (and its plain queue); provides it under `getDurableQueueToken(def.name)` |
-| `@InjectDurableQueue(def)` | `@InjectQueue(name)` | a handle on one durable queue: `add`, `ack`, `relay` |
-| `DurableQueues` | — | the same three, for any registered queue |
-| `DurableQueueRelay` | — | sends, marks, logs; a send that fails stays unsent |
+| Piece | Responsibility |
+|---|---|
+| `DurableModule.forRoot()` | Registers the outbox, listeners and relay for the server |
+| `DurableModule.registerQueue(def)` | Registers a queue and provides its handle through `@InjectDurableQueue(def)` |
+| `DurableModule.registerEvent(def)` | Provides the publisher's handle through `@InjectDurableEvent(def)` |
+| `DurableQueueHandle` | Adds messages and acknowledges work |
+| `DurableEventHandle` | Publishes one message per listener |
+| `DurableQueues` | Relays unsent messages and sweeps stale ones |
 
-```ts
-interface DurableQueue.Handle<Job> {
-    /** Inside a @Transactional method: joins that transaction (as @EnsureResource does). Again with the same job id: nothing. */
-    add(message: Job, options: { jobId: string }): Promise<void>
-    /** Inside the take (or cancel) step's transaction: the outbox row goes. */
-    ack(jobId: string): Promise<void>
-    /** After the commit: send this queue's unsent messages now. Best effort — never throws. */
-    relay(): Promise<number>
-}
-```
+### Automatic relay
 
-`add` outside a transaction throws: a message added on its own is a dual write again.
+`add` and `publish` write to the outbox inside the caller's transaction. Each handle registers an
+`afterCommit` callback keyed by queue name or event topic. Joined calls share the same callbacks.
+Adding ten jobs to one queue triggers one relay for that queue. Acknowledging a message never schedules a relay.
+
+After Postgres commits, the transaction owner awaits each callback outside the transaction context.
+The relay reads and marks messages as the system. If the transaction rolls back, the callbacks are discarded.
+If a callback fails, the kernel logs the failure and continues with the remaining callbacks. The committed
+result stands and the sweep can pick up unsent messages.
 
 A row whose `queue_name` isn't registered (a removed queue, a typo) is logged as an error when the relay meets it, and left in the outbox — nothing is dropped.
 
@@ -190,7 +188,7 @@ export namespace Queue {
 
 // libraries/shared/domain/Identity/durable-queue.ts
 export namespace DurableQueue {
-    export const SendInvitation = Foundations.DurableQueue.define({
+    export const SendInvitation = Durable.Queue.define({
         queue:            Queue.SendInvitation.Definition,
         staleSentMinutes: 5,                                    // mail isn't urgent
     })
@@ -201,13 +199,16 @@ export namespace DurableQueue {
 
 ```ts
 // identity.module.ts
-imports: [DurableQueueModule.registerQueue(Identity.DurableQueue.SendInvitation)],
+imports: [DurableModule.registerQueue(Identity.DurableQueue.SendInvitation)],
 
 // invitation.repository.ts
 @Injectable()
 export class InvitationRepository extends Repository(IdentityDB.database) {
 
-    constructor(@InjectDurableQueue(Identity.DurableQueue.SendInvitation) private readonly sendInvitationQueue: DurableQueue.Handle<Identity.Queue.SendInvitation.Job>) {
+    constructor(
+        @InjectDurableQueue(Identity.DurableQueue.SendInvitation)
+        private readonly sendInvitationQueue: DurableQueueHandle<typeof Identity.Queue.SendInvitation.Definition>,
+    ) {
         super();
     }
 
@@ -218,7 +219,10 @@ export class InvitationRepository extends Repository(IdentityDB.database) {
             .values({ rid: Identity.Invitation.createRid(), email, invited_by: principal.userRid })
             .returningAll().executeTakeFirstOrThrow();
 
-        await this.sendInvitationQueue.add({ invitationRid: row.rid }, { jobId: row.rid });
+        await this.sendInvitationQueue.add([{
+            message: { invitationRid: row.rid },
+            jobId:   row.rid,
+        }]);
 
         return IdentityDB.Invitation.toDomain(row);
     }
@@ -232,7 +236,7 @@ export class InvitationRepository extends Repository(IdentityDB.database) {
             .returningAll().executeTakeFirst();
 
         if (row)
-            await this.sendInvitationQueue.ack(rid);
+            await this.sendInvitationQueue.ack([rid]);
 
         return row ? IdentityDB.Invitation.toDomain(row) : null;
     }
@@ -240,15 +244,6 @@ export class InvitationRepository extends Repository(IdentityDB.database) {
     /** An admin withdraws it before it's sent — and its message goes too (rule 5). */
     @Transactional('user')
     public async cancel(principal: Principal.User, rid: Identity.Invitation.Rid): Promise<boolean> { … status → canceled, ack(rid) … }
-}
-
-// invitation.service.ts
-public async invite(principal: Principal.User, email: string): Promise<Identity.Invitation.Schema> {
-    const invitation = await this.repository.invitation.create(principal, email);
-
-    await this.sendInvitationQueue.relay();          // the fast path — best effort; the sweep catches what it misses
-
-    return invitation;
 }
 ```
 
@@ -278,9 +273,8 @@ export class SendInvitationProcessor extends JobProcessor<typeof Identity.Queue.
 }
 ```
 
-### What the invitation queue didn't have to write
-
-No delivery columns, no relay, no "what's undelivered" query, no sweep endpoint, processor or schedule. Its delivery story is one `add` beside its insert, one `ack` beside its take (and its cancel), and `relay()` after the commit.
+The invitation repository calls `add` when it inserts the invitation and `ack` when the mailer takes it
+or the admin cancels it. The platform handles delivery.
 
 ### When things go wrong
 
@@ -309,7 +303,7 @@ The "one running check per workspace" index becomes `UNIQUE (workspace_rid) WHER
 
 ## 6. Build order
 
-1. `foundations.outbox`; `Foundations.DurableQueue`.
+1. `durable.outbox`; `Foundations.DurableQueue`.
 2. The server's `DurableQueueModule`, `@InjectDurableQueue`, `DurableQueues`, the relay, the internal endpoints (sweep, ack). Tests over a throwaway durable queue: add joins the transaction (rolled back → no row); add outside a transaction throws; relay sends then marks; same job id twice → one message; the sweep's two cases; ack deletes; a rolled-back take leaves the row; an unknown queue is logged, not dropped.
 3. The system worker's `durable-queue.sweep` (since 2026-11-28 the server's `durable.sweep.outbox`).
 4. Forge onto it — its tests (graph, relay, events, agent API, e2e) passing, with `queued` gone.
@@ -322,7 +316,7 @@ The "one running check per workspace" index becomes `UNIQUE (workspace_rid) WHER
 | Decision | Choice |
 |---|---|
 | Name | **durable queue** — a queue whose messages survive; the outbox is how |
-| Where delivery state lives | **one platform table**, `foundations.outbox` — not on the domain's rows |
+| Where delivery state lives | **one platform table**, `durable.outbox` — not on the domain's rows |
 | The message | stored whole (`payload`), checked against the queue's job schema on add and on send |
 | Order | add in the transaction; send, then mark |
 | Done | **ack** = delete the row, in the transaction that takes (or cancels) the work |

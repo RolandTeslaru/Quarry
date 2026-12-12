@@ -2,42 +2,41 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import type { Transaction } from 'kysely';
 import { Library } from '@quarry/shared/domain';
+import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import type { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 import { liveResources } from './liveness';
 import { PLATFORM_ROLES, type Database } from './pool';
 import { catchDatabaseErrors } from './errors';
 
-/**
- * The repository pattern (from PretzelCloud): a repository method takes the
- * acting principal first, and @Transactional opens the transaction and hands
- * the method its handle via `this.trx`. Services never see a transaction, so a
- * transaction never outlives one repository method.
- *
- * A decorated method called while one is already running joins its
- * transaction — the same principal only (the transaction's role and
- * `app.user_rid` are set for it); a different one throws. So a repository
- * method composes the repository's others (`open` calls `this.get`), and the
- * outermost call commits.
- */
-
-type Kind = Principal['type'];
-
+type Kind                        = Principal['type'];
 type PrincipalOf<K extends Kind> = Extract<Principal, { type: K }>;
+type CommitCallback              = () => Promise<unknown>;
 
-const transactionStorage = new AsyncLocalStorage<{ trx: unknown; principal: Principal; database: Database<unknown> }>();
+interface TransactionContext {
 
-/** The library row @EnsureResource inserted for the current call. */
-const resourceStorage = new AsyncLocalStorage<LibraryDB.Resource.Row>();
+    readonly trx:         Transaction<unknown>;
+    readonly principal:   Principal;
+    readonly database:    Database<unknown>;
+    readonly afterCommit: Map<string, CommitCallback>;
+}
 
-/** Runs `fn` with `row` as `this.resource` — used by @EnsureResource only. */
+const DATABASE = Symbol.for('quarry.repository.database');
+const log      = System.log.withContext('Database');
+
+const transactionStorage = new AsyncLocalStorage<TransactionContext>();
+const resourceStorage    = new AsyncLocalStorage<LibraryDB.Resource.Row>();
+
+
+
 export function runWithResource<R>(row: LibraryDB.Resource.Row, fn: () => R): R {
     return resourceStorage.run(row, fn);
 }
 
-const DATABASE = Symbol.for('quarry.repository.database');
+
 
 function getDatabase(instance: object): Database<unknown> {
+
     const database = (instance.constructor as unknown as Record<symbol, Database<unknown> | undefined>)[DATABASE];
 
     if (!database)
@@ -46,41 +45,49 @@ function getDatabase(instance: object): Database<unknown> {
     return database;
 }
 
-/**
- * The transaction the current @Transactional call opened, untyped — for
- * decorators that run inside it on another schema's behalf (@EnsureResource).
- */
-export function currentTransaction(): Transaction<unknown> {
-    const store = transactionStorage.getStore();
 
-    if (!store)
-        throw new InternalServerErrorException('No open transaction — put this decorator under @Transactional');
 
-    return store.trx as Transaction<unknown>;
+function getTransactionContext(): TransactionContext {
+
+    const context = transactionStorage.getStore();
+
+    if (!context)
+        throw new InternalServerErrorException('No open transaction — is the method missing @Transactional?');
+
+    return context;
 }
 
-/**
- * Base class factory. The argument binds the subclass to one schema's
- * database module — `this.trx` types against its tables only.
- */
+
+
+export function currentTransaction(): Transaction<unknown> {
+    return getTransactionContext().trx;
+}
+
+
+
+// Joined calls share one callback per key, even when several repositories publish to the same queue.
+export function afterCommit(key: string, callback: CommitCallback): void {
+    getTransactionContext().afterCommit.set(key, callback);
+}
+
+
+
 export function Repository<T>(database: Database<T>) {
 
     abstract class RepositoryBase {
 
         public static readonly [DATABASE] = database;
 
-        /** The transaction @Transactional opened for the current call. */
+
+
         protected get trx(): Transaction<T> {
-            const store = transactionStorage.getStore();
-
-            if (!store)
-                throw new InternalServerErrorException('No open transaction — is the method missing @Transactional?');
-
-            return store.trx as Transaction<T>;
+            return currentTransaction() as Transaction<T>;
         }
 
-        /** The library row @EnsureResource inserted for this call, in this transaction. */
+
+
         protected get resource(): LibraryDB.Resource.Row {
+
             const row = resourceStorage.getStore();
 
             if (!row)
@@ -93,9 +100,12 @@ export function Repository<T>(database: Database<T>) {
     return RepositoryBase;
 }
 
+
+
 const ALL_KINDS: readonly Kind[] = ['user', 'delegate', 'service'];
 
-/** Whether a call may join a transaction: the one it was opened for — the same user (and job), or the system. */
+
+
 function samePrincipal(open: Principal, next: Principal): boolean {
     switch (open.type) {
         case 'user':     return next.type === 'user' && next.userRid === open.userRid;
@@ -123,11 +133,14 @@ export function AllowTrashed(): ParameterDecorator {
     };
 }
 
+
+
 function allowedTrashed(target: object, key: string | symbol): Set<number> {
     return (target as Record<symbol, Map<string | symbol, Set<number>> | undefined>)[ALLOW_TRASHED]?.get(key) ?? new Set();
 }
 
-/** Top-level arguments that are library-resource RIDs (by value), minus @AllowTrashed ones. */
+
+
 function resourceRidsOf(args: unknown[], exempt: Set<number>): Library.Resource.Rid[] {
     const rids: Library.Resource.Rid[] = [];
 
@@ -214,20 +227,42 @@ export function Transactional(...requested: Kind[]): MethodDecoratorFor<Principa
                 if (!samePrincipal(open.principal, principal))
                     throw new InternalServerErrorException(`${operation} can't join a transaction opened as another principal`);
 
-                await checkLive(open.trx as Transaction<unknown>);
+                await checkLive(open.trx);
 
                 return call();
             }
 
+            const callbacks = new Map<string, CommitCallback>();
+
             const run = async (trx: Transaction<unknown>): Promise<unknown> => {
                 await checkLive(trx);
 
-                return transactionStorage.run({ trx, principal, database }, call);
+                return transactionStorage.run({
+                    trx,
+                    principal,
+                    database,
+                    afterCommit: callbacks,
+                }, call);
             };
 
-            return principal.type === 'service'
-                ? database.asService(`${operation} (${principal.reason})`, run)
-                : database.asUser(principal, run);
+            const result = principal.type === 'service'
+                ? await database.asService(`${operation} (${principal.reason})`, run)
+                : await database.asUser(principal, run);
+
+            // An independent commit can still have a caller's transaction on the stack.
+            for (const [key, callback] of callbacks) {
+                try {
+                    await transactionStorage.exit(callback);
+                }
+                catch (error) {
+                    log.error('After-commit callback failed', {
+                        key,
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                }
+            }
+
+            return result;
         };
 
         descriptor.value = catchDatabaseErrors(wrapped, operation) as unknown as M;

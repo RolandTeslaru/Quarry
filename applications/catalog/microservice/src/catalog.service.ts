@@ -2,7 +2,6 @@ import * as path from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { Catalog, Dataset, Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -48,9 +47,6 @@ export class CatalogService {
         private readonly lake:        Lake,
         private readonly library:     LibraryService,
         private readonly repository:  CatalogRepository,
-
-        @InjectDurableEvent(Catalog.DurableEvent.DatasetUpdated)
-        private readonly durableDatasetUpdatedEvent: DurableEventHandle<typeof Catalog.DurableEvent.DatasetUpdated>,
     ) {}
 
 
@@ -61,7 +57,6 @@ export class CatalogService {
     //      so nothing commits.
     //   2. The transactions committed and their new views added at the versions they committed as, in one transaction
     //      (CatalogRepository).
-    //   3. DatasetUpdated relayed: Forge's schedules and Ontology's indexes hear of the new versions.
     public async commitMany(
         principal:          Principal,
         transactions:       Record<Dataset.Rid, Transaction.Rid>,
@@ -78,11 +73,7 @@ export class CatalogService {
             cursor: incrementalCursors[datasetRid],
         }));
 
-        const committed = await this.repository.commitMany(principal, commits, newViews);
-
-        await this.durableDatasetUpdatedEvent.relay();
-
-        return committed;
+        return this.repository.commitMany(principal, commits, newViews);
     }
 
 
@@ -126,8 +117,7 @@ export class CatalogService {
     ): Promise<Catalog.API.Dataset.Upload.Response> {
 
         const filename = requireFormat(file);
-        // "sales 2026.csv" → "sales 2026"
-        const stem = path.parse(filename).name.trim() || filename;
+        const stem     = path.parse(filename).name.trim() || filename;
 
         const dataset = await this.datasets.create(principal, {
             name:        fields.name ?? stem.slice(0, 255),
@@ -195,6 +185,9 @@ export class CatalogService {
         for (const transaction of sweep)
             filesDeleted += await this.lake.deletePrefix(Dataset.getStoragePrefix(transaction.dataset_rid, transaction.rid));
 
-        return { aborted: aborted.length, filesDeleted };
+        return {
+            aborted: aborted.length,
+            filesDeleted,
+        };
     }
 }

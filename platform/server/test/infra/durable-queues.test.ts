@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,13 +31,39 @@ class TestDomainRepository extends Repository(OutboxDB.database) {
         super();
     }
 
+
+
     @Transactional()
-    public async schedule(principal: Principal, jobs: { n: number; jobId: string }[], fail = false): Promise<void> {
-        await this.testQueue.add(jobs.map(({ n, jobId }) => ({ message: { n }, jobId })));
+    public async schedule(principal: Principal, jobs: { n: number; jobId: string }[]): Promise<void> {
+
+        const messages = jobs.map(({ n, jobId }) => ({
+            message: { n },
+            jobId,
+        }));
+
+        await this.testQueue.add(messages);
+    }
+
+
+
+    @Transactional()
+    public async scheduleTogether(principal: Principal, fail = false): Promise<void> {
+
+        await this.schedule(principal, [{
+            n:     1,
+            jobId: 'a',
+        }]);
+
+        await this.schedule(principal, [{
+            n:     2,
+            jobId: 'b',
+        }]);
 
         if (fail)
-            throw new Error('the domain change failed');
+            throw new Error('the outer change failed');
     }
+
+
 
     @Transactional()
     public async take(principal: Principal, jobIds: string[], fail = false): Promise<void> {
@@ -100,16 +125,23 @@ describe('durable queues', () => {
 
     describe('add', () => {
 
-        it('writes the message in the domain\'s transaction — unsent', async () => {
-            await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
+        it('relays joined calls once, after the outer commit', async () => {
+            const relay = vi.spyOn(durableQueues, 'relay');
 
-            expect(await getOutbox()).toEqual([{ job_id: 'a', sent_at: null, sends: 0 }]);
+            await domain.scheduleTogether(user);
+
+            expect(relay).toHaveBeenCalledExactlyOnceWith(TestDurableQueue);
+            expect(await getWaiting()).toEqual(['a', 'b']);
         });
 
-        it('rolls back with it: no change, no message', async () => {
-            await expect(domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }], true)).rejects.toThrow();
+        it('discards the relay when the outer transaction rolls back', async () => {
+            const relay = vi.spyOn(durableQueues, 'relay');
 
+            await expect(domain.scheduleTogether(user, true)).rejects.toThrow();
+
+            expect(relay).not.toHaveBeenCalled();
             expect(await getOutbox()).toEqual([]);
+            expect(await getWaiting()).toEqual([]);
         });
 
         it('works in a user\'s transaction (row-level security: users may append)', async () => {
@@ -139,7 +171,6 @@ describe('durable queues', () => {
         it('sends unsent messages, oldest first, then marks them sent', async () => {
             await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }, { n: 2, jobId: 'b' }]);
 
-            expect(await handle.relay()).toBe(2);
             expect(await getWaiting()).toEqual(['a', 'b']);
             expect((await redis.getJob('a'))?.data).toEqual({ n: 1 });
 
@@ -149,28 +180,30 @@ describe('durable queues', () => {
             expect(outbox.every((row) => row.sent_at !== null)).toBe(true);
         });
 
-        it('leaves sent messages to the sweep', async () => {
+        it('leaves sent messages alone on the next commit', async () => {
             await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
-            await handle.relay();
+            await domain.schedule(SERVICE, [{ n: 2, jobId: 'b' }]);
 
-            expect(await handle.relay()).toBe(0);
+            expect((await getOutbox()).map(row => row.sends)).toEqual([1, 1]);
         });
 
-        it('keeps them unsent when Redis refuses, and never throws', async () => {
-            await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }, { n: 2, jobId: 'b' }]);
-            vi.spyOn(harness.get(QueueManager), 'add').mockRejectedValueOnce(new Error('Connection is closed'));
+        it('preserves the committed result when the relay fails', async () => {
+            vi.spyOn(durableQueues, 'relay').mockRejectedValueOnce(new Error('Outbox unavailable'));
 
-            expect(await handle.relay()).toBe(0);
-            expect((await getOutbox()).map((row) => row.sent_at)).toEqual([null, null]);
-            expect(await handle.relay()).toBe(2);
+            await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
+
+            expect(await getOutbox()).toEqual([{
+                job_id:  'a',
+                sent_at: null,
+                sends:   0,
+            }]);
         });
 
         it('doesn\'t duplicate a message already in Redis (crashed between sending and marking)', async () => {
             await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
-            await handle.relay();
             await sql`update durable.outbox set sent_at = null where job_id = 'a' and queue_name = ${TestQueue.name}`.execute(db());
 
-            await handle.relay();
+            await durableQueues.sweep();
 
             expect(await getWaiting()).toEqual(['a']);
         });
@@ -178,16 +211,20 @@ describe('durable queues', () => {
 
     describe('sweep', () => {
 
-        it('sends what was never sent', async () => {
-            await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
+        it('delivers unsent messages after Redis refused the first send', async () => {
+            vi.spyOn(harness.get(QueueManager), 'add').mockRejectedValueOnce(new Error('Connection is closed'));
 
-            expect((await durableQueues.sweep()).relayed).toBeGreaterThanOrEqual(1);
-            expect(await getWaiting()).toEqual(['a']);
+            await domain.scheduleTogether(SERVICE);
+
+            expect((await getOutbox()).map(row => row.sent_at)).toEqual([null, null]);
+
+            await durableQueues.sweep();
+
+            expect(await getWaiting()).toEqual(['a', 'b']);
         });
 
         it('sends again a message sent over staleSentMinutes ago and not acked — Redis lost it', async () => {
             await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
-            await handle.relay();
             await redis.remove('a');                                                  // a Redis restart
             await backdateSent('a', 3);
 
@@ -199,7 +236,6 @@ describe('durable queues', () => {
 
         it('doesn\'t duplicate a stale message still waiting (every consumer busy)', async () => {
             await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
-            await handle.relay();
             await backdateSent('a', 3);
 
             await durableQueues.sweep();
@@ -209,7 +245,6 @@ describe('durable queues', () => {
 
         it('leaves a message sent moments ago alone', async () => {
             await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
-            await handle.relay();
             await redis.remove('a');
 
             await durableQueues.sweep();
@@ -257,7 +292,6 @@ describe('durable queues', () => {
 
         it('stops the sweep sending it', async () => {
             await domain.schedule(SERVICE, [{ n: 1, jobId: 'a' }]);
-            await handle.relay();
             await redis.remove('a');
             await backdateSent('a', 3);
             await domain.take(SERVICE, ['a']);

@@ -5,7 +5,6 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
-import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { CheckRunRepository, type NewCheckRun, type QueuedCheckRuns } from './check-run/check-run.repository';
@@ -37,15 +36,15 @@ export class CIService {
 
     private readonly log = System.log.withContext('CodeWorkspace.CI');
 
+
+
     constructor(
-        private readonly gatekeeper:    GatekeeperService,
-        private readonly repository:    CheckRunRepository,
-        private readonly gitRepos:      GitRepos,
-        private readonly identity:      IdentityService,
-        private readonly realtime:      RealtimeService,
-        private readonly publisher:     PublisherService,
-        @InjectDurableQueue(CI.DurableQueue.RunCheck)
-        private readonly runCheckQueue: DurableQueueHandle<typeof CI.Queue.RunCheck.Definition>,
+        private readonly gatekeeper: GatekeeperService,
+        private readonly repository: CheckRunRepository,
+        private readonly gitRepos:   GitRepos,
+        private readonly identity:   IdentityService,
+        private readonly realtime:   RealtimeService,
+        private readonly publisher:  PublisherService,
     ) {}
 
 
@@ -107,10 +106,8 @@ export class CIService {
         this.emitUpdated(queued.canceled);
         this.emitUpdated(waiting);
 
-        if (queued.scheduled) {
+        if (queued.scheduled)
             this.emitUpdated([queued.scheduled]);
-            await this.runCheckQueue.relay();
-        }
 
         return queued;
     }
@@ -139,7 +136,10 @@ export class CIService {
         if (runs.length > limit)
             nextBefore = page[page.length - 1].rid;
 
-        return { checkRuns: page, nextBefore };
+        return {
+            checkRuns: page,
+            nextBefore,
+        };
     }
 
 
@@ -162,6 +162,7 @@ export class CIService {
 
 
     public async take(rid: CheckRun.Rid): Promise<CI.Check.Taken> {
+
         const checkRun = await this.repository.take(WORKER, rid);
 
         if (!checkRun)
@@ -172,12 +173,17 @@ export class CIService {
         const config = await readCheckConfig(this.gitRepos, checkRun.workspaceRid, checkRun.commit);
         const token  = await this.identity.mintUserToken(checkRun.pushedBy!, 'check');
 
-        return { checkRun, steps: config.steps, token };
+        return {
+            checkRun,
+            steps: config.steps,
+            token,
+        };
     }
 
 
 
     public async reportStep(rid: CheckRun.Rid, index: number, report: CheckRun.StepReport): Promise<CheckRun> {
+
         const current = await this.repository.get(WORKER, rid);
 
         if (current?.status !== 'running')
@@ -202,6 +208,7 @@ export class CIService {
 
 
     public async finish(rid: CheckRun.Rid, outcome: CheckRun.Outcome): Promise<CheckRun> {
+
         const current = await this.repository.get(WORKER, rid);
 
         if (current?.status !== 'running')
@@ -231,7 +238,10 @@ export class CIService {
             catch (error) {
                 log     = getErrorMessage(error);
                 status  = 'failed';
-                failure = { step: CheckRun.PUBLISH_STEP, message: log };
+                failure = {
+                    step:    CheckRun.PUBLISH_STEP,
+                    message: log,
+                };
             }
 
             steps[last] = {
@@ -256,10 +266,8 @@ export class CIService {
 
         this.emitUpdated([finished.run]);
 
-        if (finished.scheduled) {
+        if (finished.scheduled)
             this.emitUpdated([finished.scheduled]);
-            await this.runCheckQueue.relay();
-        }
 
         return finished.run;
     }
@@ -268,6 +276,7 @@ export class CIService {
 
     @Sweep(CI.Sweep.CheckRuns.Definition)
     public async sweep(): Promise<CI.Sweep.CheckRuns.Result> {
+
         const { failed, scheduled } = await this.repository.failSilent(SWEEP, SILENT_MINUTES, {
             step:    'Worker',
             message: `The worker stopped reporting for ${SILENT_MINUTES} minutes`,
@@ -276,10 +285,10 @@ export class CIService {
         this.emitUpdated(failed);
         this.emitUpdated(scheduled);
 
-        if (scheduled.length > 0)
-            await this.runCheckQueue.relay();
-
-        return { failed: failed.length, scheduled: scheduled.length };
+        return {
+            failed:    failed.length,
+            scheduled: scheduled.length,
+        };
     }
 
 

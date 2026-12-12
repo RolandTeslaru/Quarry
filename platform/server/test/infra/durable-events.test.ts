@@ -1,6 +1,6 @@
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { Durable } from '@quarry/shared/domain';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
@@ -31,25 +31,55 @@ const SERVICE = Principal.SELF('test');
 class TestDomainRepository extends Repository(OutboxDB.database) {
 
     constructor(
-        private readonly testEvent:   DurableEventHandle<typeof TestEvent>,
+        private readonly testEvent:    DurableEventHandle<typeof TestEvent>,
         private readonly unheardEvent: DurableEventHandle<typeof UnheardEvent>,
-        private readonly listenerA:   DurableQueueHandle<typeof ListenerA.queue>,
+        private readonly listenerA:    DurableQueueHandle<typeof ListenerA.queue>,
     ) {
         super();
     }
 
+
+
     @Transactional()
     public async happen(principal: Principal, events: { n: number; eventId: string }[], fail = false): Promise<void> {
-        await this.testEvent.publish(events.map(({ n, eventId }) => ({ payload: { n }, eventId })));
+
+        const messages = events.map(({ n, eventId }) => ({
+            payload: { n },
+            eventId,
+        }));
+
+        await this.testEvent.publish(messages);
 
         if (fail)
             throw new Error('the change failed');
     }
 
+
+
     @Transactional()
     public async happenUnheard(principal: Principal, eventId: string): Promise<void> {
         await this.unheardEvent.publish([{ payload: {}, eventId }]);
     }
+
+
+
+    @Transactional()
+    public async publishBothTopics(principal: Principal): Promise<void> {
+
+        await this.happenUnheard(principal, 'unheard');
+
+        await this.happen(principal, [{
+            n:       1,
+            eventId: 'e1',
+        }]);
+
+        await this.happen(principal, [{
+            n:       2,
+            eventId: 'e2',
+        }]);
+    }
+
+
 
     @Transactional()
     public async takeAsA(principal: Principal, eventIds: string[]): Promise<void> {
@@ -90,6 +120,7 @@ describe('durable events', () => {
     });
 
     beforeEach(async () => {
+        vi.restoreAllMocks();
         await redisA.obliterate({ force: true });
         await redisB.obliterate({ force: true });
         await sql`delete from durable.outbox where queue_name like 'test.%'`.execute(db());
@@ -121,8 +152,11 @@ describe('durable events', () => {
         });
 
         it('rolls back with it: no change, no event', async () => {
+            const relay = vi.spyOn(durableQueues, 'relayEvent');
+
             await expect(domain.happen(SERVICE, [{ n: 1, eventId: 'e1' }], true)).rejects.toThrow();
 
+            expect(relay).not.toHaveBeenCalled();
             expect(await getOutbox()).toEqual([]);
         });
 
@@ -138,6 +172,7 @@ describe('durable events', () => {
             await domain.happen(user, [{ n: 1, eventId: 'e1' }]);
 
             expect(await getOutbox()).toHaveLength(2);
+            expect((await redisA.getJob('e1'))?.data).toEqual({ n: 1 });
         });
 
         it('refuses to run outside a transaction — that would be a dual write again', async () => {
@@ -161,15 +196,26 @@ describe('durable events', () => {
         it('sends each listener its message, after the commit', async () => {
             await domain.happen(SERVICE, [{ n: 1, eventId: 'e1' }, { n: 2, eventId: 'e2' }]);
 
-            expect(await testEvent.relay()).toBe(4);
+            expect((await redisA.getJob('e1'))?.data).toEqual({ n: 1 });
+            expect((await redisB.getJob('e2'))?.data).toEqual({ n: 2 });
+        });
+
+        it('relays each topic once even when the first relay fails', async () => {
+            const relay = vi.spyOn(durableQueues, 'relayEvent');
+
+            relay.mockRejectedValueOnce(new Error('Listener lookup failed'));
+
+            await domain.publishBothTopics(user);
+
+            expect(relay).toHaveBeenCalledTimes(2);
+            expect(relay).toHaveBeenNthCalledWith(1, UnheardEvent);
+            expect(relay).toHaveBeenNthCalledWith(2, TestEvent);
             expect((await redisA.getJob('e1'))?.data).toEqual({ n: 1 });
             expect((await redisB.getJob('e2'))?.data).toEqual({ n: 2 });
         });
 
         it('needs no listener registered in the publisher\'s process', async () => {
             await domain.happen(SERVICE, [{ n: 1, eventId: 'e1' }]);
-
-            await testEvent.relay();
 
             expect(durableQueues.get(ListenerB.name)).toBeUndefined();
             expect((await redisB.getJob('e1'))?.data).toEqual({ n: 1 });

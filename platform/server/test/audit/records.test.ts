@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Audit, Identity, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { MainServerModule } from '@/main-server.module';
 import { db, destroyPool } from '@quarry/platform-kernel/db/pool';
+import { DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
 
@@ -26,6 +27,9 @@ describe('audit records', () => {
         audit = app.get(AuditService);
         repository = app.get(AuditRepository);
 
+        // These tests deliver records by hand so the worker cannot ack them before inspection.
+        vi.spyOn(app.get(DurableQueues), 'relay').mockResolvedValue(0);
+
         const userRid = Identity.User.fromAuthId(randomUUID());
 
         await sql`insert into identity."user" (rid, email, display_name, workspace_role) values (${userRid}, ${`${userRid}@test.quarry`}, 'Test user', 'member')`.execute(db());
@@ -33,6 +37,7 @@ describe('audit records', () => {
     });
 
     afterAll(async () => {
+        vi.restoreAllMocks();
         await app.close();
         await destroyPool();
     });
@@ -83,6 +88,7 @@ describe('audit records', () => {
 
         const [message] = await queued(rid);
 
+        expect(app.get(DurableQueues).relay).toHaveBeenCalledWith(Audit.DurableQueue.Record);
         expect(message.payload).toMatchObject({ userRid: user.userRid, via: null, resourceType: 'project', action: 'read', detail: { op: 'preview' } });
         expect(await stored(rid)).toEqual([]);
     });

@@ -1,7 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Forge, type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { RecipeRepository, type PublishedRecipe } from './recipe.repository';
 
@@ -10,15 +9,12 @@ import Resource = Library.Resource;
 
 export type { PublishedRecipe };
 
-/** Forge's own: producers in other applications publish through ForgeService.publishRecipes; builds read through it. */
 @Injectable()
 export class RecipeService {
 
     constructor(
         private readonly library:    LibraryService,
         private readonly repository: RecipeRepository,
-        @InjectDurableEvent(Forge.DurableEvent.RecipeChanged)
-        private readonly durableRecipeChangedEvent: DurableEventHandle<typeof Forge.DurableEvent.RecipeChanged>,
     ) {}
 
 
@@ -30,22 +26,15 @@ export class RecipeService {
         branch:      Foundations.Branch,
         recipes:     PublishedRecipe[],
     ): Promise<Recipe[]> {
-        const published = await this.repository.publish(principal, producerRid, branch, recipes);
-
-        await this.durableRecipeChangedEvent.relay();
-
-        return published;
+        return this.repository.publish(principal, producerRid, branch, recipes);
     }
 
 
 
-    // A producer gone (purged): what it computed is computed by nothing, and its lineage is removed; its recipes stay,
-    // as history. Lineage is Library's, apart from Forge's transaction: a crash in between is finished by running it
-    // again.
+    // Library removes the lineage before the recipe change reaches listeners.
     public async removePublisher(principal: Principal, producerRid: Resource.Rid): Promise<void> {
-        await this.repository.removePublisher(principal, producerRid);
         await this.library.lineage.removeAll(principal, producerRid);
-        await this.durableRecipeChangedEvent.relay();
+        await this.repository.removePublisher(principal, producerRid);
     }
 
 

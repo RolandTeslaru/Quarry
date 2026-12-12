@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { type Dataset, Forge, Foundations, Gatekeeper, Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
@@ -62,15 +61,6 @@ export class ForgeService {
         private readonly identity:   IdentityService,
         private readonly repository: ForgeRepository,
         private readonly realtime:   RealtimeService,
-
-        @InjectDurableQueue(Forge.DurableQueue.RunJob)
-        private readonly runJobQueue: DurableQueueHandle<typeof Forge.Queue.RunJob.Definition>,
-        @InjectDurableEvent(Forge.DurableEvent.JobSucceeded)
-        private readonly durableJobSucceededEvent: DurableEventHandle<typeof Forge.DurableEvent.JobSucceeded>,
-        @InjectDurableEvent(Forge.DurableEvent.JobFailed)
-        private readonly durableJobFailedEvent: DurableEventHandle<typeof Forge.DurableEvent.JobFailed>,
-        @InjectDurableEvent(Forge.DurableEvent.BuildCanceled)
-        private readonly durableBuildCanceledEvent: DurableEventHandle<typeof Forge.DurableEvent.BuildCanceled>,
     ) {}
 
 
@@ -106,7 +96,16 @@ export class ForgeService {
 
         const created = await this.repository.initializeBuild(
             principal,
-            { rid: buildRid, branch, fallbackBranches, target, plan, forceBuild, failureStrategy, scheduleRid },
+            {
+                rid: buildRid,
+                branch,
+                fallbackBranches,
+                target,
+                plan,
+                forceBuild,
+                failureStrategy,
+                scheduleRid,
+            },
             jobs,
             writers,
         );
@@ -114,8 +113,6 @@ export class ForgeService {
         log.info(`Created ${buildRid}: ${Object.keys(created).length} job(s)`);
 
         this.announce(Object.values(created));
-
-        await this.runJobQueue.relay();
 
         return this.getBuild(principal, buildRid);
     }
@@ -135,7 +132,11 @@ export class ForgeService {
         // Every recipe in its plan: one per job.
         const recipes = await this.recipes.getMany(principal, Foundations.getKeys(build.plan.children));
 
-        return { build, jobs, recipes };
+        return {
+            build,
+            jobs,
+            recipes,
+        };
     }
 
 
@@ -156,8 +157,6 @@ export class ForgeService {
             throw new ConflictException('Build finished meanwhile');
 
         this.announce(canceled);
-
-        await this.durableBuildCanceledEvent.relay();
 
         log.info(`Canceled ${rid}`);
 
@@ -196,7 +195,12 @@ export class ForgeService {
             },
         });
 
-        return { job, recipe, token, lastJob };
+        return {
+            job,
+            recipe,
+            token,
+            lastJob,
+        };
     }
 
 
@@ -238,7 +242,10 @@ export class ForgeService {
                 failed += 1;
         }
 
-        return { retried, failed };
+        return {
+            retried,
+            failed,
+        };
     }
 
 
@@ -354,7 +361,10 @@ export class ForgeService {
         const writers: Record<Resource.Rid, Job.Rid> = {};
 
         for (const recipe of Object.values(recipes)) {
-            const job = { rid: Job.createRid(), recipeRid: recipe.rid };
+            const job = {
+                rid:       Job.createRid(),
+                recipeRid: recipe.rid,
+            };
 
             jobs[job.rid] = job;
 
@@ -362,7 +372,10 @@ export class ForgeService {
                 writers[rid as Resource.Rid] = job.rid;
         }
 
-        return { jobs, writers };
+        return {
+            jobs,
+            writers,
+        };
     }
 
 
@@ -421,14 +434,6 @@ export class ForgeService {
             log.info(`Retrying ${rid} as attempt ${job.attempt}: ${outcome.failure?.message}`);
         else
             log.info(`Finished ${rid}: ${job.status}, ${queued.length} job(s) queued`);
-
-        await this.runJobQueue.relay();
-
-        if (job.status === 'succeeded')
-            await this.durableJobSucceededEvent.relay();
-
-        if (job.status === 'failed')
-            await this.durableJobFailedEvent.relay();
 
         return job;
     }

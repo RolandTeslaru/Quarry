@@ -46,7 +46,7 @@ job     waiting ──▶ queued ──▶ running ──▶ succeeded | failed
 
 The **server orchestrates and runs** — it decides what runs when, and `RunJobProcessor` (Forge's `services/run-job/`, since 2026-12-02) takes each job and runs it in a **Kubes job** ([kubes.md](kubes.md)): one pod on Kubernetes, which does the compute. In between, the **job table** in Postgres and a **queue** in Redis carry "run this job".
 
-**Delivery is a durable queue** ([durable-queues.md](durable-queues.md); moved onto it 2026-10-28). The server decides a job may run by setting it `queued`, and **in the same transaction adds its message** (`run job X, attempt N`) to the platform's outbox, `foundations.outbox` — the dual write between Postgres and Redis can't split: a commit has its message, a rollback has none. After the commit `relay()` sends it to BullMQ (`forge.run-job`, job id `<rid>_<attempt>`) — the fast path, best effort. Every minute the server's **outbox sweep** (`durable.sweep.outbox`) sends again what wasn't sent, or was sent over 2 minutes ago and never acked — Redis runs without persistence, so a restart loses its messages; a message still there has the same job id and is ignored. The message is **acked** (deleted from the outbox) in the transaction that **starts** the job — `claim` moves it `queued → running` once per attempt, so a duplicate message gets a 409 — or that **cancels** it (a canceled or failed build). Postgres stays the source of truth; Redis only delivers.
+**Delivery is a durable queue** ([durable-queues.md](durable-queues.md); moved onto it 2026-10-28). The server decides a job may run by setting it `queued`, and **in the same transaction adds its message** (`run job X, attempt N`) to the platform's outbox, `durable.outbox` — the dual write between Postgres and Redis can't split: a commit has its message, a rollback has none. After the commit the durable queue sends it to BullMQ (`forge.run-job`, job id `<rid>_<attempt>`) — the fast path, best effort. Every minute the server's **outbox sweep** (`durable.sweep.outbox`) sends again what wasn't sent, or was sent over 2 minutes ago and never acked — Redis runs without persistence, so a restart loses its messages; a message still there has the same job id and is ignored. The message is **acked** (deleted from the outbox) in the transaction that **starts** the job — `claim` moves it `queued → running` once per attempt, so a duplicate message gets a 409 — or that **cancels** it (a canceled or failed build). Postgres stays the source of truth; Redis only delivers.
 
 
 ```mermaid
@@ -59,7 +59,7 @@ flowchart TB
         api --> pg
     end
 
-    pg -- "queued jobs' messages<br/>(foundations.outbox)" --> relay["durable queue relay<br/>after each commit · durable.sweep.outbox every 60 s"]
+    pg -- "queued jobs' messages<br/>(durable.outbox)" --> relay["durable queue relay<br/>after each commit · durable.sweep.outbox every 60 s"]
     relay -- "run job X" --> redis[("Redis · BullMQ<br/>forge.run-job")]
     redis --> agent
 
@@ -76,8 +76,8 @@ flowchart TB
 
 | Component | Does | How many |
 |---|---|---|
-| **Server** — `ForgeService`, `JobService` | `ForgeService`: creates builds (collect the plan, validate, open the outputs' transactions, persist), lists and cancels them, and finishes jobs — which advances the build (commit the job's outputs, schedule the children now ready, relay them; on a failure, schedule another attempt while its failure strategy allows, else cancel what it says). `JobService`: a job's claim and heartbeats (`RunJobProcessor`) and what its runtime asks for while it runs (signed URLs, registering files). and the silent-jobs sweep: running jobs with no heartbeat for 2 minutes, finished as failed | the Forge service |
-| **Delivery** — the durable queue `Forge.DurableQueue.RunJob` | A queued job's message is added to `foundations.outbox` with the change that queues it, relayed to BullMQ (job id `<rid>_<attempt>`) after the commit and by the platform's every-minute sweep, and acked when the job starts or its build ends — [durable-queues.md](durable-queues.md) | — |
+| **Server** — `ForgeService`, `JobService` | `ForgeService`: creates builds (collect the plan, validate, open the outputs' transactions, persist), lists and cancels them, and finishes jobs — which advances the build (commit the job's outputs, schedule the children now ready; on a failure, schedule another attempt while its failure strategy allows, else cancel what it says). `JobService`: a job's claim and heartbeats (`RunJobProcessor`) and what its runtime asks for while it runs (signed URLs, registering files). and the silent-jobs sweep: running jobs with no heartbeat for 2 minutes, finished as failed | the Forge service |
+| **Delivery** — the durable queue `Forge.DurableQueue.RunJob` | A queued job's message is added to `durable.outbox` with the change that queues it, relayed to BullMQ (job id `<rid>_<attempt>`) after the commit and by the platform's every-minute sweep, and acked when the job starts or its build ends — [durable-queues.md](durable-queues.md) | — |
 | **Queue** — BullMQ on Redis | Delivers "run job X" to the server's `RunJobProcessor`: one queue, `forge.run-job` | — |
 | **`RunJobProcessor`** | Takes a job when it has a free slot (`FORGE_JOB_SLOTS`), calls `claimJob`, creates a Kubes job from its type's spec with the recipe's compute (and what its `@ForgeJobSpec` adds), hands it to the type's `@ForgeJobRunner`, heartbeats, calls `finishJob`; deletes the pod on cancel. Never moves data | in the server |
 | **The runner** | Its application's: execs into the pod — for `code-workspace`: clones the commit, installs its lock, streams the transform with its handoff, answers its write-URL requests, registers and commits its outputs (Catalog's `DatasetsOutputMiddleware`) | in the server |
@@ -176,7 +176,7 @@ forge.job                            -- (P) = planned
 2. **Validate** (`assertPermissionsOnPlan`). Write on every output (siblings too), every input at its `gatekeeperAction` — one `gatekeeper.assertAll` per action; an input not built in this build must already have data (Catalog's `assertNotEmpty`: a dataset at sequence 0 is a 409).
 3. **Open the outputs' transactions** (`openTransactionsForOutputs`). One planned job per recipe (`PlannedJob`: its RID, recipe and outputs) and a `Catalog.Transaction.Opening` per output — a snapshot, provenance `{ buildRid, jobRid }` — keyed by dataset. Catalog's `openTransactions` opens them all in one Catalog transaction, or none: a dataset already being written is a 409. No other writer gets in until the build finishes.
 4. **Persist** (`ForgeRepository.initializeBuild`). The build (with its plan), one job per node with its output transactions — the roots `queued`, their messages added to the outbox, the rest `waiting` — in one database transaction; it returns the jobs by RID. If this fails, the transactions from 3 are aborted.
-5. **After the commit**, every job is announced and `ForgeService` relays the roots' messages to Redis.
+5. **After the commit**, the durable queue automatically relays the roots' messages to Redis. `ForgeService` announces each job.
 
 ### Running it — built, with retries and the silent-jobs sweep
 
