@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Identity } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { IdentityDB } from './identity.db';
 
 /** Row operations on identity.user. */
 @Injectable()
-export class UserRepository extends Repository(IdentityDB.database) {
+export class UserRepository extends Repository<IdentityDB.Tables> {
 
     @Transactional()
-    async get(principal: Principal, rid: Identity.User.Rid): Promise<IdentityDB.User.Row | null> {
+    public async get(principal: Principal, rid: Identity.User.Rid): Promise<IdentityDB.User.Row | null> {
         const row = await this.trx
             .selectFrom('identity.user')
             .selectAll()
@@ -19,8 +19,10 @@ export class UserRepository extends Repository(IdentityDB.database) {
         return row ?? null;
     }
 
+
+
     @Transactional()
-    async list(principal: Principal): Promise<IdentityDB.User.Row[]> {
+    public async list(principal: Principal): Promise<IdentityDB.User.Row[]> {
         return this.trx
             .selectFrom('identity.user')
             .selectAll()
@@ -28,12 +30,14 @@ export class UserRepository extends Repository(IdentityDB.database) {
             .execute();
     }
 
+
+
     /**
      * Creates the member as admin only if the workspace has none yet — the
      * bootstrap path for the very first login. Returns null if an admin exists.
      */
     @Transactional('service')
-    async insertFirstAdmin(principal: Principal.Service, values: {
+    public async insertFirstAdmin(principal: Principal.Service, values: {
         rid:         Identity.User.Rid;
         email:       string;
         displayName: string;
@@ -63,8 +67,10 @@ export class UserRepository extends Repository(IdentityDB.database) {
             .executeTakeFirstOrThrow();
     }
 
+
+
     @Transactional()
-    async insert(principal: Principal, values: {
+    public async insert(principal: Principal, values: {
         rid:           Identity.User.Rid;
         email:         string;
         displayName:   string;

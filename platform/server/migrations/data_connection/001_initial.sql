@@ -78,7 +78,3 @@ CREATE POLICY discover ON data_connection.sync FOR SELECT TO quarry_user USING (
 CREATE POLICY create_  ON data_connection.sync FOR INSERT TO quarry_user
     WITH CHECK (gatekeeper.can(source_rid, 'write') AND gatekeeper.can(output_dataset_rid, 'write'));
 CREATE POLICY delete_  ON data_connection.sync FOR DELETE TO quarry_user USING (gatekeeper.can(source_rid, 'write'));
-
-
--- ── the service's roles: data_connection_service, data_connection_user (foundations.create_service_roles) ──
-SELECT foundations.create_service_roles('data_connection', ARRAY['source']);

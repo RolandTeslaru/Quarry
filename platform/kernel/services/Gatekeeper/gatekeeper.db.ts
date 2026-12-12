@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Gatekeeper, Identity, Library } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import type { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
@@ -31,9 +30,7 @@ export namespace GatekeeperDB {
         });
     }
 
-    export interface Tables {
+    export interface Tables extends LibraryDB.ReadTables, IdentityDB.ReadTables {
         'gatekeeper.role_grant': Table<typeof RoleGrant.Row, 'id' | 'granted_at'>;
     }
-
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>();
 }

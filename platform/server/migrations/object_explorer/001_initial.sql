@@ -16,5 +16,3 @@ CREATE POLICY read ON object_explorer.exploration FOR SELECT TO quarry_user
 
 CREATE POLICY create_ ON object_explorer.exploration FOR INSERT TO quarry_user
     WITH CHECK (gatekeeper.can(rid, 'write'));
-
-SELECT foundations.create_service_roles('object_explorer', ARRAY['object-exploration']);

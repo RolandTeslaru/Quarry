@@ -135,6 +135,3 @@ VALUES (
     'ri.identity.main.user.00000000-0000-7000-8000-000000000001',
     'owner'
 );
-
--- ── the service's roles: ontology_service, ontology_user (foundations.create_service_roles) ──
-SELECT foundations.create_service_roles('ontology', ARRAY['object-type', 'link-type', 'action-type']);

@@ -2,8 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { sql } from 'kysely';
 import { Catalog, Dataset, Foundations, Storage } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
-import { liveResources } from '@quarry/platform-kernel/db/liveness';
+import { Repository, Transactional, liveResources } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { CatalogDB } from '../../catalog.db';
@@ -29,7 +28,7 @@ export interface CommittingTransaction {
 
 // The dataset write protocol (open → register → commit / abort) and version resolution.
 @Injectable()
-export class TransactionRepository extends Repository(CatalogDB.database) {
+export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
     constructor(
         @InjectDurableEvent(DurableEvent.DatasetUpdated)

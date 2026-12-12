@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Constellation, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -11,7 +10,7 @@ import { ConstellationDB } from './constellation.db';
 import API = Constellation.API;
 
 @Injectable()
-export class ConstellationRepository extends Repository(ConstellationDB.database) {
+export class ConstellationRepository extends Repository<ConstellationDB.Tables> {
 
     constructor(
         public readonly resources: ResourceRepository, // @EnsureResource's

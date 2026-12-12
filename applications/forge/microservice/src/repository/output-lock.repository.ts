@@ -1,8 +1,8 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
-import { ForgeDB } from '../forge.db';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import type { ForgeDB } from '../forge.db';
 
 import Build    = Forge.Build;
 import Job      = Forge.Job;
@@ -14,7 +14,7 @@ import Resource = Library.Resource;
  * writes, never on their own.
  */
 @Injectable()
-export class OutputLockRepository extends Repository(ForgeDB.database) {
+export class OutputLockRepository extends Repository<ForgeDB.Tables> {
 
     // Each resource locked for the job that writes it. 409 naming those another build holds, and none is taken.
     @Transactional()

@@ -164,8 +164,8 @@ platform/server/
     │   └── gotrue.ts             GoTrue admin client (invites)
     │
     ├── db/                       database plumbing — no tables here
-    │   ├── pool.ts               the one Kysely instance + pg pool; defineDatabase<Tables>() → asUser / asService
-    │   ├── repository.ts         Repository(DB) base + @Transactional (PretzelCloud pattern)
+    │   ├── pool.ts               Kysely pool and mainDatabase.asUser / asService
+    │   ├── transactional/        Repository<Tables>, @Transactional, liveness and afterCommit
     │   ├── table.ts              Table<RowSchema, Generated> helper; ReadOnly<Table>
     │   ├── errors.ts             catchDatabaseErrors → HTTP exceptions
     │   ├── migrator.ts           one Kysely Migrator per schema
@@ -518,7 +518,7 @@ async create(principal: Principal, values: { rid, name, description, parentRid }
 }
 ```
 
-Both commit or neither (verified: a body that throws after both inserts leaves no library row). The SQL stays Library's: the decorator calls `ResourceRepository.insert` (the class injects it as `resources`; LibraryModule exports it), which joins the create's transaction; `@EnsureResource` must sit under `@Transactional` (wrong order fails with a clear error), the method's second parameter must carry `rid, name, description, parentRid` (compile-time), and the parent must be live (404 otherwise). Projects and folders go to the same `ResourceRepository.insert`, from LibraryService. Liveness (`liveResources`, `isLive`) is infrastructure in `db/liveness.ts` — @Transactional checks it before every method, so it can't be a repository call.
+Both commit or neither (verified: a body that throws after both inserts leaves no library row). The SQL stays Library's: the decorator calls `ResourceRepository.insert` (the class injects it as `resources`; LibraryModule exports it), which joins the create's transaction; `@EnsureResource` must sit under `@Transactional` (wrong order fails with a clear error), the method's second parameter must carry `rid, name, description, parentRid` (compile-time), and the parent must be live (404 otherwise). Projects and folders go to the same `ResourceRepository.insert`, from LibraryService. Liveness (`liveResources`, `isLive`) is infrastructure in `db/transactional/liveness.ts` — @Transactional checks it before every method, so it can't be a repository call.
 
 ---
 

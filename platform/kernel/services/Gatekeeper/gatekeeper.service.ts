@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Gatekeeper, type Identity, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { assertLive } from '@quarry/platform-kernel/db/liveness';
+import { assertLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
 import { GatekeeperDB } from './gatekeeper.db';
 import { GrantRepository } from './grant.repository';

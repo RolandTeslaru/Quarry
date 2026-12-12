@@ -4,11 +4,9 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { Audit, Identity, type Library, Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json, type Table } from '@quarry/platform-kernel/db/table';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 
 /**
@@ -48,11 +46,9 @@ export namespace AuditDB {
         });
     }
 
-    export interface Tables {
+    export interface Tables extends LibraryDB.ReadTables {
         'audit.access_event': Table<typeof AccessEvent.Row, 'id' | 'at' | 'via' | 'resource_name' | 'application_id' | 'detail' | 'event_id'>;
     }
-
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables>();
 }
 
 /** One event to record: the resource, by RID and its type segment; the actor comes from the principal. */
@@ -66,7 +62,7 @@ export interface NewEvent {
 const typeOf = (rid: string) => rid.split('.')[3];
 
 @Injectable()
-export class AuditRepository extends Repository(AuditDB.database) {
+export class AuditRepository extends Repository<AuditDB.Tables> {
 
     constructor(
         @InjectDurableQueue(Audit.DurableQueue.Record)

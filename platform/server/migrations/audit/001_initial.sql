@@ -35,18 +35,12 @@ CREATE INDEX access_event_recent   ON audit.access_event (user_rid, application_
 
 -- ── row-level security ──────────────────────────────────────────────────
 --
--- Users record only as themselves, read only their own opens (recents), and never
--- change or delete an event. Admin reads and the triggers run as the owner.
+-- Users read only their own opens (recents). The service stores events and handles admin reads.
 
 ALTER TABLE audit.access_event ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY read_own_opens ON audit.access_event FOR SELECT TO quarry_user
     USING (user_rid = current_setting('app.user_rid', true) AND action = 'open');
-
--- Users only read (Recents). Records arrive as audit.record messages through the outbox, stored by
--- the main server as the system (AuditRepository.store); `modify` records by the triggers below.
-GRANT USAGE ON SCHEMA audit TO main_user;
-GRANT SELECT ON audit.access_event TO main_user;
 
 -- ── writes: triggers ────────────────────────────────────────────────────
 --

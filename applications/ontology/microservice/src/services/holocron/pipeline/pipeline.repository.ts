@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { type Dataset, Holocron, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { HolocronDB } from '../holocron.db';
 
 import Pipeline = Holocron.Pipeline;
@@ -17,7 +17,7 @@ type BuildRid = NonNullable<Pipeline['buildRid']>;
 // holocron.pipeline: each object type's pipeline, kept by Holocron's account. Row-level security lets a user read
 // those of the object types they may read; only Holocron writes them (holocron.i_am_holocron).
 @Injectable()
-export class PipelineRepository extends Repository(HolocronDB.database) {
+export class PipelineRepository extends Repository<HolocronDB.Tables> {
 
     // Null if the object type has none yet.
     @Transactional()

@@ -90,7 +90,7 @@ Services import other services' public services, never their repositories or
 ### Repository (from the user's PretzelCloud project)
 ```ts
 @Injectable()
-export class DatasetRepository extends Repository(CatalogDB.database) {
+export class DatasetRepository extends Repository<CatalogDB.Tables> {
     @Transactional()               // any principal; @Transactional('service') = system-only
     @EnsureResource('dataset')     // writes library.resource first, same transaction
     async create(principal: Principal, values: { rid, name, description, parentRid }) {
@@ -112,7 +112,7 @@ export class DatasetRepository extends Repository(CatalogDB.database) {
 - **Repository-level, default-on.** `@Transactional` checks, inside the
   transaction, that every top-level argument matching `Library.Resource.Rid`
   (detected **by value** with the regex — no TypeScript metadata) is live;
-  otherwise 404. One query (`db/liveness.liveResources`).
+  otherwise 404. One query (`db/transactional.liveResources`).
 - **`@AllowTrashed()` parameter decorator** exempts one parameter, so the user
   can decide incrementally which RIDs may be trashed:
   `restore(principal, @AllowTrashed() rid, parentRid)` still requires a live
@@ -162,11 +162,11 @@ export class DatasetRepository extends Repository(CatalogDB.database) {
     └── src/
         ├── api.ts, main-server.module.ts, load-env.ts (ENV_FILE override, then root .env)
         ├── auth/       principal.ts · auth.guard.ts · current-principal.ts (@Public)
-        ├── db/         repository.ts (Repository, @Transactional, @AllowTrashed) · pool.ts · migrator.ts · errors.ts · table.ts
+        ├── db/         transactional/ (Repository, @Transactional, @AllowTrashed) · pool.ts · migrator.ts · errors.ts · table.ts
         ├── infra/      redis.ts · queue.ts (producer only) · file-storage.ts
         └── services/
             ├── Identity/        users, groups, /me
-            ├── Library/         resource.repository (insert: every library row) · ensure-resource · library.service — liveness in db/liveness.ts
+            ├── Library/         resource.repository (insert: every library row) · ensure-resource · library.service — liveness in db/transactional/liveness.ts
             ├── Gatekeeper/      gatekeeper.service · grant.repository (effective_ranks SQL fn) · security-gate · request-memo
             ├── Catalog/         dataset.repository · transaction/ · outbox/ · internal.controller (outbox, lake-gc)
             └── DataConnection/  controller · internal.controller · service · module · repository (.source · .sync · .run)

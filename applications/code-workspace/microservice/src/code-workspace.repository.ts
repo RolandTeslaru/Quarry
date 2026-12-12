@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { CodeWorkspace, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -13,11 +12,11 @@ import Template = CodeWorkspace.Template;
 
 /** code_workspace.workspace (and its library row). Check runs are CI's (CheckRunRepository). */
 @Injectable()
-export class CodeWorkspaceRepository extends Repository(CodeWorkspaceDB.database) {
+export class CodeWorkspaceRepository extends Repository<CodeWorkspaceDB.Tables> {
 
     constructor(
-        readonly resources:     ResourceRepository,          // @EnsureResource's
-        private readonly audit: AuditRepository,
+        public readonly resources: ResourceRepository,  // @EnsureResource's
+        private readonly audit:    AuditRepository,
     ) {
         super();
     }

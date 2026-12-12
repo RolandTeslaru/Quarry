@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Foundations, Identity, Library } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { ReadOnly, Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 
@@ -102,15 +101,15 @@ export namespace LibraryDB {
         };
     }
 
-    export interface Tables {
+    interface OwnTables {
         'library.resource_type':     ReadOnly<Table<typeof ResourceType.Row>>;
         'library.resource':          Table<typeof Resource.Row, 'flags' | 'created_at' | 'updated_at' | 'trashed_by' | 'trashed_at' | 'purge_started_at' | 'purged_at'>;
         'library.resource_ancestor': ReadOnly<Table<typeof ResourceAncestor.Row>>;
         'library.lineage_edge':      Table<typeof LineageEdge.Row>;
     }
 
-    /** What other services may include: select only. Writes go through ResourceRepository (exported by LibraryModule) and `library.lineage`. */
-    export type ReadTables = { [K in keyof Tables]: ReadOnly<Tables[K]> };
+    export type Tables = OwnTables & IdentityDB.ReadTables;
 
-    export const database = defineDatabase<Tables & IdentityDB.ReadTables>();
+    // Library readers declare their own Identity dependency.
+    export type ReadTables = { [K in keyof OwnTables]: ReadOnly<OwnTables[K]> };
 }

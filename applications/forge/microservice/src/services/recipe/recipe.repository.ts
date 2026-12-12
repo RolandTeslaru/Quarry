@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Dataset, Durable, Forge, Foundations, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -22,7 +22,7 @@ export interface PublishedRecipe {
 
 /** forge.recipe, its inputs and outputs, and forge.current_recipe: one aggregate. */
 @Injectable()
-export class RecipeRepository extends Repository(ForgeDB.database) {
+export class RecipeRepository extends Repository<ForgeDB.Tables> {
 
     constructor(
         private readonly library: LibraryService,

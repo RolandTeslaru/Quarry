@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import type { Architecture } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { SCHEMAS } from '@quarry/platform-kernel/db/migrator';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { ArchitectureDB } from './architecture.db';
 
 import Catalog = ArchitectureDB.Catalog;
@@ -14,10 +14,10 @@ const RID_CHECK = String.raw`(\w+)\)?(?:::text)? ~~ '(ri\.[a-z0-9.-]+\.)%'`;
 
 /** The application database's tables, columns and references, from Postgres's catalog. Migration history left out. */
 @Injectable()
-export class SchemaMapRepository extends Repository(ArchitectureDB.database) {
+export class SchemaMapRepository extends Repository<ArchitectureDB.Tables> {
 
     @Transactional()
-    async get(principal: Principal): Promise<Architecture.SchemaMap> {
+    public async get(principal: Principal): Promise<Architecture.SchemaMap> {
         const schemas = [...SCHEMAS];
 
         const tables = await sql<Catalog.TableRow>`

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Foundations, LineageExplorer } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
@@ -33,9 +32,7 @@ export namespace LineageExplorerDB {
         });
     }
 
-    export interface Tables {
+    export interface Tables extends LibraryDB.ReadTables, IdentityDB.ReadTables {
         'lineage_explorer.exploration': Table<typeof Exploration.Row, 'type' | 'nodes' | 'legend' | 'edge_type'>;
     }
-
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'lineage_explorer_user', service: 'lineage_explorer_service' });
 }

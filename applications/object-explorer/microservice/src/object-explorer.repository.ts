@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ObjectExplorer, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -12,7 +11,7 @@ import API         = ObjectExplorer.API.Exploration;
 import Exploration = ObjectExplorer.Exploration;
 
 @Injectable()
-export class ObjectExplorerRepository extends Repository(ObjectExplorerDB.database) {
+export class ObjectExplorerRepository extends Repository<ObjectExplorerDB.Tables> {
 
     constructor(
         public readonly resources: ResourceRepository, // @EnsureResource's

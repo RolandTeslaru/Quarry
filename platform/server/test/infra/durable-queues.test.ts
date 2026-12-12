@@ -6,9 +6,9 @@ import { Durable, Foundations } from '@quarry/shared/domain';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db } from '@quarry/platform-kernel/db/pool';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { DurableQueueHandle, DurableQueues } from '@quarry/platform-kernel/infra/durable';
-import { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
+import type { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { QueueManager } from '@quarry/platform-kernel/infra/queue';
 import { MainServerHarness } from '../support/main-server-fixtures';
@@ -25,7 +25,7 @@ const TestDurableQueue = Durable.Queue.define({ queue: TestQueue, staleSentMinut
 const SERVICE = Principal.SELF('test');
 
 /** A domain's repository, reduced to the part that matters: adding and acking inside its own transactions. */
-class TestDomainRepository extends Repository(OutboxDB.database) {
+class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
     constructor(private readonly testQueue: DurableQueueHandle<typeof TestQueue>) {
         super();

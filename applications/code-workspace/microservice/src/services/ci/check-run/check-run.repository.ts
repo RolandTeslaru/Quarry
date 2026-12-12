@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { CodeWorkspace, type Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { CodeWorkspaceDB } from '../../../code-workspace.db';
@@ -35,7 +35,7 @@ export interface QueuedCheckRuns {
  * in the same transaction, adding its message; a worker's start acks it.
  */
 @Injectable()
-export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
+export class CheckRunRepository extends Repository<CodeWorkspaceDB.Tables> {
 
     constructor(
         @InjectDurableQueue(CI.DurableQueue.RunCheck)
@@ -43,6 +43,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
     ) {
         super();
     }
+
+
 
     /**
      * A run per pushed head — `waiting`, or `failed` at Parse — the branches' unfinished runs canceled
@@ -90,6 +92,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
         };
     }
 
+
+
     /**
      * A page of the workspace's check runs, newest first: up to `limit`, older than `before`
      * (a run's RID — keyset paging, so runs arriving meanwhile don't shift the pages). Read on the workspace (RLS).
@@ -116,6 +120,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
         return rows.map(CodeWorkspaceDB.CheckRun.toDomain);
     }
 
+
+
     /** One of the workspace's check runs. Null if there's no such run there, or it isn't the principal's to see (RLS). */
     @Transactional()
     public async getInWorkspace(principal: Principal, workspaceRid: CodeWorkspace.Rid, rid: CheckRun.Rid): Promise<CheckRun | null> {
@@ -128,6 +134,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
 
         return row ? CodeWorkspaceDB.CheckRun.toDomain(row) : null;
     }
+
+
 
     // ── running them (the worker, the sweep — as the service) ──
 
@@ -142,6 +150,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
 
         return row ? CodeWorkspaceDB.CheckRun.toDomain(row) : null;
     }
+
+
 
     /**
      * The workspace's oldest waiting run → `scheduled`, its message added, if it has none scheduled or
@@ -182,6 +192,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
         return run;
     }
 
+
+
     /** A worker takes it: `scheduled → running` — once — and its message acked. Null if it isn't scheduled (taken, or canceled). */
     @Transactional('service')
     public async take(principal: Principal.Service, rid: CheckRun.Rid): Promise<CheckRun | null> {
@@ -204,6 +216,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
         return run;
     }
 
+
+
     /** One step's state, at its position in `steps`. Null if the run isn't running (any more). */
     @Transactional('service')
     public async reportStep(principal: Principal.Service, rid: CheckRun.Rid, position: number, step: CheckRun.Step): Promise<CheckRun | null> {
@@ -220,6 +234,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
 
         return row ? CodeWorkspaceDB.CheckRun.toDomain(row) : null;
     }
+
+
 
     /** `running → succeeded | failed`, with its final steps — and whether its recipes were published — and the workspace's next run scheduled. Null if the run isn't running (any more). */
     @Transactional('service')
@@ -249,6 +265,8 @@ export class CheckRunRepository extends Repository(CodeWorkspaceDB.database) {
 
         return { run, scheduled: await this.scheduleNext(principal, run.workspaceRid) };
     }
+
+
 
     /** Running, then silent for `minutes`: the worker died. Failed, and each workspace's next run scheduled. */
     @Transactional('service')

@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { sql, type CreateTableBuilder, type Kysely, type RawBuilder } from 'kysely';
 import type { Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { TabularIndexDatabase } from './tabular-index.database';
 import { TabularDB } from './tabular-index.db';
@@ -53,8 +53,9 @@ export interface FamilyEdits {
 //                      and writes: when a link type changes.
 //   dropOthers         every generation of the family but one, after a commit: the old live one, and leftovers.
 @Injectable()
-export class TabularIndexRepository extends Repository(TabularIndexDatabase.database) {
+export class TabularIndexRepository extends Repository<TabularDB.Tables> {
 
+    public override readonly database = TabularIndexDatabase.database; // @Transactional's
 
 
 
@@ -87,7 +88,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     // A login that may only INSERT into the generation's table, until it expires.
     @Transactional('service')
     public async createLoaderRole(principal: Principal.Service, family: TableFamily, generation: number): Promise<JobConnection> {
@@ -109,7 +109,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     // Committed before its sessions are ended (dropGeneration): a loader that reconnects in between is refused.
     @Transactional('service')
     public async refuseLoader(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
@@ -123,7 +122,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     // Whatever of it exists. A load still running is cut off: its session ends, its transaction rolls back, and the
     // table's lock is free to drop it.
     @Transactional('service')
@@ -133,7 +131,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
         await this.dropTableAndLogin(tableName);
     }
-
 
 
 
@@ -162,7 +159,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     // One action's edits on each of its types' live generations, in one transaction: a read sees the whole action or
     // none of it. In order: a create replaces the object, a modify sets the properties it names, a delete removes it.
     @Transactional('service')
@@ -174,7 +170,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
             await this.applyEditsTo(tableName, primaryKeyColumn, edits);
         }
     }
-
 
 
 
@@ -216,7 +211,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     // Every generation table of the family but `keep`, and their logins: the one a commit retired, and any a crash
     // left behind.
     @Transactional('service')
@@ -233,7 +227,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
         for (const { name } of rows)
             await this.dropTableAndLogin(name);
     }
-
 
 
 
@@ -261,7 +254,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     private async insertObject(table: RawBuilder<unknown>, properties: Ontology.Edit['properties']): Promise<void> {
 
         const columns = Object.keys(properties).map(column => sql.id(column));
@@ -269,7 +261,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
         await sql`insert into ${table} (${sql.join(columns)}) values (${sql.join(values)})`.execute(this.trx);
     }
-
 
 
 
@@ -283,7 +274,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
         await sql`update ${table} set ${sql.join(assignments)} where ${key} = ${edit.primaryKey}`.execute(this.trx);
     }
-
 
 
 
@@ -307,7 +297,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     // Postgres indexes on the link keys, built after the load: cheaper than keeping them up while the rows pour in.
     private async createPgLookupIndexes(tableName: string, columns: Ontology.Property.ApiName[]): Promise<void> {
 
@@ -322,9 +311,8 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     // The table's lookup indexes by name, and whether each is valid: one whose concurrent build failed isn't.
-    private async getLookupIndexes(db: Kysely<TabularDB.Tables>, tableName: string): Promise<Record<string, boolean>> {
+    private async getLookupIndexes(db: Kysely<unknown>, tableName: string): Promise<Record<string, boolean>> {
 
         const { rows } = await sql<{ name: string; valid: boolean }>`
             select c.relname as name, i.indisvalid as valid
@@ -362,7 +350,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
 
 
 
-
     // Its one grant goes first: a role can't be dropped while it holds a grant on a table that still stands.
     private async dropLoaderRole(tableName: string): Promise<void> {
 
@@ -371,7 +358,6 @@ export class TabularIndexRepository extends Repository(TabularIndexDatabase.data
         await sql`revoke insert on ${sql.id(OBJECTS, tableName)} from ${sql.id(role)}`.execute(this.trx);
         await sql`drop role ${sql.id(role)}`.execute(this.trx);
     }
-
 
 
 

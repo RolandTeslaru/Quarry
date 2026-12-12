@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Dataset, Forge, Foundations, Holocron, Identity, Ontology } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 
 
@@ -144,6 +143,4 @@ export namespace HolocronDB {
         'holocron.pipeline':     Table<typeof Pipeline.Row, 'live_version' | 'build_rid' | 'indexed_at' | 'error'>;
         'holocron.generation':   Table<typeof Generation.Row, 'lease' | 'source_dataset_rid' | 'source_sequence' | 'opened_at' | 'committed_at' | 'ended_at'>;
     }
-
-    export const database = defineDatabase<Tables>({ user: 'holocron_user', service: 'holocron_service' });
 }

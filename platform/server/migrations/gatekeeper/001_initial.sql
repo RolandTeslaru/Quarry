@@ -106,7 +106,7 @@ CREATE TRIGGER epoch_on_user
 -- app.scope when the user's token has a scope (Gatekeeper.Scope: { <rid>: <action> } as JSON);
 -- every policy asks `gatekeeper.can(<resource>, '<action>')` for that user. On-the-fly:
 -- the rank is computed per row (no materialised access table yet). Service work runs as
--- the owner, which RLS doesn't restrict.
+-- quarry_service under separate policies.
 
 -- The most the current token's scope allows on a resource: 4 (no cap) without a scope, 0 outside it.
 -- Mirrors Gatekeeper.Scope.getRankCap.
@@ -206,7 +206,3 @@ CREATE POLICY grant_ ON gatekeeper.role_grant FOR INSERT TO quarry_user WITH CHE
 CREATE POLICY regrant ON gatekeeper.role_grant FOR UPDATE TO quarry_user
     USING (gatekeeper.can(resource_rid, 'manage')) WITH CHECK (gatekeeper.can(resource_rid, 'manage'));
 CREATE POLICY revoke ON gatekeeper.role_grant FOR DELETE TO quarry_user USING (gatekeeper.can(resource_rid, 'manage'));
-
-GRANT USAGE ON SCHEMA gatekeeper TO main_user;
-GRANT SELECT ON gatekeeper.role TO main_user;
-GRANT SELECT, INSERT, UPDATE, DELETE ON gatekeeper.role_grant TO main_user;

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Forge } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { ForgeDB } from '../../forge.db';
 
@@ -14,7 +14,7 @@ export type PlannedJob = Pick<Job, 'rid' | 'recipeRid'>;
 
 /** forge.job. Writes that also touch the build, or a job's message (the durable queue's outbox), are ForgeRepository's. */
 @Injectable()
-export class JobRepository extends Repository(ForgeDB.database) {
+export class JobRepository extends Repository<ForgeDB.Tables> {
 
     // Roots `queued` (may run at once), the rest `waiting` for their parents.
     @Transactional()

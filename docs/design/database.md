@@ -635,10 +635,9 @@ Syncs are **not** library resources: they live under their source and have no in
 
 | Role | Used by | Access |
 |---|---|---|
-| The connecting role (`DATABASE_URL`) | The server's one login: migrations; the platform's **service** transactions (system work) | Owns every schema; as owner it isn't subject to RLS |
-| `quarry_user` (NOLOGIN, created by `foundations/001`) | **The group every policy names** (`TO quarry_user`) — no privileges of its own | none; its members get the policies |
-| `main_user` (NOLOGIN, `foundations/001`), member of `quarry_user` | The platform's **user and delegate** transactions (Identity, Library, Gatekeeper, Keychain, Audit): `asUser` runs `SET LOCAL ROLE main_user` after `set_config('app.user_rid', …)` | `SELECT`/`INSERT`/`UPDATE` per table as needed, filtered by RLS; `INSERT` only on `foundations.outbox`; `SELECT` only on `audit.access_event` |
-| `<schema>_service`, `<schema>_user` (NOLOGIN; `_user` a member of `quarry_user`) per application — `foundations.create_service_roles`, called by each application's `001` (`catalog_service`, `catalog_user`, …) | An application's system work, and its users' transactions: its database module switches to them (`defineDatabase({ user, service })`, `SET LOCAL ROLE`) ([architecture-split.md](architecture-split.md) §5, §12) | its own schema (`catalog.*` for Catalog); reads of `identity`, `library`, `gatekeeper.role`; `library.resource` writes of its own types (Catalog: `dataset`) and new folders only, by restrictive policies; lineage edges; `INSERT` on the outbox |
+| The connecting role (`DATABASE_URL`) | The server's pool and migrator | Owns the schemas and switches to a runtime role for each repository transaction |
+| `quarry_user` (`NOLOGIN`) | Users and delegates across all applications | Each schema grants access to its tables. Row policies apply the user's grants and token scope. Users can append to the outbox and read their own recent opens |
+| `quarry_service` (`NOLOGIN`) | System work across all applications | Explicit grants and service policies on runtime tables, including the relay and audit writer. No migration tables or global RLS bypass |
 | GoTrue's own role | GoTrue | `auth` only |
 
 **How a policy decides.** `gatekeeper.can(rid, 'read')` — the SQL twin of `GatekeeperService.can` — compares the current user's effective rank (`gatekeeper.my_rank`: `effective_ranks` with `app.user_rid`; 0 without a user) with the action's minimum (`gatekeeper.action`: discover · read · write · manage, mirroring `Gatekeeper.Action`; a misspelt action fails the domain check). Computed per row, on the fly — a materialised access table can replace it later without changing the policies:
@@ -653,13 +652,15 @@ Syncs are **not** library resources: they live under their source and have no in
 | `catalog.transaction`, `catalog.transaction_change` | read on the dataset | write on the dataset |
 | `data_connection.sync_run` | read on the source | read on the source (runs act as their delegate) |
 
-Not resource-scoped, so no RLS: `identity.*` (admin-checked in the server), `library.resource_type`, `gatekeeper.role`, `gatekeeper.epoch`, `foundations.outbox` (users can only append to it).
+Not resource-scoped, so no RLS: `identity.*` (admin-checked in the server), `library.resource_type`, `gatekeeper.role`, `gatekeeper.epoch`, `durable.outbox` (users can append and acknowledge messages).
 
 **SECURITY DEFINER functions** see past RLS where they must: `gatekeeper.effective_ranks` (the policies call it), `library.is_live` (liveness must see trashed ancestors the user can't), the library ancestry triggers, `gatekeeper.bump_epoch`, `catalog.dataset_of`, `data_connection.source_of`.
 
 What RLS does to errors: hidden rows are simply absent — a get is a 404, an UPDATE or DELETE that touches nothing is a 404 too (`requireAffected`): *doesn't exist, or not yours*. A refused insert or update raises SQLSTATE 42501, which `catchDatabaseErrors` maps to 403. A create under a parent that exists but is hidden is a 404, not a 403 (`@EnsureResource` checks the parent is visible), so a refused create never reveals a hidden resource.
 
-Application boundaries (rule 1) are enforced twice: at compile time by typed database modules, and by Postgres — each application's transactions run as its own roles, granted its schema whole and the platform's tables read, so a query on another application's schema is refused.
+Application facades and typed database modules enforce schema ownership (rule 1). PostgreSQL enforces the acting principal's permissions across schemas. Each repository extends `Repository<SchemaDB.Tables>`. The schema's `Tables` interface includes the read-only foundation tables it needs. Repositories use the main database by default.
+
+A nested `@Transactional` repository call on that database joins the open transaction for the same principal, including across applications. A different principal is refused. Only the outer commit runs the shared after-commit callbacks. Holocron's tabular index uses a different PostgreSQL server and opens its own transactions.
 
 ---
 
@@ -667,7 +668,7 @@ Application boundaries (rule 1) are enforced twice: at compile time by typed dat
 
 **Kysely `Migrator`** with a `.sql` file provider (PretzelCloud's), one instance per schema, each with its own folder and its own tracking table (`migrationTableSchema`) — so every schema carries its own history and can move to its own database with its migrations. Applied in dependency order by `platform/kernel/db/migrator.ts`; the **API runs them on boot** (workers never migrate), or `npm run migrate`. A service's migrations may reference the foundation schemas and its own schema only (Gatekeeper's also install the epoch triggers on foundation tables).
 
-Until launch each schema has one living `001_initial.sql` — schema changes edit it rather than add files; numbered append-only migrations start the day a database exists that can't be dropped. The SQL blocks in this document are the source; the migrations were generated from them.
+The numbered `*_shared_roles.sql` migrations apply to both new and existing databases. Foundations creates the two runtime roles first. Each schema grants access to its own tables. Existing cluster roles may still serve other databases and are left in place.
 
 ```
 platform/server/migrations/

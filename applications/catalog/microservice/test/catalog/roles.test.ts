@@ -1,110 +1,136 @@
-import { randomUUID } from 'node:crypto';
-import { sql, type Transaction } from 'kysely';
+import { ConflictException } from '@nestjs/common';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Dataset, type Library } from '@quarry/shared/domain';
+import type { Dataset } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { db } from '@quarry/platform-kernel/db/pool';
+import { mainDatabase } from '@quarry/platform-kernel/db/pool';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import type { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 import { CatalogHarness } from '../support/catalog-fixtures';
 
-/**
- * What Catalog's database roles may and mayn't do (catalog/001_initial.sql, foundations.create_service_roles)
- * — checked against Postgres itself, switching to each role as Catalog's transactions do.
- */
-describe("Catalog's database roles", () => {
 
-    let harness: CatalogHarness;
-    let user: Principal.User;
-    let projectRid: Library.Project.Rid;
+
+class LibraryTransaction extends Repository<LibraryDB.Tables> {
+
+    @Transactional()
+    public async run(principal: Principal, work: () => Promise<void>): Promise<void> {
+        await work();
+    }
+}
+
+
+
+describe('Shared database roles', () => {
+
+    let harness:    CatalogHarness;
+    let user:       Principal.User;
+    let datasetRid: Dataset.Rid;
 
     beforeAll(async () => {
+
         harness = await CatalogHarness.start();
-        user = await harness.createUser();
-        projectRid = await harness.createProject(user);
+        user    = await harness.createUser();
+
+        const { datasets } = await harness.createDatasets(user, ['orders']);
+
+        datasetRid = datasets.orders;
     });
 
     afterAll(async () => {
         await harness.stop();
     });
 
-    /** A transaction as `catalog_user` for the user — what Catalog's user requests run as. */
-    const asCatalogUser = <R>(fn: (trx: Transaction<unknown>) => Promise<R>): Promise<R> =>
-        db().transaction().execute(async (trx) => {
-            await sql`select set_config('app.user_rid', ${user.userRid}, true)`.execute(trx);
-            await sql`set local role catalog_user`.execute(trx);
 
-            return fn(trx);
-        });
 
-    /** A transaction as `catalog_service` — what Catalog's own work runs as. */
-    const asCatalogService = <R>(fn: (trx: Transaction<unknown>) => Promise<R>): Promise<R> =>
-        db().transaction().execute(async (trx) => {
-            await sql`set local role catalog_service`.execute(trx);
+    it('rolls back Catalog writes with the enclosing Library transaction', async () => {
 
-            return fn(trx);
-        });
+        const transaction = new LibraryTransaction();
+        const projectRid  = await harness.createProject(user);
 
-    const insertResource = (database: Transaction<unknown>, type: string, rid: string) => sql`
-        insert into library.resource (rid, type, name, parent_rid, created_by)
-        values (${rid}, ${type}, ${`Test ${randomUUID()}`}, ${projectRid}, ${user.userRid})`.execute(database);
+        await expect(transaction.run(user, async () => {
 
-    describe('as a user (catalog_user)', () => {
+            await harness.catalog.datasets.create(user, {
+                parentRid:   projectRid,
+                name:        'temporary',
+                description: null,
+            });
 
-        it('creates datasets and folders in the Library', async () => {
-            const { rid } = await harness.catalog.datasets.create(user, { parentRid: projectRid, name: 'orders', description: null });
-            const folder = await harness.folders.create(user, { parentRid: projectRid, name: 'raw', description: null });
+            throw new ConflictException('Cancel creation');
+        })).rejects.toThrow('Cancel creation');
 
-            expect(rid).toMatch(/\.dataset\./);
-            expect(folder.rid).toMatch(/\.folder\./);
-        });
+        const { rows } = await sql`
+            select rid from library.resource where parent_rid = ${projectRid}
+        `.execute(harness.getOwnerDatabase());
 
-        it("can't create another product's resource", async () => {
-            const rid = `ri.code-workspace.main.workspace.${randomUUID()}`;
-
-            await expect(asCatalogUser((trx) => insertResource(trx, 'workspace', rid)))
-                .rejects.toThrow(/row-level security policy "catalog_creates"/);
-        });
-
-        it("can't change a folder or a project — the Library's", async () => {
-            const folder = await harness.folders.create(user, { parentRid: projectRid, name: 'staging', description: null });
-
-            const renamed = await asCatalogUser((trx) => sql`
-                update library.resource set name = 'renamed' where rid in (${folder.rid}, ${projectRid})`.execute(trx));
-
-            expect(renamed.numAffectedRows).toBe(0n);
-        });
-
-        it('trashes its own datasets', async () => {
-            const { rid } = await harness.catalog.datasets.create(user, { parentRid: projectRid, name: 'scratch', description: null });
-
-            await harness.library.trash(user, rid);
-
-            const { rows } = await sql<{ trashed: boolean }>`
-                select trashed_at is not null as trashed from library.resource where rid = ${rid}`.execute(harness.getOwnerDatabase());
-
-            expect(rows[0].trashed).toBe(true);
-        });
-
-        it("can't write the platform's tables, nor read another product's", async () => {
-            await expect(asCatalogUser((trx) => sql`update identity."user" set display_name = 'x' where rid = ${user.userRid}`.execute(trx)))
-                .rejects.toThrow(/permission denied for table user/);
-            await expect(asCatalogUser((trx) => sql`insert into audit.access_event (user_rid, resource_rid, resource_type, action) values (${user.userRid}, ${projectRid}, 'project', 'read')`.execute(trx)))
-                .rejects.toThrow(/permission denied for schema audit/);
-            await expect(asCatalogUser((trx) => sql`select 1 from keychain.credential`.execute(trx)))
-                .rejects.toThrow(/permission denied for schema keychain/);
-        });
+        expect(rows).toHaveLength(0);
     });
 
-    describe('as itself (catalog_service)', () => {
 
-        it("reads the platform's tables and its own, and nothing else", async () => {
-            await expect(asCatalogService((trx) => sql`select count(*) from library.resource`.execute(trx))).resolves.toBeDefined();
-            await expect(asCatalogService((trx) => sql`select count(*) from catalog.dataset`.execute(trx))).resolves.toBeDefined();
-            await expect(asCatalogService((trx) => sql`select 1 from keychain.credential`.execute(trx))).rejects.toThrow(/permission denied for schema keychain/);
-            await expect(asCatalogService((trx) => sql`select 1 from forge.job`.execute(trx))).rejects.toThrow(/permission denied for schema forge/);
+
+    it('keeps user grants in force across schemas', async () => {
+
+        const member = await harness.createUser('member');
+
+        const read = (principal: Principal.User) => mainDatabase.asUser(principal, async trx => {
+
+            const { rows } = await sql<{ rid: Dataset.Rid }>`
+                select d.rid from catalog.dataset d
+                join library.resource r on r.rid = d.rid
+                where d.rid = ${datasetRid}
+            `.execute(trx);
+
+            return rows;
         });
 
-        it("can't write the Library", async () => {
-            await expect(asCatalogService((trx) => insertResource(trx, 'dataset', Dataset.createRid()))).rejects.toThrow(/row-level security policy/);
+        expect(await read(user)).toEqual([{ rid: datasetRid }]);
+        expect(await read(member)).toEqual([]);
+    });
+
+
+
+    it('refuses to join a transaction opened by a different user', async () => {
+
+        const transaction = new LibraryTransaction();
+        const member      = await harness.createUser('member');
+
+        await expect(transaction.run(user, async () => {
+            await harness.catalog.datasets.get(member, datasetRid);
+        })).rejects.toThrow("can't join a transaction opened as another principal");
+    });
+
+
+
+    it('keeps audit writes and outbox payloads out of user transactions', async () => {
+
+        await expect(mainDatabase.asUser(user, trx =>
+            sql`insert into audit.access_event default values`.execute(trx),
+        )).rejects.toThrow(/permission denied for table access_event/);
+
+        await expect(mainDatabase.asUser(user, trx =>
+            sql`select payload from durable.outbox`.execute(trx),
+        )).rejects.toThrow(/permission denied for table outbox/);
+    });
+
+
+
+    it('allows system work across applications without granting migration access', async () => {
+
+        const { rows } = await mainDatabase.asService('roles', async trx => {
+
+            await sql`select 1 from forge.job limit 1`.execute(trx);
+
+            return sql`
+                select current_user as role, rid from catalog.dataset where rid = ${datasetRid}
+            `.execute(trx);
         });
+
+        expect(rows).toEqual([{
+            role: 'quarry_service',
+            rid:  datasetRid,
+        }]);
+
+        await expect(mainDatabase.asService('roles', trx =>
+            sql`select * from catalog.kysely_migration`.execute(trx),
+        )).rejects.toThrow(/permission denied for table kysely_migration/);
     });
 });

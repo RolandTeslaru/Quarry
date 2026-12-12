@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Identity } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { ReadOnly, Table } from '@quarry/platform-kernel/db/table';
 
 /** The `identity` schema: workspace members and groups. A foundation schema — every service may read it. */
@@ -64,6 +63,4 @@ export namespace IdentityDB {
 
     /** What other services may include: select only. */
     export type ReadTables = { [K in keyof Tables]: ReadOnly<Tables[K]> };
-
-    export const database = defineDatabase<Tables>();
 }

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Dataset, Forge, Foundations, Gatekeeper, Identity, Library } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
@@ -175,7 +174,7 @@ export namespace ForgeDB {
         export type Row = z.infer<typeof Row>;
     }
 
-    export interface Tables {
+    export interface Tables extends LibraryDB.ReadTables, IdentityDB.ReadTables {
         'forge.recipe':                Table<typeof Recipe.Row, 'published_at'>;
         'forge.recipe_input':          Table<typeof RecipeInput.Row>;
         'forge.recipe_output':         Table<typeof RecipeOutput.Row>;
@@ -185,6 +184,4 @@ export namespace ForgeDB {
         'forge.job':                     Table<typeof Job.Row, 'status' | 'attempt' | 'failure' | 'inputs' | 'queued_at' | 'started_at' | 'heartbeat_at' | 'finished_at'>;
         'forge.output_lock':             Table<typeof OutputLock.Row>;
     }
-
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'forge_user', service: 'forge_service' });
 }

@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Identity } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { IdentityDB } from './identity.db';
 
 /** Row operations on identity.group and identity.group_member. */
 @Injectable()
-export class GroupRepository extends Repository(IdentityDB.database) {
+export class GroupRepository extends Repository<IdentityDB.Tables> {
 
     @Transactional()
-    async list(principal: Principal): Promise<IdentityDB.Group.Row[]> {
+    public async list(principal: Principal): Promise<IdentityDB.Group.Row[]> {
         return this.trx
             .selectFrom('identity.group')
             .selectAll()
@@ -17,8 +17,10 @@ export class GroupRepository extends Repository(IdentityDB.database) {
             .execute();
     }
 
+
+
     @Transactional()
-    async insert(principal: Principal, values: {
+    public async insert(principal: Principal, values: {
         rid:         Identity.Group.Rid;
         name:        string;
         description: string | null;
@@ -30,8 +32,10 @@ export class GroupRepository extends Repository(IdentityDB.database) {
             .executeTakeFirstOrThrow();
     }
 
+
+
     @Transactional()
-    async addMember(principal: Principal, groupRid: Identity.Group.Rid, userRid: Identity.User.Rid): Promise<void> {
+    public async addMember(principal: Principal, groupRid: Identity.Group.Rid, userRid: Identity.User.Rid): Promise<void> {
         await this.trx
             .insertInto('identity.group_member')
             .values({ group_rid: groupRid, user_rid: userRid })
@@ -39,8 +43,10 @@ export class GroupRepository extends Repository(IdentityDB.database) {
             .execute();
     }
 
+
+
     @Transactional()
-    async removeMember(principal: Principal, groupRid: Identity.Group.Rid, userRid: Identity.User.Rid): Promise<void> {
+    public async removeMember(principal: Principal, groupRid: Identity.Group.Rid, userRid: Identity.User.Rid): Promise<void> {
         await this.trx
             .deleteFrom('identity.group_member')
             .where('group_rid', '=', groupRid)

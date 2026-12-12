@@ -2,8 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -17,9 +16,9 @@ import Rows = OntologyDB.ActionType;
 // Every read is of live action types, joined with their library rows (selectJoined); row-level security decides
 // which the principal sees.
 @Injectable()
-export class ActionTypeRepository extends Repository(OntologyDB.database) {
+export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
 
-    constructor(readonly resources: ResourceRepository) {       // @EnsureResource's
+    constructor(public readonly resources: ResourceRepository) {       // @EnsureResource's
         super();
     }
 

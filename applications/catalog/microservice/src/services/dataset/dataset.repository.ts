@@ -1,19 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { Dataset, Foundations, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { CatalogDB } from '../../catalog.db';
 
 @Injectable()
-export class DatasetRepository extends Repository(CatalogDB.database) {
+export class DatasetRepository extends Repository<CatalogDB.Tables> {
 
     constructor(
-        readonly resources:     ResourceRepository,          // @EnsureResource's
-        private readonly audit: AuditRepository,
+        public readonly resources: ResourceRepository,  // @EnsureResource's
+        private readonly audit:    AuditRepository,
     ) {
         super();
     }

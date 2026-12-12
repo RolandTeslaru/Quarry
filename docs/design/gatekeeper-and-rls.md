@@ -115,7 +115,7 @@ sequenceDiagram
     R-->>S: row, or NoResultError → 404
 ```
 
-What makes this work (`platform/kernel/db/pool.ts`, `platform/kernel/db/repository.ts`):
+What makes this work (`platform/kernel/db/pool.ts`, `platform/kernel/db/transactional/`):
 
 - **`set_config(…, true)` and `SET LOCAL`** last only for the transaction. A pooled connection goes back to the pool clean, and one request's user can never leak into another's.
 - **`quarry_user`** is a `NOLOGIN` role (`migrations/foundations/001_initial.sql`). Every table's policies are written `TO quarry_user`. **Since phase 1 of the split ([architecture-split.md](architecture-split.md)) it holds no privileges:** it's the group the policies name. Each process's user role is a member: `main_user` (the main server, holding today's grants), `catalog_user` (the Catalog service, its own grants only). A user's transaction switches to its process's role (`SET LOCAL ROLE`), so every policy applies, and that role's grants decide which tables it may touch at all. The diagrams below say `quarry_user` for that role. The owner role, used for the main server's service work, has no policies applied; the Catalog service's own work runs as `catalog_service`, with policies of its own on its own tables.

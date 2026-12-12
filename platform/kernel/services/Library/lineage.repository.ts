@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { LibraryDB } from './library.db';
 
 import Lineage  = Library.Lineage;
@@ -10,7 +9,7 @@ import Resource = Library.Resource;
 
 /** library.lineage_edge. */
 @Injectable()
-export class LineageRepository extends Repository(LibraryDB.database) {
+export class LineageRepository extends Repository<LibraryDB.Tables> {
 
     // Everything the declarer has on the branch.
     @Transactional()

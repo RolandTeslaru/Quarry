@@ -175,8 +175,5 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
               AND anc.trashed_at IS NOT NULL)
 $$;
 
-GRANT USAGE ON SCHEMA library TO main_user;
-GRANT SELECT ON library.resource_type, library.resource_ancestor, library.lineage_edge TO main_user;
-GRANT SELECT, INSERT, UPDATE ON library.resource TO main_user;
 -- RLS on library.resource, resource_ancestor and lineage_edge is installed by gatekeeper/001_initial.sql,
 -- which defines the rank function the policies call.

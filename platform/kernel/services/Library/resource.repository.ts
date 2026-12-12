@@ -3,14 +3,13 @@ import { sql } from 'kysely';
 import { type Identity, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { isLive, liveResources } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive, liveResources } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { LibraryDB } from './library.db';
 
 /** Row operations on library.resource. Trashed resources — and anything under them — read as absent. */
 @Injectable()
-export class ResourceRepository extends Repository(LibraryDB.database) {
+export class ResourceRepository extends Repository<LibraryDB.Tables> {
 
     constructor(private readonly audit: AuditRepository) {
         super();

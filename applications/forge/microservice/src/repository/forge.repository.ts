@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Forge, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { DurableEventHandle, DurableQueueHandle, InjectDurableEvent, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
 import { JobRepository, type PlannedJob } from '../services/job/job.repository';
-import { ForgeDB } from '../forge.db';
+import type { ForgeDB } from '../forge.db';
 import { BuildRepository, type NewBuild } from '../services/build/build.repository';
 import { OutputLockRepository } from './output-lock.repository';
 
@@ -25,7 +25,7 @@ import Resource = Library.Resource;
 // Lock order, everywhere: the build row before any job row. Another order deadlocks, and sibling jobs finishing
 // at once each see the other's outcome.
 @Injectable()
-export class ForgeRepository extends Repository(ForgeDB.database) {
+export class ForgeRepository extends Repository<ForgeDB.Tables> {
 
     constructor(
         private readonly builds:      BuildRepository,

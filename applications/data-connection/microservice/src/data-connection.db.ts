@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { Catalog, DataConnection, Dataset, Identity, Keychain, Library } from '@quarry/shared/domain';
 import type { Table } from '@quarry/platform-kernel/db/table';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 
@@ -55,10 +54,8 @@ export namespace DataConnectionDB {
         });
     }
 
-    export interface Tables {
+    export interface Tables extends LibraryDB.ReadTables, IdentityDB.ReadTables {
         'data_connection.source':   Table<typeof Source.Row, 'type'>;
         'data_connection.sync':     Table<typeof Sync.Row, 'enabled' | 'created_at'>;
     }
-
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'data_connection_user', service: 'data_connection_service' });
 }

@@ -6,17 +6,16 @@ import type { Database } from '@quarry/platform-kernel/db/pool';
 import { setLogin } from '@quarry/platform-kernel/db/service-logins';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { MIGRATIONS_FOLDER } from '../../../../migrations-folder';
-import type { TabularDB } from './tabular-index.db';
 
 /** The schemas this service migrates on its tabular index server, in order. */
 const SCHEMAS = ['tabular_index'] as const;
 
 // Its own pool, apart from the main database's. Created on first use, like the kernel's: tests point the URL at
 // their database before then.
-let instance: Kysely<TabularDB.Tables> | undefined;
+let instance: Kysely<unknown> | undefined;
 
 const getDb = () =>
-    (instance ??= new Kysely<TabularDB.Tables>({
+    (instance ??= new Kysely<unknown>({
         dialect: new PostgresDialect({
             pool: new Pool({
                 connectionString: requireEnv('HOLOCRON_TABULAR_INDEX_DATABASE_URL'),
@@ -33,9 +32,7 @@ const getDb = () =>
 export class TabularIndexDatabase implements OnModuleInit, OnModuleDestroy {
 
     /** What TabularIndexRepository's @Transactional opens its transactions on. */
-    public static readonly database: Database<TabularDB.Tables> = {
-        // Its pool's own login, on another server: never one of the main database's transactions.
-        roles:  { user: 'holocron_service', service: null },
+    public static readonly database: Database = {
         asUser: () => {
             throw new InternalServerErrorException('The tabular index has no users: its repository runs as the service');
         },
@@ -43,7 +40,7 @@ export class TabularIndexDatabase implements OnModuleInit, OnModuleDestroy {
     };
 
     /** For what Postgres refuses inside a transaction (CREATE INDEX CONCURRENTLY): the pool's connection, autocommitting. */
-    public static outsideTransaction<T>(work: (db: Kysely<TabularDB.Tables>) => Promise<T>): Promise<T> {
+    public static outsideTransaction<T>(work: (db: Kysely<unknown>) => Promise<T>): Promise<T> {
         return work(getDb());
     }
 

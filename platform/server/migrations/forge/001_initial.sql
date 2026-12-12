@@ -222,7 +222,3 @@ CREATE POLICY release  ON forge.output_lock FOR DELETE TO quarry_user USING (for
 
 INSERT INTO durable.event_listener (topic, queue_name) VALUES ('catalog:dataset:updated', 'forge.schedule-dataset-updated');
 INSERT INTO durable.event_listener (topic, queue_name) VALUES ('forge:job:succeeded', 'forge.schedule-job-succeeded');
-
--- ── the service's roles: forge_service, forge_user (foundations.create_service_roles) ──
--- Its one resource type: schedules. Recipes, builds and jobs aren't Library resources.
-SELECT foundations.create_service_roles('forge', ARRAY['schedule']);

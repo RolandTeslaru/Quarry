@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Catalog } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
-import { CatalogDB } from '../catalog.db';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import type { CatalogDB } from '../catalog.db';
 import { type Committing, TransactionRepository } from '../services/transaction/transaction.repository';
 import { type NewView, ViewRepository } from '../services/view/view.repository';
 
@@ -13,7 +13,7 @@ import View        = Catalog.View;
 // The `catalog` schema's writes that span transactions and views. Each is one method here, so it's one transaction:
 // the sub-repositories' calls join it. Transactions and views on their own are TransactionService's and ViewService's.
 @Injectable()
-export class CatalogRepository extends Repository(CatalogDB.database) {
+export class CatalogRepository extends Repository<CatalogDB.Tables> {
 
     constructor(
         private readonly transactions: TransactionRepository,

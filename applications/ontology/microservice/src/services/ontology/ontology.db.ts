@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Dataset, Foundations, Ontology } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
@@ -215,12 +214,10 @@ export namespace OntologyDB {
         });
     }
 
-    export interface Tables {
+    export interface Tables extends LibraryDB.ReadTables, IdentityDB.ReadTables {
         'ontology.object_type':             Table<typeof ObjectType.Row, 'type'>;
         'ontology.link_type':               Table<typeof LinkType.Row, 'type'>;
         'ontology.action_type':             Table<typeof ActionType.Row, 'type'>;
         'ontology.action_type_object_type': Table<typeof ActionType.ObjectTypeRow>;
     }
-
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'ontology_user', service: 'ontology_service' });
 }

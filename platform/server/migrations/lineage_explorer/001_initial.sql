@@ -28,6 +28,3 @@ CREATE POLICY read    ON lineage_explorer.exploration FOR SELECT TO quarry_user 
 CREATE POLICY create_ ON lineage_explorer.exploration FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(rid, 'write'));
 CREATE POLICY save    ON lineage_explorer.exploration FOR UPDATE TO quarry_user
     USING (gatekeeper.can(rid, 'write')) WITH CHECK (gatekeeper.can(rid, 'write'));
-
--- ── the service's roles: lineage_explorer_service, lineage_explorer_user (foundations.create_service_roles) ──
-SELECT foundations.create_service_roles('lineage_explorer', ARRAY['lineage-exploration']);

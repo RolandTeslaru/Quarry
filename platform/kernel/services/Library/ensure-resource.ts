@@ -1,7 +1,13 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { InternalServerErrorException } from '@nestjs/common';
 import type { Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { runWithResource } from '@quarry/platform-kernel/db/repository';
+import type { LibraryDB } from './library.db';
 import type { ResourceRepository } from './resource.repository';
+
+const resourceStorage = new AsyncLocalStorage<LibraryDB.Resource.Row>();
+
+
 
 /** What a subtype's create method must receive (second parameter) for its library row. */
 export interface ResourceValues {
@@ -50,7 +56,19 @@ export function EnsureResource(type: Exclude<Library.Resource.Type, 'project' | 
                 parentRid:   values.parentRid,
             });
 
-            return runWithResource(row, () => original.call(this, principal, values, ...rest));
+            return resourceStorage.run(row, () => original.call(this, principal, values, ...rest));
         } as unknown as M;
     };
+}
+
+
+
+export function getCurrentResource(): LibraryDB.Resource.Row {
+
+    const row = resourceStorage.getStore();
+
+    if (!row)
+        throw new InternalServerErrorException('No resource — is the method missing @EnsureResource?');
+
+    return row;
 }

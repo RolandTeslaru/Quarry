@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataConnection, Keychain, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
@@ -14,11 +13,11 @@ import Credential = Keychain.Credential;
 import Resource   = Library.Resource;
 
 @Injectable()
-export class SourceRepository extends Repository(DataConnectionDB.database) {
+export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
     constructor(
-        readonly resources:     ResourceRepository,          // @EnsureResource's
-        private readonly audit: AuditRepository,
+        public readonly resources: ResourceRepository,  // @EnsureResource's
+        private readonly audit:    AuditRepository,
     ) {
         super();
     }

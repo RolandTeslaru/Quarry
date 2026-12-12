@@ -2,8 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Keychain, type Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { KeychainDB } from './keychain.db';
@@ -18,9 +17,9 @@ export type StoredCredential = {
 };
 
 @Injectable()
-export class KeychainRepository extends Repository(KeychainDB.database) {
+export class KeychainRepository extends Repository<KeychainDB.Tables> {
 
-    constructor(readonly resources: ResourceRepository) {          // @EnsureResource's
+    constructor(public readonly resources: ResourceRepository) {          // @EnsureResource's
         super();
     }
 

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Catalog, Dataset as DatasetD, Foundations, Identity, Storage } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 import type { Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
@@ -122,13 +121,11 @@ export namespace CatalogDB {
         });
     }
 
-    export interface Tables {
-        'catalog.dataset':          Table<typeof Dataset.Row, 'type'>;
-        'catalog.branch':           Table<typeof Branch.Row, 'last_sequence' | 'created_at'>;
-        'catalog.transaction':      Table<typeof Transaction.Row, 'status' | 'sequence' | 'started_at' | 'expires_at' | 'finished_at'>;
-        'catalog.view':             Table<typeof View.Row, 'set_at'>;
+    export interface Tables extends LibraryDB.ReadTables, IdentityDB.ReadTables {
+        'catalog.dataset':            Table<typeof Dataset.Row, 'type'>;
+        'catalog.branch':             Table<typeof Branch.Row, 'last_sequence' | 'created_at'>;
+        'catalog.transaction':        Table<typeof Transaction.Row, 'status' | 'sequence' | 'started_at' | 'expires_at' | 'finished_at'>;
+        'catalog.view':               Table<typeof View.Row, 'set_at'>;
         'catalog.transaction_change': Table<typeof TransactionChange.Row>;
     }
-
-    export const database = defineDatabase<Tables & LibraryDB.ReadTables & IdentityDB.ReadTables>({ user: 'catalog_user', service: 'catalog_service' });
 }

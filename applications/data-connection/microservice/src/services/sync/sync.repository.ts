@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataConnection, Dataset } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DataConnectionDB } from '../../data-connection.db';
 
@@ -10,7 +10,7 @@ import Source = DataConnection.Source;
 import Sync   = DataConnection.Sync;
 
 @Injectable()
-export class SyncRepository extends Repository(DataConnectionDB.database) {
+export class SyncRepository extends Repository<DataConnectionDB.Tables> {
 
     // Source and output dataset are top-level arguments, so @Transactional checks both are live.
     @Transactional()

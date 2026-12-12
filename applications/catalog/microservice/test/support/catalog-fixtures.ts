@@ -17,11 +17,6 @@ import { FolderService } from '@quarry/platform-kernel/services/Library/services
 @Module({ imports: [KernelModule, CatalogModule] })
 class CatalogTestModule {}
 
-/**
- * Catalog's module in one Nest context, on the platform — its transactions as catalog_service, and
- * catalog_user for a user's, as the server runs them. Users and projects are the platform's to write, so
- * the fixtures write them through the owner's connection.
- */
 export class CatalogHarness {
 
     public readonly catalog: CatalogService;
@@ -62,7 +57,6 @@ export class CatalogHarness {
         return { type: 'user', userRid, workspaceRole };
     }
 
-    /** A project, inserted by the owner — Catalog can't create one. */
     public async createProject(principal: Principal.User): Promise<Library.Project.Rid> {
         const rid = Library.Project.createRid();
 

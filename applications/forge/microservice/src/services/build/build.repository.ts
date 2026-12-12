@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { Forge } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { ForgeDB } from '../../forge.db';
 
@@ -15,7 +15,7 @@ export type NewBuild = Omit<Build, 'status' | 'createdBy' | 'createdAt' | 'finis
 
 /** forge.build. Writes that also touch its jobs belong on ForgeRepository. */
 @Injectable()
-export class BuildRepository extends Repository(ForgeDB.database) {
+export class BuildRepository extends Repository<ForgeDB.Tables> {
 
     @Transactional()
     public async insert(principal: Principal, build: NewBuild): Promise<void> {

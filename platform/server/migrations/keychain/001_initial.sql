@@ -32,6 +32,3 @@ CREATE POLICY discover ON keychain.credential FOR SELECT TO quarry_user USING (g
 CREATE POLICY create_  ON keychain.credential FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(rid, 'write'));
 CREATE POLICY change   ON keychain.credential FOR UPDATE TO quarry_user
     USING (gatekeeper.can(rid, 'write')) WITH CHECK (gatekeeper.can(rid, 'write'));
-
-GRANT USAGE ON SCHEMA keychain TO main_user;
-GRANT SELECT, INSERT, UPDATE ON keychain.credential TO main_user;

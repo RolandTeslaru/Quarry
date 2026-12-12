@@ -3,8 +3,7 @@ import { sql } from 'kysely';
 import { type Dataset, Forge, type Identity, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
@@ -30,10 +29,10 @@ const SCHEDULE_COLUMNS = [
 
 /** forge.schedule (and its library row). */
 @Injectable()
-export class ScheduleRepository extends Repository(ForgeDB.database) {
+export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
     constructor(
-        readonly resources: ResourceRepository,       // @EnsureResource's
+        public readonly resources: ResourceRepository,  // @EnsureResource's
     ) {
         super();
     }

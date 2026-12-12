@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { Architecture } from '@quarry/shared/domain';
-import { defineDatabase } from '@quarry/platform-kernel/db/pool';
 
 import SchemaMap = Architecture.SchemaMap;
 
 /** Postgres's catalog, read on the platform's roles: no schema of its own, and every role may read the catalog. */
 export namespace ArchitectureDB {
+
+    export type Tables = Record<string, never>;
 
     export namespace Catalog {
 
@@ -141,6 +142,4 @@ export namespace ArchitectureDB {
 
         return references;
     }
-
-    export const database = defineDatabase<Record<string, never>>();
 }

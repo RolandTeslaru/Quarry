@@ -6,9 +6,9 @@ import { Durable } from '@quarry/shared/domain';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/shared/server/redis';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db } from '@quarry/platform-kernel/db/pool';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { DurableEventHandle, DurableQueueHandle, DurableQueues } from '@quarry/platform-kernel/infra/durable';
-import { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
+import type { OutboxDB } from '@quarry/platform-kernel/infra/durable/outbox/outbox.db';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { MainServerHarness } from '../support/main-server-fixtures';
 
@@ -28,7 +28,7 @@ const ListenerB = Durable.EventListener.define({ event: TestEvent, queue: 'test.
 const SERVICE = Principal.SELF('test');
 
 /** A publisher's repository, reduced to the part that matters: publishing inside its own transaction; and a listener's take. */
-class TestDomainRepository extends Repository(OutboxDB.database) {
+class TestDomainRepository extends Repository<OutboxDB.Tables> {
 
     constructor(
         private readonly testEvent:    DurableEventHandle<typeof TestEvent>,

@@ -64,6 +64,3 @@ CREATE POLICY read    ON code_workspace.check_run FOR SELECT TO quarry_user USIN
 CREATE POLICY create_ ON code_workspace.check_run FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(workspace_rid, 'write'));
 CREATE POLICY change  ON code_workspace.check_run FOR UPDATE TO quarry_user
     USING (gatekeeper.can(workspace_rid, 'write')) WITH CHECK (gatekeeper.can(workspace_rid, 'write'));
-
--- ── the service's roles: code_workspace_service, code_workspace_user (foundations.create_service_roles) ──
-SELECT foundations.create_service_roles('code_workspace', ARRAY['workspace']);

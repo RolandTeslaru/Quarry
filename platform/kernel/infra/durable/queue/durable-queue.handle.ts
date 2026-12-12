@@ -1,5 +1,5 @@
 import type { Durable, Foundations } from '@quarry/shared/domain';
-import { afterCommit } from '@quarry/platform-kernel/db/repository';
+import { afterCommit } from '@quarry/platform-kernel/db/transactional';
 import type { OutboxRepository } from '../outbox/outbox.repository';
 import type { DurableQueues } from './durable-queues';
 

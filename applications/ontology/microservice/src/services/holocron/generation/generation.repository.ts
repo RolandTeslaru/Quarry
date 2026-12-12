@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { type Forge, type Foundations, Holocron, type Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { HolocronDB } from '../holocron.db';
 
 import Generation = Holocron.Generation;
@@ -17,7 +17,7 @@ export interface GenerationKey {
 // holocron.generation, in the main database: each indexed type's generations (Holocron.Generation). GenerationService's.
 // The rest join withLock's transaction when called inside its `work`.
 @Injectable()
-export class GenerationRepository extends Repository(HolocronDB.database) {
+export class GenerationRepository extends Repository<HolocronDB.Tables> {
 
     @Transactional('service')
     public async withLock<T>(principal: Principal.Service, keys: GenerationKey[], work: () => Promise<T>): Promise<T> {

@@ -3,16 +3,16 @@ import { sql } from 'kysely';
 import { Gatekeeper, Identity, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { GatekeeperDB } from './gatekeeper.db';
 
 /** Grants, and the one query that answers every permission check. */
 @Injectable()
-export class GrantRepository extends Repository(GatekeeperDB.database) {
+export class GrantRepository extends Repository<GatekeeperDB.Tables> {
 
     /** Effective rank of `userRid` on each resource — gatekeeper.effective_ranks, see database.md §5. */
     @Transactional('service')
-    async getEffectiveRanks(
+    public async getEffectiveRanks(
         principal: Principal.Service,
         userRid:    Identity.User.Rid,
         rids:      Library.Resource.Rid[],
@@ -28,8 +28,10 @@ export class GrantRepository extends Repository(GatekeeperDB.database) {
         return new Map(rows.map((row) => [row.resource_rid, row.rank]));
     }
 
+
+
     @Transactional()
-    async list(principal: Principal, rid: Library.Resource.Rid): Promise<GatekeeperDB.RoleGrant.Row[]> {
+    public async list(principal: Principal, rid: Library.Resource.Rid): Promise<GatekeeperDB.RoleGrant.Row[]> {
         return this.trx
             .selectFrom('gatekeeper.role_grant')
             .selectAll()
@@ -38,9 +40,11 @@ export class GrantRepository extends Repository(GatekeeperDB.database) {
             .execute();
     }
 
+
+
     /** Several puts, all or none, in one transaction. */
     @Transactional()
-    async putMany(principal: Principal, grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[]): Promise<GatekeeperDB.RoleGrant.Row[]> {
+    public async putMany(principal: Principal, grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[]): Promise<GatekeeperDB.RoleGrant.Row[]> {
         const rows: GatekeeperDB.RoleGrant.Row[] = [];
 
         for (const { resourceRid, subject, role } of grants)
@@ -49,12 +53,14 @@ export class GrantRepository extends Repository(GatekeeperDB.database) {
         return rows;
     }
 
+
+
     /**
      * Sets the subject's role on the resource — one upsert on (resource, subject),
      * so concurrent puts don't collide and the row keeps its identity.
      */
     @Transactional()
-    async put(principal: Principal, rid: Library.Resource.Rid, subject: Gatekeeper.Grant.Subject, role: Gatekeeper.Role.Name): Promise<GatekeeperDB.RoleGrant.Row> {
+    public async put(principal: Principal, rid: Library.Resource.Rid, subject: Gatekeeper.Grant.Subject, role: Gatekeeper.Role.Name): Promise<GatekeeperDB.RoleGrant.Row> {
         const grantedBy = Principal.actorOf(principal);
 
         return this.trx
@@ -74,10 +80,14 @@ export class GrantRepository extends Repository(GatekeeperDB.database) {
             .executeTakeFirstOrThrow();
     }
 
+
+
     @Transactional()
-    async revoke(principal: Principal, rid: Library.Resource.Rid, subject: Gatekeeper.Grant.Subject): Promise<void> {
+    public async revoke(principal: Principal, rid: Library.Resource.Rid, subject: Gatekeeper.Grant.Subject): Promise<void> {
         await this.delete(rid, subject);
     }
+
+
 
     /** No grant, or not yours to revoke (RLS) — 404 either way. */
     private async delete(rid: Library.Resource.Rid, subject: Gatekeeper.Grant.Subject): Promise<void> {

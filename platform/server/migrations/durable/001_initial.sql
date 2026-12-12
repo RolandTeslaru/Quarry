@@ -1,15 +1,11 @@
 -- 001_initial — the `durable` schema.
 --
--- Durable queues' outbox, and durable events' listeners (docs/design/durable-queues.md). Migrated
--- right after foundations: foundations.create_service_roles grants every service's roles both, so
--- they must exist before the first service's schema calls it.
+-- Durable queues' outbox, and durable events' listeners (docs/design/durable-queues.md).
 --
 -- Living document until launch: schema changes are edits to this file, not new
 -- numbered migrations. Source of truth for the design: docs/design/durable-queues.md.
 
 CREATE SCHEMA IF NOT EXISTS durable;
-
-GRANT USAGE ON SCHEMA durable TO main_user;
 
 -- ── the outbox ───────────────────────────────────────────────────────────
 --
@@ -37,12 +33,6 @@ LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
     DELETE FROM durable.outbox WHERE queue_name = p_queue_name AND job_id = ANY (p_job_ids)
 $$;
 
--- Users only append (add runs in their transactions) and ack; the relay reads and marks as the system.
-GRANT INSERT ON durable.outbox TO main_user;
-GRANT SELECT (queue_name, job_id) ON durable.outbox TO main_user;   -- ON CONFLICT's check; never the payloads
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA durable TO main_user;
-GRANT EXECUTE ON FUNCTION durable.ack_outbox(text, text[]) TO main_user;
-
 -- ── durable events' listeners ────────────────────────────────────────────
 --
 -- Who listens to what: each row is declared by the listener's own migration. Publishing an event
@@ -64,5 +54,3 @@ LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
     SELECT queue_name, p_event_id, p_payload FROM durable.event_listener WHERE topic = p_topic
     ON CONFLICT (queue_name, job_id) DO NOTHING
 $$;
-
-GRANT EXECUTE ON FUNCTION durable.publish_event(text, text, jsonb) TO main_user;

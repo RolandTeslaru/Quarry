@@ -16,5 +16,3 @@ CREATE POLICY read ON constellation.constellation FOR SELECT TO quarry_user
 
 CREATE POLICY create_ ON constellation.constellation FOR INSERT TO quarry_user
     WITH CHECK (gatekeeper.can(rid, 'write'));
-
-SELECT foundations.create_service_roles('constellation', ARRAY['constellation']);

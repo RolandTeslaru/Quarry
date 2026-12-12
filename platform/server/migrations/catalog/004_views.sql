@@ -63,12 +63,10 @@ ALTER TABLE catalog.transaction DROP COLUMN schema_removed;   -- drops transacti
 ALTER TABLE catalog.transaction DROP COLUMN schema;
 
 
--- ── row-level security and grants (a table after 001: create_service_roles didn't see it) ───────────────────────
+-- ── row-level security ──────────────────────────────────────────────────────────────────────────────────────────
 -- A view is part of the dataset's contents (read); setting one is write on the dataset. Views are never changed or
 -- deleted, only added: the dataset's purge deletes them with it.
 
 ALTER TABLE catalog.view ENABLE ROW LEVEL SECURITY;
 CREATE POLICY read ON catalog.view FOR SELECT TO quarry_user USING (gatekeeper.can(dataset_rid, 'read'));
 CREATE POLICY set_ ON catalog.view FOR INSERT TO quarry_user WITH CHECK (gatekeeper.can(dataset_rid, 'write'));
-
-GRANT SELECT, INSERT ON catalog.view TO catalog_service, catalog_user;

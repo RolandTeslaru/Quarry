@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type Transaction } from 'kysely';
+import { sql } from 'kysely';
 import type { Durable, Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional, currentTransaction } from '@quarry/platform-kernel/db/repository';
+import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { OutboxDB } from './outbox.db';
 
@@ -17,19 +17,25 @@ export interface OutboxMessage {
  * relay's reads and marks run as the service.
  */
 @Injectable()
-export class OutboxRepository extends Repository(OutboxDB.database) {
+export class OutboxRepository extends Repository<OutboxDB.Tables> {
 
     /** Inside a @Transactional method only. A job id already in the outbox is ignored. */
     public async add(queueName: Foundations.Queue.Name, messages: OutboxMessage[]): Promise<void> {
         if (messages.length === 0)
             return;
 
-        await getOpenTransaction()
+        await this.trx
             .insertInto('durable.outbox')
-            .values(messages.map((message) => ({ queue_name: queueName, job_id: message.jobId, payload: json(message.payload) })))
+            .values(messages.map(message => ({
+                queue_name: queueName,
+                job_id:     message.jobId,
+                payload:    json(message.payload),
+            })))
             .onConflict((conflict) => conflict.columns(['queue_name', 'job_id']).doNothing())
             .execute();
     }
+
+
 
     /**
      * Inside a @Transactional method only: one message per listener of the topic (durable.event_listener),
@@ -37,22 +43,30 @@ export class OutboxRepository extends Repository(OutboxDB.database) {
      */
     public async publish(topic: Durable.Event.Topic, events: OutboxMessage[]): Promise<void> {
         for (const event of events)
-            await sql`select durable.publish_event(${topic}, ${event.jobId}, ${json(event.payload)})`.execute(getOpenTransaction());
+            await sql`
+                select durable.publish_event(${topic}, ${event.jobId}, ${json(event.payload)})
+            `.execute(this.trx);
     }
+
+
 
     /** Inside a @Transactional method only: the work was taken or canceled — stop sending it. */
     public async ack(queueName: Foundations.Queue.Name, jobIds: string[]): Promise<void> {
         if (jobIds.length === 0)
             return;
 
-        await sql`select durable.ack_outbox(${queueName}, ${jobIds}::text[])`.execute(getOpenTransaction());
+        await sql`select durable.ack_outbox(${queueName}, ${jobIds}::text[])`.execute(this.trx);
     }
+
+
 
     /** The same, in a transaction of its own — for consumers acking through the internal API. */
     @Transactional('service')
     public async ackAlone(principal: Principal.Service, queueName: Foundations.Queue.Name, jobIds: string[]): Promise<void> {
         await this.ack(queueName, jobIds);
     }
+
+
 
     /** What to send: never sent, or sent over `staleSentMinutes` ago (0: only never sent). Oldest first. */
     @Transactional('service')
@@ -74,6 +88,8 @@ export class OutboxRepository extends Repository(OutboxDB.database) {
         return rows.map((row) => OutboxDB.Message.Row.parse(row));
     }
 
+
+
     /** Sent: `sent_at = now()`, one more send. False if it was acked meanwhile. */
     @Transactional('service')
     public async markSent(principal: Principal.Service, id: number): Promise<OutboxDB.Message.Row | null> {
@@ -86,6 +102,8 @@ export class OutboxRepository extends Repository(OutboxDB.database) {
 
         return row ? OutboxDB.Message.Row.parse(row) : null;
     }
+
+
 
     /** Queues with messages waiting that nothing has registered — a removed queue, a typo. */
     @Transactional('service')
@@ -102,8 +120,4 @@ export class OutboxRepository extends Repository(OutboxDB.database) {
 
         return rows.map((row) => ({ queueName: row.queue_name, messages: Number(row.messages) }));
     }
-}
-
-function getOpenTransaction(): Transaction<OutboxDB.Tables> {
-    return currentTransaction() as unknown as Transaction<OutboxDB.Tables>;
 }

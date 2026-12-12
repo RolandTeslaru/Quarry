@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Catalog, Dataset, Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Repository, Transactional } from '@quarry/platform-kernel/db/repository';
-import { liveResources } from '@quarry/platform-kernel/db/liveness';
+import { Repository, Transactional, liveResources } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { CatalogDB } from '../../catalog.db';
 
@@ -19,7 +18,7 @@ export interface NewView {
 // Datasets' views: "from transaction n on, read it with this schema". Only ever added: the newest at or before a
 // version is the acting view there.
 @Injectable()
-export class ViewRepository extends Repository(CatalogDB.database) {
+export class ViewRepository extends Repository<CatalogDB.Tables> {
 
     @Transactional()
     public async insertMany(principal: Principal, views: View[]): Promise<void> {

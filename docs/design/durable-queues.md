@@ -203,7 +203,7 @@ imports: [DurableModule.registerQueue(Identity.DurableQueue.SendInvitation)],
 
 // invitation.repository.ts
 @Injectable()
-export class InvitationRepository extends Repository(IdentityDB.database) {
+export class InvitationRepository extends Repository<IdentityDB.Tables> {
 
     constructor(
         @InjectDurableQueue(Identity.DurableQueue.SendInvitation)

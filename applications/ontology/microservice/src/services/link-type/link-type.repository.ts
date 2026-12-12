@@ -3,8 +3,7 @@ import { sql } from 'kysely';
 import { Foundations, Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
-import { isLive } from '@quarry/platform-kernel/db/liveness';
-import { AllowTrashed, Repository, Transactional } from '@quarry/platform-kernel/db/repository';
+import { AllowTrashed, Repository, Transactional, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -20,11 +19,11 @@ import Resource   = Library.Resource;
 export type LinkTypeDefinition = Ontology.API.LinkType.Replace.Request;
 
 @Injectable()
-export class LinkTypeRepository extends Repository(OntologyDB.database) {
+export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
     constructor(
-        readonly resources:       ResourceRepository,       // @EnsureResource's
-        private readonly library: LibraryService,
+        public readonly resources: ResourceRepository,  // @EnsureResource's
+        private readonly library:  LibraryService,
     ) {
         super();
     }
