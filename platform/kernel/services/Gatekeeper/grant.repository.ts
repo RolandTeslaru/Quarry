@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
-import { Gatekeeper, Identity, Library } from '@quarry/shared/domain';
+import type { Gatekeeper, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
@@ -10,19 +10,21 @@ import { GatekeeperDB } from './gatekeeper.db';
 @Injectable()
 export class GrantRepository extends Repository<GatekeeperDB.Tables> {
 
-    /** Effective rank of `userRid` on each resource — gatekeeper.effective_ranks, see database.md §5. */
-    @Transactional('service')
+    @Transactional('user', 'delegate')
     public async getEffectiveRanks(
-        principal: Principal.Service,
-        userRid:    Identity.User.Rid,
+        principal: Principal.User | Principal.Delegate,
         rids:      Library.Resource.Rid[],
     ): Promise<Map<Library.Resource.Rid, Gatekeeper.Role.Rank>> {
+
         if (rids.length === 0)
             return new Map();
 
-        const { rows } = await sql<{ resource_rid: Library.Resource.Rid; rank: Gatekeeper.Role.Rank }>`
+        const { rows } = await sql<{
+            resource_rid: Library.Resource.Rid;
+            rank:         Gatekeeper.Role.Rank;
+        }>`
             select resource_rid, rank
-              from gatekeeper.effective_ranks(${rids}::foundations.rid[], ${userRid}::identity.user_rid)
+              from gatekeeper.effective_ranks(${rids}::foundations.rid[], ${principal.userRid}::identity.user_rid)
         `.execute(this.trx);
 
         return new Map(rows.map((row) => [row.resource_rid, row.rank]));
@@ -42,7 +44,6 @@ export class GrantRepository extends Repository<GatekeeperDB.Tables> {
 
 
 
-    /** Several puts, all or none, in one transaction. */
     @Transactional()
     public async putMany(principal: Principal, grants: Pick<Gatekeeper.Grant, 'resourceRid' | 'subject' | 'role'>[]): Promise<GatekeeperDB.RoleGrant.Row[]> {
         const rows: GatekeeperDB.RoleGrant.Row[] = [];

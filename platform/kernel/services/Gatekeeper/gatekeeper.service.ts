@@ -1,14 +1,14 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Gatekeeper, type Identity, Library } from '@quarry/shared/domain';
-import { Principal } from '@quarry/platform-kernel/auth/principal';
+import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { assertLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
 import { GatekeeperDB } from './gatekeeper.db';
 import { GrantRepository } from './grant.repository';
 import { RequestMemo } from './request-memo';
 
-import Action = Gatekeeper.Action;
-import Role = Gatekeeper.Role;
+import Action   = Gatekeeper.Action;
+import Role     = Gatekeeper.Role;
 import Resource = Library.Resource;
 
 // A service principal acts as the owner of everything.
@@ -17,7 +17,6 @@ const OWNER: Role.Rank = 4;
 // No grant: not even discover.
 const NONE: Role.Rank = 0;
 
-// What an assert may let through.
 export interface AssertOptions {
     readonly allowTrashed?: boolean;      // acting on what's in the trash on purpose: cancel, cleanup, restore
 }
@@ -166,7 +165,7 @@ export class GatekeeperService {
         if (principal.type === 'service')
             return getOwnerRanks(rids);
 
-        const ranks = await this.getGrantedRanks(principal.userRid, rids);
+        const ranks = await this.getGrantedRanks(principal, rids);
 
         // The user's own ranks are what's remembered; a scoped token gets no more than its scope allows.
         if (principal.type === 'user' && principal.scope) {
@@ -184,10 +183,15 @@ export class GatekeeperService {
 
 
     // What the user's grants give, before any scope. Remembered ones first; the rest in one query, then remembered.
-    private async getGrantedRanks(userRid: Identity.User.Rid, rids: Iterable<Resource.Rid>): Promise<Record<Resource.Rid, Role.Rank>> {
+    private async getGrantedRanks(
+        principal: Principal.User | Principal.Delegate,
+        rids:      Iterable<Resource.Rid>,
+    ): Promise<Record<Resource.Rid, Role.Rank>> {
 
-        const ranks: Record<Resource.Rid, Role.Rank> = {};
-        const missing: Resource.Rid[] = [];
+        const { userRid } = principal;
+
+        const ranks:   Record<Resource.Rid, Role.Rank> = {};
+        const missing: Resource.Rid[]                  = [];
 
         for (const rid of rids) {
             const remembered = RequestMemo.get(getMemoKey(userRid, rid));
@@ -201,8 +205,7 @@ export class GatekeeperService {
         if (missing.length === 0)
             return ranks;
 
-        const self    = Principal.SELF('gatekeeper.check');
-        const fetched = await this.repository.getEffectiveRanks(self, userRid, missing);
+        const fetched = await this.repository.getEffectiveRanks(principal, missing);
 
         for (const rid of missing) {
             const rank = fetched.get(rid) ?? NONE;
@@ -227,6 +230,7 @@ function getOwnerRanks(rids: Iterable<Resource.Rid>): Record<Resource.Rid, Role.
 
     return ranks;
 }
+
 
 
 function getMemoKey(userRid: Identity.User.Rid, rid: Resource.Rid): string {

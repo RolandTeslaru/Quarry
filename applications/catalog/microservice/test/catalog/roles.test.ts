@@ -2,9 +2,10 @@ import { ConflictException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Dataset } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { mainDatabase } from '@quarry/platform-kernel/db/pool';
 import { Repository, Transactional } from '@quarry/platform-kernel/db/transactional';
+import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import type { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 import { CatalogHarness } from '../support/catalog-fixtures';
 
@@ -84,6 +85,30 @@ describe('Shared database roles', () => {
 
         expect(await read(user)).toEqual([{ rid: datasetRid }]);
         expect(await read(member)).toEqual([]);
+    });
+
+
+
+    it('checks permissions inside user and delegate transactions without switching principals', async () => {
+
+        const transaction = new LibraryTransaction();
+        const gatekeeper  = harness.get(GatekeeperService);
+        const delegate    = Principal.delegate(user.userRid, 'catalog.test');
+
+        const scoped: Principal.User = {
+            ...user,
+            scope: { [datasetRid]: 'read' },
+        };
+
+        await transaction.run(scoped, async () => {
+            await gatekeeper.assert(scoped, 'read', datasetRid);
+
+            expect(await gatekeeper.can(scoped, 'write', datasetRid)).toBe(false);
+        });
+
+        await transaction.run(delegate, async () => {
+            await gatekeeper.assert(delegate, 'write', datasetRid);
+        });
     });
 
 

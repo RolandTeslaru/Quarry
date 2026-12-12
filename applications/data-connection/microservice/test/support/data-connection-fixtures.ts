@@ -226,16 +226,35 @@ export class DataConnectionHarness {
         return rows[0]?.type;
     }
 
-    /**
-     * The audit records on a resource, oldest first — as this service queued them in the outbox: the
-     * system worker hands them to the main server to store, and neither runs in these tests.
-     */
-    public async auditEvents(resourceRid: string): Promise<{ user_rid: string; action: string; application_id: string | null; detail: Record<string, unknown> }[]> {
-        const { rows } = await sql<{ payload: { userRid: string; action: string; applicationId: string | null; detail: Record<string, unknown> } }>`
-            select payload from durable.outbox
-             where queue_name = 'audit.record' and payload->>'resourceRid' = ${resourceRid} order by id`.execute(this.owner);
 
-        return rows.map(({ payload }) => ({ user_rid: payload.userRid, action: payload.action, application_id: payload.applicationId, detail: payload.detail }));
+
+    // The worker stores and acknowledges a record atomically, so one snapshot sees it in exactly one place.
+    public async auditEvents(resourceRid: Library.Resource.Rid) {
+
+        const { rows } = await sql<{
+            user_rid:       Identity.User.Rid;
+            action:         string;
+            application_id: string | null;
+            detail:         Record<string, unknown>;
+        }>`
+            select user_rid, action, application_id, detail
+              from (
+                select (payload->>'at')::timestamptz as at,
+                       payload->>'userRid'           as user_rid,
+                       payload->>'action'            as action,
+                       payload->>'applicationId'     as application_id,
+                       payload->'detail'             as detail
+                  from durable.outbox
+                 where queue_name = 'audit.record' and payload->>'resourceRid' = ${resourceRid}
+                union all
+                select at, user_rid, action, application_id, detail
+                  from audit.access_event
+                 where resource_rid = ${resourceRid} and event_id is not null
+              ) events
+             order by at
+        `.execute(this.owner);
+
+        return rows;
     }
 
 }
