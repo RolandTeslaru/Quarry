@@ -5,14 +5,16 @@ import { System } from '@quarry/shared/server/system';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import type { Database } from '../pool';
 
-type CommitCallback = () => Promise<unknown>;
+type TransactionCallback = () => unknown;
 
 interface TransactionContext {
 
-    readonly trx:         Transaction<unknown>;
-    readonly principal:   Principal;
-    readonly database:    Database;
-    readonly afterCommit: Map<string, CommitCallback>;
+    readonly trx:             Transaction<unknown>;
+    readonly principal:       Principal;
+    readonly database:        Database;
+    readonly afterCommit:     Map<string, TransactionCallback>;
+    readonly afterRollback:   Map<string, TransactionCallback>;
+    readonly afterCompletion: Map<string, TransactionCallback>;
 }
 
 const log = System.log.withContext('Database');
@@ -34,8 +36,20 @@ export function getTransactionContext(): TransactionContext {
 
 
 // Joined calls share one callback per key, even when several repositories publish to the same queue.
-export function afterCommit(key: string, callback: CommitCallback): void {
+export function afterCommit(key: string, callback: TransactionCallback): void {
     getTransactionContext().afterCommit.set(key, callback);
+}
+
+
+
+export function afterRollback(key: string, callback: TransactionCallback): void {
+    getTransactionContext().afterRollback.set(key, callback);
+}
+
+
+
+export function afterCompletion(key: string, callback: TransactionCallback): void {
+    getTransactionContext().afterCompletion.set(key, callback);
 }
 
 
@@ -60,37 +74,71 @@ export async function runInTransaction<R>(
         return call();
     }
 
-    const callbacks = new Map<string, CommitCallback>();
+    const callbacks = {
+        afterCommit:     new Map<string, TransactionCallback>(),
+        afterRollback:   new Map<string, TransactionCallback>(),
+        afterCompletion: new Map<string, TransactionCallback>(),
+    };
+
+    let workFailure: { error: unknown } | undefined;
 
     const run = async (trx: Transaction<unknown>): Promise<R> => {
+
         await checkLive(trx);
 
-        return transactionStorage.run({
+        const context = {
             trx,
             principal,
             database,
-            afterCommit: callbacks,
-        }, call);
+            ...callbacks,
+        };
+
+        try {
+            return await transactionStorage.run(context, call);
+        }
+        catch (error) {
+            workFailure = { error };
+            throw error;
+        }
     };
 
-    const result = principal.type === 'service'
-        ? await database.asService(`${operation} (${principal.reason})`, run)
-        : await database.asUser(principal, run);
+    try {
+        const result = principal.type === 'service'
+            ? await database.asService(`${operation} (${principal.reason})`, run)
+            : await database.asUser(principal, run);
 
-    // An independent commit can still have a caller's transaction on the stack.
+        await runCallbacks('afterCommit', callbacks.afterCommit);
+
+        return result;
+    }
+    catch (error) {
+        // Kysely rethrows the work's error after rollback. A driver failure can leave the outcome unknown.
+        if (workFailure && workFailure.error === error)
+            await runCallbacks('afterRollback', Array.from(callbacks.afterRollback).reverse());
+
+        throw error;
+    }
+    finally {
+        await runCallbacks('afterCompletion', callbacks.afterCompletion);
+    }
+}
+
+
+
+async function runCallbacks(phase: string, callbacks: Iterable<[string, TransactionCallback]>): Promise<void> {
+
+    // An independent transaction can still have its caller's context on the stack.
     for (const [key, callback] of callbacks) {
         try {
             await transactionStorage.exit(callback);
         }
         catch (error) {
-            log.error('After-commit callback failed', {
+            log.error(`${phase} callback failed`, {
                 key,
                 error: error instanceof Error ? error.message : String(error),
             });
         }
     }
-
-    return result;
 }
 
 

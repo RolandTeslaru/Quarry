@@ -660,7 +660,15 @@ What RLS does to errors: hidden rows are simply absent — a get is a 404, an UP
 
 Application facades and typed database modules enforce schema ownership (rule 1). PostgreSQL enforces the acting principal's permissions across schemas. Each repository extends `Repository<SchemaDB.Tables>`. The schema's `Tables` interface includes the read-only foundation tables it needs. Repositories use the main database by default.
 
-A nested `@Transactional` repository call on that database joins the open transaction for the same principal, including across applications. A different principal is refused. Only the outer commit runs the shared after-commit callbacks. Holocron's tabular index uses a different PostgreSQL server and opens its own transactions.
+A nested `@Transactional` repository call on that database joins the open transaction for the same principal, including across applications. A different principal is refused. Holocron's tabular index uses a different PostgreSQL server and opens its own transactions.
+
+Joined calls share one callback per key per phase. Registering the same key again replaces the callback in place. The call that opened the transaction runs the callbacks sequentially, outside any transaction context.
+
+- `afterCommit` runs in registration order once the database confirms the commit.
+- `afterRollback` runs in reverse order when the work throws and the database rolls it back.
+- `afterCompletion` runs last in registration order. If the driver fails to confirm the outcome, only this phase runs.
+
+Callback errors are logged. The remaining callbacks still run and the caller receives the original result or error.
 
 ---
 

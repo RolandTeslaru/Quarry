@@ -165,7 +165,7 @@ platform/server/
     │
     ├── db/                       database plumbing — no tables here
     │   ├── pool.ts               Kysely pool and mainDatabase.asUser / asService
-    │   ├── transactional/        Repository<Tables>, @Transactional, liveness and afterCommit
+    │   ├── transactional/        Repository<Tables>, @Transactional, liveness and transaction callbacks
     │   ├── table.ts              Table<RowSchema, Generated> helper; ReadOnly<Table>
     │   ├── errors.ts             catchDatabaseErrors → HTTP exceptions
     │   ├── migrator.ts           one Kysely Migrator per schema
