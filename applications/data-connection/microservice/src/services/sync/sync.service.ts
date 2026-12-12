@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { DataConnection } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
@@ -31,13 +32,11 @@ export class SyncService {
 
 
 
-    /**
-     * Creates the output dataset (write on its folder: RLS) and the sync, then publishes the
-     * source's recipes again, the sync's with them. Gated on the source up front: the dataset
-     * would otherwise exist before RLS refuses the sync row.
-     */
+    // Check source access before creating anything in the output folder.
     @SecurityGate('write')
+    @Transactional()
     public async create(principal: Principal, sourceRid: Source.Rid, request: API.Sync.Create.Request): Promise<Sync> {
+
         const source = await this.sources.get(principal, sourceRid);
         const config = validateSyncConfig(source, request.config);
 
@@ -66,7 +65,9 @@ export class SyncService {
 
 
     // Discover on the source (RLS); 404 if the source is hidden.
+    @Transactional()
     public async list(principal: Principal, sourceRid: Source.Rid): Promise<Sync[]> {
+
         await this.sources.get(principal, sourceRid);
 
         const rows = await this.repository.listForSource(principal, sourceRid);
@@ -76,12 +77,11 @@ export class SyncService {
 
 
 
-    /**
-     * The sync's row, then the source's recipes published again without it: its dataset keeps its data and has no
-     * current recipe. Gated on the source, as creating one is.
-     */
+    // The output dataset keeps its data when its recipe is removed.
     @SecurityGate('write')
+    @Transactional()
     public async delete(principal: Principal, sourceRid: Source.Rid, syncRid: Sync.Rid): Promise<void> {
+
         const source = await this.sources.get(principal, sourceRid);
 
         await this.repository.delete(principal, sourceRid, syncRid);

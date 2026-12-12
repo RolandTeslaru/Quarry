@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { DataConnection, Forge, Foundations } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeService, type PublishedRecipe } from '@quarry/forge-microservice';
@@ -9,7 +10,10 @@ import Recipe = Forge.Recipe;
 import Source = DataConnection.Source;
 
 /** What a sync's job gets: copying is mostly waiting on the source and storage. */
-const SYNC_COMPUTE: Recipe.Compute = { cpuCores: 1, memoryGb: 2 };
+const SYNC_COMPUTE: Recipe.Compute = {
+    cpuCores: 1,
+    memoryGb: 2,
+};
 
 
 // A source's enabled syncs, as its recipes on main: each reads the source, through its connector template's version
@@ -25,6 +29,7 @@ export class PublisherService {
 
 
     // Forge replaces everything a producer publishes on a branch, so this is always all of the source's syncs.
+    @Transactional()
     public async publish(principal: Principal, source: Source): Promise<void> {
 
         const template = await ConnectorTemplate.load(source.definitionId);
@@ -61,7 +66,7 @@ export class PublisherService {
 
 
 
-    // A source gone: none of its syncs' recipes computes anything any more, on any branch, and its lineage goes.
+    @Transactional()
     public async unpublish(principal: Principal, sourceRid: Source.Rid): Promise<void> {
         await this.forge.recipes.removePublisher(principal, sourceRid);
     }

@@ -50,14 +50,25 @@ export class TransactionCallbacks {
 
 
 
+    public constructor(private readonly parent?: TransactionCallbacks) {}
+
+
+
+    public static forSavepoint(): TransactionCallbacks {
+        return new TransactionCallbacks(getCallbacks());
+    }
+
+
+
     public async run<R>(execute: (call: () => Promise<R>) => Promise<R>, work: () => Promise<R>): Promise<R> {
 
         cls.set(CALLBACKS, this);
 
+        let result:      R;
         let workFailure: { error: unknown } | undefined;
 
         try {
-            const result = await execute(async () => {
+            result = await execute(async () => {
                 try {
                     return await work();
                 }
@@ -66,21 +77,30 @@ export class TransactionCallbacks {
                     throw error;
                 }
             });
-
-            await runCallbacks('afterCommit', this.afterCommit);
-
-            return result;
         }
         catch (error) {
             // The adapter rethrows the work's error after rollback. A driver failure can leave the outcome unknown.
             if (workFailure && workFailure.error === error)
                 await runCallbacks('afterRollback', Array.from(this.afterRollback).reverse());
 
+            await runCallbacks('afterCompletion', this.afterCompletion);
+
             throw error;
         }
-        finally {
-            await runCallbacks('afterCompletion', this.afterCompletion);
+
+        // Releasing a savepoint leaves its work subject to the parent's commit or rollback.
+        if (this.parent) {
+            for (const phase of ['afterCommit', 'afterRollback', 'afterCompletion'] as const)
+                for (const [key, callback] of this[phase])
+                    this.parent[phase].set(key, callback);
+
+            return result;
         }
+
+        await runCallbacks('afterCommit', this.afterCommit);
+        await runCallbacks('afterCompletion', this.afterCompletion);
+
+        return result;
     }
 }
 

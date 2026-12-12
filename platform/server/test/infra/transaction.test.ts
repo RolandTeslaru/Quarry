@@ -164,6 +164,72 @@ describe('transactions', () => {
 
 
 
+    it('defers callbacks until the outer commit and replaces matching keys in place', async () => {
+
+        const events: string[] = [];
+
+        await run(async () => {
+            afterCommit(SERVICE, 'relay', () => events.push('replaced'));
+            afterCommit(SERVICE, 'second', () => events.push('second'));
+
+            await run(async () => {
+                afterCommit(SERVICE, 'relay', () => events.push('relay'));
+                afterRollback(SERVICE, 'undo', () => events.push('undo'));
+                afterCompletion(SERVICE, 'release', () => events.push('complete'));
+            }, Propagation.Nested);
+
+            expect(events).toEqual([]);
+        });
+
+        expect(events).toEqual(['relay', 'second', 'complete']);
+    });
+
+
+
+    it('keeps the original registrations when the savepoint rolls back', async () => {
+
+        const events: string[] = [];
+
+        await run(async () => {
+            afterCommit(SERVICE, 'relay', () => events.push('parent'));
+
+            await expect(run(async () => {
+                afterCommit(SERVICE, 'relay', () => events.push('child'));
+                afterRollback(SERVICE, 'undo', () => events.push('undo'));
+                afterCompletion(SERVICE, 'release', () => events.push('complete'));
+
+                throw new Error('cancel');
+            }, Propagation.Nested)).rejects.toThrow('cancel');
+
+            expect(events).toEqual(['undo', 'complete']);
+        });
+
+        expect(events).toEqual(['undo', 'complete', 'parent']);
+    });
+
+
+
+    it('unwinds a released savepoint with its parent on outer rollback', async () => {
+
+        const events: string[] = [];
+
+        await expect(run(async () => {
+            afterRollback(SERVICE, 'parent', () => events.push('parent'));
+
+            await run(async () => {
+                afterCommit(SERVICE, 'relay', () => events.push('commit'));
+                afterRollback(SERVICE, 'child', () => events.push('child'));
+                afterCompletion(SERVICE, 'release', () => events.push('complete'));
+            }, Propagation.Nested);
+
+            throw new Error('cancel');
+        })).rejects.toThrow('cancel');
+
+        expect(events).toEqual(['child', 'parent', 'complete']);
+    });
+
+
+
     it('keeps an independent commit and its callbacks outside the enclosing rollback', async () => {
 
         const events: string[] = [];

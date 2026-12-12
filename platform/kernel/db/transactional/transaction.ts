@@ -44,6 +44,16 @@ export function transactionPlugin(connect: () => Kysely<unknown>, connectionName
 
                     return callbacks.run(call => transactions.wrapWithTransaction(options, call, setClient), run);
                 },
+
+                wrapWithNestedTransaction(options, work, setClient, client) {
+
+                    const callbacks = TransactionCallbacks.forSavepoint();
+
+                    return callbacks.run(
+                        call => transactions.wrapWithNestedTransaction(options, call, setClient, client),
+                        work,
+                    );
+                },
             };
         },
     };

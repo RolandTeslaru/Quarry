@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { DataConnection, Images } from '@quarry/shared/domain';
 import { Encryption } from '@quarry/shared/server/encryption';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -7,12 +8,6 @@ import { SourceService } from './services/source/source.service';
 import { SyncService } from './services/sync/sync.service';
 
 
-
-
-// The Data Connection application's facade. Sources, syncs and probes are each one service's, so they're public:
-// callers use `sources`, `syncs` and `probes` directly. What it adds is what no one of them owns:
-//
-//   getJobConnection   a running job's source, its credential revealed: the one place a secret is handed out
 @Injectable()
 export class DataConnectionService {
 
@@ -24,8 +19,8 @@ export class DataConnectionService {
 
 
 
-    // Only a job's own token gets a secret, never a person's session, and only for a source its recipe reads (its scope).
-    // The credential is read as Data Connection's account: the source is the user's permission, never its credential.
+    // The job has access to the source. Only Data Connection's account needs access to its credential.
+    @Transactional()
     public async getJobConnection(
         principal: Principal.User,
         sourceRid: DataConnection.Source.Rid,
@@ -41,7 +36,10 @@ export class DataConnectionService {
             rid:        source.rid,
             config:     source.config,
             credential: encrypted
-                ? { rid: encrypted.rid, values: Encryption.decrypt(encrypted.blob) }
+                ? {
+                    rid:    encrypted.rid,
+                    values: Encryption.decrypt(encrypted.blob),
+                }
                 : null,
         };
     }

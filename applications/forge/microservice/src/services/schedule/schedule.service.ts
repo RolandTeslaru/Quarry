@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import { Catalog, type Dataset, Forge, Foundations, Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { afterCommit } from '@quarry/platform-kernel/db/transactional';
 import { QueueManager } from '@quarry/platform-kernel/infra/queue';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
@@ -218,18 +220,19 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
 
-    // Its build started, or why it wasn't: the outcome recorded on the schedule either way.
+    // The firing and any build it started must commit together.
+    @Transactional()
     private async fire(principal: Principal, schedule: Schedule): Promise<Schedule> {
-
-        const request = API.CreateBuild.Request.parse({
-            target:          schedule.target,
-            forceBuild:      schedule.forceBuild,
-            failureStrategy: schedule.failureStrategy,
-        });
 
         let firing: Schedule.Firing;
 
         try {
+            const request = API.CreateBuild.Request.parse({
+                target:          schedule.target,
+                forceBuild:      schedule.forceBuild,
+                failureStrategy: schedule.failureStrategy,
+            });
+
             const { build } = await this.forge.startBuild(principal, request, schedule.rid);
 
             firing = {
@@ -248,9 +251,16 @@ export class ScheduleService implements OnApplicationBootstrap {
             };
         }
 
-        log.info(`Fired ${schedule.rid}: ${firing.outcome}`, { buildRid: firing.buildRid, message: firing.message });
+        const updated = await this.repository.recordFiring(SERVICE, schedule.rid, firing);
 
-        return this.repository.recordFiring(SERVICE, schedule.rid, firing);
+        afterCommit(SERVICE, `forge.schedule.fired:${schedule.rid}`, () => {
+            log.info(`Fired ${schedule.rid}: ${firing.outcome}`, {
+                buildRid: firing.buildRid,
+                message:  firing.message,
+            });
+        });
+
+        return updated;
     }
 
 

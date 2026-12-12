@@ -396,8 +396,8 @@ if (projectsRequest.isError)
 
 ## 10. Preserve Quarry's backend boundaries
 
-- Controllers validate contracts; services own business orchestration;
-  repositories own SQL and transactions.
+- Controllers validate contracts. Services own business operations and their
+  transaction boundaries. Repositories own SQL.
 - Only Quarry's one server (`platform/server`, every application's module in one
   process) accesses the application database. Workers and executors use the
   server's internal API contracts.
@@ -409,18 +409,26 @@ if (projectsRequest.isError)
   applications need as `public readonly` fields, and they're called through it
   (`forge.recipes.publish`, `catalog.datasets.get`); the facade itself keeps only
   what spans them. Inside an application, sub-services are used directly.
-- A repository method may call its own repository's other methods: a decorated call made inside a running
-  one joins its transaction (same principal only; another throws). Only the same application's repositories and
-  the platform's (Library, the outbox) join; another application's opens a transaction of its own, on its own
-  roles. It calls another service's repository only to share one transaction across schemas, and only one that
-  service's module exports for that (AuditRepository: `recordOpen`). Everything else goes through services.
-- Each application's database module names its roles (`defineDatabase({ user: 'forge_user', service:
-  'forge_service' })`): one pool, and each transaction switches to its application's role, so Postgres keeps an
-  application to its own schema.
+- Default to NestJS CLS `@Transactional()` on service methods that call a
+  repository, including reads and thin wrappers. Also use it when a service
+  coordinates database work across other services. Put access gates above it.
+  Keep long-running external work outside the transaction and preserve deliberate
+  independent commits, such as denial auditing.
+- Keep `@Transactional()` above `@Repository.Operation()` on repository methods.
+  Default propagation joins the current transaction on that connection, even
+  across applications, or opens one for a standalone call. Await calls on the
+  same transaction sequentially. A separate connection, such as Holocron's
+  tabular index, has its own transaction.
+- A repository can call its own methods. Access another service's repository
+  only when its module explicitly exports it for that purpose, as with
+  `AuditRepository.recordOpen`. Otherwise go through services.
+- On the main database, `@Repository.Operation()` applies the first argument's
+  identity under `quarry_user` or `quarry_service` and restores the caller's
+  identity on return. Use `accepts` to restrict the permitted principal kinds.
 - Preserve the caller's principal through service and repository calls. Use
   service principals only for actual system work.
-- Keep resource creation atomic through the existing `@Transactional` and
-  `@EnsureResource` pattern.
+- For atomic resource creation, put `@EnsureResource` below
+  `@Transactional()` and `@Repository.Operation()`.
 - Preserve RLS for plain row access. Use `@SecurityGate` or explicit assertions for
   business rules and effects RLS cannot express, as documented in Gatekeeper.
 - Follow the existing liveness and `@AllowTrashed` rules instead of adding ad hoc

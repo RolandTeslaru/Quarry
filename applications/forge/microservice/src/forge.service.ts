@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { Propagation, Transactional } from '@nestjs-cls/transactional';
 import { type Dataset, Forge, Foundations, Gatekeeper, Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { afterCommit } from '@quarry/platform-kernel/db/transactional';
 import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
@@ -65,7 +67,8 @@ export class ForgeService {
 
 
 
-    // A schedule's firing names itself: its build says which schedule started it.
+    // A schedule can record a failed attempt even if reading the newly created build fails.
+    @Transactional(Propagation.Nested)
     public async startBuild(
         principal:   Principal,
         request:     API.CreateBuild.Request,
@@ -110,11 +113,14 @@ export class ForgeService {
             writers,
         );
 
-        log.info(`Created ${buildRid}: ${Object.keys(created).length} job(s)`);
+        const response = await this.getBuild(principal, buildRid);
 
-        this.announce(Object.values(created));
+        afterCommit(principal, `forge.build.started:${buildRid}`, () => {
+            log.info(`Created ${buildRid}: ${Object.keys(created).length} job(s)`);
+            this.announce(Object.values(created));
+        });
 
-        return this.getBuild(principal, buildRid);
+        return response;
     }
 
 

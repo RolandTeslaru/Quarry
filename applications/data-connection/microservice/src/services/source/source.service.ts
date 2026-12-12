@@ -94,6 +94,7 @@ export class SourceService {
 
 
 
+    @Transactional()
     public async get(principal: Principal, rid: Source.Rid): Promise<Source> {
 
         const source = await this.repository.get(principal, rid);
@@ -107,6 +108,7 @@ export class SourceService {
 
 
     @RequireUserPrincipal('Only users open pages')
+    @Transactional()
     public async open(
         principal:   Principal.User,
         rid:         Source.Rid,
@@ -123,14 +125,16 @@ export class SourceService {
 
 
 
+    @Transactional()
     public async list(principal: Principal): Promise<Source[]> {
         return this.repository.list(principal);
     }
 
 
 
-    // Keychain asserts the principal may use it (read).
+    @Transactional()
     public async getCredential(principal: Principal, source: Source): Promise<Credential.Encrypted | null> {
+
         if (!source.credentialRid)
             return null;
 
@@ -176,9 +180,10 @@ export class SourceService {
 
 
 
-    // Its recipes taken down first, outside Postgres's transaction: a crash leaves the row for the rerun.
     @Purges('source')
+    @Transactional()
     private async purge(rid: Source.Rid): Promise<void> {
+
         await this.publisher.unpublish(DATA_CONNECTION, rid);
         await this.repository.delete(DATA_CONNECTION, rid);
     }
