@@ -5,6 +5,7 @@ import { Resource } from "../Library/Resource"
 import { Resource as ResourceAPI } from "../Library/api/resource"
 import { Mediaset } from "./Mediaset"
 import { Item as MediaItem } from "./Item"
+import { Thumbnail } from "./Thumbnail"
 import { Version } from "./Version"
 
 
@@ -150,6 +151,16 @@ export namespace API {
 
 
 
+        export namespace GetThumbnail {
+
+            export const Query = z.object({
+                size: z.coerce.number().pipe(Thumbnail.Size),
+            })
+            export type Query = z.infer<typeof Query>
+        }
+
+
+
         export namespace History {
 
             export const Query = z.object({ logicalPath: Transaction.FileChange.LogicalPath })
@@ -177,6 +188,26 @@ export namespace API {
             const { data } = await api.get(`/api/mediasets/${rid}/history`, { params: query })
 
             return History.Response.parse(data)
+        }
+
+
+
+        // A 204 leaves the caller free to display its own file icon.
+        export async function getThumbnail(
+            api:  AxiosInstance,
+            rid:  MediaItem.Rid,
+            size: Thumbnail.Size,
+        ): Promise<Blob | null> {
+
+            const { data, status } = await api.get<ArrayBuffer>(`/api/mediasets/items/${rid}/thumbnail`, {
+                params:       { size },
+                responseType: "arraybuffer",
+            })
+
+            if (status === 204)
+                return null
+
+            return new Blob([data], { type: Thumbnail.MIME_TYPE })
         }
 
 

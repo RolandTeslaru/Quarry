@@ -7,11 +7,19 @@ import { MediasetService } from './mediaset.service';
 import { ItemController } from './services/item/controllers/http.controller';
 import { ItemRepository } from './services/item/item.repository';
 import { ItemService } from './services/item/item.service';
+import { ThumbnailController } from './services/thumbnail/controllers/http.controller';
+import { ThumbnailService } from './services/thumbnail/thumbnail.service';
 
 @Module({
     imports:     [CatalogModule, LibraryModule],
-    controllers: [MediasetController, ItemController],
-    providers:   [MediasetService, MediasetRepository, ItemService, ItemRepository],
+    controllers: [MediasetController, ItemController, ThumbnailController],
+    providers:   [
+        MediasetService,
+        MediasetRepository,
+        ItemService,
+        ItemRepository,
+        ThumbnailService,
+    ],
     exports:     [MediasetService],
 })
 export class MediasetModule {}

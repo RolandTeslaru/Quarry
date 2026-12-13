@@ -1,6 +1,6 @@
 import { Transform, type Readable } from 'node:stream';
 import { Injectable, PayloadTooLargeException } from '@nestjs/common';
-import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, NoSuchKey, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Storage } from '@quarry/shared/domain';
@@ -75,6 +75,8 @@ export class Lake {
         return { key, bytes };
     }
 
+
+
     public async download(key: Storage.File.Key): Promise<Readable> {
 
         const response = await this.s3().send(new GetObjectCommand({
@@ -83,6 +85,21 @@ export class Lake {
         }));
 
         return response.Body as Readable;
+    }
+
+
+
+    public async downloadIfPresent(key: Storage.File.Key): Promise<Readable | null> {
+
+        try {
+            return await this.download(key);
+        }
+        catch (error) {
+            if (error instanceof NoSuchKey)
+                return null;
+
+            throw error;
+        }
     }
 
 

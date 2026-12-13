@@ -42,9 +42,10 @@ export class ItemService {
 
     @Transactional()
     public async get(principal: Principal, rid: Item.Rid): Promise<Item> {
-        const row = await this.getStored(principal, rid);
 
-        return MediasetsDB.Item.toDomain(row);
+        const { item } = await this.getFile(principal, rid);
+
+        return item;
     }
 
 
@@ -68,11 +69,26 @@ export class ItemService {
 
 
 
+    @Transactional()
+    public async getFile(principal: Principal, rid: Item.Rid) {
+
+        const row = await this.repository.get(principal, rid);
+
+        if (!row)
+            throw new NotFoundException('Media item not found');
+
+        return {
+            item: MediasetsDB.Item.toDomain(row),
+            key:  Storage.File.Key.parse(row.key),
+        };
+    }
+
+
+
     public async download(principal: Principal, rid: Item.Rid) {
 
-        const row    = await this.getStored(principal, rid);
-        const item   = MediasetsDB.Item.toDomain(row);
-        const stream = await this.lake.download(Storage.File.Key.parse(row.key));
+        const { item, key } = await this.getFile(principal, rid);
+        const stream        = await this.lake.download(key);
 
         await this.audit.record(principal, {
             resourceRid: item.mediasetRid,
@@ -84,18 +100,5 @@ export class ItemService {
             item,
             stream,
         };
-    }
-
-
-
-    @Transactional()
-    private async getStored(principal: Principal, rid: Item.Rid): Promise<MediasetsDB.Item.Stored> {
-
-        const row = await this.repository.get(principal, rid);
-
-        if (!row)
-            throw new NotFoundException('Media item not found');
-
-        return row;
     }
 }

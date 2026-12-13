@@ -5,7 +5,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import axios, { type AxiosInstance } from 'axios';
 import { SignJWT } from 'jose';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
+import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Catalog, Dataset, Identity, Library, Mediaset } from '@quarry/shared/domain';
 import { MediasetService } from '@quarry/mediasets-microservice';
 import { db, destroyPool } from '@quarry/platform-kernel/db/pool';
@@ -212,6 +213,209 @@ describe('Mediasets over HTTP', () => {
         const { rows } = await sql`select rid from mediasets.item where rid = ${item.rid}`.execute(db());
 
         expect(rows).toEqual([]);
+    });
+
+
+
+    describe('thumbnails', () => {
+
+        let rid: Mediaset.Rid;
+
+        beforeAll(async () => {
+            rid = await create('Thumbnails', {
+                schemaType:    'multimodal',
+                primaryFormat: null,
+            });
+        });
+
+
+
+        it('shares one render, persists each size and keeps a replaced image accessible', async () => {
+
+            const original = await sharp({
+                create: {
+                    width:      1200,
+                    height:     600,
+                    channels:   3,
+                    background: 'teal',
+                },
+            }).jpeg().toBuffer();
+
+            const { item } = await API.upload(api, rid, new Blob([new Uint8Array(original)]), 'landscape.jpg');
+            const lake     = server.get(Lake);
+            const upload   = vi.spyOn(lake, 'upload');
+
+            try {
+                const previews = await Promise.all([
+                    API.Item.getThumbnail(api, item.rid, 512),
+                    API.Item.getThumbnail(api, item.rid, 512),
+                ]);
+
+                expect(upload).toHaveBeenCalledTimes(1);
+
+                for (const preview of previews) {
+                    assert.isNotNull(preview);
+
+                    const image = await sharp(await preview.arrayBuffer()).metadata();
+
+                    expect(image).toMatchObject({
+                        format: 'webp',
+                        width:  512,
+                        height: 256,
+                    });
+                }
+
+                const small = await API.Item.getThumbnail(api, item.rid, 128);
+
+                assert.isNotNull(small);
+
+                expect(await sharp(await small.arrayBuffer()).metadata()).toMatchObject({
+                    width:  128,
+                    height: 64,
+                });
+
+                expect(upload).toHaveBeenCalledTimes(2);
+            }
+            finally {
+                upload.mockRestore();
+            }
+
+            const replacement = await API.upload(api, rid, new Blob([PNG]), 'landscape.jpg');
+            const download    = vi.spyOn(lake, 'download');
+
+            try {
+                const cached = await API.Item.getThumbnail(api, item.rid, 512);
+
+                expect(cached?.type).toBe('image/webp');
+                expect(download).toHaveBeenCalledTimes(1);
+                expect(download).toHaveBeenCalledWith(Mediaset.Thumbnail.getStorageKey(item, 512));
+            }
+            finally {
+                download.mockRestore();
+            }
+
+            const current = await API.Item.getThumbnail(api, replacement.item.rid, 512);
+
+            assert.isNotNull(current);
+
+            expect((await sharp(await current.arrayBuffer()).metadata()).width).toBe(1);
+
+            const key = Mediaset.Thumbnail.getStorageKey(item, 512);
+
+            await lake.delete([key]);
+            await API.Item.getThumbnail(api, item.rid, 512);
+
+            expect(await lake.list(key)).toHaveLength(1);
+        });
+
+
+
+        it('renders the first page of a PDF at the requested size', async () => {
+
+            const pdf = new Blob([`%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 600] /Resources << >> >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 300] /Resources << >> >>
+endobj
+trailer
+<< /Root 1 0 R /Size 5 >>
+%%EOF`]);
+
+            const { item } = await API.upload(api, rid, pdf, 'pages.pdf');
+            const preview  = await API.Item.getThumbnail(api, item.rid, 512);
+
+            assert.isNotNull(preview);
+
+            expect(await sharp(await preview.arrayBuffer()).metadata()).toMatchObject({
+                format: 'webp',
+                width:  256,
+                height: 512,
+            });
+        });
+
+
+
+        it('skips oversized originals before downloading any bytes', async () => {
+
+            const { item } = await API.upload(api, rid, new Blob([PNG]), 'large.png');
+            const items    = server.get(MediasetService).items;
+            const key      = Catalog.getStorageKey(rid, item.transactionRid, item.logicalPath);
+
+            const lookup = vi.spyOn(items, 'getFile').mockResolvedValueOnce({
+                item: {
+                    ...item,
+                    bytes: 32 * 1024 * 1024 + 1,
+                },
+                key,
+            });
+            const download = vi.spyOn(server.get(Lake), 'download');
+
+            try {
+                expect(await API.Item.getThumbnail(api, item.rid, 128)).toBeNull();
+                expect(download).not.toHaveBeenCalled();
+            }
+            finally {
+                download.mockRestore();
+                lookup.mockRestore();
+            }
+        });
+
+
+
+        it('returns no preview for unsupported or damaged files and rejects other sizes', async () => {
+
+            const text   = await API.upload(api, rid, new Blob(['hello']), 'notes.txt');
+            const broken = await API.upload(api, rid, new Blob(['%PDF-1.4 invalid']), 'broken.pdf');
+
+            expect(await API.Item.getThumbnail(api, text.item.rid, 128)).toBeNull();
+            expect(await API.Item.getThumbnail(api, broken.item.rid, 512)).toBeNull();
+            expect(await (await API.Item.download(api, text.item.rid)).text()).toBe('hello');
+
+            await expect(api.get(`/api/mediasets/items/${text.item.rid}/thumbnail?size=4096`))
+                .rejects.toMatchObject({ response: { status: 400 } });
+        });
+
+
+
+        it('checks access before revalidation and purges cached bytes with the set', async () => {
+
+            const restricted = await create('Private photos', {
+                schemaType:    'image',
+                primaryFormat: 'png',
+            });
+
+            const { item } = await API.upload(api, restricted, new Blob([PNG]), 'private.png');
+            const member   = await client('member');
+            const url      = `/api/mediasets/items/${item.rid}/thumbnail?size=128`;
+            const result   = await api.get(url, { responseType: 'arraybuffer' });
+
+            expect(result.headers['cache-control']).toBe('private, no-cache');
+            expect(result.headers.etag).toBeTruthy();
+
+            const headers = { 'If-None-Match': result.headers.etag };
+
+            const cached = await api.get(url, {
+                headers,
+                validateStatus: status => status === 304,
+            });
+
+            expect(cached.status).toBe(304);
+            await expect(member.get(url, { headers })).rejects.toMatchObject({ response: { status: 404 } });
+
+            await Library.API.Resource.trash(api, restricted);
+            await expect(api.get(url, { headers })).rejects.toMatchObject({ response: { status: 404 } });
+
+            await server.get(TrashService).runPurgeHandler(restricted);
+            expect(await server.get(Lake).list(Catalog.getStorageRoot(restricted))).toEqual([]);
+        });
     });
 
 

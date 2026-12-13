@@ -16,6 +16,7 @@ import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/securi
 import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
 import { MediasetRepository } from './mediaset.repository';
 import { ItemService } from './services/item/item.service';
+import { ThumbnailService } from './services/thumbnail/thumbnail.service';
 
 import API         = Mediaset.API;
 import Item        = Mediaset.Item;
@@ -30,6 +31,7 @@ export class MediasetService {
 
     public constructor(
         public readonly items:       ItemService,
+        public readonly thumbnails:  ThumbnailService,
         public readonly audit:       AuditService, // @Audit's
         private readonly gatekeeper: GatekeeperService, // @SecurityGate's
         private readonly repository: MediasetRepository,
