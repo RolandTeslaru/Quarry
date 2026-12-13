@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Dataset, Forge } from '@quarry/shared/domain';
+import { Catalog, Dataset, Forge } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RecipeService } from '../recipe/recipe.service';
 import { JobRepository } from './job.repository';
@@ -7,7 +7,7 @@ import { JobRepository } from './job.repository';
 import Build       = Forge.Build;
 import Job         = Forge.Job;
 import Recipe      = Forge.Recipe;
-import Transaction = Dataset.Transaction;
+import Transaction = Catalog.Transaction;
 
 /** What built a version: the job, and the recipe it ran. */
 export interface BuiltWith {
@@ -41,9 +41,9 @@ export class JobService {
         const committers: Record<Dataset.Rid, Job.Rid> = {};
 
         // Only a job's version names one: an upload or a schema edit has none.
-        for (const version of Object.values(versions))
+        for (const [datasetRid, version] of Object.entries(versions))
             if (version?.provenance.type === 'forge-job')
-                committers[version.datasetRid] = version.provenance.jobRid;
+                committers[datasetRid] = version.provenance.jobRid;
 
         const jobs = await this.repository.getMany(principal, Object.values(committers));
         const recipeRids: Recipe.Rid[] = [];

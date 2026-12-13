@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { Catalog, Dataset, Foundations, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -16,7 +16,6 @@ import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/
 import { DatasetRepository } from './dataset.repository';
 import { type DatasetSample, VersionReader } from './storage/version-reader';
 import { type IncomingFile, requireFormat } from './storage/files';
-import { TransactionService } from './services/transaction/transaction.service';
 import { TransactionWriter } from './services/transaction/transaction-writer';
 import { DatasetsOutputMiddleware } from './services/transaction/datasets-output.middleware';
 import type { NewView } from './services/view/view.repository';
@@ -37,15 +36,14 @@ const SERVICE = Principal.SELF('datasets.purge');
 export class DatasetService {
 
     public constructor(
-        private readonly gatekeeper:   GatekeeperService,
-        public readonly audit:         AuditService, // @Audit's
-        private readonly repository:   DatasetRepository,
-        public readonly transactions:  TransactionService,
-        public readonly views:         ViewService,
-        private readonly lake:         Lake,
-        private readonly reader:       VersionReader,
-        private readonly library:      LibraryService,
-        private readonly catalog:      CatalogService,
+        private readonly gatekeeper:    GatekeeperService,
+        public readonly audit:          AuditService, // @Audit's
+        private readonly repository:    DatasetRepository,
+        public readonly views:          ViewService,
+        private readonly lake:          Lake,
+        private readonly reader:        VersionReader,
+        private readonly library:       LibraryService,
+        private readonly catalog:       CatalogService,
 
         @InjectDurableEvent(Dataset.DurableEvent.DatasetUpdated)
         private readonly datasetUpdated: DurableEventHandle<typeof Dataset.DurableEvent.DatasetUpdated>,
@@ -148,8 +146,34 @@ export class DatasetService {
     public async getLatestTransactions(
         principal:   Principal,
         datasetRids: Dataset.Rid[],
-    ): Promise<Record<Dataset.Rid, Dataset.Transaction | null>> {
-        return this.transactions.getLatestMany(principal, datasetRids);
+    ): Promise<Record<Dataset.Rid, Transaction | null>> {
+        return this.catalog.transactions.getLatestMany(principal, datasetRids);
+    }
+
+
+
+    @Transactional()
+    public async getIncrementalCursor(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+        column:     string,
+        branch = Foundations.MAIN_BRANCH,
+    ): Promise<string | null> {
+        const cursors = await this.getIncrementalCursors(principal, { [datasetRid]: column }, branch);
+
+        return cursors[datasetRid];
+    }
+
+
+
+    @Transactional()
+    public async getIncrementalCursors(
+        principal: Principal,
+        columns:   Record<Dataset.Rid, string>,
+        branch = Foundations.MAIN_BRANCH,
+    ): Promise<Record<Dataset.Rid, string | null>> {
+
+        return this.repository.getIncrementalCursors(principal, columns, branch);
     }
 
 
@@ -177,8 +201,8 @@ export class DatasetService {
 
     @SecurityGate('read')
     @Transactional()
-    public async getLatestTransaction(principal: Principal, rid: Dataset.Rid): Promise<Dataset.Transaction | null> {
-        const latest = await this.transactions.getLatestMany(principal, [rid]);
+    public async getLatestTransaction(principal: Principal, rid: Dataset.Rid): Promise<Transaction | null> {
+        const latest = await this.catalog.transactions.getLatestMany(principal, [rid]);
 
         return latest[rid];
     }
@@ -195,7 +219,7 @@ export class DatasetService {
         limit:     number,
     ): Promise<DatasetAPI.GetHistory.Response> {
 
-        const rows         = await this.transactions.getHistory(principal, rid, BRANCH, offset, limit);
+        const rows         = await this.catalog.transactions.getHistory(principal, rid, BRANCH, offset, limit);
         const transactions = rows.slice(0, limit);
         const hasMore      = rows.length > limit;
 
@@ -321,7 +345,7 @@ export class DatasetService {
         sequence?:  Dataset.Sequence,
     ): Promise<Dataset.Version> {
 
-        const files  = await this.transactions.getVersionFiles(principal, datasetRid, BRANCH, sequence);
+        const files  = await this.catalog.transactions.getVersionFiles(principal, datasetRid, BRANCH, sequence);
         const schema = await this.views.getSchema(principal, datasetRid, BRANCH, files.sequence);
 
         return { ...files, schema };
@@ -336,16 +360,16 @@ export class DatasetService {
         principal:    Principal,
         transactions: Record<Dataset.Rid, Transaction.Rid>,
         cursors:      Record<Dataset.Rid, string | null> = {},
-    ): Promise<Dataset.Transaction[]> {
+    ): Promise<Transaction[]> {
 
-        const pending = await this.transactions.getCommittingMany(principal, transactions);
+        const pending = await this.catalog.transactions.getCommittingMany(principal, transactions);
         const views   = await this.views.computeNewViews(principal, pending);
 
         const incremental: Record<Dataset.Rid, Transaction.Incremental> = {};
 
         for (const { transaction } of pending) {
-            const { datasetRid } = transaction;
-            const cursor         = cursors[datasetRid];
+            const datasetRid = transaction.targetRid;
+            const cursor     = cursors[datasetRid];
 
             if (cursor === undefined)
                 continue;
@@ -355,7 +379,7 @@ export class DatasetService {
 
             if (transaction.type === 'snapshot' && transaction.incremental) {
                 incremental[datasetRid] = {
-                    column: transaction.incremental.column,
+                    ...transaction.incremental,
                     cursor,
                 };
             }
@@ -372,19 +396,18 @@ export class DatasetService {
         transactions: Record<Dataset.Rid, Transaction.Rid>,
         incremental:  Record<Dataset.Rid, Transaction.Incremental>,
         views:        NewView[],
-    ): Promise<Dataset.Transaction[]> {
+    ): Promise<Transaction[]> {
 
         const committed = await this.catalog.transactions.commitMany(principal, transactions, incremental);
-        const versions  = committed.map(Dataset.Transaction.fromCatalog);
 
-        await this.views.insertDetected(principal, versions, views);
+        await this.views.insertDetected(principal, committed, views);
 
-        await this.datasetUpdated.publish(versions.map(transaction => ({
+        await this.datasetUpdated.publish(committed.map(transaction => ({
             payload: { transaction },
             eventId: transaction.rid,
         })));
 
-        return versions;
+        return committed;
     }
 
 
@@ -398,15 +421,48 @@ export class DatasetService {
         file:       IncomingFile,
     ): Promise<TabularSchema | null> {
 
-        const transaction = await this.transactions.openUpload(principal, datasetRid, mode, file);
+        const { filename, format } = requireFormat(file);
+
+        let transaction: Transaction;
 
         try {
+            transaction = await this.catalog.transactions.open(principal, datasetRid, mode, {
+                type: 'user-upload',
+                filename,
+            });
+        }
+        catch (error) {
+            file.stream.resume();
+            throw error;
+        }
+
+        try {
+            const stored = await this.catalog.transactions.write.fromStream(
+                principal, datasetRid, transaction.rid, filename, format, file.stream,
+            );
+
+            if (stored.bytes === 0)
+                throw new BadRequestException(`${filename} is empty`);
+
+            if (mode === 'append') {
+                const { files } = await this.catalog.transactions.getVersionFiles(principal, datasetRid, BRANCH);
+
+                if (files.some(existing => existing.format !== format)) {
+                    const message = `${filename} is ${format}, the dataset's files are ${files[0]!.format} — `
+                                  + 'upload it as a snapshot to replace them';
+
+                    throw new BadRequestException(message);
+                }
+            }
+
             await this.commitMany(principal, { [datasetRid]: transaction.rid });
         }
         catch (error) {
+            file.stream.resume();
+
             // A failed abort is left to the stale-transaction sweep: the refusal is the one to report.
             try {
-                await this.transactions.abort(principal, datasetRid, transaction.rid);
+                await this.catalog.transactions.abort(principal, datasetRid, transaction.rid);
             }
             catch {}
 
@@ -427,8 +483,8 @@ export class DatasetService {
         file:      IncomingFile,
     ): Promise<Dataset.API.Upload.Response> {
 
-        const filename = requireFormat(file);
-        const stem     = path.parse(filename).name.trim() || filename;
+        const { filename } = requireFormat(file);
+        const stem         = path.parse(filename).name.trim() || filename;
 
         const dataset = await this.create(principal, {
             name:        fields.name ?? stem.slice(0, 255),
@@ -465,7 +521,7 @@ export class DatasetService {
         type:       Transaction.Type,
         provenance: Transaction.Provenance,
     ): TransactionWriter {
-        return new TransactionWriter(this, principal, datasetRid, type, provenance);
+        return new TransactionWriter(this, this.catalog, principal, datasetRid, type, provenance);
     }
 
 
@@ -474,9 +530,9 @@ export class DatasetService {
     public createDatasetsOutputMiddleware(
         principal: Principal.User,
         outputs:   Record<string, Dataset.Rid>,
-        openings:  Dataset.Transaction.Opening[],
+        openings:  Transaction.Opening<Dataset.Rid>[],
     ): DatasetsOutputMiddleware {
-        return new DatasetsOutputMiddleware(this, principal, outputs, openings);
+        return new DatasetsOutputMiddleware(this, this.catalog, principal, outputs, openings);
     }
 
 

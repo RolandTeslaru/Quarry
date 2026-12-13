@@ -6,8 +6,6 @@ import { identifier } from '@quarry/integrations/core/duckdb';
 
 import TabularSchema = Dataset.TabularSchema;
 
-// What reading a dataset's files (DatasetService) and writing them (TransactionService) both need.
-
 
 // A file as it arrives in a multipart request: read once, as a stream.
 export interface IncomingFile {
@@ -18,17 +16,24 @@ export interface IncomingFile {
 
 
 // The file's name, if its extension is one we read; else a 400, with the upload drained.
-export function requireFormat(file: IncomingFile): string {
+export function requireFormat(file: IncomingFile): {
+    filename: string;
+    format:   Storage.File.Format;
+} {
 
     const filename = path.basename(file.filename ?? '').replace(/[^\w.\- ()]/g, '_');
+    const format   = Storage.File.formatOf(filename);
 
-    if (!filename || !Storage.File.formatOf(filename)) {
+    if (!filename || !format) {
         file.stream.resume();       // or the client keeps sending into a closed request
 
         throw new BadRequestException('Upload a .csv, .parquet or .json (.jsonl, .ndjson) file');
     }
 
-    return filename;
+    return {
+        filename,
+        format,
+    };
 }
 
 

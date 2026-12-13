@@ -203,7 +203,7 @@ function getActingViews(views: Dataset.View[]): Record<number, Dataset.View> {
 
 
 
-function getOrigin(transaction: Dataset.Transaction): string {
+function getOrigin(transaction: Catalog.Transaction): string {
     const { provenance } = transaction
 
     switch (provenance.type) {

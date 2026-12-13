@@ -1,6 +1,7 @@
 import { Catalog, Dataset, type Stdio } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StdioEvent, StdioMiddleware, StdioRequest } from '@quarry/platform-kernel/infra/stdio';
+import type { CatalogService } from '@quarry/platform-kernel/services/Catalog/catalog.service';
 import type { DatasetService } from '../../dataset.service';
 
 import DatasetsOutput = Dataset.DatasetsOutput;
@@ -26,9 +27,10 @@ export class DatasetsOutputMiddleware extends StdioMiddleware {
 
     public constructor(
         private readonly datasets:    DatasetService,
+        private readonly catalog:     CatalogService,
         private readonly principal:   Principal.User,
-        private readonly outputs:     Record<string, Dataset.Rid>,                           // parameter → dataset
-        private readonly openings:    Dataset.Transaction.Opening[],
+        private readonly outputs:     Record<string, Dataset.Rid>,    // parameter → dataset
+        private readonly openings:    Catalog.Transaction.Opening<Dataset.Rid>[],
     ) {
         super();
     }
@@ -37,12 +39,12 @@ export class DatasetsOutputMiddleware extends StdioMiddleware {
 
     public override async start(): Promise<void> {
 
-        const opened = await this.datasets.transactions.openMany(this.principal, this.openings);
+        const opened = await this.catalog.transactions.openMany(this.principal, this.openings);
 
-        this.transactions = Object.fromEntries(opened.map(transaction => [transaction.datasetRid, transaction.rid]));
+        this.transactions = Object.fromEntries(opened.map(transaction => [transaction.targetRid, transaction.rid]));
 
         this.renewals = setInterval(
-            () => void this.datasets.transactions.heartbeatMany(this.principal, this.transactions),
+            () => void this.catalog.transactions.heartbeatMany(this.principal, this.transactions),
             RENEW_INTERVAL_MS,
         );
     }
@@ -60,7 +62,7 @@ export class DatasetsOutputMiddleware extends StdioMiddleware {
         const transactionRid = this.transactions[datasetRid];
 
         return {
-            url: await this.datasets.transactions.getSignedWriteUrl(this.principal, datasetRid, transactionRid, file)
+            url: await this.catalog.transactions.write.getSignedWriteUrl(this.principal, datasetRid, transactionRid, file)
         };
     }
 
@@ -74,7 +76,7 @@ export class DatasetsOutputMiddleware extends StdioMiddleware {
         const datasetRid     = this.outputs[output];
         const transactionRid = this.transactions[datasetRid];
 
-        await this.datasets.transactions.registerFile(this.principal, datasetRid, transactionRid, file, bytes);
+        await this.catalog.transactions.write.registerFile(this.principal, datasetRid, transactionRid, file, bytes);
     }
 
 
@@ -87,6 +89,6 @@ export class DatasetsOutputMiddleware extends StdioMiddleware {
         if ('exitCode' in result && result.exitCode === 0)
             await this.datasets.commitMany(this.principal, this.transactions);
 
-        await this.datasets.transactions.abortMany(this.principal, this.transactions);
+        await this.catalog.transactions.abortMany(this.principal, this.transactions);
     }
 }

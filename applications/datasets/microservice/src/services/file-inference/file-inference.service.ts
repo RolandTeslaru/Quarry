@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Dataset, Storage } from '@quarry/shared/domain';
+import { DuckDb } from '@quarry/platform-kernel/infra/duckdb';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { literal, toColumnType } from '@quarry/integrations/core/duckdb';
-import { DuckDb } from '../../storage/duckdb';
 
 import TabularSchema = Dataset.TabularSchema;
 
@@ -34,8 +34,35 @@ export class FileInferenceService {
                 return this.inferJson(file.key);
 
             case 'parquet':
-                return this.duckdb.describeParquet(this.lake.url(file.key));
+                return this.inferParquet(file.key);
         }
+    }
+
+
+
+    private async inferParquet(key: Storage.File.Key): Promise<TabularSchema> {
+
+        const location = literal(this.lake.url(key));
+
+        return this.duckdb.with(async (connection) => {
+
+            const describing = await connection.runAndReadAll(`DESCRIBE SELECT * FROM read_parquet(${location})`);
+
+            const columns: TabularSchema.Column[] = [];
+
+            for (const row of describing.getRowObjectsJS()) {
+                columns.push({
+                    name:     String(row.column_name),
+                    type:     toColumnType(String(row.column_type)),
+                    nullable: String(row.null) !== 'NO',
+                });
+            }
+
+            return {
+                columns,
+                reader: { format: 'parquet' },
+            };
+        });
     }
 
 

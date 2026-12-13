@@ -2,16 +2,16 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { Catalog, Dataset, Foundations, Storage } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { CatalogService } from '@quarry/platform-kernel/services/Catalog/catalog.service';
+import { DuckDb } from '@quarry/platform-kernel/infra/duckdb';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { Audit } from '@quarry/platform-kernel/services/Audit/audit.decorator';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
 import { scan } from '@quarry/integrations/core/duckdb';
-import { DuckDb } from '../../storage/duckdb';
 import { getColumnList, getReason } from '../../storage/files';
 import { FileInferenceService } from '../file-inference/file-inference.service';
-import { type CommittingTransaction, TransactionService } from '../transaction/transaction.service';
 import { type NewView, ViewRepository } from './view.repository';
 
 import DatasetAPI    = Dataset.API;
@@ -38,14 +38,14 @@ const SCHEMA_CHECK_ROWS = 100;
 @Injectable()
 export class ViewService {
 
-    constructor(
-        private readonly gatekeeper:   GatekeeperService,
-        readonly audit:                AuditService,         // @Audit's
-        private readonly repository:   ViewRepository,
-        private readonly transactions: TransactionService,
-        private readonly lake:         Lake,
-        private readonly duckdb:       DuckDb,
-        private readonly fileInference:    FileInferenceService,
+    public constructor(
+        private readonly gatekeeper:    GatekeeperService,
+        public readonly audit:          AuditService, // @Audit's
+        private readonly repository:    ViewRepository,
+        private readonly catalog:       CatalogService,
+        private readonly lake:          Lake,
+        private readonly duckdb:        DuckDb,
+        private readonly fileInference: FileInferenceService,
     ) {}
 
 
@@ -110,7 +110,7 @@ export class ViewService {
         limit:      number,
     ): Promise<DatasetAPI.PreviewWithSchema.Response> {
 
-        const { files } = await this.transactions.getVersionFiles(principal, datasetRid, BRANCH);
+        const { files } = await this.catalog.transactions.getVersionFiles(principal, datasetRid, BRANCH);
 
         if (files.length === 0)
             return { schema, rows: [] };
@@ -127,7 +127,7 @@ export class ViewService {
     @SecurityGate('write')
     public async set(principal: Principal, datasetRid: Dataset.Rid, schema: TabularSchema): Promise<Dataset.Sequence> {
 
-        const { files } = await this.transactions.getVersionFiles(principal, datasetRid, BRANCH);
+        const { files } = await this.catalog.transactions.getVersionFiles(principal, datasetRid, BRANCH);
 
         if (files.length === 0)
             throw new BadRequestException('The dataset has no files to describe yet');
@@ -153,7 +153,7 @@ export class ViewService {
     @SecurityGate('read')
     public async detectSchema(principal: Principal, datasetRid: Dataset.Rid): Promise<TabularSchema> {
 
-        const { files } = await this.transactions.getVersionFiles(principal, datasetRid, BRANCH);
+        const { files } = await this.catalog.transactions.getVersionFiles(principal, datasetRid, BRANCH);
         const [first]   = files;
 
         if (!first)
@@ -167,15 +167,16 @@ export class ViewService {
     // ── At a commit ──────────────────────────────────────────────────────────────────────────────────────────────
 
     // The view each of these transactions brings, before they commit. A refusal (400) throws, so nothing commits.
-    public async computeNewViews(principal: Principal, committing: CommittingTransaction[]): Promise<NewView[]> {
+    public async computeNewViews(principal: Principal, committing: Transaction.Pending<Dataset.Rid>[]): Promise<NewView[]> {
 
-        const datasetRids = committing.map(({ transaction }) => transaction.datasetRid);
+        const datasetRids = committing.map(({ transaction }) => transaction.targetRid);
         const actingViews = await this.repository.getActingViewMany(principal, datasetRids, BRANCH);
 
         const newViews: NewView[] = [];
 
-        for (const transaction of committing) {
-            const view = await this.computeNewView(transaction, actingViews[transaction.transaction.datasetRid]);
+        for (const pending of committing) {
+            const acting = actingViews[pending.transaction.targetRid];
+            const view   = await this.computeNewView(pending, acting);
 
             if (view)
                 newViews.push(view);
@@ -189,7 +190,7 @@ export class ViewService {
     @Transactional()
     public async insertDetected(
         principal: Principal,
-        committed: Dataset.Transaction[],
+        committed: Transaction[],
         newViews:  NewView[],
     ): Promise<void> {
 
@@ -201,7 +202,7 @@ export class ViewService {
 
         const views = newViews.map(({ transaction, schema }): View => ({
             rid:            View.createRid(),
-            datasetRid:     transaction.datasetRid,
+            datasetRid:     transaction.targetRid,
             branch:         transaction.branch,
             transactionRid: transaction.rid,
             sequence:       sequences[transaction.rid],
@@ -244,8 +245,10 @@ export class ViewService {
     // Files are read one way: a schema's reader must be their format.
     private assertSameFormat(files: Storage.File[], schema: TabularSchema): void {
 
-        if (files.some((file) => file.format !== schema.reader.format)) {
-            const message = `The dataset's files are ${files[0]!.format}; the schema's reader must be too`;
+        const other = files.find(file => file.format !== schema.reader.format);
+
+        if (other) {
+            const message = `The file is ${other.format}, the schema reads ${schema.reader.format}`;
 
             throw new BadRequestException(message);
         }
@@ -261,7 +264,7 @@ export class ViewService {
         schema:     TabularSchema | null,
     ): Promise<Dataset.Sequence> {
 
-        const latest = await this.transactions.getLatestMany(principal, [datasetRid]);
+        const latest = await this.catalog.transactions.getLatestMany(principal, [datasetRid]);
         const head   = latest[datasetRid];
 
         if (head?.status !== 'committed')
@@ -293,7 +296,10 @@ export class ViewService {
     //   an append, update  same columns: none. Only new ones: a new view adding them. Anything else is refused
     //
     // CSV columns are read by position, so their order counts; a JSON document needn't have every field.
-    private async computeNewView(committing: CommittingTransaction, actingView: View | null): Promise<NewView | null> {
+    private async computeNewView(
+        committing: Transaction.Pending<Dataset.Rid>,
+        actingView: View | null,
+    ): Promise<NewView | null> {
 
         const { transaction, files } = committing;
 
@@ -348,6 +354,8 @@ export class ViewService {
 
         const [first] = files;
         const schema  = await this.fileInference.inferSchema(first!);
+
+        this.assertSameFormat(files, schema);
 
         if (first!.format !== 'parquet')
             return schema;

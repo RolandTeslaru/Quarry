@@ -6,20 +6,27 @@ import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DatasetHarness } from '../support/dataset-fixtures';
 
 
-function snapshot(datasetRid: Dataset.Rid, incrementalColumn?: string): Dataset.Transaction.Opening {
-    return {
-        datasetRid,
-        type: 'snapshot',
-        incrementalColumn,
+function snapshot(datasetRid: Dataset.Rid, incrementalColumn?: string): Catalog.Transaction.Opening<Dataset.Rid> {
+    const opening: Catalog.Transaction.Opening<Dataset.Rid> = {
+        targetRid: datasetRid,
+        type:      'snapshot',
     };
+
+    if (incrementalColumn)
+        opening.incremental = {
+            column: incrementalColumn,
+            cursor: null,
+        };
+
+    return opening;
 }
 
 
 
-function append(datasetRid: Dataset.Rid): Dataset.Transaction.Opening {
+function append(datasetRid: Dataset.Rid): Catalog.Transaction.Opening<Dataset.Rid> {
     return {
-        datasetRid,
-        type: 'append',
+        targetRid: datasetRid,
+        type:      'append',
     };
 }
 
@@ -46,7 +53,7 @@ describe('transaction batches', () => {
 
 
 
-    async function openOne(opening: Dataset.Transaction.Opening): Promise<Dataset.Transaction> {
+    async function openOne(opening: Catalog.Transaction.Opening<Dataset.Rid>): Promise<Catalog.Transaction> {
 
         const [opened] = await harness.transaction.openMany(user, [opening]);
 
@@ -54,11 +61,11 @@ describe('transaction batches', () => {
     }
 
     // As if its writer stopped renewing it a while ago.
-    async function lapse(transaction: Dataset.Transaction): Promise<void> {
+    async function lapse(transaction: Catalog.Transaction): Promise<void> {
         await sql`update catalog.transaction set expires_at = now() - interval '1 second' where rid = ${transaction.rid}`.execute(harness.getOwnerDatabase());
     }
 
-    async function getExpiry(transaction: Dataset.Transaction): Promise<Date> {
+    async function getExpiry(transaction: Catalog.Transaction): Promise<Date> {
 
         const { rows } = await sql<{ expires_at: Date }>`select expires_at from catalog.transaction where rid = ${transaction.rid}`.execute(harness.getOwnerDatabase());
 
@@ -70,17 +77,20 @@ describe('transaction batches', () => {
     describe('incremental cursor', () => {
 
         // Opens and commits one transaction on the dataset, with this cursor if one is given.
-        async function commitWith(opening: Dataset.Transaction.Opening, cursor?: string | null): Promise<void> {
+        async function commitWith(
+            opening: Catalog.Transaction.Opening<Dataset.Rid>,
+            cursor?: string | null,
+        ): Promise<void> {
 
-            const { datasetRid } = opening;
-            const opened         = await openOne(opening);
-            const cursors        = cursor === undefined ? {} : { [datasetRid]: cursor };
+            const datasetRid = opening.targetRid;
+            const opened     = await openOne(opening);
+            const cursors    = cursor === undefined ? {} : { [datasetRid]: cursor };
 
             await harness.datasets.commitMany(user, { [datasetRid]: opened.rid }, cursors);
         }
 
         async function getCursor(datasetRid: Dataset.Rid, column = 'updated_at'): Promise<string | null> {
-            return harness.transaction.getIncrementalCursor(user, datasetRid, column);
+            return harness.datasets.getIncrementalCursor(user, datasetRid, column);
         }
 
         it("is null before a base, then the base's own, then the newest append's", async () => {
@@ -135,7 +145,7 @@ describe('transaction batches', () => {
             await commitWith(snapshot(datasets.a, 'updated_at'), '1');
             await commitWith(snapshot(datasets.b, 'id'), '812');
 
-            const cursors = await harness.transaction.getIncrementalCursors(user, {
+            const cursors = await harness.datasets.getIncrementalCursors(user, {
                 [datasets.a]: 'updated_at',
                 [datasets.b]: 'updated_at',
             });
@@ -172,8 +182,24 @@ describe('transaction batches', () => {
                 snapshot(datasets.b, 'updated_at'),
             ]);
 
-            expect(a).toMatchObject({ datasetRid: datasets.a, status: 'open', branch: 'main', provenance, incremental: null });
-            expect(b).toMatchObject({ datasetRid: datasets.b, status: 'open', type: 'snapshot', incremental: { column: 'updated_at', cursor: null } });
+            expect(a).toMatchObject({
+                targetRid:   datasets.a,
+                status:      'open',
+                branch:      'main',
+                provenance,
+                incremental: null,
+            });
+
+            expect(b).toMatchObject({
+                targetRid: datasets.b,
+                status:    'open',
+                type:      'snapshot',
+                incremental: {
+                    column: 'updated_at',
+                    cursor: null,
+                },
+            });
+
             expect(a.expiresAt!.getTime()).toBeGreaterThan(Date.now());
         });
 

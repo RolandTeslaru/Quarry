@@ -48,7 +48,7 @@ describe('Forge\'s durable events', () => {
     async function getDatasetUpdates(datasetRid: Dataset.Rid) {
         const events = await harness.getEvents<Payload<typeof Dataset.DurableEvent.DatasetUpdated>>(LISTENERS.datasetUpdated);
 
-        return events.filter((event) => event.payload.transaction.datasetRid === datasetRid);
+        return events.filter((event) => event.payload.transaction.targetRid === datasetRid);
     }
 
     async function getRecipeChanges(datasetRids: Dataset.Rid[]) {

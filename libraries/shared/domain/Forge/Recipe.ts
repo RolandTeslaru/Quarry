@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { Dataset } from "../Dataset/Dataset"
-import type { Transaction as DatasetTransaction } from "../Dataset/Transaction"
+import type { Transaction } from "../Catalog/Transaction"
 import { Resource } from "../Library/Resource"
 import { Scope } from "../Gatekeeper/Scope"
 import { User } from "../Identity/User"
@@ -107,15 +107,15 @@ export namespace Recipe {
         return scope
     }
 
-    export function getDatasetOutputs(recipe: Pick<Recipe, "outputs">): DatasetTransaction.Opening[] {
+    export function getDatasetOutputs(recipe: Pick<Recipe, "outputs">): Transaction.Opening<Dataset.Rid>[] {
 
-        const openings: DatasetTransaction.Opening[] = []
+        const openings: Transaction.Opening<Dataset.Rid>[] = []
 
         for (const [rid, output] of Object.entries(recipe.outputs)) {
             if (output.kind === "dataset") {
                 openings.push({
-                    datasetRid: rid as Dataset.Rid,
-                    ...output.transaction,
+                    targetRid: rid as Dataset.Rid,
+                    type:      output.transaction.type,
                 })
             }
         }

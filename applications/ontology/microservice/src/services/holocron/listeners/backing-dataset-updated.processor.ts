@@ -1,6 +1,6 @@
 import { Processor } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
-import { type Durable, Foundations, Holocron } from '@quarry/shared/domain';
+import { Dataset, type Durable, Foundations, Holocron } from '@quarry/shared/domain';
 import { JobProcessor } from '@quarry/shared/server/queue';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
@@ -32,10 +32,10 @@ export class BackingDatasetUpdatedProcessor extends JobProcessor<typeof Listener
 
     protected async handle(event: Durable.Event.PayloadOf<typeof Listener.event>, raw: Job): Promise<Record<string, never>> {
 
-        const { datasetRid, branch } = event.transaction;
+        const { targetRid, branch } = event.transaction;
 
         if (branch === Foundations.MAIN_BRANCH) {
-            const objectTypes = await this.holocron.objectType.listBackedBy(datasetRid);
+            const objectTypes = await this.holocron.objectType.listBackedBy(Dataset.Rid.parse(targetRid));
 
             for (const objectType of objectTypes)
                 await this.holocron.objectType.startIndexation(Holocron.ACCOUNT, objectType.rid);

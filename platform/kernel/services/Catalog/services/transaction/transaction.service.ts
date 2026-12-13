@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { Catalog, Foundations, Library, Storage } from '@quarry/shared/domain';
+import { Catalog, Foundations, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CatalogDB } from '../../catalog.db';
-import { type CommittingTransaction, TransactionRepository } from './transaction.repository';
+import { TransactionRepository } from './transaction.repository';
+import { WriteService } from './write.service';
 
 import Transaction = Catalog.Transaction;
 import Resource    = Library.Resource;
@@ -13,7 +14,10 @@ import Resource    = Library.Resource;
 @Injectable()
 export class TransactionService {
 
-    public constructor(private readonly repository: TransactionRepository) {}
+    public constructor(
+        public readonly write:       WriteService,
+        private readonly repository: TransactionRepository,
+    ) {}
 
 
 
@@ -71,19 +75,6 @@ export class TransactionService {
 
 
     @Transactional()
-    public async registerFile(
-        principal:   Principal,
-        targetRid:   Resource.Rid,
-        rid:         Transaction.Rid,
-        logicalPath: string,
-        file:        Storage.File,
-    ): Promise<void> {
-        return this.repository.registerFile(principal, targetRid, rid, logicalPath, file);
-    }
-
-
-
-    @Transactional()
     public async commit(principal: Principal, targetRid: Resource.Rid, rid: Transaction.Rid): Promise<Transaction> {
 
         const [committed] = await this.commitMany(principal, { [targetRid]: rid });
@@ -112,22 +103,15 @@ export class TransactionService {
 
 
     @Transactional()
-    public async assertOpen(
-        principal:      Principal,
-        targetRid:      Resource.Rid,
-        transactionRid: Transaction.Rid,
-    ): Promise<void> {
-        await this.repository.assertOpen(principal, targetRid, transactionRid);
-    }
-
-
-
-    @Transactional()
-    public async getCommittingMany(
+    public async getCommittingMany<Target extends Resource.Rid>(
         principal:    Principal,
-        transactions: Record<Resource.Rid, Transaction.Rid>,
-    ): Promise<CommittingTransaction[]> {
-        return this.repository.getCommittingMany(principal, getAddresses(transactions));
+        transactions: Record<Target, Transaction.Rid>,
+    ): Promise<Transaction.Pending<Target>[]> {
+
+        const pending = await this.repository.getCommittingMany(principal, getAddresses(transactions));
+
+        // The query matches both RIDs, so every target belongs to the supplied set.
+        return pending as Transaction.Pending<Target>[];
     }
 
 

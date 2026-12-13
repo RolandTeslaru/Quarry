@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Catalog, Foundations } from '@quarry/shared/domain';
+import { Foundations } from '@quarry/shared/domain';
 import { CatalogService } from '@quarry/platform-kernel/services/Catalog/catalog.service';
 import { ProjectService } from '@quarry/platform-kernel/services/Library/services/project/project.service';
 import { MainServerHarness } from '../support/main-server-fixtures';
@@ -36,16 +36,10 @@ describe('Catalog resource versions', () => {
 
         const transaction = await catalog.transactions.open(user, project.rid, 'snapshot', { type: 'user-api' });
 
-        await catalog.transactions.registerFile(user, project.rid, transaction.rid, 'index.csv', {
-            key:    Catalog.getStorageKey(project.rid, transaction.rid, 'index.csv'),
-            format: 'csv',
-            bytes:  12,
-        });
-        await catalog.transactions.registerFile(user, project.rid, transaction.rid, 'source.json', {
-            key:    Catalog.getStorageKey(project.rid, transaction.rid, 'source.json'),
-            format: 'json',
-            bytes:  35,
-        });
+        const { write } = catalog.transactions;
+
+        await write.fromJson(user, project.rid, transaction.rid, 'source.jsonl', [{ id: 1 }]);
+        await write.fromJsonToParquet(user, project.rid, transaction.rid, 'index.parquet', [{ id: 2 }]);
 
         const [committed] = await catalog.transactions.commitMany(user, { [project.rid]: transaction.rid });
         const version     = await catalog.transactions.getVersionFiles(user, project.rid, Foundations.MAIN_BRANCH);
@@ -53,7 +47,7 @@ describe('Catalog resource versions', () => {
         expect(committed.targetRid).toBe(project.rid);
         expect(committed.sequence).toBe(1);
         expect(version.sequence).toBe(1);
-        expect(version.files.map(file => file.logicalPath).sort()).toEqual(['index.csv', 'source.json']);
+        expect(version.files.map(file => file.logicalPath).sort()).toEqual(['index.parquet', 'source.jsonl']);
         expect(version).not.toHaveProperty('schema');
         expect(version).not.toHaveProperty('rowCount');
     });

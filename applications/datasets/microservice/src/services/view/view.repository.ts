@@ -1,18 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { Dataset, Foundations } from '@quarry/shared/domain';
+import { Catalog, Dataset, Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, liveResources } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { DatasetsDB } from '../../datasets.db';
 
 import TabularSchema = Dataset.TabularSchema;
-import Transaction   = Dataset.Transaction;
+import Transaction   = Catalog.Transaction;
 import View          = Dataset.View;
 
 // A view one commit brings: computed before it commits, inserted at its version with the commit.
 export interface NewView {
-    readonly transaction: Transaction;
+    readonly transaction: Transaction<Dataset.Rid>;
     readonly schema:      TabularSchema | null;
 }
 

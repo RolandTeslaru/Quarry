@@ -4,8 +4,8 @@ import * as path from 'node:path';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Dataset } from '@quarry/shared/domain';
 import { identifier, literal, scan, toColumnType } from '@quarry/integrations/core/duckdb';
+import { DuckDb } from '@quarry/platform-kernel/infra/duckdb';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
-import { DuckDb } from './duckdb';
 import { getColumnList } from './files';
 
 import API           = Dataset.API;

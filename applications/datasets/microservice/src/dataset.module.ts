@@ -7,11 +7,8 @@ import { DatasetController } from './controllers/http.controller';
 import { DatasetService } from './dataset.service';
 import { DatasetRepository } from './dataset.repository';
 import { FileInferenceService } from './services/file-inference/file-inference.service';
-import { TransactionRepository } from './services/transaction/transaction.repository';
-import { TransactionService } from './services/transaction/transaction.service';
 import { ViewService } from './services/view/view.service';
 import { ViewRepository } from './services/view/view.repository';
-import { DuckDb } from './storage/duckdb';
 import { VersionReader } from './storage/version-reader';
 
 @Module({
@@ -25,11 +22,8 @@ import { VersionReader } from './storage/version-reader';
         DatasetService,
         DatasetRepository,
         FileInferenceService,
-        TransactionService,
-        TransactionRepository,
         ViewService,
         ViewRepository,
-        DuckDb,
         VersionReader,
     ],
     exports:     [DatasetService],

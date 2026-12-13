@@ -1,20 +1,20 @@
 import type { Catalog, Dataset } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import type { CatalogService } from '@quarry/platform-kernel/services/Catalog/catalog.service';
 import type { DatasetService } from '../../dataset.service';
 
 // One write, run once the transaction is open.
 type Step = (transactionRid: Catalog.Transaction.Rid) => Promise<void>;
 
 
-// A transaction written as one chain: begin(…).writeFromJson(…).writeFromJsonToParquet(…).commit(). Nothing happens
-// until commit(): it opens the transaction, runs the writes in order, and commits it with the view its files bring,
-// or aborts it if any step fails, so no half-written transaction is left open. DatasetService.begin makes one.
+// Defer the writes until commit so they share a transaction and produce one dataset view.
 export class TransactionWriter {
 
     private readonly steps: Step[] = [];
 
     public constructor(
         private readonly datasets:     DatasetService,
+        private readonly catalog:      CatalogService,
         private readonly principal:    Principal,
         private readonly datasetRid:   Dataset.Rid,
         private readonly type:         Catalog.Transaction.Type,
@@ -25,8 +25,10 @@ export class TransactionWriter {
 
     public writeFromJson(filename: string, values: unknown[]): this {
 
+        const { principal, datasetRid, catalog } = this;
+
         this.steps.push(transactionRid =>
-            this.datasets.transactions.writeFromJson(this.principal, this.datasetRid, transactionRid, filename, values),
+            catalog.transactions.write.fromJson(principal, datasetRid, transactionRid, filename, values),
         );
 
         return this;
@@ -36,8 +38,10 @@ export class TransactionWriter {
 
     public writeFromJsonToParquet(filename: string, values: unknown[]): this {
 
+        const { principal, datasetRid, catalog } = this;
+
         this.steps.push(transactionRid =>
-            this.datasets.transactions.writeFromJsonToParquet(this.principal, this.datasetRid, transactionRid, filename, values),
+            catalog.transactions.write.fromJsonToParquet(principal, datasetRid, transactionRid, filename, values),
         );
 
         return this;
@@ -45,11 +49,10 @@ export class TransactionWriter {
 
 
 
-    // The committed transaction: its sequence, type and provenance.
-    public async commit(): Promise<Dataset.Transaction> {
+    public async commit(): Promise<Catalog.Transaction> {
 
         const { datasets, principal, datasetRid } = this;
-        const { transactions } = datasets;
+        const { transactions } = this.catalog;
 
         const transaction = await transactions.open(principal, datasetRid, this.type, this.provenance);
 

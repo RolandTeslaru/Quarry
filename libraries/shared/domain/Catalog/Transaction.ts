@@ -86,19 +86,24 @@ export namespace Transaction {
             incremental: Incremental.optional(),
         })
     }
-    export type Opening = z.infer<typeof Opening.Schema>
+    export type Opening<Target extends Resource.Rid = Resource.Rid> = z.infer<typeof Opening.Schema> & {
+        targetRid: Target
+    }
 
 
 
     // ─── Transaction ────────────────────────────────────────────────────────
     const Base = z.object({
-        rid:        Rid,
-        branch:     Foundations.Branch,
-        provenance: Provenance.Schema,
-        startedBy:  User.Rid.nullable(),
-        startedAt:  z.coerce.date(),
-        expiresAt:  z.coerce.date().nullable(),          // leased: dead after this unless renewed
-        finishedAt: z.coerce.date().nullable(),
+        targetRid:   Resource.Rid,
+        type:        Type,
+        incremental: Incremental.nullable(),
+        rid:         Rid,
+        branch:      Foundations.Branch,
+        provenance:  Provenance.Schema,
+        startedBy:   User.Rid.nullable(),
+        startedAt:   z.coerce.date(),
+        expiresAt:   z.coerce.date().nullable(),          // leased: dead after this unless renewed
+        finishedAt:  z.coerce.date().nullable(),
     })
 
     // A sequence is set when it commits: an open or aborted transaction has none, a committed one always has one.
@@ -112,15 +117,12 @@ export namespace Transaction {
         sequence: Sequence,
     })
 
-    const Details = z.union([Uncommitted, Committed])
+    export const Schema = z.union([Uncommitted, Committed])
 
-    export const generateSchema = <T extends z.ZodRawShape>(target: T) => Details.and(z.object(target))
-
-    export const Schema = generateSchema({
-        targetRid:   Resource.Rid,
-        type:        Type,
-        incremental: Incremental.nullable(),
-    })
+    export interface Pending<Target extends Resource.Rid = Resource.Rid> {
+        readonly transaction: Transaction<Target>
+        readonly files:       Storage.File[]
+    }
 
     export interface Address {
         readonly targetRid: Resource.Rid
@@ -159,4 +161,6 @@ export namespace Transaction {
     }
     export type FileChange = z.infer<typeof FileChange.Schema>
 }
-export type Transaction = z.infer<typeof Transaction.Schema>
+export type Transaction<Target extends Resource.Rid = Resource.Rid> = z.infer<typeof Transaction.Schema> & {
+    targetRid: Target
+}

@@ -2,7 +2,6 @@ import { Dataset as Base } from "./Dataset"
 import * as ApiMod            from "./api"
 import * as TabularSchemaMod  from "./TabularSchema"
 import * as ViewMod           from "./View"
-import * as TransactionMod    from "./Transaction"
 import * as VersionMod        from "./Version"
 import * as SignedUrlMod      from "./SignedUrl"
 import * as DatasetsOutputMod from "./DatasetsOutput"
@@ -18,7 +17,6 @@ export namespace Dataset {
     export import API            = ApiMod.API
     export import TabularSchema  = TabularSchemaMod.TabularSchema
     export import View           = ViewMod.View
-    export import Transaction    = TransactionMod.Transaction
     export import Version        = VersionMod.Version
     export import SignedUrl      = SignedUrlMod.SignedUrl
     export import DatasetsOutput = DatasetsOutputMod.DatasetsOutput

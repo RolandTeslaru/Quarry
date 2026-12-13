@@ -16,12 +16,6 @@ export interface Committing extends Transaction.Address {
     readonly incremental?: Transaction.Incremental;
 }
 
-// An open transaction about to commit, with the files it adds: what the caller will commit.
-export interface CommittingTransaction {
-    readonly transaction: Transaction;
-    readonly files:       Storage.File[];
-}
-
 // The resource write protocol (open → register → commit / abort) and version resolution.
 @Injectable()
 export class TransactionRepository extends Repository<CatalogDB.Tables> {
@@ -323,7 +317,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     public async getCommittingMany(
         principal:    Principal,
         transactions: Transaction.Address[],
-    ): Promise<CommittingTransaction[]> {
+    ): Promise<Transaction.Pending[]> {
 
         if (transactions.length === 0)
             return [];

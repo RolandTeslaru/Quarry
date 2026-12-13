@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { Durable } from "../Durable"
-import { Transaction } from "./Transaction"
+import { Transaction } from "../Catalog/Transaction"
 
 /** Dataset events (docs/design/durable-queues.md): published in the transaction that makes them true. */
 export namespace DurableEvent {

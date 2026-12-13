@@ -89,7 +89,7 @@ describe('claiming, heartbeating and finishing a job', () => {
         const job = await queuedJob();
         const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
         const openings = Forge.Recipe.getDatasetOutputs(recipe);
-        const [{ datasetRid }] = openings;
+        const [{ targetRid: datasetRid }] = openings;
 
         expect(await harness.openTransactions(datasetRid)).toBe(0);
 
@@ -113,7 +113,7 @@ describe('claiming, heartbeating and finishing a job', () => {
         const [job] = Object.values(jobs);
 
         await harness.transactions.openMany(user, [{
-            datasetRid: datasets.busy,
+            targetRid: datasets.busy,
             type:       'append',
         }]);
 

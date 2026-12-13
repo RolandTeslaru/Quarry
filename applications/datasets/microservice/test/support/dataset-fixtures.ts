@@ -9,7 +9,7 @@ import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { DatasetModule } from '@quarry/datasets-microservice/dataset.module';
 import { DatasetService } from '@quarry/datasets-microservice/dataset.service';
-import { TransactionService } from '@quarry/datasets-microservice/services/transaction/transaction.service';
+import { CatalogService } from '@quarry/platform-kernel/services/Catalog/catalog.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { FolderService } from '@quarry/platform-kernel/services/Library/services/folder/folder.service';
 
@@ -20,7 +20,7 @@ class DatasetTestModule {}
 export class DatasetHarness {
 
     public readonly datasets: DatasetService;
-    public readonly transaction: TransactionService;
+    public readonly transaction: CatalogService['transactions'];
     public readonly library: LibraryService;
     public readonly folders: FolderService;
 
@@ -29,7 +29,7 @@ export class DatasetHarness {
         private readonly owner: Kysely<unknown>,
     ) {
         this.datasets = app.get(DatasetService);
-        this.transaction = app.get(TransactionService);
+        this.transaction = app.get(CatalogService).transactions;
         this.library = app.get(LibraryService);
         this.folders = app.get(FolderService);
     }

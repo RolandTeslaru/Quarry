@@ -13,7 +13,7 @@ import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
 import { DatasetService } from '@quarry/datasets-microservice';
-import { TransactionService } from '@quarry/datasets-microservice/services/transaction/transaction.service';
+import { CatalogService } from '@quarry/platform-kernel/services/Catalog/catalog.service';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -67,7 +67,7 @@ export class ForgeHarness {
     public readonly datasets: DatasetService;
 
     /** Catalog's transactions, as a job's runner writes its outputs: in-process, as the job's principal. */
-    public readonly transactions: TransactionService;
+    public readonly transactions: CatalogService['transactions'];
     public readonly library: LibraryService;
 
     /** The ForgeAgents' queue, to see what was pushed. */
@@ -83,7 +83,7 @@ export class ForgeHarness {
         this.staleness = app.get(StalenessService);
         this.durableQueues = app.get(DurableQueues);
         this.datasets = app.get(DatasetService);
-        this.transactions = app.get(TransactionService);
+        this.transactions = app.get(CatalogService).transactions;
         this.library = app.get(LibraryService);
     }
 
@@ -220,7 +220,7 @@ export class ForgeHarness {
         const { job: claimed, recipe, token } = (await this.forge.claimJob(job.rid, job.attempt))!;
         const principal = await this.getRuntimePrincipal(token);
         const opened    = await this.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
-        const byDataset = Object.fromEntries(opened.map((transaction) => [transaction.datasetRid, transaction.rid]));
+        const byDataset = Object.fromEntries(opened.map((transaction) => [transaction.targetRid, transaction.rid]));
 
         if (status === 'succeeded')
             await this.datasets.commitMany(principal, byDataset);

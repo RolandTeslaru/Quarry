@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Dataset } from '@quarry/shared/domain';
+import { type Catalog, Dataset } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DatasetHarness } from '../support/dataset-fixtures';
 
@@ -30,10 +30,10 @@ describe('dataset events', () => {
     });
 
     /** The dataset's `catalog:dataset:updated` messages the listener hasn't acked, oldest first. */
-    async function getUpdates(datasetRid: Dataset.Rid): Promise<{ jobId: string; transaction: Dataset.Transaction }[]> {
-        const { rows } = await sql<{ job_id: string; payload: { transaction: Dataset.Transaction } }>`
+    async function getUpdates(datasetRid: Dataset.Rid): Promise<{ jobId: string; transaction: Catalog.Transaction }[]> {
+        const { rows } = await sql<{ job_id: string; payload: { transaction: Catalog.Transaction } }>`
             select job_id, payload from durable.outbox
-             where queue_name = ${LISTENER} and payload -> 'transaction' ->> 'datasetRid' = ${datasetRid}
+             where queue_name = ${LISTENER} and payload -> 'transaction' ->> 'targetRid' = ${datasetRid}
              order by id`.execute(harness.getOwnerDatabase());
 
         return rows.map((row) => ({ jobId: row.job_id, transaction: row.payload.transaction }));
@@ -42,22 +42,42 @@ describe('dataset events', () => {
     it('publishes each commit, with the transaction as committed — its id the transaction\'s RID', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
         const [first] = await harness.transaction.openMany(user, [{
-            datasetRid: datasets.a,
+            targetRid: datasets.a,
             type:       'snapshot',
         }]);
 
         await harness.datasets.commitMany(user, { [datasets.a]: first.rid });
 
         const [second] = await harness.transaction.openMany(user, [{
-            datasetRid: datasets.a,
+            targetRid: datasets.a,
             type:       'append',
         }]);
 
         await harness.datasets.commitMany(user, { [datasets.a]: second.rid });
 
         expect(await getUpdates(datasets.a)).toMatchObject([
-            { jobId: first.rid,  transaction: { rid: first.rid,  datasetRid: datasets.a, branch: 'main', type: 'snapshot', status: 'committed', sequence: 1 } },
-            { jobId: second.rid, transaction: { rid: second.rid, datasetRid: datasets.a, branch: 'main', type: 'append',   status: 'committed', sequence: 2 } },
+            {
+                jobId: first.rid,
+                transaction: {
+                    rid:       first.rid,
+                    targetRid: datasets.a,
+                    branch:    'main',
+                    type:      'snapshot',
+                    status:    'committed',
+                    sequence:  1,
+                },
+            },
+            {
+                jobId: second.rid,
+                transaction: {
+                    rid:       second.rid,
+                    targetRid: datasets.a,
+                    branch:    'main',
+                    type:      'append',
+                    status:    'committed',
+                    sequence:  2,
+                },
+            },
         ]);
     });
 
@@ -100,7 +120,7 @@ describe('dataset events', () => {
     it('publishes nothing for an aborted transaction', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
         const [aborted] = await harness.transaction.openMany(user, [{
-            datasetRid: datasets.a,
+            targetRid: datasets.a,
             type:       'snapshot',
         }]);
 
@@ -113,11 +133,11 @@ describe('dataset events', () => {
         const { datasets } = await harness.createDatasets(user, ['a', 'b']);
         const [a, b] = await harness.transaction.openMany(user, [
             {
-                datasetRid: datasets.a,
+                targetRid: datasets.a,
                 type:       'snapshot',
             },
             {
-                datasetRid: datasets.b,
+                targetRid: datasets.b,
                 type:       'snapshot',
             },
         ]);

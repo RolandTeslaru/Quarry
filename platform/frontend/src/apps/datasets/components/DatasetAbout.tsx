@@ -4,7 +4,7 @@ import { Accordion } from '@quarry/standard-ui/foundations/accordion'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { Foundations, type Dataset, type Forge, type Identity, type Library } from '@quarry/shared/domain'
+import { Foundations, type Catalog, type Dataset, type Forge, type Identity, type Library } from '@quarry/shared/domain'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
@@ -167,7 +167,7 @@ export function DatasetAbout({ dataset, version }: Props) {
 }
 
 interface LastTransactionProps {
-    transaction: Dataset.Transaction
+    transaction: Catalog.Transaction
     userName:    (rid: Identity.User.Rid | null) => ReactNode
 }
 
@@ -293,7 +293,7 @@ function FreshnessLabel({ tone, icon, children }: FreshnessLabelProps) {
 }
 
 /** How the latest version was written: a build (linked to Forge), an upload, a schema edit, or the API. */
-function UpdatedVia({ transaction }: { transaction: Dataset.Transaction | null }) {
+function UpdatedVia({ transaction }: { transaction: Catalog.Transaction | null }) {
     if (!transaction)
         return <span className='text-muted-foreground'>—</span>
 

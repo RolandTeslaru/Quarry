@@ -18,7 +18,7 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { NonIdealState } from '@quarry/standard-ui/foundations/nonIdealState'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import type { Dataset } from '@quarry/shared/domain'
+import type { Catalog, Dataset } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -218,7 +218,7 @@ const canvasProps = Object.freeze({
 
 
 // One under the other, newest first, centred on x = 0.
-function getNodes(transactions: Dataset.Transaction[], shown: Dataset.Sequence | null): VersionNode[] {
+function getNodes(transactions: Catalog.Transaction[], shown: Dataset.Sequence | null): VersionNode[] {
     return transactions.map((transaction, index) => ({
         id:       transaction.rid,
         type:     'version',
@@ -233,7 +233,7 @@ function getNodes(transactions: Dataset.Transaction[], shown: Dataset.Sequence |
 
 
 // From each transaction up to the one after it.
-function getEdges(transactions: Dataset.Transaction[]): Edge[] {
+function getEdges(transactions: Catalog.Transaction[]): Edge[] {
     return transactions.slice(1).map((older, index) => ({
         id:        `${older.rid}-${transactions[index].rid}`,
         source:    older.rid,

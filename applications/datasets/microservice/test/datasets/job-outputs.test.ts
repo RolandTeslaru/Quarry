@@ -1,10 +1,10 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Catalog, Dataset } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { literal } from '@quarry/integrations/core/duckdb';
-import { DuckDb } from '@quarry/datasets-microservice/storage/duckdb';
+import { DuckDb } from '@quarry/platform-kernel/infra/duckdb';
 import { DatasetHarness } from '../support/dataset-fixtures';
 
 /**
@@ -30,7 +30,7 @@ describe('job outputs', () => {
     // where the job PUTs it (one row: its id), registered as the job announces it, then committed.
     async function runJob(datasetRid: Dataset.Rid, type: 'snapshot' | 'append', parts: Record<string, number>): Promise<void> {
         const [opened] = await harness.transaction.openMany(user, [{
-            datasetRid,
+            targetRid: datasetRid,
             type,
         }]);
 
@@ -40,7 +40,7 @@ describe('job outputs', () => {
 
             await harness.get(DuckDb).with((connection) => connection.run(`COPY (SELECT ${id} AS id) TO ${literal(url)} (FORMAT parquet)`));
 
-            await harness.transaction.registerFile(user, datasetRid, opened.rid, name, 1);
+            await harness.transaction.write.registerFile(user, datasetRid, opened.rid, name, 1);
         }
 
         await harness.datasets.commitMany(user, { [datasetRid]: opened.rid });
@@ -49,6 +49,23 @@ describe('job outputs', () => {
     async function getVersion(datasetRid: Dataset.Rid) {
         return harness.datasets.getVersion(user, datasetRid);
     }
+
+    it('refuses mixed formats when the dataset commits shared Catalog writes', async () => {
+
+        const { datasets } = await harness.createDatasets(user, ['orders']);
+
+        const writer = harness.datasets
+            .begin(user, datasets.orders, 'snapshot', { type: 'user-api' })
+            .writeFromJson('first.jsonl', [{ id: 1 }])
+            .writeFromJsonToParquet('second.parquet', [{ id: 2 }]);
+
+        await expect(writer.commit()).rejects.toBeInstanceOf(BadRequestException);
+
+        expect(await harness.openTransactions(datasets.orders)).toBe(0);
+        expect(await harness.datasets.getLatestTransaction(user, datasets.orders)).toBeNull();
+    });
+
+
 
     it('keeps each file under the name the job gave it', async () => {
         const { datasets } = await harness.createDatasets(user, ['orders']);

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
-import { Dataset, Forge, type Foundations, Library } from '@quarry/shared/domain';
+import { Catalog, Dataset, Forge, type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { DatasetService } from '@quarry/datasets-microservice';
@@ -11,7 +11,7 @@ import Build       = Forge.Build;
 import Recipe      = Forge.Recipe;
 import Lineage     = Library.Lineage;
 import Resource    = Library.Resource;
-import Transaction = Dataset.Transaction;
+import Transaction = Catalog.Transaction;
 
 
 // Whether datasets are what their recipes would compute now. Worked out on every read, never stored. get() in order:
@@ -100,7 +100,7 @@ export class StalenessService {
 
             // Below a stale dataset, an input is about to change.
             for (const child of Build.Plan.getDescendants(plan, producers[rid].rid))
-                for (const { datasetRid } of Recipe.getDatasetOutputs(recipes[child]))
+                for (const { targetRid: datasetRid } of Recipe.getDatasetOutputs(recipes[child]))
                     rebuild.add(datasetRid);
         }
 
@@ -173,7 +173,7 @@ export class StalenessService {
         const producers: Record<Dataset.Rid, Recipe> = {};
 
         for (const recipe of Object.values(recipes))
-            for (const { datasetRid } of Recipe.getDatasetOutputs(recipe))
+            for (const { targetRid: datasetRid } of Recipe.getDatasetOutputs(recipe))
                 producers[datasetRid] = recipe;
 
         return producers;
