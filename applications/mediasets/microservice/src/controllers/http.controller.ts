@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import { Mediaset } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { readUpload } from '@quarry/platform-kernel/http/multipart';
+import { readUploads } from '@quarry/platform-kernel/http/multipart';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { MediasetService } from '../mediaset.service';
 
@@ -80,14 +80,16 @@ export class MediasetController {
         @Req() request: Request,
     ): Promise<API.Upload.Response> {
 
-        const { fields, file } = await readUpload(request, API.Upload.Fields);
-
         try {
-            return { item: await this.service.upload(principal, rid, file, fields.mode) };
+            const { fields, files } = await readUploads(request, API.Upload.Fields);
+            const items             = await this.service.upload(principal, rid, files, fields.mode);
+
+            return { items };
         }
         finally {
-            // Drain the multipart body even if access is refused before the upload starts.
-            file.stream.resume();
+            // A refusal can arrive before all the parts have been read.
+            request.unpipe();
+            request.resume();
         }
     }
 }

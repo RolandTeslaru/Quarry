@@ -34,6 +34,7 @@ export namespace MediasetsDB {
 
         export const Row = z.object({
             rid:             ItemD.Rid,
+            mediaset_rid:    MediasetD.Rid,
             transaction_rid: Catalog.Transaction.Rid,
             logical_path:    Catalog.Transaction.FileChange.LogicalPath,
             metadata:        ItemD.Metadata,
@@ -41,7 +42,6 @@ export namespace MediasetsDB {
         export type Row = z.infer<typeof Row>;
 
         export type Stored = Row & {
-            target_rid: MediasetD.Rid;
             branch:     Foundations.Branch;
             sequence:   Catalog.Transaction.Sequence | null;
             format:     Storage.File.Format | null;
@@ -51,7 +51,7 @@ export namespace MediasetsDB {
 
         export const toDomain = (row: Stored) => ItemD.Schema.parse({
             rid:            row.rid,
-            mediasetRid:    row.target_rid,
+            mediasetRid:    row.mediaset_rid,
             transactionRid: row.transaction_rid,
             logicalPath:    row.logical_path,
             metadata:       row.metadata,

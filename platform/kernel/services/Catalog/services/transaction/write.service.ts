@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Readable } from 'node:stream';
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { literal } from '@quarry/integrations/core/duckdb';
 import { Catalog, Library, Storage } from '@quarry/shared/domain';
@@ -23,6 +23,21 @@ const CONTENT_TYPES = new Map<string, string>([
     ['csv',     'text/csv'],
     ['json',    'application/json'],
 ]);
+
+
+
+export interface UploadSource {
+    readonly filename:     string;
+    readonly format:       Storage.File.Format;
+    readonly stream:       Readable;
+    readonly contentType?: string;
+}
+
+
+
+export interface StagedFile extends Catalog.Version.File {
+    readonly contentType: string;
+}
 
 
 
@@ -100,6 +115,43 @@ export class WriteService {
 
 
 
+    // Stage bytes outside PostgreSQL. The caller registers the entire set in its commit transaction.
+    @Write()
+    public async stage(
+        principal:      Principal,
+        targetRid:      Resource.Rid,
+        transactionRid: Transaction.Rid,
+        sources:        AsyncIterable<UploadSource>,
+    ): Promise<StagedFile[]> {
+
+        const names = new Set<string>();
+        const files: StagedFile[] = [];
+
+        for await (const source of sources) {
+            if (names.has(source.filename))
+                throw new ConflictException(`Multiple files named ${source.filename} in this upload`);
+
+            names.add(source.filename);
+            files.push(await this.store(targetRid, transactionRid, source));
+        }
+
+        return files;
+    }
+
+
+
+    @Transactional()
+    public async registerFiles(
+        principal:      Principal,
+        targetRid:      Resource.Rid,
+        transactionRid: Transaction.Rid,
+        files:          Catalog.Version.File[],
+    ): Promise<void> {
+        await this.repository.registerFiles(principal, targetRid, transactionRid, files);
+    }
+
+
+
     @SecurityGate('write')
     @Write()
     public async getSignedWriteUrl(
@@ -125,11 +177,13 @@ export class WriteService {
         bytes:          number,
     ): Promise<void> {
 
-        await this.repository.registerFile(principal, targetRid, transactionRid, filename, {
-            key:    Catalog.getStorageKey(targetRid, transactionRid, filename),
-            format: Storage.File.formatOf(filename),
+        await this.registerFiles(principal, targetRid, transactionRid, [{
+            transactionRid,
+            logicalPath: filename,
+            key:         Catalog.getStorageKey(targetRid, transactionRid, filename),
+            format:      Storage.File.formatOf(filename),
             bytes,
-        });
+        }]);
     }
 
 
@@ -144,18 +198,39 @@ export class WriteService {
         contentType?:   string,
     ): Promise<Storage.File> {
 
-        const key       = Catalog.getStorageKey(targetRid, transactionRid, filename);
-        const mimeType  = contentType ?? CONTENT_TYPES.get(format) ?? 'application/octet-stream';
-        const { bytes } = await this.lake.upload(key, stream, mimeType);
+        const file = await this.store(targetRid, transactionRid, {
+            filename,
+            format,
+            stream,
+            contentType,
+        });
 
-        const file = {
+        await this.registerFiles(principal, targetRid, transactionRid, [file]);
+
+        return file;
+    }
+
+
+
+    private async store(
+        targetRid:      Resource.Rid,
+        transactionRid: Transaction.Rid,
+        source:         UploadSource,
+    ): Promise<StagedFile> {
+
+        const { filename, format, stream } = source;
+        const key         = Catalog.getStorageKey(targetRid, transactionRid, filename);
+        const contentType = source.contentType ?? CONTENT_TYPES.get(format) ?? 'application/octet-stream';
+
+        const { bytes } = await this.lake.upload(key, stream, contentType);
+
+        return {
+            transactionRid,
+            logicalPath: filename,
             key,
             format,
             bytes,
+            contentType,
         };
-
-        await this.repository.registerFile(principal, targetRid, transactionRid, filename, file);
-
-        return file;
     }
 }

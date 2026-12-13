@@ -11,6 +11,7 @@ import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { Audit } from '@quarry/platform-kernel/services/Audit/audit.decorator';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
 import { CatalogService } from '@quarry/platform-kernel/services/Catalog/catalog.service';
+import type { StagedFile, UploadSource } from '@quarry/platform-kernel/services/Catalog/services/transaction/write.service';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
@@ -142,34 +143,18 @@ export class MediasetService {
     public async upload(
         principal: Principal.User,
         rid:       Mediaset.Rid,
-        file:      IncomingFile,
+        files:     AsyncIterable<IncomingFile>,
         mode:      API.Upload.Fields['mode'] = 'update',
-    ): Promise<Item> {
+    ): Promise<Item[]> {
 
-        const { filename } = file;
-        const mediaset     = await this.get(principal, rid);
-        const detected     = await fileTypeStream(Readable.toWeb(file.stream));
-        const stream       = Readable.fromWeb(detected as ReadableStream<Uint8Array>);
-
-        if (mediaset.primaryFormat && detected.fileType?.ext !== mediaset.primaryFormat) {
-            stream.resume();
-            throw new BadRequestException(`This mediaset accepts only ${mediaset.primaryFormat} files`);
-        }
-
-        const format   = detected.fileType?.ext ?? Storage.File.formatOf(filename);
-        const mimeType = detected.fileType?.mime ?? 'application/octet-stream';
-
-        const transaction = await this.catalog.transactions.open(principal, rid, mode, {
-            type: 'user-upload',
-            filename,
-        });
+        const mediaset    = await this.get(principal, rid);
+        const transaction = await this.catalog.transactions.open(principal, rid, mode, { type: 'user-upload' });
 
         try {
-            await this.catalog.transactions.write.fromStream(
-                principal, rid, transaction.rid, filename, format, stream, mimeType,
-            );
+            const sources = detectFiles(files, mediaset.primaryFormat);
+            const staged  = await this.catalog.transactions.write.stage(principal, rid, transaction.rid, sources);
 
-            return await this.commitUpload(principal, rid, transaction.rid, filename, { mimeType });
+            return await this.commitUpload(principal, rid, transaction.rid, staged);
         }
         catch (error) {
             await this.catalog.transactions.abort(principal, rid, transaction.rid);
@@ -179,19 +164,20 @@ export class MediasetService {
 
 
 
-    // The branch head and the permanent item reference become visible together.
+    // Publish the file changes, branch head and immutable item references in one PostgreSQL transaction.
     @Transactional()
     private async commitUpload(
         principal:      Principal,
         rid:            Mediaset.Rid,
         transactionRid: Transaction.Rid,
-        filename:       string,
-        metadata:       Item.Metadata,
-    ): Promise<Item> {
+        files:          StagedFile[],
+    ): Promise<Item[]> {
 
-        await this.catalog.transactions.commit(principal, rid, transactionRid);
+        await this.catalog.transactions.write.registerFiles(principal, rid, transactionRid, files);
 
-        return this.items.create(principal, transactionRid, filename, metadata);
+        const committed = await this.catalog.transactions.commit(principal, rid, transactionRid);
+
+        return this.items.createMany(principal, committed, files);
     }
 
 
@@ -210,5 +196,30 @@ export class MediasetService {
     private async deleteMetadata(rid: Mediaset.Rid): Promise<void> {
         await this.catalog.deleteHeads(SERVICE, rid);
         await this.repository.delete(SERVICE, rid);
+    }
+}
+
+
+
+async function* detectFiles(
+    files:         AsyncIterable<IncomingFile>,
+    primaryFormat: Mediaset['primaryFormat'],
+): AsyncGenerator<UploadSource> {
+
+    for await (const { filename, stream } of files) {
+        const detected = await fileTypeStream(Readable.toWeb(stream));
+        const source   = Readable.fromWeb(detected as ReadableStream<Uint8Array>);
+
+        if (primaryFormat && detected.fileType?.ext !== primaryFormat) {
+            source.resume();
+            throw new BadRequestException(`${filename} is not a ${primaryFormat} file`);
+        }
+
+        yield {
+            filename,
+            stream:      source,
+            format:      detected.fileType?.ext ?? Storage.File.formatOf(filename),
+            contentType: detected.fileType?.mime ?? 'application/octet-stream',
+        };
     }
 }

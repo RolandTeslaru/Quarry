@@ -96,6 +96,51 @@ describe('Mediasets over HTTP', () => {
 
 
 
+    it('lists the mediaset in its Library folder and opens it in Mediaset Viewer', async () => {
+
+        const rid = await create('Research photographs', {
+            schemaType:    'image',
+            primaryFormat: 'jpg',
+        });
+
+        const { children } = await Library.API.Resource.children(api, parentRid);
+        const { mediaset } = await API.open(api, rid, { application: 'mediasets' });
+
+        expect(children).toContainEqual(expect.objectContaining({
+            rid,
+            type: 'mediaset',
+        }));
+        expect(mediaset.rid).toBe(rid);
+    });
+
+
+
+    it('requires an item and its Catalog transaction to belong to the same mediaset', async () => {
+
+        const configuration: Mediaset.Configuration = {
+            schemaType:    'multimodal',
+            primaryFormat: null,
+        };
+
+        const owner = await create('Originals', configuration);
+        const other = await create('Other files', configuration);
+
+        const { items: [item] } = await API.upload(api, owner, [new File(['original'], 'file.txt')]);
+
+        const mismatch = sql`
+            update mediasets.item set mediaset_rid = ${other} where rid = ${item.rid}
+        `.execute(db());
+
+        await expect(mismatch).rejects.toMatchObject({
+            code:       '23503',
+            constraint: 'item_transaction_target',
+        });
+
+        expect((await API.Item.get(api, item.rid)).item.mediasetRid).toBe(owner);
+    });
+
+
+
     it('pins references to the original upload across replacements and snapshots', async () => {
 
         const rid = await create('Attachments', {
@@ -108,34 +153,107 @@ describe('Mediasets over HTTP', () => {
         expect(opened.version.sequence).toBe(0);
         expect(opened.version.items).toEqual([]);
 
-        const first  = await API.upload(api, rid, new Blob(['first']), 'notes');
-        const image  = await API.upload(api, rid, new Blob([PNG]), 'photo.png');
-        const second = await API.upload(api, rid, new Blob(['second']), 'notes');
+        const { items: [image, first] } = await API.upload(api, rid, [
+            new File([PNG], 'photo.png'),
+            new File(['first'], 'notes'),
+        ]);
 
-        expect(first.item.rid).not.toBe(second.item.rid);
-        expect(image.item.metadata.mimeType).toBe('image/png');
+        expect(image.metadata.mimeType).toBe('image/png');
+        expect(first.sequence).toBe(1);
+        expect(image.transactionRid).toBe(first.transactionRid);
 
-        const original = await API.getVersion(api, rid, first.item.sequence);
+        const { items: [second] } = await API.upload(api, rid, [new File(['second'], 'notes')]);
+
+        expect(first.rid).not.toBe(second.rid);
+
+        const original = await API.getVersion(api, rid, first.sequence);
         const latest   = await API.getVersion(api, rid);
         const history  = await API.Item.getHistory(api, rid, { logicalPath: 'notes' });
 
-        expect(original.version.items).toEqual([first.item]);
-        expect(latest.version.items).toEqual([second.item, image.item]);
-        expect(history.items).toEqual([second.item, first.item]);
+        expect(original.version.items).toEqual([first, image]);
+        expect(latest.version.items).toEqual([second, image]);
+        expect(history.items).toEqual([second, first]);
 
-        const replaced = await API.upload(api, rid, new Blob(['new']), 'new.bin', 'snapshot');
+        const snapshot = await API.upload(api, rid, [
+            new File(['new'], 'a.bin'),
+            new File(['another'], 'b.bin'),
+        ], 'snapshot');
 
-        expect((await API.getVersion(api, rid)).version.items).toEqual([replaced.item]);
-        expect((await API.Item.get(api, first.item.rid)).item).toEqual(first.item);
+        const { version } = await API.getVersion(api, rid);
 
-        const download = await API.Item.download(api, first.item.rid);
+        expect(version.sequence).toBe(3);
+        expect(version.items).toEqual(snapshot.items);
+        expect(snapshot.items).toHaveLength(2);
+        expect(snapshot.items[0].transactionRid).toBe(snapshot.items[1].transactionRid);
+        expect((await API.Item.get(api, first.rid)).item).toEqual(first);
+
+        const download = await API.Item.download(api, first.rid);
 
         expect(await download.text()).toBe('first');
         expect(download.type).toBe('application/octet-stream');
 
-        const future = Catalog.Transaction.Sequence.parse(replaced.item.sequence + 1);
+        const future = Catalog.Transaction.Sequence.parse(version.sequence + 1);
 
         await expect(API.getVersion(api, rid, future)).rejects.toMatchObject({ response: { status: 404 } });
+    });
+
+
+
+    it('rejects duplicate paths within the same request without publishing a partial version', async () => {
+
+        const rid = await create('Duplicates', {
+            schemaType:    'multimodal',
+            primaryFormat: null,
+        });
+
+        const upload = API.upload(api, rid, [
+            new File(['first'], 'notes.txt'),
+            new File(['second'], 'notes.txt'),
+            new File([new Uint8Array(100_000)], 'last.bin'),
+        ]);
+
+        await expect(upload).rejects.toMatchObject({ response: { status: 409 } });
+
+        const { version } = await API.getVersion(api, rid);
+
+        expect(version.sequence).toBe(0);
+        expect(version.items).toEqual([]);
+
+        const next = await API.upload(api, rid, [
+            new File([new Uint8Array(100_000)], 'first.bin'),
+            new File([new Uint8Array(300_000)], 'second.bin'),
+        ], 'append');
+
+        expect(next.items.map(item => item.bytes)).toEqual([100_000, 300_000]);
+        expect(next.items.map(item => item.sequence)).toEqual([1, 1]);
+    });
+
+
+
+    it('refuses a truncated multipart body without publishing its complete first file', async () => {
+
+        const rid = await create('Incomplete upload', {
+            schemaType:    'multimodal',
+            primaryFormat: null,
+        });
+
+        const body = [
+            '--batch',
+            'Content-Disposition: form-data; name="file"; filename="first.txt"',
+            '',
+            'first',
+            '--batch',
+            'Content-Disposition: form-data; name="file"; filename="second.txt"',
+            '',
+            'incomplete',
+        ].join('\r\n');
+
+        const upload = api.post(`/api/mediasets/${rid}/items`, body, {
+            headers: { 'Content-Type': 'multipart/form-data; boundary=batch' },
+        });
+
+        await expect(upload).rejects.toMatchObject({ response: { status: 400 } });
+        expect((await API.getVersion(api, rid)).version.sequence).toBe(0);
     });
 
 
@@ -147,16 +265,24 @@ describe('Mediasets over HTTP', () => {
             primaryFormat: 'png',
         });
 
-        await expect(API.upload(api, rid, new Blob(['wrong'], { type: 'image/png' }), 'fake.png'))
-            .rejects.toMatchObject({ response: { status: 400 } });
+        const invalid = API.upload(api, rid, [
+            new File([PNG], 'valid.png'),
+            new File(['wrong'], 'fake.png', { type: 'image/png' }),
+        ]);
 
-        const { item } = await API.upload(api, rid, new Blob([PNG]), 'portrait.png', 'append');
+        await expect(invalid).rejects.toMatchObject({ response: { status: 400 } });
+
+        const { items: [item] } = await API.upload(api, rid, [new File([PNG], 'portrait.png')], 'append');
 
         expect(item.sequence).toBe(1);
         expect(item.bytes).toBe(PNG.length);
 
-        await expect(API.upload(api, rid, new Blob([PNG]), 'portrait.png', 'append'))
-            .rejects.toMatchObject({ response: { status: 409 } });
+        const conflict = API.upload(api, rid, [
+            new File([PNG], 'another.png'),
+            new File([PNG], 'portrait.png'),
+        ], 'append');
+
+        await expect(conflict).rejects.toMatchObject({ response: { status: 409 } });
 
         expect((await API.getVersion(api, rid)).version.items).toEqual([item]);
     });
@@ -171,10 +297,10 @@ describe('Mediasets over HTTP', () => {
         });
 
         const items = server.get(MediasetService).items;
-        const fail  = vi.spyOn(items, 'create').mockRejectedValueOnce(new Error('Item insert failed'));
+        const fail  = vi.spyOn(items, 'createMany').mockRejectedValueOnce(new Error('Item insert failed'));
 
         try {
-            await expect(API.upload(api, rid, new Blob(['unpublished']), 'data'))
+            await expect(API.upload(api, rid, [new File(['one'], 'a'), new File(['two'], 'b')]))
                 .rejects.toMatchObject({ response: { status: 500 } });
         }
         finally {
@@ -183,9 +309,9 @@ describe('Mediasets over HTTP', () => {
 
         expect((await API.getVersion(api, rid)).version.sequence).toBe(0);
 
-        const retry = await API.upload(api, rid, new Blob(['published']), 'data');
+        const retry = await API.upload(api, rid, [new File(['published'], 'data')]);
 
-        expect(retry.item.sequence).toBe(1);
+        expect(retry.items[0].sequence).toBe(1);
     });
 
 
@@ -197,7 +323,7 @@ describe('Mediasets over HTTP', () => {
             primaryFormat: null,
         });
 
-        const { item } = await API.upload(api, rid, new Blob(['private']), 'private.txt');
+        const { items: [item] } = await API.upload(api, rid, [new File(['private'], 'private.txt')]);
         const member   = await client('member');
 
         expect((await API.list(member)).mediasets).toEqual([]);
@@ -241,7 +367,7 @@ describe('Mediasets over HTTP', () => {
                 },
             }).jpeg().toBuffer();
 
-            const { item } = await API.upload(api, rid, new Blob([new Uint8Array(original)]), 'landscape.jpg');
+            const { items: [item] } = await API.upload(api, rid, [new File([new Uint8Array(original)], 'landscape.jpg')]);
             const lake     = server.get(Lake);
             const upload   = vi.spyOn(lake, 'upload');
 
@@ -280,7 +406,7 @@ describe('Mediasets over HTTP', () => {
                 upload.mockRestore();
             }
 
-            const replacement = await API.upload(api, rid, new Blob([PNG]), 'landscape.jpg');
+            const replacement = await API.upload(api, rid, [new File([PNG], 'landscape.jpg')]);
             const download    = vi.spyOn(lake, 'download');
 
             try {
@@ -294,7 +420,7 @@ describe('Mediasets over HTTP', () => {
                 download.mockRestore();
             }
 
-            const current = await API.Item.getThumbnail(api, replacement.item.rid, 512);
+            const current = await API.Item.getThumbnail(api, replacement.items[0].rid, 512);
 
             assert.isNotNull(current);
 
@@ -329,7 +455,7 @@ trailer
 << /Root 1 0 R /Size 5 >>
 %%EOF`]);
 
-            const { item } = await API.upload(api, rid, pdf, 'pages.pdf');
+            const { items: [item] } = await API.upload(api, rid, [new File([pdf], 'pages.pdf')]);
             const preview  = await API.Item.getThumbnail(api, item.rid, 512);
 
             assert.isNotNull(preview);
@@ -345,7 +471,7 @@ trailer
 
         it('skips oversized originals before downloading any bytes', async () => {
 
-            const { item } = await API.upload(api, rid, new Blob([PNG]), 'large.png');
+            const { items: [item] } = await API.upload(api, rid, [new File([PNG], 'large.png')]);
             const items    = server.get(MediasetService).items;
             const key      = Catalog.getStorageKey(rid, item.transactionRid, item.logicalPath);
 
@@ -372,14 +498,14 @@ trailer
 
         it('returns no preview for unsupported or damaged files and rejects other sizes', async () => {
 
-            const text   = await API.upload(api, rid, new Blob(['hello']), 'notes.txt');
-            const broken = await API.upload(api, rid, new Blob(['%PDF-1.4 invalid']), 'broken.pdf');
+            const text   = await API.upload(api, rid, [new File(['hello'], 'notes.txt')]);
+            const broken = await API.upload(api, rid, [new File(['%PDF-1.4 invalid'], 'broken.pdf')]);
 
-            expect(await API.Item.getThumbnail(api, text.item.rid, 128)).toBeNull();
-            expect(await API.Item.getThumbnail(api, broken.item.rid, 512)).toBeNull();
-            expect(await (await API.Item.download(api, text.item.rid)).text()).toBe('hello');
+            expect(await API.Item.getThumbnail(api, text.items[0].rid, 128)).toBeNull();
+            expect(await API.Item.getThumbnail(api, broken.items[0].rid, 512)).toBeNull();
+            expect(await (await API.Item.download(api, text.items[0].rid)).text()).toBe('hello');
 
-            await expect(api.get(`/api/mediasets/items/${text.item.rid}/thumbnail?size=4096`))
+            await expect(api.get(`/api/mediasets/items/${text.items[0].rid}/thumbnail?size=4096`))
                 .rejects.toMatchObject({ response: { status: 400 } });
         });
 
@@ -392,7 +518,7 @@ trailer
                 primaryFormat: 'png',
             });
 
-            const { item } = await API.upload(api, restricted, new Blob([PNG]), 'private.png');
+            const { items: [item] } = await API.upload(api, restricted, [new File([PNG], 'private.png')]);
             const member   = await client('member');
             const url      = `/api/mediasets/items/${item.rid}/thumbnail?size=128`;
             const result   = await api.get(url, { responseType: 'arraybuffer' });

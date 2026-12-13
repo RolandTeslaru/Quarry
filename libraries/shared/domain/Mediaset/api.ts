@@ -71,7 +71,7 @@ export namespace API {
         })
         export type Fields = z.infer<typeof Fields>
 
-        export const Response = z.object({ item: MediaItem.Schema })
+        export const Response = z.object({ items: MediaItem.Schema.array() })
         export type Response = z.infer<typeof Response>
     }
 
@@ -123,16 +123,17 @@ export namespace API {
 
 
     export async function upload(
-        api:      AxiosInstance,
-        rid:      Mediaset.Rid,
-        file:     Blob,
-        filename: string,
-        mode:     Upload.Fields["mode"] = "update",
+        api:   AxiosInstance,
+        rid:   Mediaset.Rid,
+        files: File[],
+        mode:  Upload.Fields["mode"] = "update",
     ): Promise<Upload.Response> {
 
         const form = new FormData()
         form.append("mode", mode)
-        form.append("file", file, filename)
+
+        for (const file of files)
+            form.append("file", file, file.name)
 
         const { data } = await api.post(`/api/mediasets/${rid}/items`, form, { timeout: 0 })
 
@@ -145,8 +146,8 @@ export namespace API {
 
         export namespace Get {
 
-            export const Response = Upload.Response
-            export type Response = Upload.Response
+            export const Response = z.object({ item: MediaItem.Schema })
+            export type Response = z.infer<typeof Response>
         }
 
 

@@ -1,8 +1,10 @@
+import { on } from 'node:events';
 import type { Readable } from 'node:stream';
 import { BadRequestException } from '@nestjs/common';
 import busboy from 'busboy';
 import type { Request } from 'express';
 import type { z } from 'zod';
+import { ZodPipe } from './zod.pipe';
 
 
 
@@ -13,75 +15,107 @@ export interface IncomingFile {
 
 
 
-/**
- * Reads a multipart upload without buffering it: the text fields (validated
- * against `Fields`, like a ZodPipe body) and one file named `file`, handed over
- * as a stream the moment it starts. Fields must come before the file — the
- * shared clients send them in that order.
- */
-export function readUpload<T extends z.ZodType>(request: Request, Fields: T): Promise<{
-    fields: z.output<T>;
-    file:   IncomingFile;
-}> {
+export async function readUpload<T extends z.ZodType>(request: Request, Fields: T) {
 
-    return new Promise((resolve, reject) => {
-        let parser: busboy.Busboy;
+    const { fields, first } = await startUpload(request, Fields, 1);
 
-        try {
-            parser = busboy({
-                headers: request.headers,
-                limits:  { files: 1 },
-            });
-        }
-        catch {
-            reject(new BadRequestException('Expected multipart/form-data'));
-            return;
-        }
+    return {
+        fields,
+        file: first,
+    };
+}
 
-        const raw: Record<string, string> = {};
-        let settled = false;
 
-        const fail = (error: Error) => {
-            if (!settled) {
-                settled = true;
-                reject(error);
-            }
-        };
 
-        parser.on('field', (name, value) => {
-            raw[name] = value;
+// Consume the complete multipart message before publishing a batch. A truncated final part must fail the upload.
+export async function readUploads<T extends z.ZodType>(request: Request, Fields: T) {
+
+    const { fields, first, rest } = await startUpload(request, Fields);
+
+    async function* files() {
+        yield first;
+        yield* rest;
+    }
+
+    return {
+        fields,
+        files: files(),
+    };
+}
+
+
+
+async function startUpload<T extends z.ZodType>(request: Request, Fields: T, limit?: number) {
+
+    let parser: busboy.Busboy;
+
+    try {
+        parser = busboy({
+            headers: request.headers,
+            limits:  { files: limit },
         });
+    }
+    catch {
+        throw new BadRequestException('Expected multipart/form-data');
+    }
 
-        parser.on('file', (name, stream, info) => {
-            if (name !== 'file' || settled) {
-                stream.resume();
-                return;
-            }
+    const raw: Record<string, string> = {};
 
-            const fields = Fields.safeParse(raw);
-
-            if (!fields.success) {
-                stream.resume();
-                fail(new BadRequestException({
-                    message: 'Invalid request',
-                    issues:  fields.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
-                }));
-                return;
-            }
-
-            settled = true;
-            resolve({
-                fields: fields.data,
-                file: {
-                    filename: info.filename,
-                    stream,
-                },
-            });
-        });
-
-        parser.on('error', () => fail(new BadRequestException('Malformed upload')));
-        parser.on('close', () => fail(new BadRequestException('No file: send it as the form field "file", after the other fields')));
-
-        request.pipe(parser);
+    parser.on('field', (name, value) => {
+        raw[name] = value;
     });
+
+    // A later part can fail before the caller finishes reading the previous one.
+    parser.on('file', (_, stream) => {
+        stream.once('error', error => parser.destroy(error));
+    });
+
+    request.once('error', error => parser.destroy(error));
+
+    const rest = incomingFiles(parser);
+    const next = rest.next();
+
+    request.pipe(parser);
+
+    const first = await next;
+
+    if (first.done)
+        throw new BadRequestException('No file: send it as the form field "file", after the other fields');
+
+    try {
+        return {
+            fields: new ZodPipe(Fields).transform(raw),
+            first:  first.value,
+            rest,
+        };
+    }
+    catch (error) {
+        request.unpipe(parser);
+        request.resume();
+        throw error;
+    }
+}
+
+
+
+async function* incomingFiles(parser: busboy.Busboy): AsyncGenerator<IncomingFile> {
+
+    try {
+        const parts = on(parser, 'file', { close: ['close'] }) as AsyncIterable<Parameters<busboy.BusboyEvents['file']>>;
+
+        for await (const [name, stream, info] of parts) {
+            if (name !== 'file') {
+                stream.resume();
+                continue;
+            }
+
+            yield {
+                filename: info.filename,
+                stream,
+            };
+        }
+    }
+    catch {
+        throw new BadRequestException('Malformed upload');
+    }
 }

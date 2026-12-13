@@ -51,10 +51,10 @@ export namespace Transaction {
             jobRid:   JobRid,
         })
 
-        // A file a person uploaded
+        // A batch has no single filename. Its paths live on the file changes.
         export const UserUpload = z.object({
             type:     z.literal("user-upload"),
-            filename: z.string(),
+            filename: z.string().optional(),
         })
 
         // A person changing the schema: no files

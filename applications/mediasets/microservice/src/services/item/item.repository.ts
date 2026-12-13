@@ -17,25 +17,24 @@ export class ItemRepository extends Repository<MediasetsDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async insert(
+    public async insertMany(
         principal:      Principal,
+        mediasetRid:    Mediaset.Rid,
         transactionRid: Transaction.Rid,
-        logicalPath:    string,
-        metadata:       Item.Metadata,
-    ): Promise<Item.Rid> {
+        items:          Pick<Item, 'logicalPath' | 'metadata'>[],
+    ): Promise<MediasetsDB.Item.Row[]> {
 
-        const row = await this.trx
+        return this.trx
             .insertInto('mediasets.item')
-            .values({
+            .values(items.map(item => ({
                 rid:             Item.createRid(),
+                mediaset_rid:    mediasetRid,
                 transaction_rid: transactionRid,
-                logical_path:    logicalPath,
-                metadata:        json(metadata),
-            })
-            .returning('rid')
-            .executeTakeFirstOrThrow();
-
-        return row.rid;
+                logical_path:    item.logicalPath,
+                metadata:        json(item.metadata),
+            })))
+            .returningAll()
+            .execute();
     }
 
 
@@ -46,7 +45,7 @@ export class ItemRepository extends Repository<MediasetsDB.Tables> {
 
         const row = await this.select()
             .where('i.rid', '=', rid)
-            .where(isLive('m.rid'))
+            .where(isLive('i.mediaset_rid'))
             .executeTakeFirst();
 
         return row ?? null;
@@ -66,7 +65,7 @@ export class ItemRepository extends Repository<MediasetsDB.Tables> {
         const paths        = files.map(file => file.logicalPath);
 
         const rows = await this.select()
-            .where('m.rid', '=', mediasetRid)
+            .where('i.mediaset_rid', '=', mediasetRid)
             .where(sql<boolean>`(i.transaction_rid, i.logical_path) in (
                 select * from unnest(${transactions}::text[], ${paths}::text[])
             )`)
@@ -87,7 +86,7 @@ export class ItemRepository extends Repository<MediasetsDB.Tables> {
     ): Promise<Item[]> {
 
         const rows = await this.select()
-            .where('m.rid', '=', mediasetRid)
+            .where('i.mediaset_rid', '=', mediasetRid)
             .where('t.branch', '=', Foundations.MAIN_BRANCH)
             .where('i.logical_path', '=', logicalPath)
             .orderBy('t.sequence', 'desc')
@@ -105,9 +104,8 @@ export class ItemRepository extends Repository<MediasetsDB.Tables> {
                 .onRef('c.transaction_rid', '=', 'i.transaction_rid')
                 .onRef('c.logical_path', '=', 'i.logical_path'))
             .innerJoin('catalog.transaction as t', 't.rid', 'i.transaction_rid')
-            .innerJoin('mediasets.mediaset as m', 'm.rid', 't.target_rid')
             .selectAll('i')
-            .select(['m.rid as target_rid', 't.branch', 't.sequence', 'c.format', 'c.key', 'c.bytes'])
+            .select(['t.branch', 't.sequence', 'c.format', 'c.key', 'c.bytes'])
             .where('t.status', '=', 'committed')
             .where('c.op', '=', 'add');
     }

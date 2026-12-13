@@ -106,35 +106,39 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // Lock the transaction during registration so concurrent writers cannot replace an existing path.
     @Transactional()
     @Repository.Operation()
-    public async registerFile(
-        principal:   Principal,
-        targetRid:   Resource.Rid,
-        rid:         Transaction.Rid,
-        logicalPath: string,
-        file:        Storage.File,
+    public async registerFiles(
+        principal: Principal,
+        targetRid: Resource.Rid,
+        rid:       Transaction.Rid,
+        files:     Catalog.Version.File[],
     ): Promise<void> {
 
         const transaction = await this.requireOpen(targetRid, rid);
 
         if (transaction.type === 'append') {
-            const { files } = await this.getVersionFiles(principal, targetRid, transaction.branch);
+            const version = await this.getVersionFiles(principal, targetRid, transaction.branch);
+            const paths   = new Set(version.files.map(file => file.logicalPath));
 
-            if (files.some((existing) => existing.logicalPath === logicalPath))
-                throw new ConflictException(
-                    `The ${Resource.getType(targetRid)} already has a file named ${logicalPath}: write it as a snapshot to replace its files`,
-                );
+            for (const { logicalPath } of files) {
+                if (paths.has(logicalPath)) {
+                    const message = `The ${Resource.getType(targetRid)} already has a file named ${logicalPath}: `
+                                  + 'write it as a snapshot to replace its files';
+
+                    throw new ConflictException(message);
+                }
+            }
         }
 
         await this.trx
             .insertInto('catalog.transaction_change')
-            .values({
+            .values(files.map(file => ({
                 transaction_rid: rid,
-                logical_path:    logicalPath,
-                op:              'add',
+                logical_path:    file.logicalPath,
+                op:              'add' as const,
                 format:          file.format,
                 key:             file.key,
                 bytes:           file.bytes,
-            })
+            })))
             .execute();
     }
 

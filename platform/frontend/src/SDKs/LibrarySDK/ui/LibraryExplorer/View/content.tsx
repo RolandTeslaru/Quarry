@@ -12,7 +12,7 @@ import { ItemCard, ItemRow } from './items'
 import { SIZE_STYLES } from './sizes'
 
 // Sections in this order; anything else the server lists comes after.
-const TYPE_ORDER: Library.Resource.Type[] = ['project', 'folder', 'dataset', 'source', 'workspace', 'lineage-exploration']
+const TYPE_ORDER: Library.Resource.Type[] = ['project', 'folder', 'dataset', 'mediaset', 'source', 'workspace', 'lineage-exploration']
 
 const SKELETON_CARDS = [0, 1, 2, 3, 4, 5, 6, 7]
 

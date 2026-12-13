@@ -10,6 +10,7 @@ export namespace Application {
         "library",
         "mcp",
         "datasets",
+        "mediasets",
         "data-connection",
         "keychain",
         "code-workspaces",

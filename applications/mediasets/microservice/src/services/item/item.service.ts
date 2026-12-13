@@ -4,6 +4,7 @@ import { Catalog, Mediaset, Storage } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { AuditService } from '@quarry/platform-kernel/services/Audit/audit.service';
+import type { StagedFile } from '@quarry/platform-kernel/services/Catalog/services/transaction/write.service';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { MediasetsDB } from '../../mediasets.db';
@@ -26,16 +27,28 @@ export class ItemService {
 
 
     @Transactional()
-    public async create(
-        principal:      Principal,
-        transactionRid: Catalog.Transaction.Rid,
-        logicalPath:    string,
-        metadata:       Item.Metadata,
-    ): Promise<Item> {
+    public async createMany(
+        principal:   Principal,
+        transaction: Catalog.Transaction<Mediaset.Rid>,
+        files:       StagedFile[],
+    ): Promise<Item[]> {
 
-        const rid = await this.repository.insert(principal, transactionRid, logicalPath, metadata);
+        const items = files.map(file => ({
+            logicalPath: file.logicalPath,
+            metadata:    { mimeType: file.contentType },
+        }));
 
-        return this.get(principal, rid);
+        const rows   = await this.repository.insertMany(principal, transaction.targetRid, transaction.rid, items);
+        const byPath = Object.fromEntries(rows.map(row => [row.logical_path, row]));
+
+        return files.map(file => MediasetsDB.Item.toDomain({
+            ...byPath[file.logicalPath],
+            branch:     transaction.branch,
+            sequence:   transaction.sequence,
+            format:     file.format,
+            bytes:      file.bytes,
+            key:        file.key,
+        }));
     }
 
 

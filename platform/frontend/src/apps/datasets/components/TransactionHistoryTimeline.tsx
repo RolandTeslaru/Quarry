@@ -211,7 +211,10 @@ function getOrigin(transaction: Catalog.Transaction): string {
             return 'Built'
 
         case 'user-upload':
-            return `Uploaded ${provenance.filename}`
+            if (provenance.filename)
+                return `Uploaded ${provenance.filename}`
+
+            return 'Uploaded files'
 
         case 'user-schema-edit':
             return 'Schema edit'

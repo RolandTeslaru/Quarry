@@ -25,6 +25,7 @@ import { Route as LayoutDemoRouteRouteImport } from './apps/layout-demo/routes/r
 import { Route as LibraryRouteRouteImport } from './apps/library/routes/route'
 import { Route as LibraryNextRouteRouteImport } from './apps/library-next/routes/route'
 import { Route as LineageExplorerRouteRouteImport } from './apps/lineage-explorer/routes/route'
+import { Route as MediasetsRouteRouteImport } from './apps/mediasets/routes/route'
 import { Route as MinimalDemoRouteRouteImport } from './apps/minimal-demo/routes/route'
 import { Route as ObjectExplorerRouteRouteImport } from './apps/object-explorer/routes/route'
 import { Route as OntologyStudioRouteRouteImport } from './apps/ontology-studio/routes/route'
@@ -48,6 +49,8 @@ import { Route as LibraryIndexRouteImport } from './apps/library/routes/index'
 import { Route as LibraryExplorerRouteImport } from './apps/library/routes/_explorer'
 import { Route as LineageExplorerIndexRouteImport } from './apps/lineage-explorer/routes/index'
 import { Route as LineageExplorerRidRouteImport } from './apps/lineage-explorer/routes/$rid'
+import { Route as MediasetsIndexRouteImport } from './apps/mediasets/routes/index'
+import { Route as MediasetsRidRouteImport } from './apps/mediasets/routes/$rid'
 import { Route as MinimalDemoIndexRouteImport } from './apps/minimal-demo/routes/index'
 import { Route as ObjectExplorerIndexRouteImport } from './apps/object-explorer/routes/index'
 import { Route as ObjectExplorerRidRouteImport } from './apps/object-explorer/routes/$rid'
@@ -143,6 +146,11 @@ const LibraryNextRouteRoute = LibraryNextRouteRouteImport.update({
 const LineageExplorerRouteRoute = LineageExplorerRouteRouteImport.update({
   id: '/lineage-explorer',
   path: '/lineage-explorer',
+  getParentRoute: () => shellDotlayoutIndexRoute,
+} as any)
+const MediasetsRouteRoute = MediasetsRouteRouteImport.update({
+  id: '/mediasets',
+  path: '/mediasets',
   getParentRoute: () => shellDotlayoutIndexRoute,
 } as any)
 const MinimalDemoRouteRoute = MinimalDemoRouteRouteImport.update({
@@ -260,6 +268,16 @@ const LineageExplorerRidRoute = LineageExplorerRidRouteImport.update({
   path: '/$rid',
   getParentRoute: () => LineageExplorerRouteRoute,
 } as any)
+const MediasetsIndexRoute = MediasetsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => MediasetsRouteRoute,
+} as any)
+const MediasetsRidRoute = MediasetsRidRouteImport.update({
+  id: '/$rid',
+  path: '/$rid',
+  getParentRoute: () => MediasetsRouteRoute,
+} as any)
 const MinimalDemoIndexRoute = MinimalDemoIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -368,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/library': typeof LibraryRouteRouteWithChildren
   '/library-next': typeof LibraryNextRouteRouteWithChildren
   '/lineage-explorer': typeof LineageExplorerRouteRouteWithChildren
+  '/mediasets': typeof MediasetsRouteRouteWithChildren
   '/minimal-demo': typeof MinimalDemoRouteRouteWithChildren
   '/object-explorer': typeof ObjectExplorerRouteRouteWithChildren
   '/ontology-studio': typeof OntologyStudioRouteRouteWithChildren
@@ -378,6 +397,7 @@ export interface FileRoutesByFullPath {
   '/datasets/$rid': typeof DatasetsRidRoute
   '/library-next/$rid': typeof LibraryNextRidRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/mediasets/$rid': typeof MediasetsRidRoute
   '/object-explorer/$rid': typeof ObjectExplorerRidRoute
   '/architecture/': typeof ArchitectureIndexRoute
   '/code-workspaces/': typeof CodeWorkspacesIndexRoute
@@ -391,6 +411,7 @@ export interface FileRoutesByFullPath {
   '/library-next/': typeof LibraryNextIndexRoute
   '/library/': typeof LibraryIndexRoute
   '/lineage-explorer/': typeof LineageExplorerIndexRoute
+  '/mediasets/': typeof MediasetsIndexRoute
   '/minimal-demo/': typeof MinimalDemoIndexRoute
   '/object-explorer/': typeof ObjectExplorerIndexRoute
   '/ontology-studio/': typeof OntologyStudioIndexRoute
@@ -419,6 +440,7 @@ export interface FileRoutesByTo {
   '/library-next/$rid': typeof LibraryNextRidRoute
   '/library': typeof LibraryIndexRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/mediasets/$rid': typeof MediasetsRidRoute
   '/object-explorer/$rid': typeof ObjectExplorerRidRoute
   '/architecture': typeof ArchitectureIndexRoute
   '/code-workspaces': typeof CodeWorkspacesIndexRoute
@@ -431,6 +453,7 @@ export interface FileRoutesByTo {
   '/layout-demo': typeof LayoutDemoIndexRoute
   '/library-next': typeof LibraryNextIndexRoute
   '/lineage-explorer': typeof LineageExplorerIndexRoute
+  '/mediasets': typeof MediasetsIndexRoute
   '/minimal-demo': typeof MinimalDemoIndexRoute
   '/object-explorer': typeof ObjectExplorerIndexRoute
   '/ontology-studio': typeof OntologyStudioIndexRoute
@@ -466,6 +489,7 @@ export interface FileRoutesById {
   '/_shell/library': typeof LibraryRouteRouteWithChildren
   '/_shell/library-next': typeof LibraryNextRouteRouteWithChildren
   '/_shell/lineage-explorer': typeof LineageExplorerRouteRouteWithChildren
+  '/_shell/mediasets': typeof MediasetsRouteRouteWithChildren
   '/_shell/minimal-demo': typeof MinimalDemoRouteRouteWithChildren
   '/_shell/object-explorer': typeof ObjectExplorerRouteRouteWithChildren
   '/_shell/ontology-studio': typeof OntologyStudioRouteRouteWithChildren
@@ -477,6 +501,7 @@ export interface FileRoutesById {
   '/_shell/library-next/$rid': typeof LibraryNextRidRoute
   '/_shell/library/_explorer': typeof LibraryExplorerRouteWithChildren
   '/_shell/lineage-explorer/$rid': typeof LineageExplorerRidRoute
+  '/_shell/mediasets/$rid': typeof MediasetsRidRoute
   '/_shell/object-explorer/$rid': typeof ObjectExplorerRidRoute
   '/_shell/architecture/': typeof ArchitectureIndexRoute
   '/_shell/code-workspaces/': typeof CodeWorkspacesIndexRoute
@@ -490,6 +515,7 @@ export interface FileRoutesById {
   '/_shell/library-next/': typeof LibraryNextIndexRoute
   '/_shell/library/': typeof LibraryIndexRoute
   '/_shell/lineage-explorer/': typeof LineageExplorerIndexRoute
+  '/_shell/mediasets/': typeof MediasetsIndexRoute
   '/_shell/minimal-demo/': typeof MinimalDemoIndexRoute
   '/_shell/object-explorer/': typeof ObjectExplorerIndexRoute
   '/_shell/ontology-studio/': typeof OntologyStudioIndexRoute
@@ -525,6 +551,7 @@ export interface FileRouteTypes {
     | '/library'
     | '/library-next'
     | '/lineage-explorer'
+    | '/mediasets'
     | '/minimal-demo'
     | '/object-explorer'
     | '/ontology-studio'
@@ -535,6 +562,7 @@ export interface FileRouteTypes {
     | '/datasets/$rid'
     | '/library-next/$rid'
     | '/lineage-explorer/$rid'
+    | '/mediasets/$rid'
     | '/object-explorer/$rid'
     | '/architecture/'
     | '/code-workspaces/'
@@ -548,6 +576,7 @@ export interface FileRouteTypes {
     | '/library-next/'
     | '/library/'
     | '/lineage-explorer/'
+    | '/mediasets/'
     | '/minimal-demo/'
     | '/object-explorer/'
     | '/ontology-studio/'
@@ -576,6 +605,7 @@ export interface FileRouteTypes {
     | '/library-next/$rid'
     | '/library'
     | '/lineage-explorer/$rid'
+    | '/mediasets/$rid'
     | '/object-explorer/$rid'
     | '/architecture'
     | '/code-workspaces'
@@ -588,6 +618,7 @@ export interface FileRouteTypes {
     | '/layout-demo'
     | '/library-next'
     | '/lineage-explorer'
+    | '/mediasets'
     | '/minimal-demo'
     | '/object-explorer'
     | '/ontology-studio'
@@ -622,6 +653,7 @@ export interface FileRouteTypes {
     | '/_shell/library'
     | '/_shell/library-next'
     | '/_shell/lineage-explorer'
+    | '/_shell/mediasets'
     | '/_shell/minimal-demo'
     | '/_shell/object-explorer'
     | '/_shell/ontology-studio'
@@ -633,6 +665,7 @@ export interface FileRouteTypes {
     | '/_shell/library-next/$rid'
     | '/_shell/library/_explorer'
     | '/_shell/lineage-explorer/$rid'
+    | '/_shell/mediasets/$rid'
     | '/_shell/object-explorer/$rid'
     | '/_shell/architecture/'
     | '/_shell/code-workspaces/'
@@ -646,6 +679,7 @@ export interface FileRouteTypes {
     | '/_shell/library-next/'
     | '/_shell/library/'
     | '/_shell/lineage-explorer/'
+    | '/_shell/mediasets/'
     | '/_shell/minimal-demo/'
     | '/_shell/object-explorer/'
     | '/_shell/ontology-studio/'
@@ -785,6 +819,13 @@ declare module '@tanstack/react-router' {
       path: '/lineage-explorer'
       fullPath: '/lineage-explorer'
       preLoaderRoute: typeof LineageExplorerRouteRouteImport
+      parentRoute: typeof shellDotlayoutIndexRoute
+    }
+    '/_shell/mediasets': {
+      id: '/_shell/mediasets'
+      path: '/mediasets'
+      fullPath: '/mediasets'
+      preLoaderRoute: typeof MediasetsRouteRouteImport
       parentRoute: typeof shellDotlayoutIndexRoute
     }
     '/_shell/minimal-demo': {
@@ -947,6 +988,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/lineage-explorer/$rid'
       preLoaderRoute: typeof LineageExplorerRidRouteImport
       parentRoute: typeof LineageExplorerRouteRoute
+    }
+    '/_shell/mediasets/': {
+      id: '/_shell/mediasets/'
+      path: '/'
+      fullPath: '/mediasets/'
+      preLoaderRoute: typeof MediasetsIndexRouteImport
+      parentRoute: typeof MediasetsRouteRoute
+    }
+    '/_shell/mediasets/$rid': {
+      id: '/_shell/mediasets/$rid'
+      path: '/$rid'
+      fullPath: '/mediasets/$rid'
+      preLoaderRoute: typeof MediasetsRidRouteImport
+      parentRoute: typeof MediasetsRouteRoute
     }
     '/_shell/minimal-demo/': {
       id: '/_shell/minimal-demo/'
@@ -1264,6 +1319,20 @@ const LineageExplorerRouteRouteChildren: LineageExplorerRouteRouteChildren = {
 const LineageExplorerRouteRouteWithChildren =
   LineageExplorerRouteRoute._addFileChildren(LineageExplorerRouteRouteChildren)
 
+interface MediasetsRouteRouteChildren {
+  MediasetsRidRoute: typeof MediasetsRidRoute
+  MediasetsIndexRoute: typeof MediasetsIndexRoute
+}
+
+const MediasetsRouteRouteChildren: MediasetsRouteRouteChildren = {
+  MediasetsRidRoute: MediasetsRidRoute,
+  MediasetsIndexRoute: MediasetsIndexRoute,
+}
+
+const MediasetsRouteRouteWithChildren = MediasetsRouteRoute._addFileChildren(
+  MediasetsRouteRouteChildren,
+)
+
 interface MinimalDemoRouteRouteChildren {
   MinimalDemoIndexRoute: typeof MinimalDemoIndexRoute
 }
@@ -1316,6 +1385,7 @@ interface shellDotlayoutIndexRouteChildren {
   LibraryRouteRoute: typeof LibraryRouteRouteWithChildren
   LibraryNextRouteRoute: typeof LibraryNextRouteRouteWithChildren
   LineageExplorerRouteRoute: typeof LineageExplorerRouteRouteWithChildren
+  MediasetsRouteRoute: typeof MediasetsRouteRouteWithChildren
   MinimalDemoRouteRoute: typeof MinimalDemoRouteRouteWithChildren
   ObjectExplorerRouteRoute: typeof ObjectExplorerRouteRouteWithChildren
   OntologyStudioRouteRoute: typeof OntologyStudioRouteRouteWithChildren
@@ -1334,6 +1404,7 @@ const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
   LibraryRouteRoute: LibraryRouteRouteWithChildren,
   LibraryNextRouteRoute: LibraryNextRouteRouteWithChildren,
   LineageExplorerRouteRoute: LineageExplorerRouteRouteWithChildren,
+  MediasetsRouteRoute: MediasetsRouteRouteWithChildren,
   MinimalDemoRouteRoute: MinimalDemoRouteRouteWithChildren,
   ObjectExplorerRouteRoute: ObjectExplorerRouteRouteWithChildren,
   OntologyStudioRouteRoute: OntologyStudioRouteRouteWithChildren,

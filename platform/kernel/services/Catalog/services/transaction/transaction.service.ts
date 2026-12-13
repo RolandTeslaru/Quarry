@@ -75,11 +75,15 @@ export class TransactionService {
 
 
     @Transactional()
-    public async commit(principal: Principal, targetRid: Resource.Rid, rid: Transaction.Rid): Promise<Transaction> {
+    public async commit<Target extends Resource.Rid>(
+        principal: Principal,
+        targetRid: Target,
+        rid:       Transaction.Rid,
+    ): Promise<Transaction<Target>> {
 
         const [committed] = await this.commitMany(principal, { [targetRid]: rid });
 
-        return committed;
+        return committed as Transaction<Target>;
     }
 
 

@@ -13,6 +13,7 @@ import { layoutDemoApp } from '@/apps/layout-demo/definition'
 import { libraryApp } from '@/apps/library/definition'
 import { libraryNextApp } from '@/apps/library-next/definition'
 import { lineageExplorerApp } from '@/apps/lineage-explorer/definition'
+import { mediasetsApp } from '@/apps/mediasets/definition'
 import { minimalDemoApp } from '@/apps/minimal-demo/definition'
 import { objectExplorerApp } from '@/apps/object-explorer/definition'
 import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
@@ -26,6 +27,7 @@ export const APPS: App.Definition[] = [
     libraryApp,
     dataConnectionApp,
     datasetsApp,
+    mediasetsApp,
     codeWorkspacesApp,
     forgeApp,
     lineageExplorerApp,
