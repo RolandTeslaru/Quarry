@@ -4,7 +4,7 @@ import type { App } from '@/AppKit'
 export const architectureApp: App.Definition = {
     id:           'architecture',
     label:        'Architecture',
-    description:  'How Quarry is built, read from Quarry itself: every table in its database and what each one references.',
+    description:  'A live map of the tables, columns and relationships in Quarry’s database.',
     glyph: {
         icon: 'database',
         tile: 'bg-emerald-500/15',

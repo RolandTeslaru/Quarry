@@ -4,7 +4,7 @@ import type { App } from '@/AppKit'
 export const dataConnectionApp: App.Definition = {
     id:           'data-connection',
     label:        'Data Connection',
-    description:  'Connect external systems — databases today — and sync their tables into datasets, once or on a schedule.',
+    description:  'An ingestion service that syncs tables, query results and files from external systems into datasets.',
     // The disc stack, flat — launchpad, sidebar, header. The home page shows it shaded.
     glyph: {
         illustration: 'dataConnectionFlat',
@@ -14,7 +14,6 @@ export const dataConnectionApp: App.Definition = {
     inNavigation: false,
     home: {
         tint: '--color-amber-500',
-        wave: { speed: 0.06, frequency: 1.8, amplitude: 0.26 },
     },
     opens: {
         source: rid => ({ to: '/data-connection/sources/$rid', params: { rid } }),

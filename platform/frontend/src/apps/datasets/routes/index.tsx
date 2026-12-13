@@ -10,6 +10,7 @@ import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { number } from '@/utils/format'
+import { VersionHistory } from '../components/VersionHistory'
 
 export const Route = createFileRoute('/_shell/datasets/')({
     component: DatasetsHome,
@@ -28,7 +29,7 @@ function DatasetsHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<VersionHistory />}>
                 <Home.Logo>
                     {/* The full sheet — the app icon is the small one, with a stronger border. */}
                     <DatasetIllustration style={{ width: 72, height: 72 }} />

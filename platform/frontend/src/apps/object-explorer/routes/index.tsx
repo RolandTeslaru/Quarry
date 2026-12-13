@@ -5,6 +5,7 @@ import { Home } from '@/AppKit'
 import { ObjectExplorerSDK } from '@/SDKs/ObjectExplorerSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceTable } from '@/components/ResourceTable'
+import { FilterPath } from '../components/FilterPath'
 
 export const Route = createFileRoute('/_shell/object-explorer/')({
     component: ObjectExplorerHome,
@@ -23,7 +24,7 @@ function ObjectExplorerHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<FilterPath />}>
                 <Home.Logo />
                 <Home.PreTitle />
                 <Home.Title />

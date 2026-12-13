@@ -6,6 +6,7 @@ import { Home } from '@/AppKit'
 import { LibraryExplorer } from '@/SDKs/LibrarySDK/ui/LibraryExplorer'
 import { resourceDialog, resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ProjectCards } from '../components/ProjectCards'
+import { CardCatalogue } from '../components/CardCatalogue'
 
 /** The home's tabs: Projects is the default; Recents lives in `?view=recents`. */
 type HomeView = 'projects' | 'recents'
@@ -60,7 +61,7 @@ function LibraryHome({ view }: LibraryHomeProps) {
     return (
         <LibraryExplorer.Root storageKey='explorer' cwd={null} setCwd={openProject} onItemClick={openItem}>
             <Home.Root>
-                <Home.Header>
+                <Home.Header artwork={<CardCatalogue />}>
                     <Home.Logo>
                         {/* The shaded folder — the app icon is the flat one. */}
                         <FolderIllustration style={{ width: 72, height: 72 }} />

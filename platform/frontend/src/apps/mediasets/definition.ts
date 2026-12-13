@@ -3,7 +3,7 @@ import type { App } from '@/AppKit'
 export const mediasetsApp: App.Definition = {
     id:           'mediasets',
     label:        'Mediaset Viewer',
-    description:  'Browse images, documents, audio and video. Preview files and compare earlier versions.',
+    description:  'Versioned collections of images, documents, audio and video with metadata for each file.',
     glyph: {
         icon: 'media',
         tile: 'bg-violet-500/15',

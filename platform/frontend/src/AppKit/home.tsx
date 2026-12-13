@@ -1,6 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Dither, ditherCtx } from '@quarry/standard-ui/components/Dither'
 import { Card } from '@quarry/standard-ui/foundations/card'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { cn } from '@quarry/standard-ui/utils/cn'
@@ -10,17 +9,17 @@ import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ago } from '@/utils/format'
+import { Banner } from './Banner'
 import { Glyph } from './glyph/Glyph'
 import { SafeArea, useApp } from './layout'
 
 // An app's home screen — its route without a rid (`/<app>`, routes/index.tsx),
 // inside the app's App.Root. Like an iPad app's document browser: the app's
-// tinted dither fills a full-width header; its name sits over it beside its
-// logo. The sections sit inside a shared Card below. The whole screen scrolls: the banner
-// scrolls away, the Card's toolbar sticks to the top.
+// title and logo align with the Card below. The whole screen scrolls: the
+// banner scrolls away, the Card's toolbar sticks to the top.
 //
 //   <Home.Root>
-//       <Home.Header>
+//       <Home.Header artwork={<CardCatalogue />}>
 //           <Home.Logo />
 //           <Home.PreTitle />
 //           <Home.Title />
@@ -45,46 +44,33 @@ function Root({ className, ...props }: ComponentProps<'div'>) {
     )
 }
 
-/** A full-width dither banner, with the app's identity aligned to the content below. */
-function Header({ className, children, ...props }: ComponentProps<'header'>) {
-    const app = useApp()
-    const look = app.home
 
+
+interface HeaderProps extends ComponentProps<'header'> {
+    artwork?: ReactNode
+}
+
+
+
+function Header({ artwork, className, children, ...props }: HeaderProps) {
     return (
         <header
             data-slot='app-home-header'
-            className={cn(
-                'relative isolate h-72 w-full shrink-0 overflow-hidden border-b bg-(--surface-panel) dark:bg-black',
-                className,
-            )}
+            className={cn('relative isolate h-72 w-full shrink-0 overflow-hidden border-b', className)}
             {...props}
         >
-            {look && (
-                <div
-                    aria-hidden
-                    className='pointer-events-none absolute inset-0 -z-10'
-                    style={{ maskImage: 'linear-gradient(to right, transparent, black)' }}
-                >
-                    {/* One WebGL context for every home: only one is on screen; it moves with the page. */}
-                    <Dither
-                        ctx={ditherCtx}
-                        waveColorVar={look.tint}
-                        bgColorVar='--backdrop'
-                        waveSpeed={look.wave?.speed}
-                        waveFrequency={look.wave?.frequency}
-                        waveAmplitude={look.wave?.amplitude}
-                        colorNum={look.wave?.steps ?? 5.5}
-                        enableMouseInteraction={false}
-                    />
-                </div>
-            )}
+            <SafeArea className='relative @container h-full'>
+                {artwork ?? <Banner grid='dots' />}
 
-            {/* The dither reaches under the shell's sidebar; the app's identity stays clear of it. */}
-            <SafeArea className='relative h-full'>
                 <div
-                    className={`mx-auto grid h-full w-full max-w-4xl grid-cols-[auto_minmax(0,1fr)]
-                    content-center items-center gap-x-6 gap-y-1 px-6 py-6
-                    [grid-template-areas:'logo_pretitle'_'logo_title'_'logo_description']`}
+                    className={cn(
+                        `mx-auto grid h-full w-full max-w-4xl grid-cols-[auto_minmax(0,1fr)]
+                        content-center items-center gap-x-6 px-6 py-6
+                        [grid-template-areas:'logo_pretitle'_'logo_title'_'logo_description']`,
+                        artwork && '@[42rem]:pr-[clamp(1.5rem,28rem_-_10cqw,40cqw)]',
+                        `@max-[34rem]:gap-x-3 @max-[34rem]:px-4
+                        @max-[34rem]:[grid-template-areas:'logo_pretitle'_'logo_title'_'description_description']`,
+                    )}
                 >
                     {children}
                 </div>
@@ -92,6 +78,8 @@ function Header({ className, children, ...props }: ComponentProps<'header'>) {
         </header>
     )
 }
+
+
 
 interface LogoProps {
     /** Defaults to the app's glyph. */
@@ -103,7 +91,7 @@ function Logo({ children }: LogoProps) {
     const app = useApp()
 
     return (
-        <div data-slot='app-home-logo' className='[grid-area:logo] self-center'>
+        <div data-slot='app-home-logo' className='[grid-area:logo] self-center @max-[34rem]:[&_svg]:size-12!'>
             {children ?? <Glyph glyph={app.glyph} size={72} bare />}
         </div>
     )
@@ -114,7 +102,7 @@ function PreTitle({ className, children, ...props }: ComponentProps<'p'>) {
     return (
         <p
             data-slot='app-home-pre-title'
-            className={cn('self-end text-lg font-medium text-muted-foreground [grid-area:pretitle]', className)}
+            className={cn('mb-1 self-end text-lg font-medium text-muted-foreground [grid-area:pretitle]', className)}
             {...props}
         >
             {children ?? 'Welcome to'}
@@ -129,7 +117,10 @@ function Title({ className, children, ...props }: ComponentProps<'h1'>) {
     return (
         <h1
             data-slot='app-home-title'
-            className={cn('self-end type-hero [grid-area:title]', className)}
+            className={cn(
+                'self-end type-hero [grid-area:title] text-[clamp(2rem,4.65cqw,3rem)] @max-[34rem]:text-[min(8.5cqw,2rem)]',
+                className,
+            )}
             {...props}
         >
             {children ?? app.label}
@@ -144,7 +135,10 @@ function TitleDescription({ className, children, ...props }: ComponentProps<'p'>
     return (
         <p
             data-slot='app-home-title-description'
-            className={cn('max-w-2xl self-start text-base text-muted-foreground [grid-area:description]', className)}
+            className={cn(
+                'mt-3 max-w-sm self-start type-body text-balance text-muted-foreground [grid-area:description]',
+                className,
+            )}
             {...props}
         >
             {children ?? app.description}

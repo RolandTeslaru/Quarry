@@ -3,17 +3,15 @@ import type { App } from '@/AppKit'
 export const constellationApp: App.Definition = {
     id:           'constellation',
     label:        'Constellation',
-    description:  'Chart how objects connect: branch out from one to what it’s linked to, follow longer ways with Wayfinder, and save the graphs you build.',
+    description:  'A graph workspace for tracing relationships between individual objects in the ontology.',
     glyph: {
-        icon: 'graph',
-        tile: 'bg-cyan-500/15',
-        base: 'fill-cyan-700 dark:fill-cyan-400',
+        illustration: 'constellationFlat',
+        tile:         'bg-cyan-500/15',
     },
     to:           '/constellation',
     inNavigation: true,
     home: {
         tint: '--color-cyan-600',
-        wave: { speed: 0.05, frequency: 1.5, amplitude: 0.24 },
     },
     opens: {
         'constellation': rid => ({

@@ -1,6 +1,18 @@
-import { useMemo, type ComponentType, type CSSProperties } from 'react'
+import { useMemo } from 'react'
 import svgpath from 'svgpath'
-import { AnvilFlatIllustration, CodeWorkspaceFlatIllustration, DataConnectionFlatIllustration, DatasetFlatIllustration, FolderFlatIllustration, KeychainFlatIllustration, LineageFlatIllustration, useIconPaths, type PathIconName } from '@quarry/standard-ui/icons'
+import {
+    AnvilFlatIllustration,
+    CodeWorkspaceFlatIllustration,
+    ConstellationFlatIllustration,
+    DataConnectionFlatIllustration,
+    DatasetFlatIllustration,
+    FolderFlatIllustration,
+    KeychainFlatIllustration,
+    LineageFlatIllustration,
+    ObjectExplorerFlatIllustration,
+    type PathIconName,
+    useIconPaths,
+} from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
 /**
@@ -10,8 +22,6 @@ import { cn } from '@quarry/standard-ui/utils/cn'
  *                 Blueprint draws it), then any of its parts — the sub-paths of
  *                 its path, numbered in order — painted over in their own colour
  *   illustration  a standard-ui illustration, flat in shades of its app's colour
- *                 (the folder, the brick, the disc stack, the dataset sheet, the
- *                 anvil, lineage, the keychain)
  *
  * The rich drawings are each app's home header, not its glyph.
  *
@@ -31,13 +41,15 @@ export type GlyphDefinition =
         share?:       number
     }
 
-const ILLUSTRATIONS: Record<'folderFlat' | 'codeWorkspaceFlat' | 'dataConnectionFlat' | 'datasetFlat' | 'anvilFlat' | 'lineageFlat' | 'keychainFlat', ComponentType<{ className?: string, style?: CSSProperties }>> = {
+const ILLUSTRATIONS = {
     folderFlat:         FolderFlatIllustration,
     codeWorkspaceFlat:  CodeWorkspaceFlatIllustration,
     dataConnectionFlat: DataConnectionFlatIllustration,
     datasetFlat:        DatasetFlatIllustration,
     anvilFlat:          AnvilFlatIllustration,
     lineageFlat:        LineageFlatIllustration,
+    objectExplorerFlat: ObjectExplorerFlatIllustration,
+    constellationFlat:  ConstellationFlatIllustration,
     keychainFlat:       KeychainFlatIllustration,
 }
 

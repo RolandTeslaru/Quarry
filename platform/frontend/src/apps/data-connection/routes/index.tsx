@@ -12,6 +12,7 @@ import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
+import { SourceArray } from '../components/SourceArray'
 
 /** The home's tabs: Recent is the default; All sources lives in `?view=all`. */
 type HomeView = 'recent' | 'all'
@@ -71,7 +72,7 @@ function DataConnectionHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<SourceArray />}>
                 <Home.Logo>
                     {/* The shaded stack — the app icon is the flat one. */}
                     <DataConnectionIllustration style={{ width: 72, height: 72 }} />

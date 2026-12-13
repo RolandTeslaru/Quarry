@@ -13,6 +13,7 @@ import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ListView } from '@/components/ListView'
+import { CodeReview } from '../components/CodeReview'
 
 /** The home's tabs: Recent is the default; All workspaces lives in `?view=all`. */
 type HomeView = 'recent' | 'all'
@@ -72,7 +73,7 @@ function CodeWorkspacesHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<CodeReview />}>
                 <Home.Logo>
                     {/* The brick isometric — the one place it isn't seen from the front. */}
                     <CodeWorkspaceIllustration style={{ width: 88, height: 88 }} />

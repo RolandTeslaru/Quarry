@@ -5,6 +5,7 @@ import { Home } from '@/AppKit'
 import { MediasetsSDK } from '@/SDKs/MediasetsSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceTable } from '@/components/ResourceTable'
+import { ContactSheet } from '../components/ContactSheet'
 
 export const Route = createFileRoute('/_shell/mediasets/')({
     component: MediasetHome,
@@ -23,7 +24,7 @@ function MediasetHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<ContactSheet />}>
                 <Home.Logo />
                 <Home.PreTitle />
                 <Home.Title />

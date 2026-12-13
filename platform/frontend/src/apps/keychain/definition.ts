@@ -4,7 +4,7 @@ import type { App } from '@/AppKit'
 export const keychainApp: App.Definition = {
     id:           'keychain',
     label:        'Keychain',
-    description:  'Logins to external systems, encrypted at rest. Sources use them; only editors can see their values.',
+    description:  'An encrypted store for the credentials that connect data sources to external systems.',
     glyph: {
         illustration: 'keychainFlat',
         tile:         'bg-neutral-500/15',
@@ -13,7 +13,6 @@ export const keychainApp: App.Definition = {
     inNavigation: false,
     home: {
         tint: '--color-neutral-500',
-        wave: { speed: 0.02, frequency: 1.1, amplitude: 0.18 },
     },
     opens: {
         credential: () => ({ to: '/keychain' }),

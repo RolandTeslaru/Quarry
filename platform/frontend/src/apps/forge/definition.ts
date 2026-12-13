@@ -5,7 +5,7 @@ import type { App } from '@/AppKit'
 export const forgeApp: App.Definition = {
     id:           'forge',
     label:        'Forge',
-    description:  'Builds of your datasets: each one runs the transforms that produce them, in dependency order.',
+    description:  'A distributed resource builder that organizes jobs into a DAG and runs independent jobs in parallel.',
     glyph: {
         illustration: 'anvilFlat',
         tile:         'bg-red-500/15',
@@ -14,7 +14,6 @@ export const forgeApp: App.Definition = {
     inNavigation: true,
     home: {
         tint: '--color-red-600',
-        wave: { speed: 0.05, frequency: 1.6, amplitude: 0.24 },
     },
     opens: {},
     opensDialog: {

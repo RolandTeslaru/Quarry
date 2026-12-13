@@ -11,6 +11,7 @@ import { Empty } from '@/components/Empty'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { BuildTable } from '../components/BuildTable'
 import { ScheduleTable } from '../components/ScheduleTable'
+import { BuildOrder } from '../components/BuildOrder'
 
 // Every Forge query's key starts with it: what Refresh reloads, and what its spinner watches.
 const FORGE_KEY = ['forge']
@@ -62,7 +63,7 @@ function ForgeApp() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<BuildOrder />}>
                 <Home.Logo>
                     {/* The glossy anvil — the app icon is the flat one. */}
                     <AnvilIllustration style={{ width: 72, height: 72 }} />

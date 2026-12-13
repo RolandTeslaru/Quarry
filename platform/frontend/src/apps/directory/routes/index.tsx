@@ -6,6 +6,7 @@ import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { number } from '@/utils/format'
 import { PeopleTable } from '../components/PeopleTable'
+import { StaffBadges } from '../components/StaffBadges'
 
 export const Route = createFileRoute('/_shell/directory/')({
     component: DirectoryApp,
@@ -21,7 +22,7 @@ function DirectoryApp() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<StaffBadges />}>
                 <Home.Logo />
                 <Home.PreTitle />
                 <Home.Title />

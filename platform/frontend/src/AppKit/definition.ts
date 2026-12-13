@@ -15,7 +15,7 @@ export interface Definition {
     to:           LinkProps['to']
     /** Listed in the workspace sidebar. */
     inNavigation: boolean
-    /** Its home screen's look; apps without one (the Library's home is its explorer) leave it out. */
+    /** The app's home screen and resource colour. */
     home?:        HomeLook
     /**
      * Marks for resource types it handles that aren't drawn as its own glyph: an Ontology Studio link type is a
@@ -44,15 +44,6 @@ export interface Creator {
     open:  (parentRid: Library.Resource.Rid) => Promise<void>
 }
 
-/** The dither behind an app's home header: the app's tint, and how its waves move. */
 export interface HomeLook {
-    /** A palette variable, e.g. `--color-sky-600` — the app's own colour, not `--primary`. */
-    tint:  `--color-${string}`
-    wave?: {
-        speed?:     number
-        frequency?: number
-        amplitude?: number
-        /** Colour steps in the dither: fewer is coarser. */
-        steps?:     number
-    }
+    tint: `--color-${string}`
 }

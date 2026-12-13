@@ -4,7 +4,7 @@ import type { App } from '@/AppKit'
 export const lineageExplorerApp: App.Definition = {
     id:           'lineage-explorer',
     label:        'Lineage Explorer',
-    description:  'See how your resources feed each other, upstream and downstream, and save the graphs you build.',
+    description:  'A dependency graph that traces how data flows between resources on a branch.',
     glyph: {
         illustration: 'lineageFlat',
         tile:         'bg-blue-500/15',
@@ -13,7 +13,6 @@ export const lineageExplorerApp: App.Definition = {
     inNavigation: true,
     home: {
         tint: '--color-blue-600',
-        wave: { speed: 0.05, frequency: 1.5, amplitude: 0.24 },
     },
     opens: {
         'lineage-exploration': rid => ({ to: '/lineage-explorer/$rid', params: { rid } }),
