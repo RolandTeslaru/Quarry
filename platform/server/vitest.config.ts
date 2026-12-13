@@ -13,6 +13,7 @@ export default defineConfig({
         alias: [
             { find: /^@\/(.*)$/,                    replacement: path.resolve(__dirname, 'src/$1') },
             { find: /^@quarry\/datasets-microservice$/, replacement: path.resolve(__dirname, '../../applications/datasets/microservice/src/index.ts') },
+            { find: /^@quarry\/mediasets-microservice$/, replacement: path.resolve(__dirname, '../../applications/mediasets/microservice/src/index.ts') },
             { find: /^@quarry\/data-connection-microservice$/, replacement: path.resolve(__dirname, '../../applications/data-connection/microservice/src/index.ts') },
             { find: /^@quarry\/forge-microservice$/, replacement: path.resolve(__dirname, '../../applications/forge/microservice/src/index.ts') },
             { find: /^@quarry\/code-workspace-microservice$/, replacement: path.resolve(__dirname, '../../applications/code-workspace/microservice/src/index.ts') },

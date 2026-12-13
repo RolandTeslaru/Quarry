@@ -392,18 +392,19 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
         branch:     Foundations.Branch,
         sequence?:  Transaction.Sequence,
     ): Promise<Catalog.Version> {
-        let head = sequence;
 
-        if (head === undefined) {
-            const tip = await this.trx
-                .selectFrom('catalog.head')
-                .select('last_sequence')
-                .where('target_rid', '=', targetRid)
-                .where('branch', '=', branch)
-                .executeTakeFirstOrThrow();
+        const tip = await this.trx
+            .selectFrom('catalog.head')
+            .select('last_sequence')
+            .where('target_rid', '=', targetRid)
+            .where('branch', '=', branch)
+            .executeTakeFirst();
 
-            head = tip.last_sequence;
-        }
+        // Only commits advance the head, so the version numbers on a branch have no gaps.
+        if (!tip || (sequence !== undefined && sequence > tip.last_sequence))
+            throw new NotFoundException('Version not found');
+
+        const head = sequence ?? tip.last_sequence;
 
         if (head === 0) {
             return {
@@ -449,7 +450,8 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
 
             byPath.set(change.logical_path, {
                 ...CatalogDB.TransactionChange.toFile(change),
-                logicalPath: change.logical_path,
+                transactionRid: change.transaction_rid,
+                logicalPath:    change.logical_path,
             });
         }
 

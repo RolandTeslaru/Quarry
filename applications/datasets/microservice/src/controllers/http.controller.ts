@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { Dataset } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { readUpload } from '../http/multipart';
+import { readUpload } from '@quarry/platform-kernel/http/multipart';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { DatasetService } from '../dataset.service';
 

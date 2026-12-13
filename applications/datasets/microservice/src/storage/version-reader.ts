@@ -113,9 +113,10 @@ export class VersionReader {
         if (!file)
             throw new NotFoundException(`This dataset has no file ${path}`);
 
-        const url = literal(this.lake.url(file.key));
+        const url    = literal(this.lake.url(file.key));
+        const format = TabularSchema.Reader.Format.parse(file.format);
 
-        if (file.format === 'json') {
+        if (format === 'json') {
             const max   = API.PreviewFile.MAX_TEXT_CHARS;
             const query = `SELECT substr(content, 1, ${max}), length(content) > ${max} FROM read_text(${url})`;
             const [row] = await this.duckdb.readRows(query);
@@ -127,10 +128,10 @@ export class VersionReader {
             };
         }
 
-        const table = file.format === 'parquet' ? `read_parquet(${url})` : `read_csv(${url})`;
+        const table = format === 'parquet' ? `read_parquet(${url})` : `read_csv(${url})`;
 
         return {
-            format: file.format,
+            format,
             ...await this.readTable(`SELECT * FROM ${table} LIMIT ${limit}`),
         };
     }

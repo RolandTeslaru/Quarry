@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { McpModule } from '@nestjs/mcp';
 import { SchemaMapModule } from '@quarry/architecture-microservice';
 import { DatasetModule } from '@quarry/datasets-microservice';
+import { MediasetModule } from '@quarry/mediasets-microservice';
 import { CodeWorkspaceModule, IDEProxyModule, RunCheckModule } from '@quarry/code-workspace-microservice';
 import { DataConnectionModule } from '@quarry/data-connection-microservice';
 import { ForgeModule, RunJobModule } from '@quarry/forge-microservice';
@@ -33,6 +34,7 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         }),
         RealtimeGatewayModule,
         DatasetModule,
+        MediasetModule,
         DataConnectionModule,
         ForgeModule,
         RunJobModule,

@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { Stdio } from "../Stdio/Stdio"
-import { Storage } from "../Storage"
+import { TabularSchema } from "./TabularSchema"
 
 /**
  * How a process writes a job's dataset outputs over its stdio (DatasetsOutputMiddleware): it asks for a write URL for
@@ -13,7 +13,7 @@ export namespace DatasetsOutput {
     // raw file from write_file (orders-2026-12.csv).
     export const File = z.string()
         .regex(/^[A-Za-z0-9._-]+$/, "a plain file name, like part-0.parquet")
-        .refine((name) => Storage.File.formatOf(name) !== null, "a .parquet, .csv or .json (.jsonl, .ndjson) file")
+        .refine((name) => TabularSchema.Reader.formatOf(name) !== null, "a .parquet, .csv or .json (.jsonl, .ndjson) file")
 
     export namespace WriteUrl {
 

@@ -8,6 +8,7 @@ const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
 
 const APPLICATIONS = [
     'datasets',
+    'mediasets',
     'data-connection',
     'forge',
     'code-workspace',

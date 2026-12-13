@@ -75,6 +75,18 @@ export class Lake {
         return { key, bytes };
     }
 
+    public async download(key: Storage.File.Key): Promise<Readable> {
+
+        const response = await this.s3().send(new GetObjectCommand({
+            Bucket: this.bucket,
+            Key:    key,
+        }));
+
+        return response.Body as Readable;
+    }
+
+
+
     /**
      * A URL that reads `key` without credentials until it expires. Signed for storage as job containers
      * reach it (STORAGE_ENDPOINT, the agent's machine by default): the host is part of the signature.

@@ -9,6 +9,7 @@ const RESOURCE_ICONS: Record<Library.Resource.Type, IconName> = {
     folder:                'folder-close',
     source:                'database',
     dataset:               'th',
+    mediaset:              'media',
     credential:            'key',
     workspace:             'code',
     'lineage-exploration': 'data-lineage',

@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { Storage } from "../Storage"
 
 /**
  * The dataset type system — independent of any source's native types. Each
@@ -28,6 +29,18 @@ export namespace TabularSchema {
      * format.
      */
     export namespace Reader {
+
+        export const Format = z.enum(["parquet", "csv", "json"])
+        export type Format = z.infer<typeof Format>
+
+        export function formatOf(name: string): Format | null {
+
+            const result = Format.safeParse(Storage.File.formatOf(name))
+
+            return result.success ? result.data : null
+        }
+
+
         export const Parquet = z.object({ format: z.literal("parquet") })
         export type  Parquet = z.infer<typeof Parquet>
 

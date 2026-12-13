@@ -10,6 +10,9 @@
             "@quarry/datasets-microservice": [
                 "../../applications/datasets/microservice/src/index.ts"
             ],
+            "@quarry/mediasets-microservice": [
+                "../../applications/mediasets/microservice/src/index.ts"
+            ],
             "@quarry/forge-microservice": [
                 "../../applications/forge/microservice/src/index.ts"
             ],
@@ -64,8 +67,8 @@
     },
     "ts-node": {
         "compilerOptions": {
-            "module": "CommonJS",
-            "moduleResolution": "Node10"
+            "module": "NodeNext",
+            "moduleResolution": "NodeNext"
         }
     },
     "include": [

@@ -1,28 +1,20 @@
 import * as path from 'node:path';
-import type { Readable } from 'node:stream';
+import type { IncomingFile } from '@quarry/platform-kernel/http/multipart';
 import { BadRequestException } from '@nestjs/common';
-import { Dataset, Storage } from '@quarry/shared/domain';
+import { Dataset } from '@quarry/shared/domain';
 import { identifier } from '@quarry/integrations/core/duckdb';
 
 import TabularSchema = Dataset.TabularSchema;
 
 
-// A file as it arrives in a multipart request: read once, as a stream.
-export interface IncomingFile {
-    readonly filename: string;
-    readonly stream:   Readable;
-}
-
-
-
 // The file's name, if its extension is one we read; else a 400, with the upload drained.
 export function requireFormat(file: IncomingFile): {
     filename: string;
-    format:   Storage.File.Format;
+    format:   TabularSchema.Reader.Format;
 } {
 
     const filename = path.basename(file.filename ?? '').replace(/[^\w.\- ()]/g, '_');
-    const format   = Storage.File.formatOf(filename);
+    const format   = TabularSchema.Reader.formatOf(filename);
 
     if (!filename || !format) {
         file.stream.resume();       // or the client keeps sending into a closed request

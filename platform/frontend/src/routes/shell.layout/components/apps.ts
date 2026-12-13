@@ -51,6 +51,7 @@ export const RESOURCE_TYPE_LABELS: Record<Library.Resource.Type, string> = {
     'project':             'Project',
     'folder':              'Folder',
     'dataset':             'Dataset',
+    'mediaset':            'Mediaset',
     'source':              'Source',
     'credential':          'Credential',
     'workspace':           'Code workspace',

@@ -48,6 +48,7 @@ export const SCHEMAS = [
     'keychain',
     'catalog',
     'datasets',
+    'mediasets',
     'data_connection',
     'code_workspace',
     'forge',

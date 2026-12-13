@@ -15,7 +15,8 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
 import { DatasetRepository } from './dataset.repository';
 import { type DatasetSample, VersionReader } from './storage/version-reader';
-import { type IncomingFile, requireFormat } from './storage/files';
+import type { IncomingFile } from '@quarry/platform-kernel/http/multipart';
+import { requireFormat } from './storage/files';
 import { TransactionWriter } from './services/transaction/transaction-writer';
 import { DatasetsOutputMiddleware } from './services/transaction/datasets-output.middleware';
 import type { NewView } from './services/view/view.repository';

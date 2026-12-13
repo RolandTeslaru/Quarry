@@ -1,0 +1,24 @@
+{
+    "name": "@quarry/mediasets-microservice",
+    "version": "0.0.1",
+    "private": true,
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@nestjs-cls/transactional": "^4.0.4",
+        "@nestjs/common": "^12.6.3",
+        "@quarry/platform-kernel": "*",
+        "@quarry/shared": "*",
+        "express": "^5.2.1",
+        "file-type": "22.3.0",
+        "kysely": "^0.28.9",
+        "zod": "^4.3.6"
+    },
+    "devDependencies": {
+        "@types/express": "^5.0.6"
+    }
+}

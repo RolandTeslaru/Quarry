@@ -11,7 +11,10 @@ import { Transaction } from "./Transaction"
 export namespace Version {
 
     /** A stored file, plus its name within this resource. */
-    export const File = Storage.File.Schema.and(z.object({ logicalPath: z.string().min(1) }))
+    export const File = Storage.File.Schema.extend({
+        transactionRid: Transaction.Rid,
+        logicalPath:    Transaction.FileChange.LogicalPath,
+    })
     export type  File = z.infer<typeof File>
 
     export const Schema = z.object({

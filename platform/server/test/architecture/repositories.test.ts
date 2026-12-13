@@ -8,6 +8,7 @@ const ROOT = path.resolve(__dirname, '../../../..');
 const SOURCES = [
     'platform/server',
     'applications/datasets/microservice',
+    'applications/mediasets/microservice',
     'applications/data-connection/microservice',
     'applications/forge/microservice',
     'applications/code-workspace/microservice',
@@ -25,9 +26,9 @@ const FACADES = [
 
 /** Sub-repositories in their concept's folder, not beside a facade: only their service, the facade if it composes them, and the module that provides them may import these. */
 const CONCEPT_SUB_REPOSITORIES: Record<string, string[]> = {
-    'applications/datasets/microservice/src/services/transaction/transaction.repository.ts': [
-        'applications/datasets/microservice/src/services/transaction/transaction.service.ts',
-        'applications/datasets/microservice/src/dataset.module.ts',
+    'applications/mediasets/microservice/src/services/item/item.repository.ts': [
+        'applications/mediasets/microservice/src/services/item/item.service.ts',
+        'applications/mediasets/microservice/src/mediaset.module.ts',
     ],
     'applications/datasets/microservice/src/services/view/view.repository.ts': [
         'applications/datasets/microservice/src/services/view/view.service.ts',
@@ -118,7 +119,7 @@ function resolveImport(from: string, specifier: string): string | null {
     if (specifier.startsWith('@/'))
         return `${path.join(SOURCES.find((source) => from.startsWith(source))!, specifier.slice(2))}.ts`;
 
-    const service = /^@quarry\/(datasets|data-connection|forge|code-workspace|lineage-explorer|object-explorer|constellation|architecture|ontology)-microservice\/(.*)$/.exec(specifier);
+    const service = /^@quarry\/(datasets|mediasets|data-connection|forge|code-workspace|lineage-explorer|object-explorer|constellation|architecture|ontology)-microservice\/(.*)$/.exec(specifier);
 
     if (service)
         return `${path.join(ROOT, 'applications', service[1], 'microservice/src', service[2])}.ts`;

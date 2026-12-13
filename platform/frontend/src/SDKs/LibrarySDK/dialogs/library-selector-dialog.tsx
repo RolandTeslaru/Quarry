@@ -27,6 +27,7 @@ const NOUNS: Record<Library.Resource.Type, string> = {
     'project':             'a project',
     'folder':              'a folder',
     'dataset':             'a dataset',
+    'mediaset':            'a mediaset',
     'source':              'a source',
     'credential':          'a credential',
     'workspace':           'a code workspace',

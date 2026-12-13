@@ -25,7 +25,7 @@ export class FileInferenceService {
 
     public async inferSchema(file: Storage.File): Promise<TabularSchema> {
 
-        switch (file.format) {
+        switch (TabularSchema.Reader.Format.parse(file.format)) {
 
             case 'csv':
                 return this.inferCsv(file.key);

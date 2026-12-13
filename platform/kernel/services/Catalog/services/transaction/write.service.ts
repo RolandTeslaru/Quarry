@@ -18,11 +18,11 @@ import { Write } from './write.decorator';
 import Transaction = Catalog.Transaction;
 import Resource    = Library.Resource;
 
-const CONTENT_TYPES: Record<Storage.File.Format, string> = {
-    parquet: 'application/vnd.apache.parquet',
-    csv:     'text/csv',
-    json:    'application/json',
-};
+const CONTENT_TYPES = new Map<string, string>([
+    ['parquet', 'application/vnd.apache.parquet'],
+    ['csv',     'text/csv'],
+    ['json',    'application/json'],
+]);
 
 
 
@@ -93,8 +93,9 @@ export class WriteService {
         filename:       string,
         format:         Storage.File.Format,
         stream:         Readable,
+        contentType?:   string,
     ): Promise<Storage.File> {
-        return this.upload(principal, targetRid, transactionRid, filename, format, stream);
+        return this.upload(principal, targetRid, transactionRid, filename, format, stream, contentType);
     }
 
 
@@ -126,7 +127,7 @@ export class WriteService {
 
         await this.repository.registerFile(principal, targetRid, transactionRid, filename, {
             key:    Catalog.getStorageKey(targetRid, transactionRid, filename),
-            format: Storage.File.formatOf(filename)!,
+            format: Storage.File.formatOf(filename),
             bytes,
         });
     }
@@ -140,10 +141,12 @@ export class WriteService {
         filename:       string,
         format:         Storage.File.Format,
         stream:         Readable,
+        contentType?:   string,
     ): Promise<Storage.File> {
 
         const key       = Catalog.getStorageKey(targetRid, transactionRid, filename);
-        const { bytes } = await this.lake.upload(key, stream, CONTENT_TYPES[format]);
+        const mimeType  = contentType ?? CONTENT_TYPES.get(format) ?? 'application/octet-stream';
+        const { bytes } = await this.lake.upload(key, stream, mimeType);
 
         const file = {
             key,
