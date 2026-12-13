@@ -19,7 +19,7 @@ export function useOntologyIndexTestEnv(): void {
     }
 
     // Jobs' logins are tried from here, not from a container.
-    process.env.HOLOCRON_TABULAR_INDEX_JOB_HOST = 'localhost:5433';
+    process.env.HOLOCRON_TABULAR_INDEX_JOB_HOST = new URL(process.env.HOLOCRON_TABULAR_INDEX_DATABASE_URL!).host;
 }
 
 /** Once per run, before any harness starts (Ontology's module migrates the database as it starts): a fresh, empty test database. */

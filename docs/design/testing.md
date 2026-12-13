@@ -25,12 +25,12 @@ Needs the dev Postgres and Redis (`npm run infra`). **Vitest** (5.0.4) with **un
 ## Isolation
 
 - **Database `quarry_test`** on the dev Postgres — dropped, created and migrated at the start of every run (`test/support/global-setup.ts`). The migrations are living files, so it's rebuilt rather than reused; a run takes a few seconds.
-- **Git root `$TMPDIR/quarry-test-git`** — Code Workspaces' bare repositories (`QUARRY_GIT_ROOT`), emptied at the start of every run; the dev ones (`.data/git`) are never touched.
+- **Git root `.data/test-git`** — Each checkout has its own temporary Git repositories. The test harness empties this directory before each run. Set `QUARRY_TEST_GIT_ROOT` to override it.
 - **Redis database 15** — BullMQ's keys are per database, so test jobs never reach the dev server's queues. Flushed at the start of every run. (Pub/sub isn't per database: a test's realtime events go to the dev Redis's channels, with random build RIDs nobody listens on.)
 - **The dev bucket (`S3_BUCKET`)** — Data Connection tests write a run's files under random dataset RIDs, as the worker would; `DataConnectionHarness.stop()` deletes every prefix it wrote.
 - **Each test makes its own data** — its own project, datasets and recipes — so tests don't depend on each other; files run one after another (one database).
 - `test/support/env.ts` points every test process at both before any module reads its env.
-- **Two runs at once** (two terminals, two agents) would drop each other's database: give one its own with `QUARRY_TEST_DATABASE=quarry_test_2 QUARRY_TEST_REDIS_DATABASE=14 QUARRY_TEST_GIT_ROOT=/tmp/quarry-test-git-2 npm test`.
+- **Concurrent runs** in separate worktrees provisioned with `npm run worktree:setup` use independent Postgres and Redis servers. For two runs sharing a stack, give one its own databases and Git root with `QUARRY_TEST_DATABASE=quarry_test_2 QUARRY_TEST_ONTOLOGY_INDEX_DATABASE=quarry_ontology_index_test_2 QUARRY_TEST_REDIS_DATABASE=14 QUARRY_TEST_GIT_ROOT=/tmp/quarry-test-git-2 npm test`.
 
 ## Writing integration tests
 

@@ -30,6 +30,22 @@ The frontend proxies API and authentication requests to `QUARRY_SERVER_URL` and
 `GOTRUE_URL` from the root `.env`. See [frontend setup](platform/frontend/README.md)
 for its structure, build commands, and deployment configuration.
 
+### Linked worktrees
+
+Run `npm run worktree:setup` in a fresh linked checkout with Node 22 and Docker Desktop.
+It works before `npm install`. T3 Code can run the same command automatically on worktree creation.
+The main checkout needs a configured `.env` for shared GoTrue authentication.
+
+Each checkout gets a private Compose project with two PostgreSQL servers, Redis, and SeaweedFS.
+Setup saves the ports and credentials in the ignored `.env` and prints the API and frontend URLs.
+Rerunning it starts the same stack. It leaves the main checkout and custom environments alone.
+Run `npm install` and `npm run dev` to apply the branch's migrations and start Quarry.
+
+Use `docker compose stop` in the worktree to stop its services. Before removing a worktree,
+use `docker compose down` there to remove its containers while keeping its volumes.
+
+## Repository layout
+
 Three folders: **`platform/`** — the server and what every application stands on; **`applications/<application>/<part>`** — one folder per application, one package per part (its module, and what it runs in a container: a runtime, an extension); **`libraries/`** — code to import, nothing that runs on its own.
 
 Quarry's CRUD backend is **one server process**. Each application's backend (`applications/<application>/microservice`) is a module the server loads; applications reach each other only through the facade their `src/index.ts` exports (`ForgeService`, `CatalogService`), and each writes only its own schema, on its own database roles ([architecture-split.md §12](docs/design/architecture-split.md#12-back-to-one-process-2026-11-15)). Anything that runs user code or reaches a source system runs in a pod on Kubernetes, which the server starts through Kubes.
