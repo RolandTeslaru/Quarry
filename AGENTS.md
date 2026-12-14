@@ -14,10 +14,10 @@ and Blueprint components.
 
 ## Local review
 
-Implementing agents must follow [.agents/reviewers/README.md](.agents/reviewers/README.md).
-For substantial changes, delegate design review before editing and spawn independent
-architecture, craftsmanship and correctness subagents before handoff. Reviewers
-never delegate. Use the assigned checkout throughout.
+Follow [local review](.agents/reviewers/README.md) in the assigned checkout.
+Spawn the three reviewers only when opening a PR and immediately before merging
+a PR, unless the user explicitly requests a review at another time. Self-review
+ordinary edits. Reviewers never delegate.
 
 ## Hard rule: no defensive noise
 

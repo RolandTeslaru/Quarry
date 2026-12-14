@@ -1,6 +1,6 @@
 ---
 name: quarry-craftsmanship
-description: Compare changed code with PretzelGraph and neighboring Quarry implementations for readability and consistency.
+description: Review readability and consistency with PretzelGraph and Quarry at PR opening and before PR merge, or on explicit request.
 tools: Read, Grep, Glob
 ---
 

@@ -9,8 +9,9 @@ Architecture and domain design documents live in [docs/design/](./docs/design/).
 
 ## How to work here
 
-- Stay in the assigned Quarry checkout. Follow [local review](.agents/reviewers/README.md)
-  from AGENTS.md, using the named `quarry-*` subagents. Reviewers never delegate.
+- Stay in the assigned Quarry checkout. Follow [local review](.agents/reviewers/README.md).
+  Use the three `quarry-*` reviewers only at PR opening and before merging a PR,
+  unless explicitly requested. Reviewers never delegate.
 - A question gets an answer, and an offer if a change would follow. Only an
   instruction gets edits.
 - Fix verified regressions caused by the task within its scope. If a fix requires

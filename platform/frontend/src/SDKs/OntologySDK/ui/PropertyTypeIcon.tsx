@@ -2,7 +2,6 @@ import { LazyTooltip } from '@quarry/standard-ui/foundations/LazyTooltip'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import type { Ontology } from '@quarry/shared/domain'
 
-// A property's type is always this glyph, never the word: the word is its tooltip.
 export const PROPERTY_TYPE_ICONS: Record<Ontology.Property.Type, IconName> = {
     string:    'citation',
     integer:   'numerical',
@@ -14,7 +13,7 @@ export const PROPERTY_TYPE_ICONS: Record<Ontology.Property.Type, IconName> = {
     timestamp: 'time',
 }
 
-const PROPERTY_TYPE_LABELS: Record<Ontology.Property.Type, string> = {
+export const PROPERTY_TYPE_LABELS: Record<Ontology.Property.Type, string> = {
     string:    'String',
     integer:   'Integer',
     long:      'Long',

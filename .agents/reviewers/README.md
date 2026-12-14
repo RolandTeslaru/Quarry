@@ -7,32 +7,28 @@ commit and `git status --short`. For files already in progress, capture the
 starting content and staged diff. Use this baseline to distinguish your edits
 from existing work. Honor explicit user requests to skip or narrow review.
 
-1. Treat new features and changes to public contracts, data models, permissions,
-   transaction boundaries or ownership as substantial. For these changes,
-   send the proposed design to **quarry-architecture**
-   before editing. Include the goal, constraints, intended files and nearest
-   existing implementation. Wait for its advice and resolve it before proceeding.
-2. Run the [changed-line check](#changed-line-check) on the task's TypeScript
-   changes before review and after fixes. For substantial work send the change
-   to **three fresh independent subagents** in parallel. Use **quarry-architecture**,
-   **quarry-craftsmanship** and **quarry-correctness**. For a small, isolated
-   behavior change use the single relevant reviewer. Self-review mechanical edits,
-   spelling and formatting. Questions and review-only tasks need no new review.
-3. Start each reviewer with fresh context where supported. Give them the same
-   task brief and their own role instructions. Use the host’s
-   native named agents when available. Otherwise spawn ordinary read-only reviewers
+During development, review your own work and run the [changed-line check](#changed-line-check)
+on the task's TypeScript changes. Follow [AGENTS.md §12](../../AGENTS.md#12-comments-staging-and-verification)
+for staging and verification. Design discussions, implementation, fixes, commits,
+pushes and routine handoffs do not trigger reviewer agents.
+
+## Pull request review
+
+Run the three reviewers when opening a PR and immediately before merging that PR.
+Outside those two points, delegate review only on the user's explicit request.
+A review never authorizes opening or merging a PR.
+
+1. At each review, use the current PR base and head. Send the full committed
+   diff to **quarry-architecture**, **quarry-craftsmanship** and **quarry-correctness**
+   in parallel. Give each fresh context where supported.
+2. Use the host’s named agents when available. Otherwise spawn read-only reviewers
    with the corresponding Markdown instructions. If spawning is unavailable,
    perform the passes yourself and report that limitation.
-4. Wait for the reviews. Verify findings against the code, merge duplicates and
-   fix supported issues within scope. Explain a rejected material finding briefly.
-   Follow the existing approval rules for new checks or changes in product behavior.
-   Ask the user only for decisions that still need their judgment.
-5. For substantive fixes request one fresh review of the affected changes from
-   the relevant role. Wait for it and apply step 4 to its findings before handoff.
-   Inspect small corrections directly. Verify and stage under
-   [AGENTS.md §12](../../AGENTS.md#12-comments-staging-and-verification).
-   Report the reviews run, material fixes, unresolved findings and verification
-   gaps. Keep routine review chatter out of the handoff.
+3. Wait for the reviews. Verify findings, merge duplicates and fix supported
+   issues within scope. Follow existing approval rules. Check fixes yourself
+   without spawning follow-up reviewers.
+4. Report material fixes, unresolved findings and verification gaps. Identify
+   the reviewed head and any subsequent changes.
 
 ### Changed-line check
 
@@ -58,15 +54,12 @@ The architecture tests still own full package and repository boundaries.
 
 ### What to send
 
-Supply the task, accepted decisions, absolute checkout root, base commit, paths
-and the actual task diff, including staged, unstaged, deleted and new files.
-Use `git diff <base> -- <paths>` plus new file contents for clean starting paths.
-For mixed files supply only the task hunks against the recorded starting content.
-Include relevant caller paths, the PretzelGraph root and checks already performed.
+Supply the task, accepted decisions, absolute checkout root, base and head commits,
+and the PR diff (`git diff <base>...<head>`). Use the same revision for all three
+reviewers. Exclude local work in progress, unrelated changes and secrets. Include
+relevant caller paths, the PretzelGraph root and checks already performed.
 If a reviewer cannot read that checkout, supply the relevant excerpts with paths
-and line numbers. Give the craftsmanship reviewer the staging split as well.
-Exclude secrets and unrelated changes. Give reviewers the same revision and wait
-before editing again. Never send another reviewer's conclusions in the first pass.
+and line numbers. Keep the reviewers' conclusions independent.
 
 ## Reviewers
 

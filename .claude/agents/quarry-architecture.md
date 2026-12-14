@@ -1,6 +1,6 @@
 ---
 name: quarry-architecture
-description: Review a proposed design or implementation for ownership, reuse and public surface.
+description: Review ownership, reuse and public surface at PR opening and before PR merge, or on explicit request.
 tools: Read, Grep, Glob
 ---
 

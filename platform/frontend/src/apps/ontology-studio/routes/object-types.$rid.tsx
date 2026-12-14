@@ -85,13 +85,16 @@ function ObjectTypeRoute() {
                 <Sidebar objectType={objectType} page={page} />
             </App.LeftSidebar>
 
-            <App.Content>
-                <div className='mx-auto flex w-full max-w-225 flex-col gap-5 px-6 pt-4 pb-6'>
-                    {page === 'overview' && <ObjectTypeOverview objectType={objectType} />}
-                    {page === 'properties' && <ObjectTypeProperties objectType={objectType} />}
-                    {page === 'datasources' && <ObjectTypeDatasources objectType={objectType} />}
-                </div>
-            </App.Content>
+            {page === 'properties' ? (
+                <ObjectTypeProperties key={rid} objectType={objectType} />
+            ) : (
+                <App.Content>
+                    <div className='mx-auto flex w-full max-w-225 flex-col gap-5 px-6 pt-4 pb-6'>
+                        {page === 'overview' && <ObjectTypeOverview objectType={objectType} />}
+                        {page === 'datasources' && <ObjectTypeDatasources objectType={objectType} />}
+                    </div>
+                </App.Content>
+            )}
         </App.Overlay>
     )
 }

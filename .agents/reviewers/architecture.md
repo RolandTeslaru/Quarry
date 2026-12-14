@@ -4,12 +4,8 @@ Read [the reviewer contract](README.md#reviewers). Trace one real use case end
 to end and inspect the nearest existing feature. Which decisions does the caller
 still need to make?
 
-**Before implementation**, compare the proposed ownership, files and public types
-with the existing primitives. Identify the smallest design that meets the user’s
-goal. Point out a missing primitive only when concrete callers would share it.
-Return a recommendation and any decision that materially needs the user. Stop there.
-
-**After implementation**, check what actually shipped in the diff.
+Compare the change's ownership, files and public types with the existing
+primitives. Point out a missing primitive only when concrete callers would share it.
 
 - Can a new resource reuse the versioning or storage path without copying services?
   Distinguish a required facade or permission boundary from conversion-only wrappers.

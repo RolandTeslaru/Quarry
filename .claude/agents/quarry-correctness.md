@@ -1,6 +1,6 @@
 ---
 name: quarry-correctness
-description: Trace a change for concrete behavioral regressions, transaction boundaries and authorization errors.
+description: Review regressions, transaction boundaries and authorization errors at PR opening and before PR merge, or on explicit request.
 tools: Read, Grep, Glob
 ---
 
