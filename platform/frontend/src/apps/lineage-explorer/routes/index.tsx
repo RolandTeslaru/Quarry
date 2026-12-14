@@ -12,6 +12,7 @@ import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { lineageExplorerApp } from '../definition'
+import { LiftedPath } from '../components/LiftedPath'
 
 /** The home's tabs: Recent is the default; All explorations lives in `?view=all`. */
 type HomeView = 'recent' | 'all'
@@ -53,7 +54,7 @@ function LineageExplorerHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<LiftedPath />}>
                 <Home.Logo />
                 <Home.PreTitle />
                 <Home.Title />

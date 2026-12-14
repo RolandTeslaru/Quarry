@@ -12,6 +12,13 @@ stops you writing something, check how PretzelGraph does it. Preserve establishe
 Quarry architecture and naming; adapt PretzelGraph's patterns to Quarry's domain
 and Blueprint components.
 
+## Local review
+
+Implementing agents must follow [.agents/reviewers/README.md](.agents/reviewers/README.md).
+For substantial changes, delegate design review before editing and spawn independent
+architecture, craftsmanship and correctness subagents before handoff. Reviewers
+never delegate. Use the assigned checkout throughout.
+
 ## Hard rule: no defensive noise
 
 Trust the methods, services, pipes and state you call. Write only what the code
@@ -242,6 +249,9 @@ return (
 ## 6. Follow the existing frontend state pattern
 
 - Wrap feature state in typed SDK classes backed by Zustand and Immer.
+- Give each app that needs shared UI state its own SDK and global store. Keep
+  domain data in the owning domain SDK, linkable state such as search and version
+  in the URL, and transient interactions local to the component.
 - Register every SDK in the SDK container (`@quarry/standard-ui/SDKs/SDKManager`, tsyringe, after
   PretzelGraph): `@SDK('Name')` on the class, `export const XSDK = SDK.get<XSDKImpl>('Name')`. An SDK that
   needs another resolves it with `SDK.get<OtherSDKImpl>('Other')` and a type-only import, rather than
@@ -474,6 +484,9 @@ if (projectsRequest.isError)
 - Stage your changes by hunk so the user can review the implementation in
   `git diff`. Stage Markdown files, tests, `*.module.ts` files and mechanical
   changes such as renames, imports, aliases, spacing, comments and configuration.
+  When formatting and logic share a hunk, stage the formatting alone with an
+  index-only patch. For example, split a signature across lines in the index
+  while leaving its new types and implementation unstaged for review.
   Leave logic unstaged, even in files that also contain mechanical edits.
   Preserve unrelated work and its staging state.
 - Do not add apology comments, conversation history, dated progress notes, or

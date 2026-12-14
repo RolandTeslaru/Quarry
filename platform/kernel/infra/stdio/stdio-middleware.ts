@@ -23,8 +23,8 @@ type EventSchema = z.ZodObject<{
  * something closes it there.
  *
  *   class DatasetsOutputMiddleware extends StdioMiddleware {
- *       @StdioRequest(Catalog.DatasetsOutput.WriteUrl.Request)
- *       public async getWriteUrl(request): Promise<Stdio.Payload<Catalog.DatasetsOutput.WriteUrl.Response>> { … }
+ *       @StdioRequest(Dataset.DatasetsOutput.WriteUrl.Request)
+ *       public async getWriteUrl(request): Promise<Stdio.Payload<Dataset.DatasetsOutput.WriteUrl.Response>> { … }
  *   }
  */
 export abstract class StdioMiddleware {

@@ -1,4 +1,7 @@
-# Gatekeeper refactor
+# Proposal · Gatekeeper refactor
+
+> [Effective access](gatekeeper.md#5-effective-access) describes the implemented administrator role
+> and grant inheritance. The alternative below has not replaced that behavior.
 
 _Noted 2026-11-29. Not built. The model as built: [gatekeeper.md](gatekeeper.md); how its checks run with RLS:
 [gatekeeper-and-rls.md](gatekeeper-and-rls.md)._

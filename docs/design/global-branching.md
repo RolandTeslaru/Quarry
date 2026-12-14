@@ -1,4 +1,7 @@
-# Global branching
+# Deferred proposal · Global branching
+
+> The current [Forge build](forge.md#4-a-build-end-to-end) runs on `main`. Git branch checks,
+> branch-specific recipes and lineage do not amount to a platform-wide branch.
 
 _Notes, 2026-11-13. **Deferred:** not planned and not built. A record of the design discussed while specifying the ontology, so it can be picked up later. Until then, branching stays where it is today (§2), and the ontology and its index are main-only ([ontology.md](ontology.md), [ontology-indexer.md](ontology-indexer.md))._
 

@@ -1,6 +1,8 @@
 # Typography — Fonts, Text Roles and When to Use Them
 
-_Applied 2026-11-15 to the shared parts (tokens, roles, dialogs, forms, tables, sidebar, Library); §7 lists what changed and what's left. Measured against Foundry's own screenshots (`~/Desktop/Palantir Foundry Gallery`) and Quarry's computed styles; the close-ups and side-by-side sheets are in `~/Desktop/Quarry Gallery/Typography`._
+The [stylesheet](../../libraries/standard-ui/src/styles.css) defines the tokens and roles.
+[Text](../../libraries/standard-ui/src/foundations/Text.tsx) exposes the roles to React.
+The measurements and rollout notes in section 7 are historical context.
 
 Quarry's text should read like Foundry's: few sizes, two text colours, bold only for titles, so the eye finds the title, then the label, then the value. The fonts stay; the scale, the colours and the weights change.
 
@@ -80,7 +82,7 @@ Nothing is smaller than 11px. Nothing between 14 and 20 except 16, nothing betwe
 
 | Surface | Title | Below it | Content |
 |---|---|---|---|
-| **App home** | Hero, with the pre-title ("Welcome to", 18 secondary) above and the app's description (16 secondary) below | Toolbar: tabs as body (the active one accent) | Tables: column headers and body |
+| **App home** | Hero with “Welcome to” (18px, secondary colour) 4px above it. The description uses `type-body` (14px on a 20px line, secondary colour) 12px below the title. | Toolbar: tabs as body (the active one accent) | Tables: column headers and body |
 | **Resource page** (a folder, a dataset) | The app navbar's title (`App.Nav.Title`, the page's `<h1>`, 14 / 600) at the end of its breadcrumbs (`ResourceBreadcrumbs`) | — | Section titles over each block; groups ("5 folders") as column headers |
 | **Dialog** | Section title (16) in the header | — | Body and labels |
 | **Wizard** | The dialog's title (section title) in the sidebar, beside the icon of what it creates (the New menu's) | Over the step's fields: its title (section title, an `<h3>`) and what it decides (secondary), with no rule under them, so they read as the form's start | Labels with a "?" (`Form.Label help`) where a newcomer can't guess the word: primary key, title, API name, mapping |

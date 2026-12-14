@@ -1,16 +1,14 @@
 # Jobs & Queues
 
-_Updated 2026-12-02. BullMQ on Redis. Everything that consumes a queue runs in the server: since 2026-12-02 that
-includes Forge's jobs and Code Workspace's checks, each run in a Kubes job ([kubes.md](kubes.md)). Tables referenced
-here are in [database.md](database.md)._
+The [server](../../platform/server/src/main-server.module.ts) hosts BullMQ processors. The
+processors for builds and checks start [Kubernetes jobs](kubes.md) for individual attempts.
 
 ---
 
 ## 1. Principles
 
 - **Postgres is the source of truth; BullMQ only delivers and times.** What a job is, and how it went, lives in its
-  domain's tables (`forge.job`, `code_workspace.check_run`, `forge.schedule`, `durable.outbox`). Losing Redis loses no
-  state: timers are reloaded from Postgres, and the outbox sends again what was lost.
+  domain's tables (`forge.job`, `code_workspace.check_run`, `forge.schedule`, `durable.outbox`). Schedule timers can be reconstructed from PostgreSQL. The outbox retains unacknowledged messages.
 - **One queue per kind of job**, named `<service>.<job>` (dots, never colons: BullMQ uses colons in Redis keys). A
   sweep's queue is `<service>.sweep.<name>` (§4).
 - **Each service owns its queues** like it owns its tables: declared in its shared domain, exported as
@@ -110,8 +108,8 @@ sweep is produced and consumed by the same server.
 | `forge.fire-schedule` | `Forge.Queue.FireSchedule` | server (`FireScheduleProcessor`) | one BullMQ job scheduler per active time schedule, id = its RID ([schedules.md](schedules.md) §5) | — |
 | `code-workspace.run-check` | `CodeWorkspace.CI.Queue.RunCheck` (durable: `CodeWorkspace.CI.DurableQueue.RunCheck`) | server (`RunCheckProcessor`, concurrency `CODE_WORKSPACE_CHECK_SLOTS`) | the server, through the outbox: added when a check run is scheduled | the check run's RID |
 | `audit.record` | `Audit.Queue.Record` (durable: `Audit.DurableQueue.Record`) | server (`AuditRecordProcessor`, concurrency 4) | `AuditRepository.record` / `recordOpen`, in the access's transaction | the record's: stored once |
-| `holocron.recipe-changed`, `holocron.backing-dataset-updated`, `holocron.job-failed`, `holocron.build-canceled` | `Holocron.EventListener.*` | server (Holocron) | Forge's and Catalog's durable events ([durable-queues.md](durable-queues.md)) | the event's id |
-| `forge.schedule-dataset-updated`, `forge.schedule-job-succeeded` | `Forge.EventListener.*` | server (`ScheduleService`) | Catalog's `DatasetUpdated`, Forge's `JobSucceeded` | the event's id |
+| `holocron.recipe-changed`, `holocron.backing-dataset-updated`, `holocron.job-failed`, `holocron.build-canceled` | `Holocron.EventListener.*` | server (Holocron) | Forge's and Datasets' durable events ([durable-queues.md](durable-queues.md)) | the event's id |
+| `forge.schedule-dataset-updated`, `forge.schedule-job-succeeded` | `Forge.EventListener.*` | server (`ScheduleService`) | Datasets' `DatasetUpdated`, Forge's `JobSucceeded` | the event's id |
 | `forge.sweep.silent-jobs`, `catalog.sweep.transactions`, `code-workspace.sweep.check-runs`, `durable.sweep.outbox`, `holocron.sweep.edit-queues`, `library.sweep.trash`, `library.sweep.graveyard` | `<Service>.Sweep.*` | server (`SweepService`) | each sweep's job scheduler (§4) | — |
 
 Library's two sweeps empty the trash ([purge.md](purge.md) §6): `library.sweep.trash`, daily, purges roots past their
@@ -122,8 +120,8 @@ to any more.
 
 ## 4. Sweeps
 
-A **sweep** is periodic housekeeping over a domain's own tables: work that nothing triggers, such as jobs whose agent
-went silent or transactions left open. It's declared like a queue, plus how often it runs, and runs in the server.
+A **sweep** is periodic housekeeping over a domain's own tables: work that nothing triggers, such as jobs that stopped
+reporting heartbeats or transactions left open. It's declared like a queue, plus how often it runs, and runs in the server.
 
 ```ts
 // shared domain: Forge.Sweep

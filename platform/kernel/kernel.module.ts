@@ -11,6 +11,7 @@ import { InfraModule } from '@quarry/platform-kernel/infra/infra.module';
 import { QUEUE_PREFIX, redisConnection } from '@quarry/platform-kernel/infra/redis';
 import { SweepModule } from '@quarry/platform-kernel/infra/sweep';
 import { AuditModule } from '@quarry/platform-kernel/services/Audit/audit.module';
+import { CatalogModule } from '@quarry/platform-kernel/services/Catalog/catalog.module';
 import { GatekeeperModule } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.module';
 import { RequestMemoMiddleware } from '@quarry/platform-kernel/services/Gatekeeper/request-memo';
 import { IdentityModule } from '@quarry/platform-kernel/services/Identity/identity.module';
@@ -33,6 +34,7 @@ import { RealtimeModule } from '@quarry/platform-kernel/services/Realtime/realti
         SweepModule,
         RealtimeModule,
         AuditModule,
+        CatalogModule,
         IdentityModule,
         LibraryModule,
         GatekeeperModule,

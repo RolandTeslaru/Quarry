@@ -8,7 +8,8 @@ import { routes } from './src/routes.config'
 const WORKSPACE_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
 export default defineConfig(({ mode }) => {
-    const env = loadEnv(mode, WORKSPACE_ROOT, '')
+    const env    = loadEnv(mode, WORKSPACE_ROOT, '')
+    const appUrl = new URL(env.APP_URL || 'http://localhost:5173')
 
     const proxy = {
         '/api': {
@@ -71,7 +72,7 @@ export default defineConfig(({ mode }) => {
         },
 
         server: {
-            port: 5173,
+            port: Number(appUrl.port || 5173),
             strictPort: true,
 
             proxy,

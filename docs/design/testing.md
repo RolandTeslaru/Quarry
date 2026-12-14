@@ -1,105 +1,70 @@
-# Testing
+# Testing Quarry
 
-_Started 2026-10-27 with Forge. Before this, only the Python transforms library had tests (pytest; now `libraries/quarry-python`). Since 2026-11-15 each application's tests live in its own package (`applications/<app>/microservice/test/`); the tables below still group them by area._
-
-## Layers
-
-| Layer | What | Infrastructure | Where |
-|---|---|---|---|
-| **Unit** | pure logic — plan helpers, schemas, small functions | none | next to the file: `src/**/*.test.ts` |
-| **Integration** | a service and its repository against a **real Postgres and Redis**: flows, conditional updates, constraints, row-level security | the test database | the package's `test/`, by service: `platform/server/test/forge/` |
-| **End to end** | the server with what it starts — Kubes pods — over HTTP, Redis and Kubernetes | everything running, Kubernetes on | a package's `test/e2e/` (`code-workspace/microservice/test/e2e/run-job.e2e.test.ts`) |
-
-Most of the value is in integration tests: Forge's correctness lives in SQL — `WHERE status IN (…) AND attempt = …`, unique keys, RLS policies — which a mocked repository wouldn't exercise. Mock only real external boundaries; Postgres and Redis aren't mocked.
+Check the [root scripts](../../package.json) and the target workspace's manifest for the current
+suite list. TypeScript checks, a production build and live integration tests answer different questions.
 
 ## Running
 
-```
-npm test                         # from the repo root: shared and server
-npm run test:watch -w platform/server
-npm run typecheck -w platform/server   # source and tests (tsconfig.test.json)
-```
+Run from the repository root. Read [Isolation](#isolation) before running a database-backed suite.
 
-Needs the dev Postgres and Redis (`npm run infra`). **Vitest** (5.0.4) with **unplugin-swc**: SWC emits the decorator metadata Nest's dependency injection needs, which Vitest's default esbuild doesn't. Config: `platform/server/vitest.config.ts`.
+| Scope | Command |
+| --- | --- |
+| Workspace typechecks | `npm run typecheck` |
+| Frontend typecheck | `npm run typecheck --workspace=platform/frontend` |
+| Shared domain tests | `npm run test --workspace=libraries/shared` |
+| Dataset integration suite | `npm run test --workspace=applications/datasets/microservice` |
+| One Forge suite | `npm run test --workspace=applications/forge/microservice -- test/forge/schedule-firing.test.ts` |
+| Server and frontend bundles | `npm run build` |
+
+The root test script selects an explicit set of workspaces. Python tests live separately in
+[libraries/quarry-python](../../libraries/quarry-python) and in individual
+[connector templates](../../repository-templates/data-connectors). Inspect the corresponding
+`pyproject.toml` for dependency groups. A Python test exercising an in-memory connector or local
+upload server does not establish that a real external system or Kubernetes job works.
 
 ## Isolation
 
-- **Database `quarry_test`** on the dev Postgres — dropped, created and migrated at the start of every run (`test/support/global-setup.ts`). The migrations are living files, so it's rebuilt rather than reused; a run takes a few seconds.
-- **Git root `$TMPDIR/quarry-test-git`** — Code Workspaces' bare repositories (`QUARRY_GIT_ROOT`), emptied at the start of every run; the dev ones (`.data/git`) are never touched.
-- **Redis database 15** — BullMQ's keys are per database, so test jobs never reach the dev server's queues. Flushed at the start of every run. (Pub/sub isn't per database: a test's realtime events go to the dev Redis's channels, with random build RIDs nobody listens on.)
-- **The dev bucket (`S3_BUCKET`)** — Data Connection tests write a run's files under random dataset RIDs, as the worker would; `DataConnectionHarness.stop()` deletes every prefix it wrote.
-- **Each test makes its own data** — its own project, datasets and recipes — so tests don't depend on each other; files run one after another (one database).
-- `test/support/env.ts` points every test process at both before any module reads its env.
-- **Two runs at once** (two terminals, two agents) would drop each other's database: give one its own with `QUARRY_TEST_DATABASE=quarry_test_2 QUARRY_TEST_REDIS_DATABASE=14 QUARRY_TEST_GIT_ROOT=/tmp/quarry-test-git-2 npm test`.
+**The integration harness recreates databases, flushes a Redis database and removes a Git directory.**
+Use dedicated test resources. The [environment helper](../../platform/kernel/testing/test-env.ts)
+reads connection settings from the checkout. Verify the hosts as well as the database names.
+Do not run two suites concurrently against the same targets.
 
-## Writing integration tests
+Set `QUARRY_TEST_*` overrides **in the shell before starting the test process**. The helpers read them
+at module import, before `useTestEnv` loads the checkout's `.env` for connection URLs. Putting the
+overrides only in that file can leave the defaults selected.
 
-`test/support/forge-fixtures.ts` — `ForgeHarness`: the server's services in one Nest context, plus helpers — test users (admins unless asked), a project with datasets (optionally with a committed version, so they can be inputs), publishing recipes by dataset name, manual builds, statuses by recipe name. **The test plays the ForgeAgent** (`run(job)`: start, then finish), so the order of events is the test's, not a race — no agent process, no sleeps.
+For example, after reserving a separate Redis database and disposable database names and Git directory
+for this run, pass them directly to the command. The sample values below must be unused on your hosts.
 
-Failures the code can't produce on demand (a crash between sending and marking, Redis losing a message) are simulated directly: `setStatus`, `backdateSent` (an outbox message sent long ago), removing a BullMQ job.
+```sh
+QUARRY_TEST_DATABASE=quarry_test_2 \
+QUARRY_TEST_REDIS_DATABASE=14 \
+QUARRY_TEST_GIT_ROOT="$PWD/.data/test-git-2" \
+QUARRY_TEST_ONTOLOGY_INDEX_DATABASE=quarry_ontology_index_test_2 \
+npm run test --workspace=applications/forge/microservice -- test/forge/schedule-firing.test.ts
+```
 
-`test/support/data-connection-fixtures.ts` — `DataConnectionHarness`, the same idea for Data Connection: users, projects, Postgres credentials and sources, syncs (append by default, snapshot on request), the recipe a sync publishes (`getCurrentRecipe`), and a sync's job claimed as `RunJobProcessor` would (`runningJob`). Since 2026-12-04 a sync is a Forge job its runner drives ([forge-runtimes.md](forge-runtimes.md)), so there are no runs to play: the old run-lifecycle, publishing and events tests went with the worker's runs.
+| Setting | Default | What setup does |
+| --- | --- | --- |
+| `QUARRY_TEST_DATABASE` | `quarry_test` | Force-drops, recreates and migrates this database |
+| `QUARRY_TEST_REDIS_DATABASE` | `15` | Flushes this logical Redis database |
+| `QUARRY_TEST_GIT_ROOT` | `.data/test-git` | Recursively removes the directory |
+| `QUARRY_TEST_ONTOLOGY_INDEX_DATABASE` | `quarry_ontology_index_test` | Recreates the separate index database for suites using Holocron |
 
-A test that pins down a **known bug** is `it.fails`: it passes while the bug is there and turns red once it's fixed — then make it a plain `it`.
+The database names must match the prefixes enforced by the helpers. A parallel run needs independent
+values for every resource it shares. The [workspace setup](../../platform/kernel/testing/test-database.ts)
+does not isolate every external system. Check the target suite's setup for object storage, Git and
+cluster access. [Index setup](../../platform/kernel/testing/ontology-index-test-env.ts) uses the index
+server's own migration credentials.
 
-Conventions: test through public service methods, not private helpers; no `sleep` — drive the steps, or poll with a timeout; one behaviour per test, named as a sentence.
+## Examples
 
-**Check a new test can fail.** Break the rule it guards and run it: when written, the diamond test caught readiness changed from "every parent" to "some parent", and the claim-once test caught `claim` accepting a running job — each failed alone, the rest passed.
-
-Data Connection's run tests were checked the same way when written (2026-10); they went with sync runs on 2026-12-04.
-
-## What's covered
-
-`npm test` from the root runs every package's suite. (When this section was first written, with two packages: **380 tests** and 1 expected failure, about 45 s; the counts below are from then.)
-
-**`@quarry/shared`** (97 unit tests, next to the code; Vitest without SWC — no decorators): `Build.Plan` (`getParents`, `getReadyChildren` on a diamond, schema), `Build.Target`, `Job` (`getOutputTransactions`, unfinished statuses), `Queue.RunJob` (job ids — no `:`, one per attempt) and `DurableQueue.RunJob`, `Forge.Event` (channel round trip, `create` without channel), `DataConnection.Event` and `CodeWorkspace.Event` (the same, per source and per workspace), `DataConnection.Sync.Schedule` (five-field cron or null), `DataConnection.Queue.Sync` (one deduplication id per sync, triggers), `Realtime.Event.defineFactory`, `Branch`, `CodeWorkspace.Git` (`Commit`, `Heads`, `getMovedHeads`), `ModuleFunctionPath`, `Rid`, `Check.Config` (quarry-ci.yml's rules) and `Check.Manifest`. Its `tsconfig.json` excludes `*.test.ts`, so `tsc -b` never emits tests into `dist`; `tsconfig.test.json` typechecks them.
-
-**`platform/server`** (283 integration and end-to-end tests, and 1 expected failure):
-
-| File | Covers |
-|---|---|
-| `test/forge/build-graph` | chain, diamond (D waits for both B and C), fan-in (three roots queued at once), a recipe with two outputs (one job; building one output writes both), a failure mid-build — by default only its descendants canceled (the independent branch runs on, then the build fails), with `cancel-build` the rest canceled and their outputs aborted — canceling mid-way |
-| `test/forge/build-validation` | target nothing produces, input without data, input built in the same build, a cycle, upstream/connecting and non-main refused, fallback branches, a target listed twice, a trashed target; the output lock — every output of every job held until the build ends, all or none (a busy output opens nothing else), a second build refused, an upload let in after |
-| `test/forge/permissions` | as non-admin members — editor, viewer, discoverer, no grant: who may start, see, list, cancel builds and publish or read recipes; 403 vs 404 (no grant never learns a build exists) |
-| `test/forge/recipes` | pointers per output, republish moves them, dropped outputs lose them, an empty publish, duplicate outputs (400), another producer's dataset (409, nothing changed), branches kept apart, fallback order |
-| `test/forge/agent-api` | claim once, acking its message (kept when refused); the token acts as the build's starter; the attempt as fencing token (claim, heartbeat, finish); a succeeded job's outputs committed, a failed one's aborted |
-| `test/forge/signed-input-urls` | inputs pinned at claim; a signed URL per pinned file; 409 for a job not running, 404 for someone who can't see the job, 403 for one who can't read the input |
-| `test/forge/output-files` | a signed PUT in the output's open transaction; 404 for a dataset not an output, 409 for a job not running; registered files committed with the job under their footers' schema; differing columns refused (400) |
-| `test/forge/delivery` | Forge's durable queue: a root's message sent at once, none for a waiting job, a child's added when its parent succeeds, the sweep resending one Redis lost and leaving a recent one alone, acked on claim, on cancel and when a failure cancels the rest (`cancel-build`) |
-| `test/infra/durable-queues` | the platform piece, over a throwaway queue: add joins the domain's transaction (rolls back with it, works under a user's row-level security, refused outside a transaction, a job id added twice kept once, checked against the job schema); relay sends then marks, oldest first, keeps unsent when Redis refuses, never duplicates; the sweep sends the unsent and the stale-unacked, leaves the recent and the acked alone, leaves an unregistered queue's messages in place; ack deletes in its transaction (rolled back → kept), works under a user |
-| `test/forge/events` | the exact event sequence of a two-job build; failure (`cancel-build`) and cancel events; one channel per build |
-| `test/code-workspace/check-runs` | runs queued per moved branch as the pusher, superseding the branch's unfinished runs (not finished ones, not other branches); reader vs writer; **real pushes over HTTP** with a session token (git CLI against a server on a random port): the pushed head only, several branches, nothing for a rejected push, a fetch or a deleted branch, a viewer's push refused (403) |
-| `test/code-workspace/check-scheduling` | scheduling, reading the real `code-workspace.run-check` queue in the test Redis and the outbox: a waiting run scheduled with its steps laid out and its message added and sent, **one at a time per workspace** (running counts; the next once it finishes; the unique index refusing a second, its message rolled back with it), workspaces in parallel, Redis down leaves the message in the outbox for the durable-queue sweep, quarry-ci.yml missing / unparsable / invalid fails at Parse unscheduled, superseding acks and frees the workspace, coalesced calls; the worker's reports (the test plays it): start once acking the message, step reports at their place, log tail, bad step index, finish with a valid / invalid / missing manifest, failure skips the rest, no second finish, a canceled run's reports refused; the sweep: silent after 35 min failed and its workspace freed, recent ones and long-scheduled ones left alone |
-| `test/code-workspace/template` | the python-transforms template passes its own first check: a valid quarry-ci.yml; rendered and run with quarry-python's environment, its tests pass and its manifest is accepted — with the example (publishing it) and without (publishing nothing) |
-| `test/code-workspace/check-run-history` | the Checks tab's data: pages newest first until `nextBefore` is null, stable when runs arrive meanwhile (keyset), by branch, one run only through its own workspace; reader / discoverer (403) / outsider (404); events on the workspace's channel, heard on Redis — a run's whole life in order (pushed-and-scheduled as one event, each step), a superseded run canceled and its successor, a waiting run's scheduling after the run before it fails |
-| `test/code-workspace/check-publishing` | a passing run publishes: a recipe per transform pinned to the commit, by path and by RID; a missing output created in its folder; **built**: a build of the output starts a job running the commit's transform; refusals failing the run with nothing published — a missing input, an output in a missing folder, an output that's a project, an output the pusher can't write, an output another workspace produces (Forge's 409), a cycle; a newer head publishes nothing; a removed transform's recipe dropped on the next publish |
-| `test/code-workspace/liveness` | work that isn't a repository call needs the workspace live (`@RequireLive`): no session, token, fetch or push on a trashed workspace or inside a trashed project; a reader's token and fetch, no push, outsiders 404 |
-| `test/architecture/security-gates` | every `@RequireLive()` parameter is on a `@SecurityGate` method — else it would check nothing |
-| `test/catalog/transaction-batches` | `openBatch` (order, all or none, duplicates, trashed datasets), `abortBatch` (skips committed, idempotent, only through its own dataset) |
-| `test/data-connection/syncs` | create (its dataset in the folder asked, the parsed config; a bad config 400 with no dataset; a taken name 409); its recipe published, the source as producer and input, a snapshot of its dataset, its config in the runtime config; the source's other syncs' recipes kept when another is created; listing per source |
-| `test/data-connection/sources` | the definitions on offer; create (in the folder, naming its credential; unknown type or no credential 400; unknown settings dropped; the default output a project or folder, not a dataset); get, require, list; trashed = gone; open records an audit `open` in its app — nothing for a missing source; users only (a delegate 403) |
-| `test/data-connection/permissions` | as admin, editor, viewer, discoverer and no grant: seeing, opening and listing sources; probing them (test, explore, preview: 403 for a discoverer, 404 with no grant); creating sources and syncs (no dataset left behind when refused); listing syncs; run now; run history (403 for a discoverer, not an empty list). No grant always gets the same 404 as a source that doesn't exist |
-| `test/data-connection/credentials` | the credential handed only to someone with read on it (403 discover, 404 no grant), encrypted; a source can't name one its creator can't read; a sync's job gets its source and the credential's values (`getJobConnection`), even when its starter can't read the credential; a person's own session refused (403); another source outside the job's scope 404; neither the values nor the blob appear in any user-facing response (sources, syncs, Keychain) |
-| `test/e2e/run-job.e2e` (Code Workspaces) | **builds run for real**: the harness's server with `RunJobModule`, each job in a Kubes job from `quarry/python-transforms:dev`, driven by Code Workspaces' runner through execs; its pod clones from the server on a fixed port (4799, set with `vi.hoisted` before Code Workspaces reads `CODE_WORKSPACE_SESSION_SERVER_URL`) and reads and writes storage by signed URLs: a one-job build (its row committed), an input copied whole, outputs written as versions the next job reads, a missing transform failing its job with the end of its stderr, a diamond in dependency order, canceling against running jobs, a late finish of a canceled job dropped. Nothing logs a transform's output, so the tests check the versions it wrote |
-
-It needs Kubernetes on and the image built (`npm run build:python-transforms`): 7 tests in about a minute.
-
-**`libraries/quarry-python`** (pytest, `.venv/bin/python -m pytest tests`; 43 tests): the transforms API and I/O, the manifest, connector probes, and `quarry.transforms.run` as its runner runs it — the test plays the runner: the handoff on stdin's first line, each `write-url` request answered on stdin with a URL on a local PUT server, each part uploaded, announced (`file-uploaded`) and deleted; outputs rolled into parts, an empty output one file with its columns. `quarry.holocron.generation` has no test yet: it needs an index database to load into.
-
-**What the tests found** (fixed when written):
-
-- A viewer canceling a build got **409 "finished meanwhile"** instead of 403 — RLS silently matched no rows. Canceling now asserts write on the targets first.
-- When a job failed, its own `failed` event went out **after** the `canceled` events it caused. Events now follow the order of the commits.
-- Canceling (and failing a build) aborted outputs **before** marking jobs canceled, so a running job could still finish in between — with compute, a build reported succeeded whose outputs a cancel had just aborted. Now they're marked first; a late finish gets 409, and the agent drops that outcome.
-
-**What the Data Connection tests found** (not fixed — reported; the service wasn't changed):
-
-- ~~A crash between commit and marking the run succeeded left the data committed and the run running~~ — gone with sync runs (2026-12-04): a sync's job commits through Forge like any other.
-- **Explore lists Postgres's own catalogs** — 142 `pg_catalog` and 69 `information_schema` tables beside the source's real ones. Noted in [data-connection.md §7](data-connection.md#7-open-questions).
-
-## Next
-
-- The realtime gateway's authorization through a real socket (a build's channel for members who can and can't see it).
-- Catalog uploads and the Library — untested so far.
-- Data Connection: a real sync run end to end (the worker copying with DuckDB to the bucket, then complete).
-- CI: Testcontainers (throwaway Postgres and Redis per run) instead of the dev ones.
+- [Package boundaries](../../platform/server/test/architecture) verify imports and repository conventions.
+- [Transaction callbacks](../../platform/server/test/infra/transaction.test.ts) and
+  [principal switching](../../applications/datasets/microservice/test/datasets/roles.test.ts) exercise
+  database behavior.
+- [Forge](../../applications/forge/microservice/test/forge) covers planning, job state and schedules.
+- [Code Workspaces](../../applications/code-workspace/microservice/test/code-workspace) covers Git,
+  checks and publication. Inspect which calls the harness simulates before drawing conclusions about pods.
+- [Dataset tests](../../applications/datasets/microservice/test/datasets) cover reads, views, file
+  transactions and durable events.

@@ -7,8 +7,8 @@
             "@quarry/data-connection-microservice/*": [
                 "./src/*"
             ],
-            "@quarry/catalog-microservice": [
-                "../../catalog/microservice/src/index.ts"
+            "@quarry/datasets-microservice": [
+                "../../datasets/microservice/src/index.ts"
             ],
             "@quarry/kubes-microservice": [
                 "../../kubes/microservice/src/index.ts"

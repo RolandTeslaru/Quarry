@@ -1,6 +1,7 @@
 # UI playground
 
-Open `/playground` for 46 aligned comparisons of PretzelGraph standard-ui and Blueprint. No sign-in or API data is required. Search filters both columns; the appearance switch changes both themes; synchronized scrolling can be disabled.
+Open `/playground` to compare Quarry standard-ui and Blueprint without signing in.
+The [sample catalog](catalog.ts) lists the controls. Both columns share search and theme controls.
 
 Each half is a separate same-origin document at `/playground/standard` or `/playground/blueprint`. This keeps PretzelGraph's Tailwind preflight, theme variables, and portal styles separate from Blueprint. The parent receives measured row heights so corresponding examples stay aligned as controls expand or fonts load. Dialogs remain inside their respective halves.
 

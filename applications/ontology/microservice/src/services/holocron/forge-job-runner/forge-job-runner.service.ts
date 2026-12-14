@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { type Dataset, type Forge, Holocron, type Kubes } from '@quarry/shared/domain';
+import { type Forge, Holocron, type Kubes } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StderrTailMiddleware, StdioApp } from '@quarry/platform-kernel/infra/stdio';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { ForgeJobRunner, type ForgeJobOutcome } from '@quarry/forge-microservice';
 import { KubesService } from '@quarry/kubes-microservice';
 import { HolocronService } from '../holocron.service';
@@ -22,7 +22,7 @@ export class ForgeJobRunnerService {
 
     constructor(
         private readonly kubes:    KubesService,
-        private readonly catalog:  CatalogService,
+        private readonly datasets:  DatasetService,
         private readonly holocron: HolocronService,
     ) {}
 
@@ -35,9 +35,9 @@ export class ForgeJobRunnerService {
         const { objectTypeRid, properties } = recipe.runtimeConfig as HolocronRuntimeConfig;
 
         // Its one input: the merged dataset, at the version pinned at the claim.
-        const [[datasetRid, sequence]] = Object.entries(job.inputs!) as [Dataset.Rid, Dataset.Sequence][];
+        const [[datasetRid, sequence]] = Object.entries(job.inputs!);
 
-        const version = await this.catalog.datasets.getSignedReadUrls(principal, datasetRid, sequence);
+        const version = await this.datasets.getSignedReadUrls(principal, datasetRid, sequence);
 
         // ─── 1. Open ───────────────────────────────────────────────────────────────────────────────────────────────
         // The generation's empty table, a login that may only INSERT into it, and its lease.

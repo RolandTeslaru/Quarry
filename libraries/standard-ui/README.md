@@ -53,8 +53,7 @@ decorative; supply accessible text in the title or description.
 
 ## Blueprint icons
 
-The package uses `@blueprintjs/icons` without Blueprint Core or its CSS. The old
-custom icon collection has been removed. Icon names use Blueprint's kebab-case
+The package uses `@blueprintjs/icons` without Blueprint Core or its CSS. [Illustrations](src/icons) are also available for application glyphs. Icon names use Blueprint's kebab-case
 names, including `add`, `tick`, `chevron-down`, `database`, and `projects`.
 
 ```tsx

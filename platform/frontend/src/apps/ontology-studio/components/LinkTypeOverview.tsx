@@ -4,7 +4,7 @@ import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { Ontology, type Dataset } from '@quarry/shared/domain'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { Detail, Details } from '@/components/Details'
@@ -210,7 +210,7 @@ interface DatasetBoxProps {
 
 /** The join dataset, with its column for each side. */
 function DatasetBox({ datasetRid, columns }: DatasetBoxProps) {
-    const [dataset, [datasetRequest]] = CatalogSDK.useWith(
+    const [dataset, [datasetRequest]] = DatasetsSDK.useWith(
         state => state.datasets[datasetRid],
         query => [query.dataset(datasetRid)],
     )

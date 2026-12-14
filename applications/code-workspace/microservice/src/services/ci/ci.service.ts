@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { CodeWorkspace, type Foundations } from '@quarry/shared/domain';
+import { CodeWorkspace } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
@@ -76,7 +76,7 @@ export class CIService {
 
         const runs: NewCheckRun[] = [];
 
-        for (const [branch, commit] of Object.entries(moved) as [Foundations.Branch, Git.Commit][]) {
+        for (const [branch, commit] of Object.entries(moved)) {
             try {
                 const config = await readCheckConfig(this.gitRepos, rid, commit);
 

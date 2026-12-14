@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Dataset, Forge } from '@quarry/shared/domain';
+import { Forge } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { ForgeHarness } from '../support/forge-fixtures';
@@ -88,19 +88,20 @@ describe('claiming, heartbeating and finishing a job', () => {
     it("opens nothing when it's claimed: the runtime opens the job's outputs with its token, as the job's, and commits them before it finishes", async () => {
         const job = await queuedJob();
         const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
-        const [datasetRid] = Object.keys(Forge.Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
+        const openings = Forge.Recipe.getDatasetOutputs(recipe);
+        const [{ targetRid: datasetRid }] = openings;
 
         expect(await harness.openTransactions(datasetRid)).toBe(0);
 
         const principal = await harness.getRuntimePrincipal(token);
-        const [opened]  = await harness.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
+        const [opened]  = await harness.transactions.openMany(principal, openings);
 
         expect(opened.provenance).toEqual({ type: 'forge-job', buildRid: job.buildRid, jobRid: job.rid });
 
-        await harness.catalog.commitMany(principal, { [datasetRid]: opened.rid });
+        await harness.datasets.commitMany(principal, { [datasetRid]: opened.rid });
         await harness.forge.finishJob(job.rid, { attempt: job.attempt, status: 'succeeded', failure: null });
 
-        expect((await harness.catalog.datasets.get(user, datasetRid)).lastSequence).toBe(1);
+        expect((await harness.datasets.get(user, datasetRid)).lastSequence).toBe(1);
     });
 
     it("refuses the runtime its outputs while one is still being written by an upload: 409, and none of them opened", async () => {
@@ -111,7 +112,10 @@ describe('claiming, heartbeating and finishing a job', () => {
         const { jobs } = await harness.build(user, [datasets.free]);
         const [job] = Object.values(jobs);
 
-        await harness.transactions.openMany(user, { [datasets.busy]: { type: 'append' } });
+        await harness.transactions.openMany(user, [{
+            targetRid: datasets.busy,
+            type:       'append',
+        }]);
 
         const { recipe, token } = (await harness.forge.claimJob(job.rid, job.attempt))!;
         const principal = await harness.getRuntimePrincipal(token);

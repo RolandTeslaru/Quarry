@@ -5,7 +5,7 @@ import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { Foundations, type Catalog, type Dataset, type Forge, type Identity, type Library } from '@quarry/shared/domain'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
 import { UserLink } from '@/SDKs/IdentitySDK/ui/UserLink'
@@ -18,7 +18,7 @@ import { ago, dateTime, fileSize, number } from '@/utils/format'
 
 interface Props {
     dataset: Dataset
-    version:    Catalog.Version | undefined
+    version:    Dataset.Version | undefined
 }
 
 /** Rows the skeleton draws: as many as the Details section usually has. */
@@ -38,7 +38,7 @@ export function DatasetAbout({ dataset, version }: Props) {
     const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users])
 
     // Stats are only read here, never fetched: a full read, it runs when asked (Calculate row count, or the Columns tab).
-    const [, [latestRequest, statsRequest]] = CatalogSDK.useWith(
+    const [, [latestRequest, statsRequest]] = DatasetsSDK.useWith(
         () => null,
         query => [query.latestTransaction(dataset.rid), { ...query.columnStats(dataset.rid), enabled: false }],
     )
@@ -70,7 +70,8 @@ export function DatasetAbout({ dataset, version }: Props) {
     const recipe = recipeRequest.data?.recipe ?? null
     const producer = producerPath.at(-1)
     const staleness = stalenessRequest.data?.staleness[dataset.rid]
-    const rowCount = version?.rowCount ?? statsRequest.data?.rowCount ?? null
+    const stats    = statsRequest.data
+    const rowCount = stats && stats.sequence === version?.sequence ? stats.rowCount : null
 
     function userName(rid: Identity.User.Rid | null) {
         if (!rid)
@@ -122,7 +123,7 @@ export function DatasetAbout({ dataset, version }: Props) {
                                             type='button'
                                             className='w-fit text-left text-primary hover:underline disabled:opacity-60'
                                             disabled={statsRequest.isFetching || !version.files.length}
-                                            onClick={() => void CatalogSDK.fetch(CatalogSDK.query.columnStats(dataset.rid))}
+                                            onClick={() => void DatasetsSDK.fetch(DatasetsSDK.query.columnStats(dataset.rid))}
                                         >
                                             {statsRequest.isFetching ? 'Counting rows…' : 'Calculate row count'}
                                         </button>
@@ -137,7 +138,7 @@ export function DatasetAbout({ dataset, version }: Props) {
                                         <button
                                             type='button'
                                             className='w-fit text-left text-primary hover:underline'
-                                            onClick={() => CatalogSDK.dialogs.dataset.openEditSchema({ datasetRid: dataset.rid })}
+                                            onClick={() => DatasetsSDK.dialogs.dataset.openEditSchema({ datasetRid: dataset.rid })}
                                         >
                                             Edit schema
                                         </button>
@@ -321,7 +322,7 @@ function UpdatedVia({ transaction }: { transaction: Catalog.Transaction | null }
 }
 
 /** "CSV · comma-separated, quoted with \"", "JSON · read by its fields", "Parquet", or "Raw JSON files · no schema" */
-function formatSummary(version: Catalog.Version): string {
+function formatSummary(version: Dataset.Version): string {
     const schema = version.schema
 
     if (!schema && version.files.length > 0)
@@ -366,7 +367,7 @@ function duration(from: Date, to: Date): string {
 }
 
 /** "5 columns • 1 file • 229 KB" — or, for raw files with no columns, "2 files • 85 MB" */
-function sizeSummary(version: Catalog.Version): string {
+function sizeSummary(version: Dataset.Version): string {
     const files = version.files.length
     let bytes = 0
 

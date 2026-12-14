@@ -2,7 +2,7 @@ import { ForbiddenException, Inject, Injectable, forwardRef } from '@nestjs/comm
 import { type Dataset, type Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { CacheService, Cached } from '@quarry/platform-kernel/infra/cache';
@@ -34,7 +34,7 @@ export class ObjectTypeMethods {
         private readonly objectTypes:    ObjectTypeService,
         @Inject(forwardRef(() => LinkTypeService))                      // through ObjectTypeService, the same way
         private readonly linkTypes:      LinkTypeService,
-        private readonly catalog:        CatalogService,
+        private readonly datasets:       DatasetService,
         private readonly pipeline:       PipelineService,
         private readonly objectDatabase: ObjectDatabaseService,
         private readonly cache:          CacheService,              // @Cached's, and the invalidations
@@ -208,14 +208,14 @@ export class ObjectTypeMethods {
         const upTo = edits[edits.length - 1].sequence;
 
         const path    = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
-        const dataset = await this.catalog.datasets.getOrCreateByReference(Holocron.ACCOUNT, path);
+        const dataset = await this.datasets.getOrCreateByReference(Holocron.ACCOUNT, path);
 
         const rows = edits.map(edit => ({
             ...edit,
             properties: JSON.stringify(edit.properties),
         }));
 
-        await this.catalog
+        await this.datasets
             .begin(Holocron.ACCOUNT, dataset.rid, 'append', { type: 'user-api' })
             .writeFromJsonToParquet(`edits-${upTo}.parquet`, rows)
             .commit();

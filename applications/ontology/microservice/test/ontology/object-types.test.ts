@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { type Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
+import { Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
@@ -102,6 +102,12 @@ describe('object types', () => {
         const { objectType } = await harness.objectTypes.create(user, request({ backingDatasetRid: dataset }));
 
         await harness.upload(user, dataset, 'node_id,valuation\ne1,high\n');
+
+        // Snapshots keep the types of surviving columns until a new view is applied.
+        const api        = await harness.getApi(user);
+        const { schema } = await Dataset.API.detectSchema(api, dataset);
+
+        await Dataset.API.setSchema(api, dataset, { schema });
 
         expect((await harness.objectTypes.get(user, objectType.rid)).mappingHealth).toEqual({ nodeId: 'ok', name: 'missing-column', valuation: 'incompatible-type' });
     });

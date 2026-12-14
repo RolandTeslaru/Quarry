@@ -1,6 +1,7 @@
 # Purge
 
-_As built, 2026-12-05. Supersedes the 2026-11-28 design (Library rows deleted at purge, references left dangling)._
+[TrashService](../../platform/kernel/services/Library/services/trash/trash.service.ts) coordinates
+the resource lifecycle. Application services register handlers for their own resource types.
 
 **Purging** deletes a trashed resource for good: every service's rows for it, and what it keeps outside Postgres
 (files in the Lake, a Git repository, containers, timers, recipes it published). Trash is the reversible step; purge
@@ -22,7 +23,7 @@ On 31 March the daily trash sweep finds `Raw` past its 30 days and purges it:
    object type, the whole purge would be refused, nothing changed, and `Raw` left in the trash for the next run.
 2. **Marked started.** `Raw`, `Warehouse`, `orders`, `Old` and `customers_2024` get `purge_started_at`; the four under
    `Raw` also get its `trashed_at` and `trashed_by`. From here none of them can be restored or listed in the trash.
-3. **Handlers, deepest first:** `customers_2024` (its Lake prefix, then its Catalog rows), then `Warehouse` (its recipes
+3. **Handlers, deepest first:** `customers_2024` (its storage prefix, Catalog heads and dataset row), then `Warehouse` (its recipes
    taken down, then its row and its sync's), `orders`, and the folders, which have nothing of their own.
 4. **Marked purged.** All five get `purged_at`. They're tombstones now.
 
@@ -72,7 +73,7 @@ rows, with `@AllowTrashed()` on the repository's `delete`: a crash leaves the ro
 **Another application's data** goes through that application's facade, outside the handler's transaction, before its
 rows: a source's and a workspace's recipes (`forge.recipes.removePublisher`), a workspace's IDE sessions
 (`kubes.environs.deleteMany`), a link type's lookup indexes (Holocron's `syncLookupIndexes`). Lineage edges a resource
-declared go through `library.lineage.removeAll`, as the owner: an application's service role can't delete them.
+declared go through `library.lineage.removeAll`, through the owning service.
 
 ## 4. References keep pointing at the tombstone
 
@@ -96,13 +97,16 @@ hold no foreign key: each stores its resource's name as it was ([audit.md](audit
 
 | Type | Service | Outside Postgres, first | Its rows |
 |---|---|---|---|
-| **dataset** | `DatasetService` (Catalog) | its Lake prefix, `<dataset rid>/` (`Lake.deletePrefix`) | `catalog.dataset`: its branches, transactions and file changes cascade |
+| **dataset** | [DatasetService](../../applications/datasets/microservice/src/dataset.service.ts) | Resource storage prefix | Catalog heads and dataset row |
+| **mediaset** | [MediasetService](../../applications/mediasets/microservice/src/mediaset.service.ts) | Resource storage prefix | Catalog heads and mediaset row |
+| **object exploration** | ObjectExplorerService | — | Exploration row |
+| **constellation** | ConstellationService | — | Constellation row |
 | **source** | `SourceService` (Data Connection) | its recipes taken down on every branch, and its lineage (`PublisherService.unpublish`) | the source; its syncs cascade |
 | **workspace** | `CodeWorkspaceService` | every user's IDE session, with its volume (`IDESessionService.deleteAll`); its Git repository (`GitRepos.remove`); its recipes and lineage (`PublisherService.unpublish`) | `code_workspace.workspace`; its check runs cascade |
 | **credential** | `KeychainService` | — | the credential |
 | **schedule** | `ScheduleService` (Forge) | its BullMQ timer | `forge.schedule` |
 | **lineage exploration** | `ExplorationService` | — | its row |
-| **action type** | `ActionTypeService` (Ontology) | — | its row; its object types cascade |
+| **action type** | `ActionTypeService` (Ontology) | — | its row and the associations to affected types |
 | **link type** | `LinkTypeService` (Ontology) | its lineage, then, after its row, its object types' lookup indexes synced without its keys | its row |
 | **folder**, **project** | none | — | none: only its Library row, the tombstone |
 | **object type** | not built: refused (501), and so is a folder holding one | | |

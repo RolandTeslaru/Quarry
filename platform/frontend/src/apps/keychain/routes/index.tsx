@@ -11,6 +11,7 @@ import { Empty } from '@/components/Empty'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { dateTime, number } from '@/utils/format'
 import { CredentialTable } from '../components/CredentialTable'
+import { CipherWheels } from '../components/CipherWheels'
 
 export const Route = createFileRoute('/_shell/keychain/')({
     component: KeychainApp,
@@ -39,7 +40,7 @@ function KeychainApp() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<CipherWheels />}>
                 <Home.Logo>
                     {/* The whole keychain — the app icon is one key. */}
                     <KeychainIllustration style={{ width: 72, height: 72 }} />

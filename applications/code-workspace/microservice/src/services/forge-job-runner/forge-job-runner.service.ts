@@ -3,7 +3,7 @@ import { CodeWorkspace, Forge, Images, Kubernetes, Kubes } from '@quarry/shared/
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StderrTailMiddleware, StdioApp } from '@quarry/platform-kernel/infra/stdio';
 import { KeychainService } from '@quarry/platform-kernel/services/Keychain/keychain.service';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { ForgeJobRunner, type ForgeJobOutcome } from '@quarry/forge-microservice';
 import { KubesService } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
@@ -25,7 +25,7 @@ export class ForgeJobRunnerService {
 
     constructor(
         private readonly kubes:    KubesService,
-        private readonly catalog:  CatalogService,
+        private readonly datasets:  DatasetService,
         private readonly keychain: KeychainService,
     ) {}
 
@@ -75,7 +75,7 @@ export class ForgeJobRunnerService {
         const stream = await this.kubes.jobs.stream(CODE_WORKSPACE, kubesJob, PythonTransforms.Command.Run);
 
         const app = new StdioApp(stream, [
-            this.catalog.createDatasetsOutputMiddleware(principal, outputMapping, openings),
+            this.datasets.createDatasetsOutputMiddleware(principal, outputMapping, openings),
             stderr,
         ]);
 
@@ -108,10 +108,10 @@ export class ForgeJobRunnerService {
 
             inputs[parameter] = {
                 rid:     datasetRid,
-                version: await this.catalog.datasets.getSignedReadUrls(principal, datasetRid, job.inputs![datasetRid]),
+                version: await this.datasets.getSignedReadUrls(principal, datasetRid, job.inputs![datasetRid]),
                 lastRun: lastRun === undefined
                     ? null
-                    : await this.catalog.datasets.getSignedReadUrls(principal, datasetRid, lastRun),
+                    : await this.datasets.getSignedReadUrls(principal, datasetRid, lastRun),
             };
         }
 

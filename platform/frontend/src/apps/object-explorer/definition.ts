@@ -3,17 +3,15 @@ import type { App } from '@/AppKit'
 export const objectExplorerApp: App.Definition = {
     id:           'object-explorer',
     label:        'Object Explorer',
-    description:  'Search the ontology’s objects and narrow them down, filter by filter, then save the explorations you build.',
+    description:  'A workspace for identifying sets of ontology objects that share specific properties.',
     glyph: {
-        icon: 'th-filtered',
-        tile: 'bg-orange-500/15',
-        base: 'fill-orange-700 dark:fill-orange-400',
+        illustration: 'objectExplorerFlat',
+        tile:         'bg-blue-500/15',
     },
     to:           '/object-explorer',
     inNavigation: true,
     home: {
-        tint: '--color-orange-600',
-        wave: { speed: 0.05, frequency: 1.5, amplitude: 0.24 },
+        tint: '--color-blue-600',
     },
     opens: {
         'object-exploration': rid => ({
@@ -21,6 +19,7 @@ export const objectExplorerApp: App.Definition = {
             params: { rid },
         }),
     },
+    createsLabel: 'Search',
     creates: {
         'object-exploration': {
             label: 'Object exploration',

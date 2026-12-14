@@ -14,6 +14,7 @@ import { NextPage } from '@/components/NextPage'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { BACKING_LABELS, KIND_LABELS } from '../constants'
+import { ObliqueView } from '../components/ObliqueView'
 
 // Every ontology query's key starts with it: what Refresh reloads, and what its spinner watches.
 const ONTOLOGY_KEY = ['ontology']
@@ -77,7 +78,7 @@ function OntologyStudioHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<ObliqueView />}>
                 <Home.Logo />
                 <Home.PreTitle />
                 <Home.Title />

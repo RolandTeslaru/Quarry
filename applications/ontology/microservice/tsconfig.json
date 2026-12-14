@@ -7,8 +7,8 @@
             "@quarry/ontology-microservice/*": [
                 "./src/*"
             ],
-            "@quarry/catalog-microservice": [
-                "../../catalog/microservice/src/index.ts"
+            "@quarry/datasets-microservice": [
+                "../../datasets/microservice/src/index.ts"
             ],
             "@quarry/code-workspace-microservice": [
                 "../../code-workspace/microservice/src/index.ts"

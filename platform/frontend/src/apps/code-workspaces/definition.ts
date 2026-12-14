@@ -4,7 +4,7 @@ import type { App } from '@/AppKit'
 export const codeWorkspacesApp: App.Definition = {
     id:           'code-workspaces',
     label:        'Code Workspaces',
-    description:  'Write transforms in Python — Polars, DuckDB, pandas — in VS Code in the browser, and preview them on samples of your datasets.',
+    description:  'Git-backed development environments for Python transforms that produce datasets.',
     // The brick, flat — launchpad, sidebar, header. The home page shows it isometric.
     glyph: {
         illustration: 'codeWorkspaceFlat',
@@ -14,7 +14,6 @@ export const codeWorkspacesApp: App.Definition = {
     inNavigation: true,
     home: {
         tint: '--color-violet-600',
-        wave: { speed: 0.04, frequency: 1.5, amplitude: 0.22 },
     },
     opens: {
         workspace: rid => ({ to: '/code-workspaces/$rid', params: { rid } }),

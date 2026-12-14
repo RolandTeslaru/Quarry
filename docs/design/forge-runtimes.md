@@ -1,14 +1,10 @@
 # Forge — job runners
 
-_Built 2026-12-03/04. It replaced the runtimes (designed and built 2026-10-29/30): a Node program per application,
-`runtime.js`, started in each job's container and answering one `run` request over stdio, which cloned, set up,
-fetched signed URLs and uploaded outputs itself with the job's token. Since then the server drives each job's pod
-through execs, and the pod runs only Python._
+[Forge](forge.md) plans builds and owns job state. The [processor](../../applications/forge/microservice/src/services/run-job/run-job.processor.ts)
+runs inside the server. It uses [Kubes](kubes.md) to start the pod and calls the application runner.
 
-A recipe's **runtime type** (`recipe.runtimeConfig.type`) says which application runs its jobs. Forge doesn't know how:
-it claims the job, makes its Kubes job ([kubes.md](kubes.md)), keeps its lease, and hands the pod to that
-application's **runner**, a method of one of its services. The runner does the work through execs into the pod and
-says how it ended.
+The [runtime type](../../libraries/shared/domain/Forge/Runtime/Config.ts) on a recipe selects the runner
+and its optional job specification. The pod runs the commands issued by that runner.
 
 ## 1. The pieces
 
@@ -18,7 +14,7 @@ flowchart TB
         forge["<b>Forge</b><br/>plans the build, creates its jobs<br/>queues RunJob { jobRid, attempt }"]
         processor["<b>RunJobProcessor</b> (Forge)<br/>claims the job · makes its Kubes job<br/>renews the lease · finishes the job"]
         runner["<b>the type's runner</b><br/>@ForgeJobRunner, in its application<br/>execs · the handoff · StdioApp"]
-        catalog["<b>Catalog</b><br/>signed URLs · transactions<br/>(DatasetsOutputMiddleware)"]
+        catalog["<b>Datasets</b><br/>signed URLs · transactions<br/>(DatasetsOutputMiddleware)"]
     end
 
     subgraph pod["Job pod (Kubes job, python-transforms image)"]
@@ -49,7 +45,7 @@ All three run in one image, `quarry/python-transforms` (`Images.PythonTransforms
 `forge.run-job`, as many at once as the server has job slots (`FORGE_JOB_SLOTS`). For each attempt:
 
 1. **Claim.** `ForgeService.claimJob` moves it from queued to running, pins its inputs, and mints the **job token**:
-   the build's starter, scoped to the job's producer and inputs (read) and outputs (write). Refused (null): the
+   the build's starter, scoped to the job's producer (read), each input at its declared action and outputs (write). Refused (null): the
    message is skipped.
 2. **The Kubes job.** `Forge.Runtime.getJobSpec(recipe, tag)` gives the type's image at `QUARRY_IMAGE_TAG`, the
    recipe's compute as its limits, `/work` as its directory, the type's cache volume (`quarry-cache-forge-<type>`) at
@@ -62,17 +58,16 @@ All three run in one image, `quarry/python-transforms` (`Images.PythonTransforms
 5. **Finish.** The Kubes job is deleted, and `finishJob` records the outcome. Anything the runner threw fails the
    attempt with its message: one catch, in `handle`.
 
-A runner is two decorated methods, found by `DiscoveryService` when the server starts (the `@Sweep` pattern):
+The [decorator contracts](../../applications/forge/microservice/src/services/run-job/forge-job-runner.decorator.ts)
+define the arguments available to a runner. Nest discovery finds the decorated methods at startup.
 
-```ts
-@ForgeJobSpec('data-connection')                         // optional: what its pod gets before it's handed over
-public async getJobSpec(claim: Forge.Job.Claim): Promise<ForgeJobSpecAddition> { … }
+| Method | Arguments in order | Result |
+| --- | --- | --- |
+| Optional `@ForgeJobSpec` | `claim: Forge.Job.Claim`, `principal: Principal.User` | Additional files, setup and environment |
+| `@ForgeJobRunner` | `claim: Forge.Job.Claim`, `principal: Principal.User`, `kubesJob: Kubes.Job` | Attempt status and failure details |
 
-@ForgeJobRunner('data-connection')
-public async handle(claim: Forge.Job.Claim, kubesJob: Kubes.Job): Promise<ForgeJobOutcome> { … }
-```
-
-Forge depends on none of the applications; they depend on Forge and register with it this way.
+The [Data Connection runner](../../applications/data-connection/microservice/src/services/forge-job-runner/forge-job-runner.service.ts)
+implements both. Forge discovers the methods by runtime type without importing the runner's application.
 
 ## 3. A runner, end to end
 
@@ -81,14 +76,13 @@ Code Workspace's, building one transform (`ForgeJobRunnerService.handle`):
 ```mermaid
 sequenceDiagram
     participant R as Runner (server)
-    participant C as Catalog, Keychain (in process)
+    participant C as Datasets, Keychain (in process)
     participant P as Job pod
     participant O as Storage
 
     R->>P: exec: git clone (the job token, in this exec's env only)
     R->>P: exec: git checkout the recipe's commit
     R->>P: execs: Command.Setup (uv venv, uv sync --frozen), as transform
-    R->>C: the job token, verified: the job's principal
     R->>C: signed read URLs of the pinned inputs, credentials revealed
     R->>P: stream Command.Run, its stdin: the handoff (one line)
     C-->>R: DatasetsOutputMiddleware.start: the outputs' transactions opened
@@ -132,7 +126,7 @@ generation's insert-only login (§9).
 
 ```ts
 const app = new StdioApp(stream, [
-    catalog.createDatasetsOutputMiddleware(principal, outputMapping, openings),
+    datasets.createDatasetsOutputMiddleware(principal, outputMapping, openings),
     stderr,                                                // new StderrTailMiddleware()
 ]);
 
@@ -143,18 +137,19 @@ const exitCode = await app.listen();
 
 - **Messages** are one JSON line each, in Stdio's envelopes (`libraries/shared/domain/Stdio/Stdio.ts`):
   `{ type: "request", id, pattern, … }`, `{ type: "response", id, … }`, `{ type: "event", event, … }`. A domain
-  extends them with its fields: `Catalog.DatasetsOutput` (`write-url` and its response, `file-uploaded`).
+  extends them with its fields: `Dataset.DatasetsOutput` (`write-url` and its response, `file-uploaded`).
 - **A message no middleware handles** breaks the run, as does a middleware throwing: the stream is closed, every
   started middleware is finished with `{ error }`, then the error is thrown.
 - **What a process sent before `listen`** waits in the stream: a request made before the middlewares started is
   answered once they have.
 - **stderr** is read from the moment the app is made, and also goes to the server's own log.
 
-**`DatasetsOutputMiddleware`** (Catalog, `transaction/datasets-output.middleware.ts`, made by
-`CatalogService.createDatasetsOutputMiddleware`): `start` opens one leased transaction on each output and renews them
-every 10 s; `write-url` answers a signed PUT for one file of one output; `file-uploaded` registers the file (its
-footer read); `finish` commits on exit 0, then aborts whatever is still open. A file's name must be a plain Parquet
-name (`Catalog.DatasetsOutput.File`): the requests come from a process that also runs the user's code.
+[DatasetsOutputMiddleware](../../applications/datasets/microservice/src/services/transaction/datasets-output.middleware.ts)
+opens a leased [Catalog transaction](catalog.md) per dataset and renews the batch every ten seconds.
+A `write-url` request returns a signed PUT URL. A `file-uploaded` message registers the completed file.
+The [file contract](../../libraries/shared/domain/Dataset/DatasetsOutput.ts) supports Parquet, CSV and
+JSON file names. On exit zero, Datasets commits the batch with its views and events. The middleware
+aborts any transactions still open.
 
 ## 5. Images
 
@@ -199,40 +194,24 @@ Inside the pod, root keeps only `SETUID` and `SETGID` (Kubes drops every other c
 
 | Where | Acts as |
 |---|---|
-| a build job | the build's starter, scoped to the job (`quarry_scope`: its producer and inputs read, its outputs write) |
+| a build job | the build's starter, scoped to the job (`quarry_scope`: producer read, declared input actions, output write) |
 | a preview (IDE) | the session's user |
 | a check run | the pusher |
 
 ## 7. Reading inputs
 
-Nothing is mounted or copied in. Each input is a list of signed read URLs for its pinned version's files, and the
-engines read Parquet straight from storage over HTTP, with range requests:
+The workspace runner supplies signed URLs for the files at the job's pinned input versions.
+[TransformInput](../../libraries/quarry-python/src/quarry/transforms/io.py) exposes the files directly
+or reads them using the version's schema. The Parquet path uses lazy scans, the CSV path uses the
+schema's reader settings and the JSON path uses DuckDB. Projection and filtering can reduce how much
+Parquet data a query reads. Each job opens its own inputs.
 
-- A Parquet file ends with a **footer**: its schema, and for every row group and column, the byte offset, size,
-  min/max and null count. A reader fetches the footer first, then only the byte ranges it needs.
-- **Columns:** a transform using 5 of 50 columns fetches only those 5. **Row groups:** a filter like
-  `date >= '2026-10-01'` skips whole row groups by their min/max.
-- `TransformInput.polars(lazy=True)` is `pl.scan_parquet(urls)`; DuckDB reads `read_parquet([...])` (or `read_csv`
-  with the dataset's dialect, for CSV datasets). Eager `.polars()`, `.arrow()` and `.pandas()` read everything.
+## 8. Streaming and memory
 
-Every job reads its own inputs from storage, the previous job's output, not the original: nothing is shared between
-pods. What avoids re-reading big data is incremental transforms, not copying data around.
-
-## 8. Streaming: 20 GB in a 4 GB pod
-
-A lazy query is a plan, run in batches by the streaming engine (`collect(engine="streaming")`, or `sink_parquet`):
-each batch is read, filtered, folded into the aggregation, and dropped.
-
-| Work | Streams? | Typical bottleneck |
-|---|---|---|
-| filter, select, `with_columns` | yes | I/O: reading from storage |
-| group-by aggregations | yes — memory is the number of groups | CPU, then memory |
-| joins with one small side | yes | CPU |
-| sorts, joins of two big tables | spill to disk (DuckDB; Polars increasingly) | memory, then disk |
-| eager `collect()`, `.to_pandas()`, Python row loops | no — everything in memory | memory, CPU |
-
-What decides 30 seconds against 30 minutes (or out of memory) is how the transform is written and
-`recipe.compute.memoryGb`. The template and docs show lazy as the normal way.
+The transform's memory budget comes from the recipe. A lazy Polars frame reaches the writer through
+`collect_batches`, and a DuckDB relation through `to_arrow_reader`. Materializing a full frame before
+calling the writer can still exhaust the pod's memory. For JSON inputs, `polars(lazy=True)` materializes a Polars
+frame before returning a lazy wrapper. `ctx.duckdb()` instead registers a view over `read_json`.
 
 ## 9. Writing outputs
 
@@ -243,11 +222,12 @@ written as `.tmp`, closed, renamed, then handed to the **upload thread**, while 
 1. it asks the server for the file's URL (`write-url`, on stdout) and reads the answer (stdin);
 2. `PUT`s the file straight to storage;
 3. says `file-uploaded`, with its size; the server registers it (`DatasetsOutputMiddleware`);
-4. deletes it: the pod's disk holds a part or two, however big the output.
+4. deletes the uploaded part. Completed parts can accumulate on disk when writing outpaces the
+   [upload thread](../../libraries/quarry-python/src/quarry/transforms/run.py).
 
 The first failed upload skips the rest and fails the run. An output the transform didn't write fails it too; an
-output with no rows is still one file, with its columns. The schema committed is read by the server from each file's
-footer: every file of one output must have the same columns.
+output with no rows is still one file, with its columns. Datasets checks that each Parquet part has the same column names.
+Raw files use `write_file` and stream directly to a signed URL. They do not use the Parquet part writer.
 
 **A Holocron generation** writes no dataset. `quarry.holocron.generation` reads the merged dataset with DuckDB and
 inserts it, in one statement, into the generation's table on the index server, through the insert-only login its
@@ -276,5 +256,5 @@ result. Cancelling kills it. See [code-workspaces/preview.md](code-workspaces/pr
   repository now.
 - **Logs:** a job's stderr reaches the server's log and the failure's tail; nothing archives it (`forge.job.log_key`)
   or shows it live.
-- **Network:** a job pod can reach anything its node can. A `NetworkPolicy` per job — storage only, plus its sources'
-  hosts — needs a cluster that enforces policies.
+- **Network access** depends on the selected cluster and its policies. Check reachability from the pod
+  to the required endpoints when changing clusters.

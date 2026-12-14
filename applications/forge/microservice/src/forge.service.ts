@@ -8,7 +8,7 @@ import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { RealtimeService } from '@quarry/platform-kernel/services/Realtime/realtime.service';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { BuildService } from './services/build/build.service';
 import type { PlannedJob } from './services/job/job.repository';
 import { AGENT, JobService } from './services/job/job.service';
@@ -59,7 +59,7 @@ export class ForgeService {
 
         private readonly gatekeeper: GatekeeperService,
         private readonly staleness:  StalenessService,
-        private readonly catalog:    CatalogService,
+        private readonly datasets:   DatasetService,
         private readonly identity:   IdentityService,
         private readonly repository: ForgeRepository,
         private readonly realtime:   RealtimeService,
@@ -313,7 +313,7 @@ export class ForgeService {
             if (!outputs.has(input))
                 external.push(input);
 
-        await this.catalog.datasets.assertNotEmpty(principal, external);
+        await this.datasets.assertNotEmpty(principal, external);
     }
 
 
@@ -323,15 +323,13 @@ export class ForgeService {
 
         const byAction: Partial<Record<Gatekeeper.Action.Name, Resource.Rid[]>> = {};
 
-        for (const rid of Foundations.getKeys(inputActions)) {
-            const action = inputActions[rid];
-
+        for (const [rid, action] of Object.entries(inputActions)) {
             byAction[action] ??= [];
             byAction[action].push(rid);
         }
 
-        for (const action of Foundations.getKeys(byAction))
-            await this.gatekeeper.assertAll(principal, action, byAction[action]!);
+        for (const [action, rids] of Object.entries(byAction))
+            await this.gatekeeper.assertAll(principal, action, rids);
     }
 
 
@@ -392,7 +390,7 @@ export class ForgeService {
         const inputs: NonNullable<Job['inputs']> = {};
 
         for (const rid of Recipe.getDatasetInputs(recipe)) {
-            const dataset = await this.catalog.datasets.get(AGENT, rid);
+            const dataset = await this.datasets.get(AGENT, rid);
 
             inputs[rid] = dataset.lastSequence;
         }
@@ -408,7 +406,7 @@ export class ForgeService {
 
         const outputRids = Object.keys(recipe.outputs) as Dataset.Rid[];
 
-        const versions  = await this.catalog.datasets.getLatestTransactions(AGENT, outputRids);
+        const versions  = await this.datasets.getLatestTransactions(AGENT, outputRids);
         const builtWith = await this.jobs.getBuiltWith(AGENT, versions);
 
         const [built] = Object.values(builtWith);

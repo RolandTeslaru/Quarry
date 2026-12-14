@@ -1,86 +1,30 @@
-# Authorization
+# Code Workspace authorization
 
-Code Workspaces follow [gatekeeper.md](../gatekeeper.md) (mechanics: [gatekeeper-and-rls.md](../gatekeeper-and-rls.md)): **row-level security decides plain reads and writes of rows**; `@SecurityGate` / `gatekeeper.assert` are for what RLS can't express — effects that aren't rows (a container, a call to the worker, a minted token, files on disk), actions stricter than a row's policy, and side effects before the guarded row.
+The [workspace API](../../../applications/code-workspace/microservice/src/controllers/http.controller.ts)
+uses a member's principal. [Gatekeeper](../gatekeeper.md) checks operations that have effects outside
+the application database. The workspace, inputs, outputs and credentials have separate grants.
 
-| Role (rank) | On a Code Workspace |
-|---|---|
-| discoverer (1) | see it exists — in lists, the tree, Recents |
-| viewer (2) | **read**: open a session, see its transforms, preview them, clone / fetch |
-| editor (3) | **write**: push |
-| owner (4) | **manage**: share it |
+| Operation | Access and identity |
+| --- | --- |
+| Create a workspace | Write on its parent |
+| Open or restart a session | Read on the workspace. The session belongs to that member and workspace. |
+| Fetch or clone | [GitService](../../../applications/code-workspace/microservice/src/services/git/git.service.ts) checks read on the workspace |
+| Push | Git receive-pack requires write. A successful push can queue checks as its pusher. |
+| Inspect check runs | [CIService](../../../applications/code-workspace/microservice/src/services/ci/ci.service.ts) requires workspace read |
+| Sample a dataset | Dataset read, audited by Datasets |
+| Reveal a declared credential | Write on the credential, audited by Keychain |
+| Build | Forge checks the plan and issues a token for the build starter restricted to the job's resources |
 
-A user's rank is the highest of their grants on the workspace or any ancestor (and admins are owners of everything). **404 vs 403**: without `discover`, `assert` says *Not found* (it doesn't reveal the workspace exists); with `discover` but not the action, *Forbidden*.
+## Session boundary
 
-## Every entry point
+The [session service](../../../applications/code-workspace/microservice/src/services/ide-session/ide-session.service.ts)
+uses the workspace and user RIDs to key the environment. The [IDE proxy](ide-proxy.md) routes HTTP
+and WebSocket traffic using a signed session path. Treat a session URL as sensitive. The editor uses
+the user's session credentials for calls to Quarry. It does not get the main database connection.
 
-| Endpoint | Principal | Checks, in order | Effect |
-|---|---|---|---|
-| `GET /api/code-workspaces` | user | RLS: rows with `discover` | list |
-| `GET /api/code-workspaces/templates` | user | — | template list |
-| `POST /api/code-workspaces` | user | `assert write` on the **parent** (before anything) · RLS on the input's path (example) · RLS `write` on parent at insert | repository + rows |
-| `GET /api/code-workspaces/:rid` | user | RLS `discover` + liveness | the row |
-| `POST …/:rid/open` | user | `@RequireUserPrincipal` · RLS + liveness | row + audit `open` |
-| `POST …/:rid/session`, `…/session/restart` | user | `@RequireUserPrincipal` → `@SecurityGate('read')` → `get` (404 if trashed) | the session's Kubes environ |
-| `IDESessionService.getSessionCredentials` (in process, each open) | the server, as a **delegate** of the user | `get` + `assert read` | a minted token |
-| `/api/git/<rid>.git/info/refs`, `git-upload-pack` | user (Bearer) | `get` + `assert read` | clone / fetch |
-| `/api/git/<rid>.git/git-receive-pack` (and its advertisement) | user (Bearer) | `get` + `assert write` | push |
-| `/api/git/…` anything else | — | 404 (no dumb protocol) | — |
-| IDE proxy `/s/<secret>/…` (`CODE_WORKSPACE_IDE_PROXY_PORT`) | the secret (capability) | the secret is one the server signed (`IDESession.readSecret`), for an awake session | VS Code |
+## Publication and execution
 
-Inside a preview, the session token reaches two more endpoints as the user:
-
-| Endpoint | Checks |
-|---|---|
-| `GET /api/resources/by-path?path=` (`LibraryService.getByPath`) | RLS at every step of the path — a hidden folder on the way is a 404 |
-| `GET /api/datasets/:rid/sample?rows=` (`CatalogStorage.sample`) | `@SecurityGate('read')` on the dataset, `@Audit('read', { op: 'sample' })` |
-
-## The decorators on a session method
-
-```mermaid
-flowchart LR
-    call["openSession(principal, rid)"] --> U{"@RequireUserPrincipal<br/>principal.type === 'user'?"}
-    U -- no --> F1["403 'Only users have sessions'"]
-    U -- yes --> SG{"@SecurityGate('read')<br/>gatekeeper.assert(principal, 'read', rid)"}
-    SG -- "can't discover" --> F2["404"]
-    SG -- "discover, not read" --> F3["403"]
-    SG -- ok --> G{"get(principal, rid)<br/>RLS + liveness"}
-    G -- "trashed / gone" --> F4["404"]
-    G -- ok --> Q["CodeWorkspaceWorkerClient → worker"]
-```
-
-`@RequireUserPrincipal` sits above `@SecurityGate`, so a non-user is refused before any permission lookup. The method then types its principal as `Principal.User` (it needs `userRid` for the job).
-
-## Re-checked, not trusted
-
-Opening a session checks the user (`@SecurityGate('read')`), then, before setup gets a token, checks **again** as the user acting through the session (a delegate principal) and mints the token:
-
-```mermaid
-sequenceDiagram
-    participant W as IDESessionService (setup)
-    participant S as getSessionCredentials
-    participant G as Gatekeeper / RLS
-
-    W->>S: as a delegate of the user { workspaceRid }
-    S->>G: Principal.onBehalfOf(user, 'code-workspace-session:{rid}')
-    G-->>S: get → live? assert read → allowed?
-    alt revoked or trashed meanwhile
-        S-->>W: 404 / 403 — the open fails
-    else
-        S-->>W: { token (12h), author }
-    end
-```
-
-So revoking someone's access stops their next open. (Previews run in the session on its token: every read they make is still checked as the user.) Deactivating them stops everything their tokens do on the next request (`TokenVerifier` resolves the member every time).
-
-## What a session token can do — and the gaps
-
-A session token is `IdentityService.mintUserToken`: signed with the same key as GoTrue's (`GOTRUE_JWT_SECRET`), `sub` = the user, `aud = authenticated`, 12 hours. `TokenVerifier` accepts it exactly like a login.
-
-| Known gap | Consequence | Planned fix (iteration 2) |
-|---|---|---|
-| **Not scoped — accepted** (2026-10-25) | anything running in the container (the extension, the user's code, a teammate's previewed transform) can do anything the user can in Quarry, for up to 12h — never more: every call is Gatekeeper and RLS as them | none planned. The session acts as the user, like their browser does; the extension may call any Quarry API. Revisit if previews run code the user didn't write or review |
-| **`quarry_via` ignored** | requests with it audit as the plain user, not "via session" | the verifier turns `quarry_via` into a delegate principal |
-| **Readable in the container** | `~/.gitconfig` and `~/.quarry/session.json` (mode 600, but the user's own code runs as that user) | accepted with the above |
-| **IDE proxy secret** | anyone with the URL reaches that IDE until the container is recreated | rotate on reopen; or put the IDE proxy behind Quarry's session cookie |
-| **Git not audited** | clones and pushes leave no access event | `@Audit` on `authorizeGit` |
-| **No container sandbox** | plain Docker isolation; user code shares the host kernel | gVisor (`runsc`) as the runtime — no image change |
+A passing check publishes as the pusher. The build starter can be a different member.
+[Publication](../../../applications/code-workspace/microservice/src/services/publisher/publisher.service.ts)
+resolves references and creates missing output datasets. [Forge](../forge.md) checks access again when
+building. A successful check alone cannot establish that a different member can run the transform.

@@ -3,13 +3,14 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { DatasetIllustration } from '@quarry/standard-ui/icons'
 import { Home } from '@/AppKit'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { number } from '@/utils/format'
+import { VersionHistory } from '../components/VersionHistory'
 
 export const Route = createFileRoute('/_shell/datasets/')({
     component: DatasetsHome,
@@ -19,7 +20,7 @@ export const Route = createFileRoute('/_shell/datasets/')({
 function DatasetsHome() {
     const navigate = useNavigate()
 
-    const [, [datasetsRequest]] = CatalogSDK.useWith(
+    const [, [datasetsRequest]] = DatasetsSDK.useWith(
         () => null,
         query => [query.datasets],
     )
@@ -28,7 +29,7 @@ function DatasetsHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<VersionHistory />}>
                 <Home.Logo>
                     {/* The full sheet — the app icon is the small one, with a stronger border. */}
                     <DatasetIllustration style={{ width: 72, height: 72 }} />

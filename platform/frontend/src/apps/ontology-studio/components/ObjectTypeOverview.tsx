@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import { Foundations, Ontology } from '@quarry/shared/domain'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
@@ -259,7 +259,7 @@ function LinkedObjectType({ objectType }: { objectType: Ontology.ObjectType.Meta
 function DataCard({ objectType }: Props) {
     const datasetRid = objectType.backingDatasetRid
 
-    const [dataset, [datasetRequest, latestRequest]] = CatalogSDK.useWith(
+    const [dataset, [datasetRequest, latestRequest]] = DatasetsSDK.useWith(
         state => state.datasets[datasetRid],
         query => [query.dataset(datasetRid), query.latestTransaction(datasetRid)],
     )

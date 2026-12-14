@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { TabularSchema } from "../../Catalog/TabularSchema"
+import type { TabularSchema } from "../../Dataset/TabularSchema"
 import { LinkType } from "../LinkType"
 import { ObjectType } from "../ObjectType"
 import { Property } from "../Property"

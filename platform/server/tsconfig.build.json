@@ -1,10 +1,9 @@
 {
     "extends": "./tsconfig.json",
     "compilerOptions": {
-        // CommonJS for the build only: the emitted `require` needs no file
-        // extensions, which ESM output would, and dev keeps running on ts-node.
-        "module": "CommonJS",
-        "moduleResolution": "Node",
+        // Node 22 loads packages through their exports, including ESM dependencies of this CommonJS server.
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
         "noEmit": false
     },
     "exclude": ["dist", "node_modules", "**/*.spec.ts"]

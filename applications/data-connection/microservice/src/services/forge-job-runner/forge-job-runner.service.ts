@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataConnection, Forge, Images, type Kubes } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StderrTailMiddleware, StdioApp } from '@quarry/platform-kernel/infra/stdio';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 import {
     ForgeJobRunner,
@@ -30,7 +30,7 @@ export class ForgeJobRunnerService {
 
     constructor(
         private readonly kubes:          KubesService,
-        private readonly catalog:        CatalogService,
+        private readonly datasets:       DatasetService,
         private readonly dataConnection: DataConnectionService,
     ) {}
 
@@ -94,7 +94,7 @@ export class ForgeJobRunnerService {
         const stream = await this.kubes.jobs.stream(DATA_CONNECTION, kubesJob, PythonTransforms.Command.Run);
 
         const app = new StdioApp(stream, [
-            this.catalog.createDatasetsOutputMiddleware(principal, { out: outputDatasetRid }, openings),
+            this.datasets.createDatasetsOutputMiddleware(principal, { out: outputDatasetRid }, openings),
             stderr,
         ]);
 

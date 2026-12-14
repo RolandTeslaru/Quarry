@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { IdentityModule } from '@quarry/platform-kernel/services/Identity/identity.module';
 import { KeychainModule } from '@quarry/platform-kernel/services/Keychain/keychain.module';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
-import { CatalogModule } from '@quarry/catalog-microservice';
+import { DatasetModule } from '@quarry/datasets-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
 import { KubesModule } from '@quarry/kubes-microservice';
 import { ForgeJobRunnerService } from './services/forge-job-runner/forge-job-runner.service';
@@ -22,7 +22,7 @@ import { DataConnectionService } from './data-connection.service';
  * Keychain's; its probes run in Kubes environs. Nothing of it is for other applications.
  */
 @Module({
-    imports:     [IdentityModule, LibraryModule, KeychainModule, CatalogModule, ForgeModule, KubesModule],
+    imports:     [IdentityModule, LibraryModule, KeychainModule, DatasetModule, ForgeModule, KubesModule],
     controllers: [
         // /api/data-connection/sources/… for people
         DataConnectionController,

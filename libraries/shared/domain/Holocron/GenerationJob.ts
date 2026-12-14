@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { TabularSchema } from "../Catalog/TabularSchema"
+import { TabularSchema } from "../Dataset/TabularSchema"
 import { Property } from "../Ontology/Property"
 import { Generation } from "./Generation"
 

@@ -20,7 +20,7 @@ import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Catalog, Dataset } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { readTheme } from '@/routes/shell.layout/components/preferences'
 import { number } from '@/utils/format'
@@ -64,7 +64,7 @@ export function TransactionHistoryCanvas(props: Props) {
 
 
 function HistoryCanvas({ rid, selected, onSelect }: Props) {
-    const historyRequest = useInfiniteQuery(CatalogSDK.query.history(rid))
+    const historyRequest = useInfiniteQuery(DatasetsSDK.query.history(rid))
     const container      = useRef<HTMLDivElement>(null)
     const reactFlow      = useReactFlow()
 

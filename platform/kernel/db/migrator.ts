@@ -47,6 +47,8 @@ export const SCHEMAS = [
     'gatekeeper',
     'keychain',
     'catalog',
+    'datasets',
+    'mediasets',
     'data_connection',
     'code_workspace',
     'forge',

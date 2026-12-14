@@ -4,7 +4,7 @@ import type { App } from '@/AppKit'
 export const ontologyStudioApp: App.Definition = {
     id:           'ontology-studio',
     label:        'Ontology Studio',
-    description:  'Model what your datasets describe: object types backed by datasets, the links between them, and the actions that change them.',
+    description:  'A model of the objects represented in datasets, their relationships and the actions that change them.',
     glyph: {
         icon:  'cube',
         tile:  'bg-blue-500/15',
@@ -18,7 +18,6 @@ export const ontologyStudioApp: App.Definition = {
     inNavigation: true,
     home: {
         tint: '--color-blue-600',
-        wave: { speed: 0.05, frequency: 1.5, amplitude: 0.24 },
     },
     // In its blues, shaded like the cube, with the icons the studio draws them with.
     typeGlyphs: {

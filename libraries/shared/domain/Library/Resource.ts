@@ -11,6 +11,7 @@ export namespace Resource {
         "project",
         "folder",
         "dataset",
+        "mediaset",
         "source",
         "credential",
         "workspace",

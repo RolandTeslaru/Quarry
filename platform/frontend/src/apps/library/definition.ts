@@ -4,7 +4,7 @@ import type { App } from '@/AppKit'
 export const libraryApp: App.Definition = {
     id:           'library',
     label:        'Library Explorer',
-    description:  "The workspace's files: projects and folders, and everything kept in them.",
+    description:  'A shared hierarchy of projects and folders for workspace resources.',
     glyph: {
         illustration: 'folderFlat',
         tile:         'bg-amber-400/15',
@@ -13,7 +13,6 @@ export const libraryApp: App.Definition = {
     inNavigation: true,
     home: {
         tint: '--color-sky-800',
-        wave: { speed: 0.035, frequency: 1.3, amplitude: 0.22 },
     },
     opens: {
         project: rid => ({ to: '/library/$rid', params: { rid } }),

@@ -2,7 +2,7 @@ import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { Resource } from "../Library/Resource"
 import { Credential } from "../Keychain/Credential"
-import { TabularSchema } from "../Catalog/TabularSchema"
+import { TabularSchema } from "../Dataset/TabularSchema"
 
 /**
  * A configured external system — a library resource. Logs in with a Keychain

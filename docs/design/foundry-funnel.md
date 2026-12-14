@@ -1,9 +1,8 @@
 # Foundry's object storage, as pictures
 
-_2026-11-20. How Foundry's Object Storage V2 gets data and user edits into its object databases, drawn from the research
-in [edit-store.md](edit-store.md) §5. Each claim is marked: **[docs]** a Palantir page says it, **[summary]** came from a
-summary of a page's later part, **[inferred]** is our reading, stated nowhere. Holocron's own design: [kinetics.md](kinetics.md),
-[edit-store.md](edit-store.md)._
+This research illustrates Foundry's model. See [the research notes](../research/palantir-foundry-object-storage-v2.md)
+for sources and [Holocron](holocron.md) for Quarry's implementation. The diagrams distinguish documented,
+summarized and inferred behavior.
 
 The running example: an object type **Flight**, backed by a dataset `flights`, and an action **Delay Flight** that sets a
 flight's `status` to `DELAYED`.

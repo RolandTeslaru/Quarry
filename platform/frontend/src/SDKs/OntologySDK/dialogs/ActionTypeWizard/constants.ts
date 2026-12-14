@@ -2,7 +2,7 @@ import type { FieldPath, UseFormReturn } from 'react-hook-form'
 import { z } from 'zod'
 import type { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import type { IconName } from '@quarry/standard-ui/icons'
-import { Foundations, Library, Ontology } from '@quarry/shared/domain'
+import { Library, Ontology } from '@quarry/shared/domain'
 
 import ActionType = Ontology.ActionType
 import Property = Ontology.Property
@@ -257,7 +257,7 @@ function getRequest(values: z.output<typeof Values>): Ontology.API.ActionType.Cr
         }
     }
 
-    for (const [apiName, row] of Foundations.getEntries(rows)) {
+    for (const [apiName, row] of Object.entries(rows)) {
         // A parameter takes the property's API name: one parameter per property.
         const parameter = ActionType.Parameter.ApiName.parse(apiName)
         const mapping   = getMapping(parameter, row)

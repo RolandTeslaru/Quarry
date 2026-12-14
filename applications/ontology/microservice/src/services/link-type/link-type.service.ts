@@ -4,7 +4,7 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeService } from '../object-type/object-type.service';
 import { LinkTypeRepository, type LinkTypeDefinition } from './link-type.repository';
@@ -31,7 +31,7 @@ export class LinkTypeService {
         private readonly repository:  LinkTypeRepository,
         @Inject(forwardRef(() => ObjectTypeService))
         private readonly objectTypes: ObjectTypeService,
-        private readonly catalog:     CatalogService,
+        private readonly datasets:    DatasetService,
         @Inject(forwardRef(() => HolocronService))
         private readonly holocron:    HolocronService,
     ) {}
@@ -187,7 +187,7 @@ export class LinkTypeService {
         let joinDatasetSchema: Validation.LinkType.Context['joinDatasetSchema'] = null;
 
         if (definition.backing.kind === 'dataset') {
-            const schemas = await this.catalog.datasets.getSchemas(principal, [definition.backing.datasetRid]);
+            const schemas = await this.datasets.getSchemas(principal, [definition.backing.datasetRid]);
 
             joinDatasetSchema = schemas[definition.backing.datasetRid];
         }

@@ -7,7 +7,8 @@ const ROOT = path.resolve(__dirname, '../../../..');
 const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
 
 const APPLICATIONS = [
-    'catalog',
+    'datasets',
+    'mediasets',
     'data-connection',
     'forge',
     'code-workspace',
@@ -54,9 +55,9 @@ describe('package boundaries', () => {
         }
     });
 
-    it("an application's tests reach another application only through its entry — but Forge's, which write real Parquet with Catalog's DuckDB", () => {
+    it("an application's tests reach another application only through its entry — but Forge's, which write real Parquet with the Datasets DuckDB client", () => {
         for (const application of APPLICATIONS) {
-            const others = APPLICATIONS.filter((other) => other !== application && !(application === 'forge' && other === 'catalog')).map(insidesOf).join('|');
+            const others = APPLICATIONS.filter((other) => other !== application && !(application === 'forge' && other === 'datasets')).map(insidesOf).join('|');
 
             expect(getImports(`applications/${application}/microservice/test`, new RegExp(`^@\\/|^@quarry\\/platform-server\\b|platform\\/server\\/src\\/|${others}`))).toEqual([]);
         }

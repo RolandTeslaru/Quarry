@@ -7,7 +7,7 @@ import { SignJWT } from 'jose';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CodeWorkspace, type Dataset, Forge, Foundations, Identity, Library } from '@quarry/shared/domain';
-import { CatalogService } from '@quarry/catalog-microservice';
+import { DatasetService } from '@quarry/datasets-microservice';
 import { ForgeService } from '@quarry/forge-microservice';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { db, destroyPool } from '@quarry/platform-kernel/db/pool';
@@ -71,7 +71,7 @@ describe('lineage over HTTP, from publishing recipes', () => {
         const datasets: Record<string, Dataset.Rid> = {};
 
         for (const name of ['raw', 'a', 'b'])
-            datasets[name] = (await server.get(CatalogService).datasets.create(user, { parentRid: projectRid, name, description: null })).rid;
+            datasets[name] = (await server.get(DatasetService).create(user, { parentRid: projectRid, name, description: null })).rid;
 
         const recipe = (name: string, input: string, output: string) => ({
             runtimeConfig:    Forge.Runtime.Config.Schema.parse({

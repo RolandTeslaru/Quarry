@@ -2,7 +2,6 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
-import { DataConnectionIllustration } from '@quarry/standard-ui/icons'
 import type { DataConnection } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
@@ -12,6 +11,7 @@ import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
+import { SourceArray } from '../components/SourceArray'
 
 /** The home's tabs: Recent is the default; All sources lives in `?view=all`. */
 type HomeView = 'recent' | 'all'
@@ -71,11 +71,8 @@ function DataConnectionHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
-                <Home.Logo>
-                    {/* The shaded stack — the app icon is the flat one. */}
-                    <DataConnectionIllustration style={{ width: 72, height: 72 }} />
-                </Home.Logo>
+            <Home.Header artwork={<SourceArray />}>
+                <Home.Logo />
                 <Home.PreTitle />
                 <Home.Title />
                 <Home.TitleDescription />

@@ -1,4 +1,3 @@
-import * as os from 'node:os';
 import * as path from 'node:path';
 import dotenv from 'dotenv';
 
@@ -15,7 +14,7 @@ if (!/^quarry_test\w*$/.test(TEST_DATABASE))
 export const TEST_REDIS_DATABASE = Number(process.env.QUARRY_TEST_REDIS_DATABASE ?? 15);
 
 /** Code Workspaces' bare repositories for tests: never the dev ones (QUARRY_GIT_ROOT). Emptied at the start of each run. */
-export const TEST_GIT_ROOT = process.env.QUARRY_TEST_GIT_ROOT ?? path.join(os.tmpdir(), 'quarry-test-git');
+export const TEST_GIT_ROOT = process.env.QUARRY_TEST_GIT_ROOT ?? path.resolve(__dirname, '../../../.data/test-git');
 
 /** Loads the repo's .env, then points the database, Redis and Git root at the test ones. Returns the test database's URL. */
 export function useTestEnv(): string {

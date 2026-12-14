@@ -1,18 +1,10 @@
 <!doctype html>
-<!--
-    Quarry Holocron Map — how Holocron, the ontology's object storage, lays out its tabular index on its own Postgres server
-    (postgres-ontology-index), beside the type definitions in the main database. Open this file in a browser.
-
-    An illustration with example rows, not a snapshot: the definitions are ontology/001_initial.sql (main
-    database) and applications/ontology/microservice/migrations/bookkeeping/001_initial.sql (index server).
-    The version tables are created at runtime, one per indexed type and version. Design: ontology-indexer.md;
-    branches and other ontologies are later (global-branching.md), drawn here to show where they'd go.
--->
+<!-- Historical proposal. The implemented generation model is described in holocron.md. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Holocron Map</title>
+<title>Historical Holocron design</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -123,12 +115,11 @@ table.rows tr.later td { color: var(--later-ink); background: var(--later-tint);
 </head>
 <body>
 <header>
-    <h1>Holocron Map</h1>
+    <h1>Historical Holocron design</h1>
     <p>
-        Holocron, the ontology's object storage, keeps its tabular index on its own Postgres server. Types are defined in the main database; on the index
-        server, <code>bookkeeping.ontology_branch</code> gives each (ontology, branch) a Postgres schema named after its id, and
-        <code>bookkeeping.index</code> points each indexed type at its live version table inside it: its <code>ontology_branch_id</code> is an ontology branch row's <code>id</code>, which names the Postgres schema <code>s_&lt;id without dashes&gt;</code>. Every id is shown by its ends (<code>01a1…d1a01</code>) — hover one for it in full. A rebuild writes the next
-        version beside the live one; committing moves the pointer and drops the old table. Example rows; amber is later.
+        This diagram illustrates the earlier bookkeeping and branch proposal with example rows.
+        The current implementation stores generation records in the workspace database and loads
+        index tables on a separate server. See <a href="holocron.md">Holocron</a> for the current model.
     </p>
     <div class="legend">
         <span><svg width="34" height="8"><path class="wire fk" d="M0 4 H34"/></svg>foreign key (same server)</span>

@@ -4,12 +4,12 @@ import { Menubar } from '@quarry/standard-ui/foundations/menubar'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Icon } from '@quarry/standard-ui/icons'
-import { type Catalog, Foundations, type Dataset } from '@quarry/shared/domain'
+import { Foundations, type Dataset } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { errorMessage } from '@/SDKs/api'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { DatasetPreviewSDK } from '@/SDKs/DatasetPreviewSDK/sdk'
-import { DatasetPreview } from '@/SDKs/CatalogSDK/ui/DatasetPreview'
+import { DatasetPreview } from '@/SDKs/DatasetsSDK/ui/DatasetPreview'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
@@ -28,7 +28,7 @@ export function DatasetApp({ rid }: Props) {
     const [sequence, setSequence] = useState<Dataset.Sequence | undefined>()
     const historyOpen = DatasetPreviewSDK.useStore(state => state.historyOpen)
 
-    const [dataset, [datasetRequest, versionRequest, previewRequest]] = CatalogSDK.useWith(
+    const [dataset, [datasetRequest, versionRequest, previewRequest]] = DatasetsSDK.useWith(
         state => state.datasets[rid],
         query => [query.dataset(rid), query.version(rid), query.preview(rid, sequence)],
     )
@@ -40,8 +40,8 @@ export function DatasetApp({ rid }: Props) {
         void datasetRequest.refetch()
         void versionRequest.refetch()
         void previewRequest.refetch()
-        void CatalogSDK.invalidate(CatalogSDK.query.history(rid))
-        void CatalogSDK.invalidate(CatalogSDK.query.latestTransaction(rid))
+        void DatasetsSDK.invalidate(DatasetsSDK.query.history(rid))
+        void DatasetsSDK.invalidate(DatasetsSDK.query.latestTransaction(rid))
         void ForgeSDK.invalidate(ForgeSDK.query.currentRecipe(rid))
         void ForgeSDK.invalidate(ForgeSDK.query.staleness([rid], Foundations.MAIN_BRANCH))
     }
@@ -57,7 +57,7 @@ export function DatasetApp({ rid }: Props) {
                             <Menubar.Menu>
                                 <Menubar.Trigger>File</Menubar.Trigger>
                                 <Menubar.Content>
-                                    <Menubar.Item onSelect={() => CatalogSDK.dialogs.dataset.openUpload({ datasetRid: rid })}>
+                                    <Menubar.Item onSelect={() => DatasetsSDK.dialogs.dataset.openUpload({ datasetRid: rid })}>
                                         <Icon name='upload' />
                                         Upload file…
                                     </Menubar.Item>
@@ -159,7 +159,7 @@ export function DatasetApp({ rid }: Props) {
 
 interface SchemaItemsProps {
     rid:  Dataset.Rid
-    version: Catalog.Version | undefined
+    version: Dataset.Version | undefined
 }
 
 // Raw files: apply a schema, starting from the one detected from them. One already applied: edit it, or remove it so
@@ -167,7 +167,7 @@ interface SchemaItemsProps {
 function SchemaItems({ rid, version }: SchemaItemsProps) {
     async function remove() {
         try {
-            const { sequence } = await CatalogSDK.actions.dataset.removeSchema(rid)
+            const { sequence } = await DatasetsSDK.actions.dataset.removeSchema(rid)
 
             NotificationSDK.toast.success('Schema removed', { description: `Version ${sequence} reads the files as raw files.` })
         }
@@ -178,7 +178,7 @@ function SchemaItems({ rid, version }: SchemaItemsProps) {
 
     if (!version?.schema) {
         return (
-            <Menubar.Item disabled={!version?.files.length} onSelect={() => CatalogSDK.dialogs.dataset.openApplySchema({ datasetRid: rid })}>
+            <Menubar.Item disabled={!version?.files.length} onSelect={() => DatasetsSDK.dialogs.dataset.openApplySchema({ datasetRid: rid })}>
                 <Icon name='th-derived' />
                 Apply schema…
             </Menubar.Item>
@@ -192,7 +192,7 @@ function SchemaItems({ rid, version }: SchemaItemsProps) {
             <Menubar.Item
                 disabled={parquet}
                 title={parquet ? 'Parquet files carry their own schema' : undefined}
-                onSelect={() => CatalogSDK.dialogs.dataset.openEditSchema({ datasetRid: rid })}
+                onSelect={() => DatasetsSDK.dialogs.dataset.openEditSchema({ datasetRid: rid })}
             >
                 <Icon name='th-derived' />
                 Edit schema…

@@ -12,8 +12,8 @@ import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { destroyPool } from '@quarry/platform-kernel/db/pool';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { startTestServer } from '@quarry/platform-kernel/testing/test-server';
-import { CatalogService } from '@quarry/catalog-microservice';
-import { TransactionService } from '@quarry/catalog-microservice/services/transaction/transaction.service';
+import { DatasetService } from '@quarry/datasets-microservice';
+import { CatalogService } from '@quarry/platform-kernel/services/Catalog/catalog.service';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
 import { DurableQueues } from '@quarry/platform-kernel/infra/durable';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
@@ -64,10 +64,10 @@ export class ForgeHarness {
     public readonly staleness: StalenessService;
     public readonly durableQueues: DurableQueues;
     /** Catalog, as Forge calls it. */
-    public readonly catalog: CatalogService;
+    public readonly datasets: DatasetService;
 
     /** Catalog's transactions, as a job's runner writes its outputs: in-process, as the job's principal. */
-    public readonly transactions: TransactionService;
+    public readonly transactions: CatalogService['transactions'];
     public readonly library: LibraryService;
 
     /** The ForgeAgents' queue, to see what was pushed. */
@@ -82,8 +82,8 @@ export class ForgeHarness {
         this.recipes = app.get(RecipeService);
         this.staleness = app.get(StalenessService);
         this.durableQueues = app.get(DurableQueues);
-        this.catalog = app.get(CatalogService);
-        this.transactions = app.get(TransactionService);
+        this.datasets = app.get(DatasetService);
+        this.transactions = app.get(CatalogService).transactions;
         this.library = app.get(LibraryService);
     }
 
@@ -146,7 +146,7 @@ export class ForgeHarness {
             values (${projectRid}, 'project', ${`Test ${randomUUID()}`}, ${principal.userRid})`.execute(this.owner);
 
         for (const name of names) {
-            const dataset = await this.catalog.datasets.create(principal, { parentRid: projectRid, name, description: null });
+            const dataset = await this.datasets.create(principal, { parentRid: projectRid, name, description: null });
 
             datasets[name] = dataset.rid;
 
@@ -220,10 +220,10 @@ export class ForgeHarness {
         const { job: claimed, recipe, token } = (await this.forge.claimJob(job.rid, job.attempt))!;
         const principal = await this.getRuntimePrincipal(token);
         const opened    = await this.transactions.openMany(principal, Forge.Recipe.getDatasetOutputs(recipe));
-        const byDataset = Object.fromEntries(opened.map((transaction) => [transaction.datasetRid, transaction.rid]));
+        const byDataset = Object.fromEntries(opened.map((transaction) => [transaction.targetRid, transaction.rid]));
 
         if (status === 'succeeded')
-            await this.catalog.commitMany(principal, byDataset);
+            await this.datasets.commitMany(principal, byDataset);
         else
             await this.transactions.abortMany(principal, byDataset);
 
@@ -307,8 +307,8 @@ export class ForgeHarness {
     }
 
         /** A dataset's current version on main — Catalog's HTTP API, as the user. */
-    public async version(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Catalog.Version> {
-        const { version } = await Catalog.API.Dataset.getVersion(await this.getApi(principal), datasetRid);
+    public async version(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Dataset.Version> {
+        const { version } = await Dataset.API.getVersion(await this.getApi(principal), datasetRid);
 
         return version;
     }
@@ -364,7 +364,7 @@ export class ForgeHarness {
     /** How many transactions are open on a dataset: a claimed job's, or an upload's. */
     public async openTransactions(datasetRid: Dataset.Rid): Promise<number> {
         const { rows } = await sql<{ n: number }>`
-            select count(*)::int as n from catalog.transaction where dataset_rid = ${datasetRid} and status = 'open'`.execute(this.owner);
+            select count(*)::int as n from catalog.transaction where target_rid = ${datasetRid} and status = 'open'`.execute(this.owner);
 
         return rows[0].n;
     }
@@ -372,7 +372,7 @@ export class ForgeHarness {
     /** The transaction a job's runtime opened on a dataset: Catalog records the job, from its token's provenance. */
     public async getJobTransaction(job: Pick<Forge.Job, 'rid'>, datasetRid: Dataset.Rid): Promise<{ rid: Catalog.Transaction.Rid; status: string } | undefined> {
         const { rows } = await sql<{ rid: Catalog.Transaction.Rid; status: string }>`
-            select rid, status from catalog.transaction where dataset_rid = ${datasetRid} and provenance ->> 'jobRid' = ${job.rid}`.execute(this.owner);
+            select rid, status from catalog.transaction where target_rid = ${datasetRid} and provenance ->> 'jobRid' = ${job.rid}`.execute(this.owner);
 
         return rows[0];
     }
@@ -392,7 +392,7 @@ export class ForgeHarness {
     }
 
     public async commitVersion(principal: Principal.User, datasetRid: Dataset.Rid): Promise<void> {
-        await Catalog.API.Dataset.upload(await this.getApi(principal), datasetRid, { mode: 'snapshot' }, new Blob(['n\n1\n']), 'part-0.csv');
+        await Dataset.API.upload(await this.getApi(principal), datasetRid, { mode: 'snapshot' }, new Blob(['n\n1\n']), 'part-0.csv');
     }
 }
 

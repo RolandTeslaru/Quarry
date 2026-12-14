@@ -6,12 +6,12 @@ import { ObjectTypeModule } from '../object-type/object-type.module';
 import { LinkTypeRepository } from './link-type.repository';
 import { LinkTypeService } from './link-type.service';
 import { LinkTypeController } from './controllers/http.controller';
-import { CatalogModule } from '@quarry/catalog-microservice';
+import { DatasetModule } from '@quarry/datasets-microservice';
 
 /** Link types, checked against the object types they name and their join datasets' schemas (Catalog's). */
 @Module({
     // Object types and Holocron inject link types back (Holocron: their keys, for its lookup indexes, which a save syncs).
-    imports:     [LibraryModule, GatekeeperModule, forwardRef(() => ObjectTypeModule), forwardRef(() => HolocronModule), CatalogModule],
+    imports:     [LibraryModule, GatekeeperModule, forwardRef(() => ObjectTypeModule), forwardRef(() => HolocronModule), DatasetModule],
     controllers: [LinkTypeController],
     providers:   [LinkTypeService, LinkTypeRepository],
     exports:     [LinkTypeService],

@@ -1,4 +1,4 @@
-import { DurableEvent as CatalogDurableEvent } from "../Catalog/durable-event"
+import { DurableEvent as DatasetDurableEvent } from "../Dataset/durable-event"
 import { DurableEventListener } from "../Durable/EventListener"
 import { DurableEvent as ForgeDurableEvent } from "./durable-event"
 
@@ -8,7 +8,7 @@ export namespace EventListener {
 
     // A dataset has a new version: schedules triggered by its update fire.
     export const ScheduleDatasetUpdated = DurableEventListener.define({
-        event: CatalogDurableEvent.DatasetUpdated,
+        event: DatasetDurableEvent.DatasetUpdated,
         queue: "forge.schedule-dataset-updated",
     })
 

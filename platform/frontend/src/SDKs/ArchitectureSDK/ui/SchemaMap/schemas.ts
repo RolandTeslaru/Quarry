@@ -15,7 +15,14 @@ export const SCHEMAS: Record<string, SchemaLook> = {
     library:          { tint: '--color-emerald-500', domain: 'library' },
     gatekeeper:       { tint: '--color-orange-500', domain: 'platform' },
     keychain:         { tint: '--color-amber-500', domain: 'data' },
-    catalog:          { tint: '--color-rose-500', domain: 'data' },
+    catalog:          {
+        tint:   '--color-rose-500',
+        domain: 'platform',
+    },
+    datasets:         {
+        tint:   '--color-emerald-500',
+        domain: 'data',
+    },
     data_connection:  { tint: '--color-blue-500', domain: 'data' },
     code_workspace:   { tint: '--color-lime-600', domain: 'compute' },
     forge:            { tint: '--color-yellow-600', domain: 'compute' },

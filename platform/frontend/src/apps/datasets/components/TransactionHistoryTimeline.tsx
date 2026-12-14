@@ -5,12 +5,12 @@ import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Catalog, Dataset } from '@quarry/shared/domain'
-import { CatalogSDK } from '@/SDKs/CatalogSDK/sdk'
+import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { NextPage } from '@/components/NextPage'
 import { ago, dateTime, fileSize, number } from '@/utils/format'
 
-type Entry = Catalog.API.Dataset.GetHistory.Entry
+type Entry = Dataset.API.GetHistory.Entry
 
 interface Props {
     rid:      Dataset.Rid
@@ -35,7 +35,7 @@ const SKELETON_ROWS = [0, 1, 2, 3, 4, 5]
  * in the preview; the newest one is "latest", which follows new commits.
  */
 export function TransactionHistoryTimeline({ rid, selected, onSelect }: Props) {
-    const historyRequest = useInfiniteQuery(CatalogSDK.query.history(rid))
+    const historyRequest = useInfiniteQuery(DatasetsSDK.query.history(rid))
 
     if (historyRequest.isPending)
         return <HistorySkeleton />
@@ -87,7 +87,7 @@ export function TransactionHistoryTimeline({ rid, selected, onSelect }: Props) {
 
 interface HistoryRowProps {
     entry:     Entry
-    view:      Catalog.View | undefined
+    view:      Dataset.View | undefined
     lineAbove: boolean
     lineBelow: boolean
     selected:  boolean
@@ -192,8 +192,8 @@ function HistorySkeleton() {
 
 
 // The view acting at each version: the newest of those holding from it (views come newest first).
-function getActingViews(views: Catalog.View[]): Record<number, Catalog.View> {
-    const acting: Record<number, Catalog.View> = {}
+function getActingViews(views: Dataset.View[]): Record<number, Dataset.View> {
+    const acting: Record<number, Dataset.View> = {}
 
     for (const view of views)
         acting[view.sequence] ??= view
@@ -211,7 +211,10 @@ function getOrigin(transaction: Catalog.Transaction): string {
             return 'Built'
 
         case 'user-upload':
-            return `Uploaded ${provenance.filename}`
+            if (provenance.filename)
+                return `Uploaded ${provenance.filename}`
+
+            return 'Uploaded files'
 
         case 'user-schema-edit':
             return 'Schema edit'
@@ -234,7 +237,7 @@ function getAdded({ transaction, addedFiles, addedBytes }: Entry): string {
 
 
 
-function getViewLabel(view: Catalog.View): string {
+function getViewLabel(view: Dataset.View): string {
     if (!view.schema)
         return 'Schema removed: raw files'
 

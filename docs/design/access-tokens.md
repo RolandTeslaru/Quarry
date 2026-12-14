@@ -1,9 +1,12 @@
-# Access tokens
+# Proposal · Access tokens
+
+> For authentication in this checkout see [Gatekeeper](gatekeeper.md#2-authentication-and-membership).
+> The token management flows below are design proposals.
 
 ## Current MCP access
 
 MCP clients send the signed-in member’s session access token on every request to
-[`/api/mcp`](../../README.md#quarry-over-mcp). Identity verifies the JWT and resolves the active member.
+[`/api/mcp`](../../ARCHITECTURE.md#library-and-datasets-over-mcp). Identity verifies the JWT and resolves the active member.
 Each tool passes that principal to the same services as the web app. Gatekeeper and PostgreSQL row-level
 security apply the member’s existing permissions. Opening a resource gives the client a handle for later
 calls. It grants no additional access.

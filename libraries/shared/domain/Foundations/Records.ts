@@ -1,10 +1,18 @@
-// Object.keys and Object.entries with the record's own key type: a branded key, `Property.ApiName`, stays branded.
-// Records built from a schema only hold keys of that type, so nothing is checked.
+// Distribute over each record so a union keeps its distinct key and value pairs.
+type RecordEntry<R> = R extends object ? {
+    [K in keyof R]-?: [K extends number ? `${K}` : K, Required<R>[K]]
+}[keyof R & (string | number)] : never
+
+declare global {
+
+    interface ObjectConstructor {
+
+        entries<R extends Record<string, unknown>>(record: R): RecordEntry<R>[]
+    }
+}
+
+
 
 export function getKeys<R extends object>(record: R): (keyof R & string)[] {
     return Object.keys(record) as (keyof R & string)[]
-}
-
-export function getEntries<R extends object>(record: R): [keyof R & string, Exclude<R[keyof R], undefined>][] {
-    return Object.entries(record) as [keyof R & string, Exclude<R[keyof R], undefined>][]
 }

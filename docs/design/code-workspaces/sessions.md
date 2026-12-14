@@ -21,11 +21,14 @@ keeps the environ, and the browser's path names the session.
 | — | first open: the environ created, its pod ready once VS Code listens on 3000; setup | awake |
 | awake | open again: setup re-runs with a fresh token; IDE proxy traffic keeps it awake | awake |
 | awake | no activity for `CODE_WORKSPACE_SESSION_IDLE_MINUTES` (30): scaled to zero | asleep |
-| asleep | next open: scaled to one (about 2 s), setup | awake |
-| either | Restart (IDE menu): the pod replaced from the current image, the volume kept | awake |
+| asleep | next open: scaled to one, setup | awake |
+| either | Restart (IDE menu): the pod replaced, volume retained for an unchanged specification | awake |
 
-An asleep session keeps its volume, so uncommitted files are there on the next open. Nothing removes a session's
-environ or volume yet (trashing a workspace doesn't either).
+**Push local work before changing the IDE image tag or environment specification.** Ordinary idle
+sleep preserves the working volume. On open and restart, [Kubes](../../../applications/kubes/microservice/src/services/environ/environ.service.ts)
+compares the specification hash. A mismatch recreates the environment from an empty volume, which
+discards unpushed work. Changing just the idle timeout does not recreate the volume. Permanently
+purging a workspace removes its sessions and their volumes.
 
 ## Opening one
 
@@ -33,7 +36,7 @@ environ or volume yet (trashing a workspace doesn't either).
 once it has rendered; the iframe loads the URL.
 
 1. `IDESessionService.open`: `@RequireUserPrincipal`, then `@SecurityGate('read')` on the workspace.
-2. `kubes.environ.ensure(CODE_WORKSPACE, key, IDESession.getSpec(secret))`: created the first time, woken if asleep,
+2. `kubes.environs.ensure(CODE_WORKSPACE, key, IDESession.getSpec(secret))`: created the first time, woken if asleep,
    made again if its spec changed (a new image).
 3. The server waits until VS Code answers through the session's address (`http.get`, `agent: false`: a fresh
    connection each time, so a restarted pod isn't missed).
@@ -43,15 +46,15 @@ once it has rendered; the iframe loads the URL.
    makes the venv (`uv venv --system-site-packages`); every time, `uv sync`.
 5. The answer: `{ url: <CODE_WORKSPACE_IDE_PROXY_URL>/s/<secret>/?tkn=<secret> }`.
 
-The first open of a session takes about 30 s (the image pulled, the clone, `uv sync`); a later one about 2 s while
-asleep, and only the setup while awake.
+A cold start includes pod scheduling, image availability, cloning and dependency setup.
+A sleeping session reuses the working copy on its volume.
 
 ## Restarting one
 
-`POST /api/code-workspaces/:rid/session/restart` → the IDE's URL. It replaces the session's pod with a fresh one from
-the current IDE image (`Env.IDE_IMAGE`), the way to pick up a rebuilt IDE image (the Quarry extension and its themes
-included) or to recover a wedged one: `kubes.environ.restart`, then setup as on an open. The volume stays — the working
-copy, uncommitted files and uv's cache. The secret, so the URL, doesn't change.
+`POST /api/code-workspaces/:rid/session/restart` returns the IDE URL.
+[IDESessionService](../../../applications/code-workspace/microservice/src/services/ide-session/ide-session.service.ts)
+ensures the environment matches the current specification, replaces the pod and runs setup again.
+With the same specification, uncommitted changes remain on the working volume.
 
 The page shows "Restarting your session" in place of the editor meanwhile, then loads the URL again.
 
@@ -60,7 +63,7 @@ The page shows "Restarting your session" in place of the editor meanwhile, then 
 Everything in the session that calls Quarry acts **as the user**, with a token the server mints for it
 (`IDESessionService.getSessionCredentials`: as a delegate of the user, the workspace must be live and readable; the
 token is HS256 with `GOTRUE_JWT_SECRET`, `sub` the user, `quarry_via` the session, 12 hours). Git's and the
-extension's copy is refreshed on every open; a preview's copy is minted for that one run. See
+extension's copy is refreshed on every open; the [preview process](../../../applications/code-workspace/vscode-extension/src/features/DatasetTransformPreview/pipeline.ts) receives the session token. See
 [authorization.md](authorization.md) for what the token can reach.
 
 ## Idle sleep

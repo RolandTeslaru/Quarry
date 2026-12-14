@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { Catalog, type Dataset, Forge, Foundations, Library } from '@quarry/shared/domain';
+import { Catalog, Dataset, Forge, Foundations, Library } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { afterCommit } from '@quarry/platform-kernel/db/transactional';
@@ -162,7 +162,7 @@ export class ScheduleService implements OnApplicationBootstrap {
         if (transaction.provenance.type === 'forge-job')
             buildRid = transaction.provenance.buildRid;
 
-        await this.fireTriggered('dataset-updated', [transaction.datasetRid], buildRid);
+        await this.fireTriggered('dataset-updated', [Dataset.Rid.parse(transaction.targetRid)], buildRid);
     }
 
 
@@ -175,7 +175,7 @@ export class ScheduleService implements OnApplicationBootstrap {
         if (recipe.branch !== Foundations.MAIN_BRANCH)
             return;
 
-        const datasetRids = Object.keys(Recipe.getDatasetOutputs(recipe)) as Dataset.Rid[];
+        const datasetRids = Recipe.getDatasetOutputs(recipe).map(output => output.targetRid);
 
         await this.fireTriggered('dataset-built', datasetRids, job.buildRid);
     }

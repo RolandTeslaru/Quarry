@@ -35,7 +35,7 @@ describe('schema map', () => {
             hasRowLevelSecurity: true,
             isAudited:           true,
         });
-        expect(schemaMap.tables['catalog.dataset'].columns).toContainEqual({
+        expect(schemaMap.tables['datasets.dataset'].columns).toContainEqual({
             name:         'rid',
             type:         'dataset_rid',
             isPrimaryKey: true,
@@ -45,7 +45,7 @@ describe('schema map', () => {
     });
 
     it('tells subtypes of library resources from other foreign keys', () => {
-        expect(findReference('subtype', 'catalog.dataset.rid', 'library.resource.rid')).toBeDefined();
+        expect(findReference('subtype', 'datasets.dataset.rid', 'library.resource.rid')).toBeDefined();
         expect(findReference('foreign-key', 'data_connection.source.credential_rid', 'library.resource.rid')).toBeDefined();
     });
 
@@ -55,7 +55,8 @@ describe('schema map', () => {
     });
 
     it('draws no RID reference where a foreign key already points', () => {
-        expect(findReference('rid', 'catalog.branch.dataset_rid', 'catalog.dataset.rid')).toBeUndefined();
+        expect(findReference('foreign-key', 'catalog.head.target_rid', 'library.resource.rid')).toBeDefined();
+        expect(findReference('rid', 'catalog.head.target_rid', 'library.resource.rid')).toBeUndefined();
     });
 
     it('is for workspace admins only', async () => {

@@ -3,7 +3,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { ClsModule } from 'nestjs-cls';
 import { Holocron } from '@quarry/shared/domain';
 import { DurableModule } from '@quarry/platform-kernel/infra/durable';
-import { CatalogModule } from '@quarry/catalog-microservice';
+import { DatasetModule } from '@quarry/datasets-microservice';
 import { CodeWorkspaceModule } from '@quarry/code-workspace-microservice';
 import { ForgeModule } from '@quarry/forge-microservice';
 import { KubesModule } from '@quarry/kubes-microservice';
@@ -32,7 +32,7 @@ import { TabularIndexRepository } from './object-database/tabular/tabular-index.
 @Module({
     imports:     [
         ClsModule.registerPlugins([TabularIndexDatabase.transactions]),
-        forwardRef(() => ObjectTypeModule), forwardRef(() => LinkTypeModule), CatalogModule, CodeWorkspaceModule, ForgeModule, IdentityModule, KubesModule, LibraryModule,
+        forwardRef(() => ObjectTypeModule), forwardRef(() => LinkTypeModule), DatasetModule, CodeWorkspaceModule, ForgeModule, IdentityModule, KubesModule, LibraryModule,
         // the durable events it listens to: their queues, relayed and swept, and consumed here (listeners/)
         DurableModule.registerQueue(
             Holocron.EventListener.RecipeChanged,

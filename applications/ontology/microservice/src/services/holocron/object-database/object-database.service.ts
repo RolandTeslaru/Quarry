@@ -245,7 +245,7 @@ export class ObjectDatabaseService {
 
     private getColumns(objectType: ObjectType): Record<Property.ApiName, Property.Type> {
         return Object.fromEntries(
-            Foundations.getEntries(objectType.properties).map(([apiName, property]) => [apiName, property.type]),
+            Object.entries(objectType.properties).map(([apiName, property]) => [apiName, property.type]),
         );
     }
 }

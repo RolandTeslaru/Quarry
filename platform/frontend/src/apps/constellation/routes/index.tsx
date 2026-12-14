@@ -5,6 +5,7 @@ import { Home } from '@/AppKit'
 import { ConstellationSDK } from '@/SDKs/ConstellationSDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceTable } from '@/components/ResourceTable'
+import { SearchAround } from '../components/SearchAround'
 
 export const Route = createFileRoute('/_shell/constellation/')({
     component: ConstellationHome,
@@ -23,7 +24,7 @@ function ConstellationHome() {
 
     return (
         <Home.Root>
-            <Home.Header>
+            <Home.Header artwork={<SearchAround />}>
                 <Home.Logo />
                 <Home.PreTitle />
                 <Home.Title />

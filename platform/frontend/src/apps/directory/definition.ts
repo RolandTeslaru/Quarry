@@ -4,7 +4,7 @@ import type { App } from '@/AppKit'
 export const directoryApp: App.Definition = {
     id:           'directory',
     label:        'Directory',
-    description:  'Everyone in this workspace, and the accounts Quarry works as: who they are and how to reach them.',
+    description:  'A registry of workspace members and service accounts, their roles and contact details.',
     glyph: {
         icon:  'people',
         tile:  'bg-teal-500/15',
@@ -15,7 +15,6 @@ export const directoryApp: App.Definition = {
     inNavigation: true,
     home: {
         tint: '--color-teal-600',
-        wave: { speed: 0.04, frequency: 1.3, amplitude: 0.2 },
     },
     opens: {},
 }
