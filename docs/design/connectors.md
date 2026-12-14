@@ -1,9 +1,8 @@
 # Adding a connector
 
-_Written 2026-11-30, for whoever adds the next source type (person or agent). The design behind it:
-[data-connection.md](data-connection.md); where probes run: [kubes.md](kubes.md). The reference connector
-is PostgreSQL, and the only relational one: copy it. There's no shared kit to build on: each connector is its own
-template._
+Use the [definition registry](../../libraries/integrations/definitions.ts) and
+[connector templates](../../repository-templates/data-connectors) together. See
+[Data Connection](data-connection.md) for the execution path.
 
 A **connector** is one source type (PostgreSQL, MySQL, S3, …). It's made of two things:
 
@@ -21,7 +20,7 @@ per source but its settings and its credential.
 
 ## 1. Worked example: MySQL
 
-Adding MySQL touches these files and nothing else:
+The MySQL connector illustrates the split between the definition and the template.
 
 ```
 libraries/integrations/MySQL/credential.ts           the login: host, port, database, user, password, ssl
@@ -65,8 +64,8 @@ Its `Fields` keys are exactly the keys the Python code reads (`source.credential
 | Field | What it is |
 | --- | --- |
 | `id` | kebab-case, also the template folder's name and the credential's `id` by convention |
-| `displayName`, `description`, `icon` | what the type picker shows (`icon` isn't rendered yet) |
-| `capabilities` | `{ explore: true }` if it has tables to list (a database; not a single API endpoint) |
+| `displayName`, `description`, `icon` | source metadata exposed to the picker |
+| `capabilities` | `explore` is `'tables'`, `'files'` or `null` in the [source contract](../../libraries/shared/domain/DataConnection/Source.ts) |
 | `credential` | its credential template, or `null` if it logs in with nothing |
 | `Config` | the source's own settings, beyond the login (Postgres has none: `z.object({})`). Python reads them as `source.config` |
 | `sync.Config` | what one sync copies. A database: `z.discriminatedUnion('kind', [table, query])`. Python gets it parsed, defaults applied, as `CONFIG` |
@@ -118,7 +117,7 @@ Bump `version` whenever a template file changes. What picks a change up:
 - **Probes, at once:** the probe environ is rebuilt on the next probe whenever the template's files change (its spec's
   hash), version bump or not; a bump also gives it a new environ (`mysql:2`).
 - **Syncs, at their next run:** every job renders the template as it is in Quarry's repository. A recipe records the
-  version it was published with, unchecked for now ([data-connection.md](data-connection.md) §11).
+  version it was published with, unchecked for now ([template selection](data-connection.md#3-connector-templates)).
 
 ### The files
 
@@ -133,22 +132,19 @@ Bump `version` whenever a template file changes. What picks a change up:
       out.write_table(read(source, CONFIG))
   ```
 
-  Keep it this thin: it's rendered once per sync and never re-rendered, so logic here can't be fixed later. Logic
-  goes in the connector's module.
+  The [job runner](../../applications/data-connection/microservice/src/services/forge-job-runner/forge-job-runner.service.ts)
+  renders this file for each job. Keep connector-specific reads in the module so probes and syncs can reuse them.
 - **`src/connector/<system>.py`**: all of the connector's logic. See §4.
-- **`src/connector/probe.py`**: the three probes. See §5.
+- **`src/connector/probe.py`**: the probes for the connector’s capabilities. See §5.
 
 ### Dependencies
 
-Add the driver to `pyproject.toml` and run `uv lock` in the template folder. Checks and builds install from the lock
-(`uv sync --frozen --no-dev`), each connector with its own packages. `quarry.transforms`, `quarry.data_connection`
-and `quarry.foundations` come with the Python transforms image: don't list them. Prefer a driver that returns Arrow:
+Add the driver to `pyproject.toml` and run `uv lock` in the template folder. Probe environments
+and sync jobs install from the lock. The Python transforms image supplies the Quarry package.
 
-| Kind | Driver |
-| --- | --- |
-| PostgreSQL, Snowflake, BigQuery, SQLite | ADBC (`adbc-driver-*`), as `postgres.py` |
-| MySQL, SQL Server, Oracle | check ADBC's driver first; ConnectorX also returns Arrow |
-| Files in S3, GCS, Azure | PyArrow's or Polars's readers (`pyarrow.fs`, `pl.scan_*`) |
+Use the closest running connector as a reference. [PostgreSQL](../../repository-templates/data-connectors/postgres/pyproject.toml)
+uses ADBC. [MySQL](../../repository-templates/data-connectors/mysql/pyproject.toml) uses PyMySQL and Arrow.
+[S3](../../repository-templates/data-connectors/s3/src/connector/s3.py) streams objects into file outputs.
 
 ---
 
@@ -168,9 +164,9 @@ Rules every connector keeps:
 - **Read-only.** Open the connection read-only if the system can (`default_transaction_read_only=on` for Postgres),
   whatever role the credential has.
 - **Stream.** `read` returns a `pa.RecordBatchReader`: one batch in memory at a time. Sources can be far bigger than
-  the job's memory (1 CPU and 4 GB by default). Hold the cursor and connection open in the generator and close them in
+  the job's memory (1 CPU and 2 GB for the current sync recipe). Hold the cursor and connection open in the generator and close them in
   `finally` (`get_batches`).
-- **Plain types only.** What's written must map onto Quarry's column types (`Catalog.ColumnSchema.Type`: string,
+- **Plain types only.** What's written must map onto Quarry's column types (`Dataset.TabularSchema.Type`: string,
   integer, long, double, boolean, date, timestamp, binary, decimal(p,s)). Convert anything else in the module:
   extension types, uuids to text, json to text, decimals wider than 38 digits to text. Lists and structs have no
   Quarry type yet: convert them to JSON text.
@@ -217,7 +213,9 @@ def preview(source: RevealedSource, schema: str, table: str, limit: int) -> pa.T
 | `explore` | `[{ "schema", "name" }]` (`DataConnection.Source.Table`) | the table tree |
 | `preview` | a `pa.Table` (the runner turns it into columns with Quarry's types, and rows) | the first rows |
 
-A connector without tables (an API) has `test` only, and `capabilities: {}`.
+File stores use `test` and `browse`. The [S3 implementation](../../repository-templates/data-connectors/s3/src/connector/probe.py)
+returns the listing at the requested prefix. Use `capabilities: { explore: 'files' }` for these sources
+and `capabilities: { explore: null }` when browsing is unavailable.
 
 ### How one runs
 
@@ -225,11 +223,11 @@ A click on Explore, for a MySQL source:
 
 1. **`ProbeService`** (Data Connection) checks the user's `read` on the source (gated and audited), and reveals its
    credential as Data Connection's account, as a sync job's is.
-2. **The probe environ:** `kubes.environ.ensure(DATA_CONNECTION, 'mysql:1', spec)`, a Kubes environ keyed by the
+2. **The probe environ:** `kubes.environs.ensure(DATA_CONNECTION, 'mysql:1', spec)`, a Kubes environ keyed by the
    template's id and version. The first probe of the type materializes it: the Python transforms image, the template's own
    files (all but the sync file) in `/work/connector`, `uv venv` and `uv sync --frozen` (the venv in `/work/connector/.venv`, on the environ's
    volume), as `transform`. Every later probe, for any MySQL source, reuses it; it sleeps after ten idle minutes and
-   wakes in about two seconds. Its spec is `DataConnection.Probe.getEnvironSpec` (requests 0.1 CPU and 0.25 GB, limits
+   wakes on the next request. Its spec is `DataConnection.Probe.getEnvironSpec` (requests 0.1 CPU and 0.25 GB, limits
    2 CPUs and 1 GB): change it there.
 3. **One process per probe:** `python -m quarry.data_connection.run explore` in the environ, with
    `{"source": {"rid", "config", "credential": {"rid", "values"}}, "arguments": {…}}` on stdin. The credential reaches
@@ -239,48 +237,33 @@ A click on Explore, for a MySQL source:
    A raised probe is the source's answer (424, or `ok: false` for Test), not Quarry failing. A probe's prints go to
    stderr. A returned `pa.Table` comes back as columns with Quarry's types, and rows.
 
-What it costs (Postgres, measured): materializing about 1 s (14 s if nothing is in the uv cache yet), the first probe
-after it about 4 s, then about 1.4 s a probe, almost all of it Python importing the driver.
 
 ---
 
 ## 6. Testing it
 
-**Unit tests, no system needed** (`tests/test_<system>.py`): query building, identifier quoting, the connection URI's
-escaping and options, type conversion. `tests/test_pipeline.py` and `tests/test_probe.py` are the same for every
-connector. Nothing runs them for you: run them before committing a template change, without a network.
+Keep template tests separate from live connectivity checks. For example, the
+[MySQL tests](../../repository-templates/data-connectors/mysql/tests) exercise driver helpers,
+probe registration and transform discovery in a temporary project. The discovery fixture needs the
+instance file with its placeholders intact.
 
-**Against a real system**, copy the template into a scratch folder, as the probe environ gets it (the template's
-own files, not the sync file), and run the tests and probes there:
+From the repository root, the following command supplies Quarry's Python environment and the MySQL
+driver. It runs only the template tests.
 
 ```sh
-mkdir -p /tmp/connector && rsync -a --exclude .venv --exclude __pycache__ \
-    --exclude 'syncs/$$SYNC_SAFE_RID$$.py' repository-templates/data-connectors/mysql/ /tmp/connector/
-
-cd /tmp/connector
-TP=~/Desktop/Quarry/libraries/quarry-python
-uv run --project $TP --group dev --with <the driver> python -m pytest -q tests
-echo '<request>' | uv run --project $TP --with <the driver> python -m quarry.data_connection.run explore
+uv run --project libraries/quarry-python --group dev --with 'pymysql[rsa]>=1.1' \
+    python -m pytest repository-templates/data-connectors/mysql/tests
 ```
 
-The request is `{"source": {"rid", "config", "credential": {"rid", "values"}}, "arguments": {…}}`, as §5 describes.
-Build it from an environment variable in a script, so the password is never typed or printed. Delete the scratch
-folder afterwards. Never run a template's environment inside `repository-templates/` (it would leave a `.venv`
-there; loading skips `.venv` and `__pycache__`, but it's noise).
-
-**In the app**, after restarting the server (definitions are code, loaded once):
-
-1. Keychain: create a credential of the new template.
-2. Data Connection: create a source with it.
-3. Test and Explore on its page. The first probe materializes the type's environ (Kubernetes must be on: Docker
-   Desktop → Settings → Kubernetes).
-4. Add a sync, run it, and open the dataset. Its job pod uses the `python-transforms` image: `npm run
-   build:python-transforms` if it isn't built yet.
-
----
+For a live check, build the Python image, restart the server to load the new definition and create a
+credential and source. Test the connection and the advertised browsing mode. Run a sync and check the
+output dataset's files and schema. Verify both the probe and the Forge job. They use different pods.
+Keep credentials out of terminal history and logs.
 
 ## 7. What templates can't do yet
 
-- **Append syncs.** `sync.Config` may offer an incremental column, but no template reads by it or keeps state yet
-  ([data-connection.md](data-connection.md) §7). Offer snapshots only until it's built.
+- **Incremental reads.** The SQL templates include bounded-query helpers, but the
+  [publisher](../../applications/data-connection/microservice/src/services/publisher/publisher.service.ts)
+  emits snapshot outputs and the generated sync does not supply a cursor. See
+  [the current write path](data-connection.md#7-snapshot-append-and-state).
 - **Checking a sync's template version** at run time (§3, `version`).

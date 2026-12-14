@@ -101,8 +101,8 @@ records changes to a resource's files. It can stay open while a pod uploads data
 the resource's branch head and assigns a sequence number in PostgreSQL. That number identifies the version
 within the branch. A snapshot replaces the file set for the new version. An append adds to it.
 
-**Datasets** owns the tabular interpretation of those files. Applying or changing a schema can create a
-new version over the same files. **Mediasets** uses the same Catalog transactions and associates the files
+**Datasets** owns the tabular interpretation of those files. Applying or changing a [schema](docs/design/datasets.md)
+records a view at the current sequence without advancing the head. **Mediasets** uses the same Catalog transactions and associates the files
 with [media items](applications/mediasets/microservice/src/services/item), metadata and previews.
 
 ## From dataset rows to objects

@@ -1,16 +1,9 @@
 # Kubes
 
-_Built 2026-12-01/02. It replaced OS Environs (decided 2026-11-30: our own nodes and workers driving Docker, deleted
-2026-12-02, along with the Code Workspace worker, the ForgeAgent and Data Connection's TypeScript runtime). Since
-2026-12-04 nothing runs a program of Quarry's own in a pod to talk to: the server drives every pod through execs, and
-Forge's jobs through their applications' runners ([forge-runtimes.md](forge-runtimes.md))._
-
-**Kubes** is the one way Quarry runs containers: "run this image for me", whoever asks. It runs them on Kubernetes:
-Docker Desktop's built-in cluster on the Mac; any cluster later (k3s on overlord, a cloud one), since Kubes only talks
-to the Kubernetes API. Its code is `applications/kubes/microservice` (a module of the server, `KubesModule`):
-`KubesService`, its facade, exposes `environs` (`EnvironService`, with the idle sweep) and `jobs` (`JobService`), both
-over `KubernetesService`. Its domain is shared: `Kubes` (what an owner asks for and holds) and `Kubernetes`
-(Kubernetes' own names and exec, no client library).
+The [Kubes module](../../applications/kubes/microservice/src) manages workloads in the selected
+Kubernetes namespace. The server calls `KubesService.environs` and `KubesService.jobs`. Both use
+`KubernetesService` to manage pods and execute commands. For the image builds and cluster configuration,
+see [local setup](../../README.md#enable-connectors-builds-and-code-workspaces).
 
 It has two kinds of container:
 
@@ -57,11 +50,11 @@ const { exitCode, stdout } = await kubes.environs.exec(DATA_CONNECTION, environ,
 const kubesJob = await kubes.jobs.create(FORGE, { ...Forge.Runtime.getJobSpec(recipe, Env.IMAGE_TAG), ...addition });
 
 const stream = await kubes.jobs.stream(DATA_CONNECTION, kubesJob, Images.PythonTransforms.Command.Run);
-const app    = new StdioApp(stream, [catalog.createDatasetsOutputMiddleware(principal, outputs, openings), stderr]);
+const app    = new StdioApp(stream, [datasets.createDatasetsOutputMiddleware(principal, outputs, openings), stderr]);
 
 app.write(handoff);
 
-const exitCode = await app.listen();
+const syncExitCode = await app.listen();
 
 await kubes.jobs.delete(FORGE, kubesJob);
 ```
@@ -111,7 +104,7 @@ prefix: its StatefulSet, whose retention policy takes its volume, and its Servic
 sessions this way (`ide-session:<workspace rid>:`). None left is fine.
 
 **Sleeping and waking.** Every minute the server looks for environs idle longer than their `idleMinutes` and scales
-them to zero. Their volume stays, so the next exec only scales them back to one and waits for the pod (about 2 s; the
+them to zero. Their volume stays, so the next exec only scales them back to one and waits for the pod (the
 first start pulls the image). `touch` keeps an environ awake without an exec (an IDE session in use).
 
 **Ports.** An environ's `ports` are exposed by a NodePort Service of the same name, so `getAddress` gives the same
@@ -173,18 +166,19 @@ render their template straight into their job.
 
 ---
 
-## 6. What it doesn't solve yet
+## 6. Cluster configuration
 
-- **Another cluster.** Images built on the Mac need a registry (and `linux/amd64` builds for overlord); pods need the
-  server's address on that network instead of `host.docker.internal`; NodePorts need the node's address.
-- **Logs.** A job's stderr goes to the server's log, and its last lines to a failure's message. Nothing archives it,
-  nor shows it in the UI.
-- **Failure handling.** Base logic only: a heartbeat, a transaction renewal or a pod deletion failing isn't caught;
-  Kubernetes being unreachable fails what was asked. A job's pod left by a server restart lives until its lifetime
-  ends.
-- **Network policies.** A pod can reach anything its node can. A job pod limited to storage and its sources needs a
-  cluster that enforces `NetworkPolicy`.
-- **Networks a source sits behind.** Foundry's agents run inside a customer's network. A node there, and a node
-  selector for the environs that need it, would fit the model; nothing designs it yet.
-- **Memory on the Mac.** The control plane costs about 820 MB (measured 2026-12-04); Quarry's own processes, the
-  server and Vite, about 165 MB.
+The server reads the current kubeconfig context unless `KUBES_CONTEXT` selects another one. It tries
+to create `KUBES_NAMESPACE` at startup. Check the context before starting the server.
+The [manifest builder](../../applications/kubes/microservice/src/manifests.ts) uses `IfNotPresent`.
+A local image build only helps if the node can see that image. For remote nodes, provide compatible
+images and confirm the selected tag is available to the cluster.
+
+An IDE session needs a NodePort reachable from the server at `KUBES_NODE_HOST`. Jobs and sessions
+also need routes back to the required services. See [runtime addresses](../../ARCHITECTURE.md#runtime-and-local-development).
+Changing the environment specification can recreate the volume. Push work before changing the IDE
+image tag. [Session lifecycle](code-workspaces/sessions.md) explains what survives a restart.
+
+A job's stderr can reach the server log and the tail can appear in the failure message. Check the
+pod state and the application runner separately. The cluster's network and policy configuration
+determine which source systems the pods can reach.

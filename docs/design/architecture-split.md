@@ -1,4 +1,8 @@
-# Splitting Quarry into services
+# Historical design · Splitting Quarry into services
+
+> The split was reversed. This record preserves the migration decisions, including commands for the
+> former deployment. For the running system use [Architecture](../../ARCHITECTURE.md) and the
+> [database map](database.md). Use [local setup](../../README.md#run-locally) to start Quarry.
 
 **Undone on 2026-11-15:** Quarry runs as one server again. The applications keep their packages and boundaries; the processes, NATS, service tokens and per-service logins are gone — see [§12](#12-back-to-one-process-2026-11-15). Everything above §12 is the record of the split.
 
@@ -320,8 +324,6 @@ Steps 1, 3 and Catalog's part of 5, ahead of the rest: Catalog runs as a service
 - `platform/server/test/architecture/security-gates.test.ts` scans every service module, the paused ones included; `platform/server/test/infra/durable-queues.test.ts` on `MainServerHarness`.
 - `platform/server/test/architecture/package-boundaries.test.ts` — the kernel imports no server, service or product (and no `@/`); Catalog imports nothing of the main server's.
 
-**To run it:** reset the dev database (the migrations changed in place); `.env` gains `CATALOG_DATABASE_URL`, `CATALOG_PORT`, `CATALOG_URL` (`.env.example`); `npm run dev` now starts the main server, Catalog, the system worker and the frontend.
-
 ## Phase 2 — Data Connection, and microservice calls (built 2026-11-01, branch `split/phase-1`)
 
 Data Connection before Forge: it uses the microservice-calls framework (§8) the same way Forge will, but its calls into Catalog are plain request–reply — create its output dataset, open a run's transaction, register the files, commit or abort — with nothing to make atomic across the two. So the framework is proven before Forge's output-commit protocol (§7), which is phase 3's.
@@ -405,7 +407,7 @@ _Moot since §12, but for GoTrue's signing and the gateway's reach._
 | Layout | Unchanged: `applications/<application>/microservice/` (the folder names stay for now), `platform/kernel`, `platform/server` |
 | Calls between applications | **Direct injection of the application's facade** — `ForgeService`, `CatalogService`. No in-process client layer: in one process it would only forward |
 | The boundary | Enforced, not a convention: each application's `src/index.ts` exports its module and its facade; other packages' tsconfig paths and its `package.json` `exports` map to that file alone; its Nest module exports the facade only; `package-boundaries.test.ts`. Sub-services are private behind the facade, which may forward to them for other applications (`ForgeService.publishRecipes`) |
-| Database | One pool on the owner's login. All applications use `quarry_user` for users and delegates and `quarry_service` for system work ([database.md §8](database.md#8-database-roles-and-row-level-security)). Typed database modules and facades preserve schema ownership |
+| Database | One pool on the owner's login. All applications use `quarry_user` for users and delegates and `quarry_service` for system work ([database roles](database.md#roles-and-row-level-security)). Typed database modules and facades preserve schema ownership |
 | Transactions | Repositories on the same database join an open transaction for the same principal, including across applications. A different principal is refused |
 
 **As built**

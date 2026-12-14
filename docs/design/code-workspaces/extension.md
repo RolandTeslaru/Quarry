@@ -2,12 +2,12 @@
 
 `applications/code-workspace/vscode-extension` — preinstalled in every session (the IDE image installs its `.vsix`). It gives Quarry a voice **inside** the editor, which the page can't have: the IDE is a cross-origin iframe, so the page can't read or drive it.
 
-## What it does (version 1)
+## Editor features
 
 | Feature | File | Behaviour |
 |---|---|---|
 | Use RID | `features/commands.ts` | from the hover: replaces the path with the RID, keeps the path as a `# comment` at the end of the line |
-| Hover card over a reference's string | `features/hover.ts` | name, type, location, description, updated, RID, "Open in Quarry", and **Use RID** for a path; "New dataset — the first build creates it" for an output that doesn't exist; "Not found" for an input |
+| Hover card over a reference's string | `features/hover.ts` | name, type, location, description, updated, RID, "Open in Quarry", and **Use RID** for a path; a missing-output hint for a dataset that publication will create; "Not found" for an input |
 | Warnings | `features/diagnostics.ts` | an input that doesn't resolve; a reference to something that isn't a dataset |
 | Open in Quarry | `features/commands.ts` | a new tab on `<appUrl>/library/<rid>` — Library redirects to the app that opens it |
 | Pick from the Library | `features/links.ts`, `features/commands.ts` | ⌘/Ctrl+click a reference's string: Quarry's Library selector opens on the page, the pick becomes the RID with its path as the comment ([workbench-bridge.md](workbench-bridge.md)) |
@@ -18,7 +18,7 @@
 
 ```mermaid
 sequenceDiagram
-    participant W as Worker
+    participant W as IDE session service
     participant C as Container (setup)
     participant F as ~/.quarry/session.json (600)
     participant E as Quarry extension
@@ -54,8 +54,6 @@ npm run build:code-workspace-ide
   └─ docker build … (the Dockerfile copies the .vsix and installs it)
 ```
 
-Pinned: `@types/vscode` 1.109.0 (the image's VS Code is 1.109.5), `@vscode/vsce` 4.0.0, `esbuild` 0.28.2. The themes include VS Code's own Modern themes, copied unchanged with their MIT licence (`themes/vscode/`).
-
-## Next on the same extension
-
-Theme sync with Quarry's light / dark (the page → worker → a file the extension watches), the Quarry menu bar (the page's menu items run VS Code commands the same way), and a ▶ Preview lens above each `@transform` (results back to the page need a realtime event).
+See the [extension manifest](../../../applications/code-workspace/vscode-extension/package.json) for
+commands and dependencies and the [IDE image](../../../images/code-workspace-ide) for packaging.
+[Preview](preview.md) and [Build](checks.md#6-what-build-waits-for) follow separate paths.

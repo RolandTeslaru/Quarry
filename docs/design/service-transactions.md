@@ -1,8 +1,7 @@
 # Service transactions
 
-**Status at `6b606ed`.** The kernel migration, Data Connection pass and Forge schedule firing are in place.
-The next pass covers 16 service methods in Architecture, Constellation, Object Explorer and Lineage Explorer.
-Integration verification of the latest changes is still pending.
+See the [kernel transaction implementation](../../platform/kernel/db/transactional) for propagation,
+principal switching and callback behavior. The examples below describe the intended service boundary.
 
 ## Choosing the boundary
 
@@ -61,36 +60,21 @@ each savepoint. Releasing it merges them into the parent by phase and key. Rolli
 commit callbacks, runs its rollback callbacks in reverse order, then runs completion callbacks. Parent
 registrations survive. All three hooks take an explicit principal and run outside the completed scope.
 
-## Remaining work
+## Files and external operations
 
-The inventory at `6b606ed` found **174 methods in 32 service classes** with direct calls to injected
-repositories and no method-level `@Transactional`. This is a review count. It includes deliberate
-exceptions such as denial auditing and excludes indirect calls and functions stored in class fields.
+[Mediaset uploads](../../applications/mediasets/microservice/src/mediaset.service.ts) stage bytes outside
+the final PostgreSQL transaction. Registering file changes, advancing the head and creating media items
+share a commit. [Dataset commits](../../applications/datasets/microservice/src/dataset.service.ts)
+compute tabular views before committing changes, views and durable events together.
 
-| Pass | Area | Methods | Review first |
-| --- | --- | ---: | --- |
-| 1 | [Architecture](../../applications/architecture/microservice/src/services/schema-map/schema-map.service.ts) | 1 | `SchemaMapService.get` |
-| 1 | [Constellation](../../applications/constellation/microservice/src/constellation.service.ts) | 5 | `create`, `list`, `get`, `open`, `purge` |
-| 1 | [Object Explorer](../../applications/object-explorer/microservice/src/object-explorer.service.ts) | 5 | `create`, `list`, `get`, `open`, `purge` |
-| 1 | [Lineage Explorer](../../applications/lineage-explorer/microservice/src/services/exploration/exploration.service.ts) | 5 | `create`, `list`, `open`, `save`, `purge`. Check the graph read after opening and the readback after saving. |
-| 2 | Platform kernel | 48 | Library, Lineage, Identity, Keychain, Gatekeeper and Audit. Preserve independent denials and [purge recovery](purge.md). |
-| 3 | Catalog | 28 | `ViewService.insertAtHead`. Also review `DatasetService.getOrCreateByReference` for folder and dataset creation through indirect calls. Keep storage and DuckDB work outside long transactions. |
-| 3 | Forge | 25 | `RecipeService.removePublisher` should remove lineage and recipe pointers together. Review `updateJobOutcome` for failure cancellation and announcement order. |
-| 4 | Code Workspace | 13 | Separate Git, Kubernetes and worker execution from database writes. |
-| 4 | Ontology and Holocron | 44 | Review `PipelineService.start` for build creation and indexing status. The tabular index has a separate connection. Retire old generations only after the main database commits. |
+A long-lived [Catalog transaction](catalog.md) represents an open file change, independently of these
+short database transactions. A rollback of a database transaction cannot undo an upload to object storage.
 
-## Verification still due
+## Relevant checks
 
-The earlier migration passed 178 focused tests before the repository decorator rename, savepoint handling
-and final Data Connection changes. The later changes were typechecked. The Forge test project still has
-three pre-existing diagnostics in `output-files.test.ts` involving `ForgeHarness.view` and two callback parameters.
+- [Transaction callbacks](../../platform/server/test/infra/transaction.test.ts) and
+  [principal switching](../../applications/datasets/microservice/test/datasets/roles.test.ts)
+- [Schedule firing](../../applications/forge/microservice/test/forge/schedule-firing.test.ts)
+- [Data Connection](../../applications/data-connection/microservice/test/data-connection)
 
-When integration testing resumes, use [isolated test resources](testing.md#isolation) and start with
-these suites. The harness recreates its databases, so run workspaces sequentially when sharing resources.
-
-1. [Transaction callbacks](../../platform/server/test/infra/transaction.test.ts) and
-   [principal switching](../../applications/catalog/microservice/test/catalog/roles.test.ts).
-2. [Schedule firing](../../applications/forge/microservice/test/forge/schedule-firing.test.ts), especially
-   a failed readback after insertion and a failed firing record after a successful attempt.
-3. [Data Connection](../../applications/data-connection/microservice/test/data-connection/) permissions,
-   sources, credentials, syncs and purge. Verify that publication failures roll back sync creation and deletion.
+Review [test isolation](testing.md#isolation) before running integration suites.

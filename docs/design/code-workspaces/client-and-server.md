@@ -93,8 +93,8 @@ flowchart TB
 - **To extensions:** the container half of the extension API — `workspace.fs`, documents, `languages.*` providers, commands, tasks, terminals — plus all of Node (`fs`, `child_process`, `net`).
 - **The Quarry extension contributes:** commands `quarry.preview`, `quarry.build` (picks a transform; building isn't wired up), `quarry.openInQuarry`, `quarry.useRid`; hovers and diagnostics on dataset references; the Preview panel. See [extension.md](extension.md).
 
-## What isn't there
+## Command and event boundaries
 
 - **The page executes only what's listed.** Through the [bridge](workbench-bridge.md) it can run the extension's Preview and Build; opening a file or revealing a line would be more commands, not there yet.
 - **No socket in the extension.** It only makes HTTP requests; it doesn't listen to Quarry's realtime events.
-- **Builds from the IDE.** `quarry.build` stops after the pick; Forge's `createBuild` isn't called from the IDE or the app.
+- **Build** runs through the [extension](../../../applications/code-workspace/vscode-extension/src/features/build.ts), which pushes the commit, follows checks and calls Forge.

@@ -1,6 +1,8 @@
 # Holocron
 
-_As built, 2026-11-28. Supersedes [kinetics.md](kinetics.md) §5 (indexation) and the deleted `edit-store.md`._
+[Ontology](ontology.md) owns the type definitions. [Kinetics](kinetics.md) executes actions.
+[Holocron](../../applications/ontology/microservice/src/services/holocron) stores the edits and builds
+the corresponding indexes.
 
 **Holocron** is the ontology's object storage. It keeps each object type's objects in an **index** that reads serve
 from, and keeps that index up to date from two sources of truth:
@@ -58,7 +60,7 @@ flowchart LR
 1. **An action edits two objects.** "Suspend operative" modifies `o-7` (`status: SUSPENDED`). Kinetics hands the edit
    to `HolocronService.appendEdits`, which appends it to the **edit queue** as sequence 41 of `Operative`, then
    applies it to `g3` at once. A read now sees `o-7` suspended.
-2. **The backing dataset gets a new version.** A sync commits `operatives_clean` version 13. Catalog's
+2. **The backing dataset gets a new version.** A sync commits `operatives_clean` version 13. Datasets'
    `DatasetUpdated` reaches Holocron, which starts an **indexation**:
    1. **Drain:** the queued edits, sequence 41 included, are appended to the type's `edits` dataset as one version
       (`edits-41.parquet`), then deleted from the queue.
@@ -173,13 +175,13 @@ no action log, no undo yet.
 
 | Trigger | Listener |
 |---|---|
-| A new version of a backing dataset on main | `BackingDatasetUpdatedProcessor`, on Catalog's `DatasetUpdated`: every type it backs (`listBackedBy`, cached) |
+| A new version of a backing dataset on main | `BackingDatasetUpdatedProcessor`, on Datasets' `DatasetUpdated`: every type it backs (`listBackedBy`, cached) |
 | The latest version's merge recipe published (a new type, a schema change) | `RecipeChangedProcessor`, on Forge's `RecipeChanged` |
 | By hand | `POST /api/ontology/object-types/:rid/indexation` (write on the type) |
 
 ```mermaid
 flowchart TB
-    updated["Catalog DatasetUpdated<br/>a backing dataset's new version"] --> start
+    updated["DatasetUpdated<br/>a backing dataset's new version"] --> start
     published["Forge RecipeChanged<br/>the latest merge recipe published"] --> start
     manual["POST …/:rid/indexation<br/>by hand"] --> start
 

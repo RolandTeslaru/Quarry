@@ -1,4 +1,8 @@
-# Access tokens
+# Proposal · Access tokens
+
+> For authentication in this checkout see [Gatekeeper](gatekeeper.md#2-authentication-and-membership).
+> The [MCP tools](../../ARCHITECTURE.md#library-access-over-mcp) use a member's session token.
+> The token management flows below are design proposals.
 
 _Design, 2026-11-30. Not built. Its first users were to be OS Environment's nodes and the ForgeAgents; both were deleted
 on 2026-12-02, when containers moved to Kubes ([kubes.md](kubes.md)), so the first user is now personal access tokens

@@ -1,328 +1,60 @@
-# Durable queues
+# Durable queues and events
 
-_Design, 2026-10-28. **Built 2026-10-28**: the platform piece (§3, build order 1–3), Forge's run-job (step 4) and Code Workspaces' run-check (step 5) on it. Catalog's events weren't moved: they were removed on 2026-10-29 (no consumer, and an event with several subscribers isn't a work queue — [catalog.md](catalog.md) §7). Related: plain queues, [jobs.md](jobs.md); the hand-built ones this replaces — Forge's run-job ([forge.md](forge.md) §4), Code Workspaces' run-check ([code-workspaces/checks.md](code-workspaces/checks.md) §3) and Catalog's event outbox ([catalog.md](catalog.md))._
+A database transaction and a Redis send cannot commit together. Quarry records the work in PostgreSQL
+alongside the change that requires it, then delivers it to BullMQ. The relevant tables are
+[durable.outbox and durable.event_listener](../../platform/server/migrations/durable/001_initial.sql).
 
-A **durable queue** is a BullMQ queue whose messages can't be lost. A message is first written to **the outbox** — one Postgres table for the whole platform — in the same transaction as the change that calls for it; then **relayed** to Redis. It stays in the outbox until the consumer **acknowledges** it, so if Redis loses it, or the server dies before sending it, it's sent again. It's the transactional outbox pattern, written once.
+## 1. One consumer or several
 
-A domain declares a durable queue, **adds** a message inside its transaction, and **acks** it where the consumer takes the work. The outbox table, the relay, the sweep and its timer are the platform's.
+| Use | Example | What gets written |
+| --- | --- | --- |
+| [Durable queue](../../platform/kernel/infra/durable/queue/durable-queue.handle.ts) | Run one attempt of a Forge job | A message for one named queue |
+| [Durable event](../../platform/kernel/infra/durable/event/durable-event.handle.ts) | A new dataset version is committed | One message for each registered listener of the topic |
+| [Realtime](realtime.md) | Report the current state of a job to an open page | A Redis pub/sub message with no outbox entry |
 
-## 1. Why
+The queue definition belongs to the domain. The [kernel module](../../platform/kernel/infra/durable/durable.module.ts)
+registers handles and shares the outbox and relay. Event listeners declare the topic and destination
+queue in migrations. A listener added later does not receive events published before registration.
 
-Handing work from the server to another process takes two writes — the domain's row ("this invitation should be sent") and the message ("send it") — in two systems, with no transaction across them:
+## 2. Transaction boundaries
 
-| What happens | Without a durable queue |
-|---|---|
-| The server dies after the row commits, before the message is sent | the work never happens |
-| Redis restarts (it runs without persistence) | every waiting message is gone |
-| A message is sent twice (a retry, a resend) | the work runs twice |
+[OutboxRepository](../../platform/kernel/infra/durable/outbox/outbox.repository.ts) requires an existing
+transaction for `add`, `publish` and `ack`. The unique key is `(queue_name, job_id)`. The same event ID
+can therefore reach several consumers, each of which acknowledges its own copy.
 
-Forge and checks each solved it by hand, with delivery states on their own rows (`scheduled`, `queued`) — about ten pieces across four packages per queue, and two concerns in one column: *is this job running?* and *is its message in Redis?* Catalog solved it the textbook way, with its own `outbox` table. A durable queue is Catalog's shape, made generic: the domain's row says what the work is; the outbox says what's been delivered.
+The handle registers an [after-commit callback](../../platform/kernel/db/transactional/callbacks.ts).
+Rolling back the producer also rolls back the messages. Rolling back a nested attempt discards its
+commit callbacks. See [scheduled builds](service-transactions.md) for a savepoint example.
 
-Plain queues stay plain: timers and cron (sweeps, sync schedules) and best-effort work (realtime events) don't need any of this.
+## Automatic relay
 
-## 2. The model
+[DurableQueues](../../platform/kernel/infra/durable/queue/durable-queues.ts) reads unsent messages,
+validates the stored payload with the queue schema and adds it to BullMQ using the recorded job ID.
+It marks the row sent after delivery. A failed send leaves work for the outbox sweep. The sweep also
+considers sent messages past the queue's configured stale interval.
 
-```
-domain transaction ─────────────────────────────┐
-  insert/update the domain's row                │ one commit
-  queue.add(messages) ──────────────────────────┘──► durable.outbox: a row, unsent
-                                                         │
-relay (fast path after the commit; sweep every minute) ──┤ send to Redis, then set sent_at
-                                                         ▼
-                                                      Redis ──► consumer (processor)
-                                                         │
-consumer's take step (the domain's, one transaction) ───┘ the domain's row moves on
-                                                           + queue.ack(jobIds) → the outbox row is deleted
-```
+Sending and acknowledging are distinct. Acknowledgement removes the outbox row. A consumer can join
+the state change and acknowledgement in one database transaction. A listener completing work across
+several operations can use `ackAlone` after handling the event. Delivery can repeat. The consumer's
+domain state determines whether the work can still proceed.
 
-### Vocabulary
+## 3. Follow a dataset update
 
-| Word | Means |
-|---|---|
-| **add** | write a message to the outbox, inside the domain's transaction |
-| **relay** | send outbox messages to Redis, then mark them sent (`sent_at`) |
-| **sweep** | relay what's stale: never sent, or sent long ago and still not acknowledged |
-| **ack** | the work was taken (or canceled): delete its outbox row |
-| **queue** | the plain BullMQ queue a durable queue relays to |
-| **processor** | the consumer (`@Processor`, as for any queue) |
+1. [Datasets](../../applications/datasets/microservice/src/dataset.service.ts) commits output changes
+   and publishes `Dataset.DurableEvent.DatasetUpdated` with the transaction RID as event ID.
+2. The [contract](../../libraries/shared/domain/Dataset/durable-event.ts) keeps the topic
+   `catalog:dataset:updated`. Consumers read `transaction.targetRid` and `transaction.branch`.
+3. [Forge schedules](../../libraries/shared/domain/Forge/EventListener.ts) and
+   [Holocron](../../applications/ontology/microservice/src/services/holocron/listeners/backing-dataset-updated.processor.ts)
+   receive independent messages. The former evaluates event triggers. The latter finds object types
+   backed by that dataset on `main` and starts indexing.
 
-### The rules
+## 4. Investigating delayed work
 
-1. **Add in the same transaction as the change.** The message exists exactly when the change does.
-2. **Send, then mark.** A crash in between leaves it unsent; it's sent again — under the same job id, so a message already in Redis isn't duplicated.
-3. **One job id per piece of work** — per attempt, if the domain retries (`<rid>_<attempt>`). Adding it again while it's in the outbox does nothing; sending it again while it's in Redis does nothing.
-4. **Ack where the work is taken, in that step's transaction.** The consumer's take moves the domain's row on (`scheduled → running`, once) and deletes the outbox row together. A duplicate message finds the row moved on and does nothing.
-5. **Ack what's canceled.** Whatever ends the work before it's taken (a canceled build, a superseded check) deletes its outbox row too — else the sweep resends it forever, harmlessly but noisily.
-6. **Sent but not acknowledged for too long → sent again.** Maybe lost; free if it wasn't (rule 3).
+Check the producer's commit, listener registration, queue name and message ID in that order. A row
+without `sent_at` has not been marked delivered. Repeated sends can indicate a missing acknowledgement.
+An absent row can mean the consumer already acknowledged it. Check the owning domain's state before
+inferring an outcome from Redis alone.
 
-Delivery is at least once; taking is exactly once (rule 4). What happens after the work is taken — heartbeats, timeouts, retries — is the domain's: a durable queue guarantees delivery, not completion.
-
-## 3. The pieces
-
-### The table — `durable.outbox`
-
-```sql
-CREATE TABLE durable.outbox (
-    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    queue_name  text NOT NULL,                  -- the durable queue's name: 'identity.send-invitation'
-    job_id      text NOT NULL,                  -- BullMQ's job id
-    payload     jsonb NOT NULL,                 -- the message, checked against the queue's job schema
-    created_at  timestamptz NOT NULL DEFAULT now(),
-    sent_at     timestamptz,                    -- last relayed; null = never
-    sends       integer NOT NULL DEFAULT 0,     -- how often — a row resent many times is a missing ack
-    UNIQUE (queue_name, job_id)
-);
-
-CREATE INDEX outbox_unsent ON durable.outbox (queue_name, created_at) WHERE sent_at IS NULL;
-CREATE INDEX outbox_sent   ON durable.outbox (queue_name, sent_at)    WHERE sent_at IS NOT NULL;
-
--- See durable/001_initial.sql for the grants and the functions for publishing and acknowledging.
-```
-
-### Shared — `Durable.Queue`
-
-```ts
-export namespace DurableQueue {
-
-    export interface Definition<Q extends Queue.Definition = Queue.Definition> {
-        readonly name:             Q["name"]   // the queue's — one durable queue per queue
-        readonly queue:            Q
-        readonly staleSentMinutes: number      // sent this long without an ack: sent again
-    }
-
-    export const define = <Q extends Queue.Definition>(options: { queue: Q; staleSentMinutes?: number }): Definition<Q> => …
-}
-```
-
-Each domain declares its own beside its queue: `<Service>.DurableQueue.<Name>`.
-
-### Server — `platform/kernel/infra/durable/`
-
-| Piece | Responsibility |
-|---|---|
-| `DurableModule.forRoot()` | Registers the outbox, listeners and relay for the server |
-| `DurableModule.registerQueue(def)` | Registers a queue and provides its handle through `@InjectDurableQueue(def)` |
-| `DurableModule.registerEvent(def)` | Provides the publisher's handle through `@InjectDurableEvent(def)` |
-| `DurableQueueHandle` | Adds messages and acknowledges work |
-| `DurableEventHandle` | Publishes one message per listener |
-| `DurableQueues` | Relays unsent messages and sweeps stale ones |
-
-### Automatic relay
-
-The outbox uses `@Transactional(Propagation.Mandatory)` for `add`, `publish` and `ack` so they require the caller's transaction. Each handle registers an
-`afterCommit` callback with the relay's service principal, keyed by queue name or event topic. Joined calls share the same callbacks.
-Adding ten jobs to one queue triggers one relay for that queue. Acknowledging a message never schedules a relay.
-
-After Postgres commits, the transaction owner awaits each callback outside the transaction context.
-The relay reads and marks messages as the system. If the transaction rolls back, the callbacks are discarded.
-If a callback fails, the kernel logs the failure and continues with the remaining callbacks. The committed
-result stands and the sweep can pick up unsent messages.
-
-A row whose `queue_name` isn't registered (a removed queue, a typo) is logged as an error when the relay meets it, and left in the outbox — nothing is dropped.
-
-### One sweep for all
-
-One sweep in the server, `durable.sweep.outbox` (`Durable.Sweep.Outbox`, `@Sweep` on `DurableQueues.sweep`, [jobs.md](jobs.md) §4), every minute. It relays every registered queue's stale rows (each by its own `staleSentMinutes`), returns `{ relayed }`, and logs rows sent over ten times — a missing ack. Adding a durable queue adds nothing here. (Until 2026-11-28 the system worker ran it, through an internal endpoint.)
-
-### Acks without a take step
-
-A consumer whose work has no domain row to move on (an event, a notification) acks with the handle's `ack` after it's done — so a crash mid-work means the message comes back. (Until 2026-12-04 there was a generic `POST /api/internal/durable-queues/:name/ack` for consumers outside the server; none were left, and it went with the other internal routes.)
-
-## 4. Example: sending invitation emails
-
-An example from outside Forge and Code Workspaces: an admin invites someone by email; a **mailer** process sends it. The invitation must never be lost — and a resend must never send it twice.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant A as Admin (browser)
-    participant S as Server
-    participant P as Postgres
-    participant R as Redis
-    participant M as Mailer
-
-    A->>S: POST /api/invitations { email }
-    S->>P: one transaction: insert invitation (scheduled) + add outbox row
-    S->>R: relay: identity.send-invitation (job id = invitation RID)
-    S->>P: outbox: sent_at = now()
-    S-->>A: 201
-    R-->>M: the message
-    M->>S: POST /api/internal/invitations/:rid/take
-    S->>P: one transaction: invitation scheduled → sending, ack (outbox row deleted)
-    M->>M: send the email
-    M->>S: POST /api/internal/invitations/:rid/sent
-    S->>P: invitation sending → sent
-```
-
-### 1. The domain's table — its own states only
-
-```sql
-CREATE TABLE identity.invitation (
-    rid         identity.invitation_rid PRIMARY KEY,
-    email       text NOT NULL,
-    invited_by  identity.user_rid NOT NULL REFERENCES identity.user(rid),
-    status      text NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'sending', 'sent', 'failed', 'canceled')),
-    sent_at     timestamptz,
-    failure     text,
-    created_at  timestamptz NOT NULL DEFAULT now()
-);
-```
-
-No delivery columns: `scheduled` means "may be sent" — whether its message is in Redis is the outbox's business.
-
-### 2. Shared: the queue and its durable queue
-
-```ts
-// libraries/shared/domain/Identity/queue.ts
-export namespace Queue {
-    export namespace SendInvitation {
-        export const Job = z.object({ invitationRid: Invitation.Rid })
-        export const Definition = Foundations.Queue.define({
-            name:    "identity.send-invitation",
-            job:     Job,
-            result:  z.object({ status: z.enum(["sent", "failed", "skipped"]) }),
-            options: { removeOnComplete: true, removeOnFail: true },
-        })
-    }
-}
-
-// libraries/shared/domain/Identity/durable-queue.ts
-export namespace DurableQueue {
-    export const SendInvitation = Durable.Queue.define({
-        queue:            Queue.SendInvitation.Definition,
-        staleSentMinutes: 5,                                    // mail isn't urgent
-    })
-}
-```
-
-### 3. Server: add with the insert, ack with the take
-
-```ts
-// identity.module.ts
-imports: [DurableModule.registerQueue(Identity.DurableQueue.SendInvitation)],
-
-// invitation.repository.ts
-@Injectable()
-export class InvitationRepository extends Repository<IdentityDB.Tables> {
-
-    constructor(
-        @InjectDurableQueue(Identity.DurableQueue.SendInvitation)
-        private readonly sendInvitationQueue: DurableQueueHandle<typeof Identity.Queue.SendInvitation.Definition>,
-    ) {
-        super();
-    }
-
-    /** The invitation and its message, in one transaction. */
-    @Transactional()
-    @Repository.Operation({ accepts: ['user'] })
-    public async create(principal: Principal.User, email: string): Promise<Identity.Invitation.Schema> {
-        const row = await this.trx.insertInto('identity.invitation')
-            .values({ rid: Identity.Invitation.createRid(), email, invited_by: principal.userRid })
-            .returningAll().executeTakeFirstOrThrow();
-
-        await this.sendInvitationQueue.add([{
-            message: { invitationRid: row.rid },
-            jobId:   row.rid,
-        }]);
-
-        return IdentityDB.Invitation.toDomain(row);
-    }
-
-    /** The mailer takes it — once: scheduled → sending, and its message acknowledged. Null if it's moved on. */
-    @Transactional()
-    @Repository.Operation({ accepts: ['service'] })
-    public async take(principal: Principal.Service, rid: Identity.Invitation.Rid): Promise<Identity.Invitation.Schema | null> {
-        const row = await this.trx.updateTable('identity.invitation')
-            .set({ status: 'sending' })
-            .where('rid', '=', rid).where('status', '=', 'scheduled')
-            .returningAll().executeTakeFirst();
-
-        if (row)
-            await this.sendInvitationQueue.ack([rid]);
-
-        return row ? IdentityDB.Invitation.toDomain(row) : null;
-    }
-
-    /** An admin withdraws it before it's sent — and its message goes too (rule 5). */
-    @Transactional()
-    @Repository.Operation({ accepts: ['user'] })
-    public async cancel(principal: Principal.User, rid: Identity.Invitation.Rid): Promise<boolean> { … status → canceled, ack(rid) … }
-}
-```
-
-### 4. The consumer
-
-```ts
-// packages/mailer/src/send-invitation.processor.ts
-@Processor(Identity.Queue.SendInvitation.Definition.name, { concurrency: 4 })
-export class SendInvitationProcessor extends JobProcessor<typeof Identity.Queue.SendInvitation.Definition> {
-
-    protected async handle({ invitationRid }) {
-        const taken = await Identity.API.Internal.takeInvitation(api, invitationRid).catch(ifConflict(null));
-
-        if (!taken)
-            return { status: 'skipped' };                 // a duplicate, or canceled
-
-        try {
-            await this.mail.send(taken.email, invitationEmail(taken));
-            await Identity.API.Internal.invitationSent(api, invitationRid);
-            return { status: 'sent' };
-        }
-        catch (error) {
-            await Identity.API.Internal.invitationFailed(api, invitationRid, { message: String(error) });
-            return { status: 'failed' };
-        }
-    }
-}
-```
-
-The invitation repository calls `add` when it inserts the invitation and `ack` when the mailer takes it
-or the admin cancels it. The platform handles delivery.
-
-### When things go wrong
-
-| Failure | The outbox row | What repairs it |
-|---|---|---|
-| The server dies before the transaction commits | none — nor the invitation | the request failed; nothing to repair |
-| The server dies after the commit, before relaying | unsent | the sweep sends it within a minute |
-| Redis refuses the send (down) | unsent | `relay` logs it; the sweep sends it once Redis is back |
-| The server dies after sending, before marking | unsent, message in Redis | the mailer takes it; the sweep's resend is ignored (same job id) or skipped by `take` |
-| Redis restarts with the message waiting | sent, no ack | after 5 min the sweep sends it again |
-| Every mailer busy for over 5 min | sent, no ack, message waiting | the resend is ignored (same job id) — no duplicate |
-| Canceled before the mailer takes it | deleted by `cancel` | nothing to send; a message already in Redis is skipped by `take` |
-| The mailer dies after `take`, before `sent` | gone (acked) | the domain's, not the durable queue's: `sending` too long → its own rule. Mail is at least once |
-
-## 5. Moving Forge, checks and Catalog onto it
-
-| | Forge — run-job | Code Workspaces — run-check | Catalog — dataset events |
-|---|---|---|---|
-| Domain states | `waiting → scheduled → running → …` — **`queued` and `queued_at` go** | `waiting → scheduled → running → …` (today's `queued` becomes `waiting`; dispatch's claim becomes **scheduling**) | — (events) |
-| add | where jobs become `scheduled`: `initializeBuild` (roots), `finishJob` (`scheduleReadyChildren`), a retry (`<rid>_<attempt>`) | where a run becomes `scheduled` (its workspace free) | in the commit, as now |
-| ack | `claimJob` (take); `cancelBuild`, `cancelForFailure` (cancel) — `ForgeRepository.withdrawJobs` | `start` (take); superseding a run (cancel) | the consumer, through the generic ack endpoint, once handled |
-| Deleted | `ForgeRelayService`, `listToRelay`, `markQueued`, `forge.relay-sweep` (queue, processor, endpoint, schedule) | `CheckDispatcher`'s sending, `listUntaken`, the resend in the check sweep | all of it, with the event: `catalog.outbox`, its relay endpoints, `catalog.outbox-relay`, `catalog.dataset-updated` (removed 2026-10-29) |
-| Kept (the domain's) | the silent-jobs sweep (built 2026-11-28) | failing runs silent for 35 min | — |
-
-The "one running check per workspace" index becomes `UNIQUE (workspace_rid) WHERE status IN ('scheduled', 'running')`. Builds and checks show `scheduled` where they showed `queued`.
-
-## 6. Build order
-
-1. `durable.outbox`; `Foundations.DurableQueue`.
-2. The server's `DurableQueueModule`, `@InjectDurableQueue`, `DurableQueues`, the relay, the internal endpoints (sweep, ack). Tests over a throwaway durable queue: add joins the transaction (rolled back → no row); add outside a transaction throws; relay sends then marks; same job id twice → one message; the sweep's two cases; ack deletes; a rolled-back take leaves the row; an unknown queue is logged, not dropped.
-3. The system worker's `durable-queue.sweep` (since 2026-11-28 the server's `durable.sweep.outbox`).
-4. Forge onto it — its tests (graph, relay, events, agent API, e2e) passing, with `queued` gone.
-5. Checks onto it — states renamed, scheduling in place of dispatch.
-6. ~~Catalog's events onto it.~~ Dropped: the events were removed instead.
-7. Docs: jobs.md's rows; forge.md, catalog.md and checks.md point here.
-
-## Decisions
-
-| Decision | Choice |
-|---|---|
-| Name | **durable queue** — a queue whose messages survive; the outbox is how |
-| Where delivery state lives | **one platform table**, `durable.outbox` — not on the domain's rows |
-| The message | stored whole (`payload`), checked against the queue's job schema on add and on send |
-| Order | add in the transaction; send, then mark |
-| Done | **ack** = delete the row, in the transaction that takes (or cancels) the work |
-| Who sweeps | the platform: one sweep, `durable.sweep.outbox`, for every durable queue |
-| Consumers | ordinary BullMQ processors; taking the work once is the domain's step, and acks there |
-| Not covered | what happens after the work is taken (heartbeats, retries, timeouts) — the domain's |
+See [queue cases](../../platform/server/test/infra/durable-queues.test.ts) and
+[event cases](../../platform/server/test/infra/durable-events.test.ts).

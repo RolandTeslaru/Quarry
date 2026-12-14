@@ -1,6 +1,8 @@
 # Typography — Fonts, Text Roles and When to Use Them
 
-_Applied 2026-11-15 to the shared parts (tokens, roles, dialogs, forms, tables, sidebar, Library); §7 lists what changed and what's left. Measured against Foundry's own screenshots (`~/Desktop/Palantir Foundry Gallery`) and Quarry's computed styles; the close-ups and side-by-side sheets are in `~/Desktop/Quarry Gallery/Typography`._
+The [stylesheet](../../libraries/standard-ui/src/styles.css) defines the tokens and roles.
+[Text](../../libraries/standard-ui/src/foundations/Text.tsx) exposes the roles to React.
+The measurements and rollout notes in section 7 are historical context.
 
 Quarry's text should read like Foundry's: few sizes, two text colours, bold only for titles, so the eye finds the title, then the label, then the value. The fonts stay; the scale, the colours and the weights change.
 

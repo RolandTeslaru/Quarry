@@ -1,86 +1,31 @@
-# Code Workspaces — how it works
+# Code Workspaces
 
-_Written 2026-10-25 against the code as built (iteration 1 of [transforms.md](../transforms.md)). The design and its decisions are in transforms.md; these pages explain the running system, file by file._
+A code workspace combines a server-hosted Git repository with a per-user VS Code environment in the
+browser. Use [Python transforms](../transforms.md) to declare what a pipeline reads and writes.
 
-A **Code Workspace** is a Git repository of Python transforms plus its environment, edited in VS Code in the browser. Iteration 1 covers creating one, editing it in a session, and **previewing** a transform on samples of its inputs. Nothing writes datasets yet (that's checks and builds, iteration 2).
+| Operation | Code that runs | Result |
+| --- | --- | --- |
+| [Preview](preview.md) | Saved working copy in the IDE session | Sample results in the preview panel |
+| [Checks](checks.md) | Pushed commit in a separate Kubernetes Job | Step reports and, on successful publication, Forge recipes |
+| [Build](../forge.md) | Published commit in a Forge job | New versions for work that runs. Fresh targets can succeed with no jobs. |
 
-| Page | What it covers |
-|---|---|
-| [creating.md](creating.md) | `POST /api/code-workspaces` → the template rendered, locked, committed, the row inserted |
-| [sessions.md](sessions.md) | A session's life: a Kubes environ, setup, credentials, idle sleep, restart |
-| [client-and-server.md](client-and-server.md) | What runs in the browser and what in the container, what each exposes, every channel between them (and the missing ones) |
-| [workbench-bridge.md](workbench-bridge.md) | The IDE asking Quarry's page (pick a dataset in the Library selector) and getting the answer as a command's result |
-| [ide-proxy.md](ide-proxy.md) | How the browser reaches VS Code: the secret path, the HTTP and WebSocket proxy |
-| [authorization.md](authorization.md) | Every entry point and what Gatekeeper / RLS check there; tokens and their reach |
-| [preview.md](preview.md) | Running a transform: the button → the runner the extension spawns → samples → the panel |
-| [extension.md](extension.md) | The Quarry VS Code extension inside each session |
-| [checks.md](checks.md) | CI on push — `quarry-ci.yml`, check runs in Kubes jobs, publishing recipes |
+## From a new repository to a build
 
-## The pieces
+1. [Create](creating.md) a workspace in a project. The server renders the template and commits the initial files.
+2. Open the IDE. [Sessions](sessions.md) use a persistent volume for the working copy. A restart replaces
+   the pod and retains the volume when the environment specification is unchanged. Push local changes
+   before changing the IDE image tag. The bare repository lives separately on the server.
+3. Edit a transform and preview it. A preview uses dataset samples and the session user's access.
+4. Commit and push. The Checks tab shows progress. The server validates the manifest and registers
+   recipes. Publishing a recipe can create an empty output dataset.
+5. Build the transform on `main`. [Forge](../forge.md) selects the work and the
+   [runtime](../forge-runtimes.md) reads pinned input versions and writes the outputs.
 
-```mermaid
-flowchart LR
-    subgraph Browser
-        page["Quarry page<br/>apps/code-workspaces<br/>(CodeWorkspaceSDK)"]
-        ide["VS Code<br/>(iframe)"]
-    end
+## Implementation map
 
-    subgraph Server["Server :4000"]
-        cws["CodeWorkspaceService<br/>+ controllers"]
-        sm["IDESessionService"]
-        gw["IDE proxy :4103<br/>/s/{secret}/"]
-        kubes["KubesService"]
-        git["GitController<br/>git http-backend"]
-        lib["Library / Catalog<br/>by-path, sample"]
-        gk["Gatekeeper + RLS"]
-    end
+- [Browser and container](client-and-server.md), [IDE proxy](ide-proxy.md) and [authorization](authorization.md)
+- [Quarry extension](extension.md) and [workbench bridge](workbench-bridge.md)
+- [App routes](../../../platform/frontend/src/apps/code-workspaces/routes) and [SDK](../../../platform/frontend/src/SDKs/CodeWorkspaceSDK)
 
-    subgraph Session["Session pod, a Kubes environ (one per user per workspace)"]
-        vsc["openvscode-server :3000"]
-        ext["Quarry extension"]
-        runner["python -m quarry.transforms.preview"]
-        repo[("/workspace/repo<br/>working copy")]
-    end
-
-    pg[("Postgres<br/>code_workspace.workspace,<br/>library, gatekeeper, audit")]
-    bare[(".data/git<br/>bare repositories")]
-    s3[("SeaweedFS<br/>dataset Parquet")]
-
-    page -- "REST /api/code-workspaces" --> cws
-    cws --> gk
-    cws --> sm
-    sm --> kubes -- "Kubernetes API" --> Session
-    ide -- "HTTP + WebSocket" --> gw --> vsc
-    repo -- "git clone / push (Bearer)" --> git --> bare
-    runner -- "by-path, sample (Bearer)" --> lib --> s3
-    ext -- "by-path, path (Bearer)" --> lib
-    cws --> pg
-    gk --> pg
-```
-
-**Processes**
-
-| Process | Package | Talks to |
-|---|---|---|
-| Server | `platform/server`, with Code Workspaces' module (`applications/code-workspace/microservice`) | Postgres, Redis (check runs from `code-workspace.run-check`), object storage, the bare repositories on disk, Kubernetes (sessions and check runs, through Kubes). Serves the API (4000) and the IDE proxy (`CODE_WORKSPACE_IDE_PROXY_PORT`, 4103 — for browsers) |
-| Session pod | `images/code-workspace-ide` (image `quarry/code-workspace-ide:dev`) | The server, as the user (git, previews, the extension) |
-| Check pod | the same image, one per check run | The server, as the pusher (git, the manifest) |
-| Forge job pod | `images/python-transforms` (`quarry/python-transforms:dev`), one per job attempt | Nothing: driven by the server's execs; its outputs go straight to object storage by signed URLs |
-| Browser | `platform/frontend` (`apps/code-workspaces`, `SDKs/CodeWorkspaceSDK`) | The server (REST), the IDE proxy (the IDE iframe) |
-
-**Where the code is**
-
-| Concern | Files |
-|---|---|
-| Domain (shared) | `libraries/shared/domain/CodeWorkspace/` — `Rid`, `Schema`, `Template`, `Preview`, `CI`, `API` |
-| Resource, create, credentials | `applications/code-workspace/microservice/src/code-workspace.{service,repository,module}.ts`, `controllers/http.controller.ts` |
-| Git hosting | `applications/code-workspace/microservice/src/services/git/` |
-| Templates | `applications/code-workspace/microservice/src/templates/` |
-| Session tokens | `IdentityService.mintUserToken` (`platform/kernel/services/Identity/`) |
-| Sessions, IDE proxy | `applications/code-workspace/microservice/src/services/ide-session/` (`IDESessionService`, `IDEProxy`), `src/domain/ide-session.ts` (`IDESession`: key, secret, spec) |
-| Checks | `applications/code-workspace/microservice/src/services/ci/` (`CIService`, `check-run/`: `RunCheckProcessor`) |
-| Forge jobs | `applications/code-workspace/microservice/src/services/forge-job-runner/` (`@ForgeJobRunner('code-workspace')`: clone, `uv sync`, the transform in `quarry/python-transforms` — [forge-runtimes.md](../forge-runtimes.md)) |
-| IDE image | `images/code-workspace-ide/` (Dockerfile, `bin/quarry-session-ide`, `bin/quarry-session-setup`) |
-| Python library | `libraries/quarry-python/src/quarry/transforms/` (also baked into `quarry/python-transforms`, the image Forge jobs run) |
-| VS Code extension | `applications/code-workspace/vscode-extension/` |
-| Frontend | `frontend/src/apps/code-workspaces/`, `frontend/src/SDKs/CodeWorkspaceSDK/` |
+The branch, pull request and settings routes currently show placeholders. Git branch checks and
+recipe publication are distinct from the ability to run builds on a branch.

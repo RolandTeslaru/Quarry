@@ -1,4 +1,7 @@
-# Test repair
+# Historical investigation · Test repair
+
+> This is a record of a past repair. Its failures, commands and test counts refer to the revision
+> investigated. Use [Testing](testing.md) for current workspaces and isolation requirements.
 
 _2026-11-21. The test suites stopped compiling after the Holocron, Kinetics and Catalog work on `holocron-indexation`.
 This is the brief for repairing them, and where the result is recorded (§5). How tests run and stay isolated:

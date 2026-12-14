@@ -1,4 +1,7 @@
-# Ontology indexer, and Forge outputs as resources
+# Historical design · Ontology indexer
+
+> [Holocron](holocron.md) supersedes this proposal. Current [Forge recipes](forge.md) already support
+> object type outputs. The implementation uses the `holocron` runtime and a separate tabular index.
 
 _Draft, 2026-11-12. Not built. The type layer it indexes: [ontology.md](ontology.md). Builds: [forge.md](forge.md), runtimes: [forge-runtimes.md](forge-runtimes.md). Foundry background: [research notes](../research/palantir-foundry-ontology.md) §1–2._
 
