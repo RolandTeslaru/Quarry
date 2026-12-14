@@ -102,14 +102,14 @@ CREATE TRIGGER epoch_on_user
 
 -- ── row-level security ──────────────────────────────────────────────────
 --
--- User and delegate transactions run as quarry_user with app.user_rid set (principal-scope.ts), and
--- app.scope when the user's token has a scope (Gatekeeper.ResourceScope: { <rid>: <action> } as JSON);
+-- User and delegate transactions run as quarry_user with app.user_rid set (pool.ts), and
+-- app.scope when the user's token has a scope (Gatekeeper.Scope: { <rid>: <action> } as JSON);
 -- every policy asks `gatekeeper.can(<resource>, '<action>')` for that user. On-the-fly:
 -- the rank is computed per row (no materialised access table yet). Service work runs as
 -- quarry_service under separate policies.
 
 -- The most the current token's scope allows on a resource: 4 (no cap) without a scope, 0 outside it.
--- Mirrors Gatekeeper.ResourceScope.getRankCap.
+-- Mirrors Gatekeeper.Scope.getRankCap.
 CREATE FUNCTION gatekeeper.scope_cap(p_resource text) RETURNS integer
 LANGUAGE sql STABLE SET search_path = '' AS $$
     SELECT CASE

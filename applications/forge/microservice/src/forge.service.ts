@@ -52,7 +52,7 @@ const STARTED_AT = new Date();
 @Injectable()
 export class ForgeService {
 
-    public constructor(
+    constructor(
         public readonly builds:  BuildService,
         public readonly jobs:    JobService,
         public readonly recipes: RecipeService,
@@ -319,7 +319,7 @@ export class ForgeService {
 
 
     // One check per action, over every input that needs it.
-    private async assertInputActions(principal: Principal, inputActions: Gatekeeper.ResourceScope): Promise<void> {
+    private async assertInputActions(principal: Principal, inputActions: Gatekeeper.Scope): Promise<void> {
 
         const byAction: Partial<Record<Gatekeeper.Action.Name, Resource.Rid[]>> = {};
 

@@ -56,8 +56,11 @@ Quarry's CRUD backend is **one server process**. Each application's backend (`ap
 ## Quarry over MCP
 
 Connect a Streamable HTTP client to `$QUARRY_SERVER_URL/api/mcp` (locally
-`http://localhost:4000/api/mcp`). Send `Authorization: Bearer <access-token>`
-with each request, using the workspace member's Quarry access token.
+`http://localhost:4000/api/mcp`). Send `Authorization: Bearer <session-access-token>`
+with each request. Use the access token from your current Quarry session and
+refresh it through the normal sign-in flow when it expires. Each tool runs with
+your existing workspace permissions. Only give this token to a client you trust
+with that access.
 
 Each handle belongs to the member who opened the resource and expires 30 minutes
 after opening. Multiple resources can stay open at once. Each call checks access.

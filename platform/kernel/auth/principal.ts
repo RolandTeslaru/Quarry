@@ -20,7 +20,7 @@ export namespace Principal {
 
         // A minted token's only: absent for someone's own session.
         readonly via?:          string;                              // its work: 'forge-job', 'check'
-        readonly scope?:        Gatekeeper.ResourceScope;            // its cap, by resource: never an admin
+        readonly scope?:        Gatekeeper.Scope;                    // its cap, by resource: never an admin
         readonly provenance?:   Catalog.Transaction.Provenance;      // what its work records on what it writes
     }
 

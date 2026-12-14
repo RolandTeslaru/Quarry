@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { Gatekeeper, Identity } from '@quarry/shared/domain';
+import { Identity } from '@quarry/shared/domain';
 import type { ReadOnly, Table } from '@quarry/platform-kernel/db/table';
 
+/** The `identity` schema: workspace members and groups. A foundation schema — every service may read it. */
 export namespace IdentityDB {
 
     export namespace User {
@@ -54,53 +55,12 @@ export namespace IdentityDB {
         export type Row = z.infer<typeof Row>;
     }
 
-
-
-    export namespace AccessToken {
-
-        export const Row = z.object({
-            rid:          Identity.AccessToken.Rid,
-            user_rid:     Identity.User.Rid,
-            name:         z.string(),
-            prefix:       z.string(),
-            hash:         z.instanceof(Buffer),
-            scope:        Gatekeeper.Scope.Schema,
-            created_at:   z.date(),
-            expires_at:   z.date().nullable(),
-            last_used_at: z.date().nullable(),
-            revoked_at:   z.date().nullable(),
-        });
-        export type Row = z.infer<typeof Row>;
-
-        export type Meta = Omit<Row, 'hash'>;
-
-        export const toDomain = (row: Meta) => Identity.AccessToken.Schema.parse({
-            rid:        row.rid,
-            userRid:    row.user_rid,
-            name:       row.name,
-            prefix:     row.prefix,
-            scope:      row.scope,
-            createdAt:  row.created_at,
-            expiresAt:  row.expires_at,
-            lastUsedAt: row.last_used_at,
-            revokedAt:  row.revoked_at,
-        });
-    }
-
-
-
-    interface SharedTables {
+    export interface Tables {
         'identity.user':         Table<typeof User.Row, 'created_at' | 'workspace_role' | 'internal' | 'deactivated_at'>;
         'identity.group':        Table<typeof Group.Row, 'created_at'>;
         'identity.group_member': Table<typeof GroupMember.Row, 'added_at'>;
     }
 
-    export type ReadTables = { [K in keyof SharedTables]: ReadOnly<SharedTables[K]> };
-
-    export interface Tables extends SharedTables {
-        'identity.access_token': Table<
-            typeof AccessToken.Row,
-            'created_at' | 'expires_at' | 'last_used_at' | 'revoked_at'
-        >;
-    }
+    /** What other services may include: select only. */
+    export type ReadTables = { [K in keyof Tables]: ReadOnly<Tables[K]> };
 }

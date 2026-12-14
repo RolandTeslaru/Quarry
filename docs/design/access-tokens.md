@@ -1,32 +1,37 @@
 # Access tokens
 
-Personal access tokens belong to Identity. The [table](../../platform/server/migrations/identity/003_access_token.sql)
-and [domain model](../../libraries/shared/domain/Identity/AccessToken.ts) describe the owner's token metadata.
-Only a personal session can manage its own tokens. Forge jobs, checks and IDE sessions keep using their
-existing JWTs. Bearer authentication for personal tokens is pending.
+## Current MCP access
 
-## Management
+MCP clients send the signed-in member’s session access token on every request to
+[`/api/mcp`](../../README.md#quarry-over-mcp). Identity verifies the JWT and resolves the active member.
+Each tool passes that principal to the same services as the web app. Gatekeeper and PostgreSQL row-level
+security apply the member’s existing permissions. Opening a resource gives the client a handle for later
+calls. It grants no additional access.
 
-The [client](../../libraries/shared/domain/Identity/api/access-token.ts) calls the following endpoints.
+Forge keeps its existing job tokens. [`Recipe.getJobScope`](../../libraries/shared/domain/Forge/Recipe.ts)
+limits each job to its producer, declared inputs and outputs.
 
-| Request | Result |
-| --- | --- |
-| `POST /api/me/access-tokens` | Accepts a name, scope and optional expiry. Returns the metadata and the secret once. |
-| `GET /api/me/access-tokens` | Lists this user's token metadata, including revoked tokens, newest first. |
-| `POST /api/me/access-tokens/:rid/revoke` | Records revocation and returns the updated metadata. |
+## Deferred proposal — personal access tokens
 
-Identity generates `quarry_pat_` followed by 32 random bytes encoded as base64url. It stores a SHA-256 digest
-of the full token and a display prefix. The user role can insert the digest but cannot select it. PostgreSQL
-limits each user to their own rows. Audit records creation and revocation by token RID in the same transaction.
+Revisit personal access tokens (PATs) when clients need credentials that can be revoked independently of a
+session, or when a user wants to give an agent less access than they have themselves.
 
-## Personal token scopes
+### Token management
 
-The required `scope` column stores a [Gatekeeper.Scope](../../libraries/shared/domain/Gatekeeper/Scope.ts).
-Each service has a default permission and a map of exact Library resource RIDs to overrides. An omitted service
-allows nothing. An explicit `none` overrides a broader default. A project RID covers only the project itself.
-The user's current grants remain the upper bound.
+- Identity would expose `identity.accessTokens.create`, `list` and `revoke` under `/api/me/access-tokens`.
+  Only the owner’s personal session could manage them. The Directory profile would host the controls.
+- Show a random `quarry_pat_` secret once. Store its SHA-256 digest, display prefix, owner, name, scope and
+  timestamps for creation, expiry, last use and revocation. Keep secrets out of the SDK store, query cache and logs.
+- Use owner-only row policies and audit creation and revocation by token RID. Verify the token and current
+  membership on each request. Revocation and expiry must prevent further use.
 
-For example, a token may read Library metadata while Catalog can write just one dataset.
+### Scope selection
+
+A token could cap each service independently. The picker would offer `none`, `discover`, `read`, `write` and
+`manage`, with exact resource overrides selected from Library. An omitted service allows nothing. A project
+override covers that RID alone. The member’s current grants always set the upper bound.
+
+For example, an agent could browse Library and write one dataset through Catalog.
 
 ```json
 {
@@ -43,12 +48,23 @@ For example, a token may read Library metadata while Catalog can write just one 
 }
 ```
 
-Forge job JWTs still carry `Gatekeeper.ResourceScope`, the flat RID-to-action map understood by the current
-principal and PostgreSQL policies. Personal tokens require service-aware enforcement before they can authenticate.
+Gatekeeper and row policies would need to evaluate the same service and RID. Each service in a composed
+operation must check the caller’s permissions. For example, resolving a dataset by path still requires
+Library access. A job started through a PAT must retain the caller’s restrictions when Forge issues a job token.
 
-## Historical proposal for machine tokens
+The prototype in `893c03d0` covered management and the scope contract. PAT authentication and service-aware
+enforcement were unfinished. Databases that ran the prototype may retain its table and audit trigger.
+Both `003_access_token` migration names are reserved for compatibility. Use new migration names if work resumes.
 
-The original proposal below predates the move to Kubes and the personal token API above.
+---
+
+<details>
+<summary>Earlier design for machine tokens and personal tokens (historical)</summary>
+
+_Design, 2026-11-30. Not built. Its first users were to be OS Environment's nodes and the ForgeAgents; both were deleted
+on 2026-12-02, when containers moved to Kubes ([kubes.md](kubes.md)), so the first user is now personal access tokens
+for a CLI or SDK. The machine-token parts (§2's node example) stay as the design for a machine that calls Quarry
+again._
 
 An **access token** is how something that isn't a person's browser session proves who it is to Quarry: a node, a
 ForgeAgent, later a user's script or CLI. Identity issues and checks them, as it already checks users' sessions.
@@ -103,7 +119,7 @@ ever checked, so they're stored **hashed** and can't be revealed, by anyone. "Wh
 
 ---
 
-## 3. Historical proposal for multiple subject kinds
+## 3. The model
 
 ```sql
 CREATE TABLE identity.access_token (
@@ -164,7 +180,7 @@ Every issue and revoke is audited.
 1. ~~Nodes~~ and ~~ForgeAgents~~: gone (2026-12-02). Kubernetes runs the containers; nothing outside the server
    calls it with a machine token today.
 2. **Personal access tokens** for users, when there's a CLI or SDK: `identity.access_token`, issued from their profile
-   (the Directory app), with a required scope and optional expiry.
+   (the Directory app), with an expiry and perhaps a scope.
 
 `QUARRY_INTERNAL_TOKEN` stays as it is: only the server holds it.
 
@@ -173,5 +189,9 @@ Every issue and revoke is audited.
 ## 5. Open questions
 
 - **Expiry:** machines' tokens until revoked; users' with an expiry they choose (30, 90 days)?
+- **Scopes for users' tokens:** the user's full access, or capped to resources (`Gatekeeper.Scope`, as jobs' tokens
+  are)?
 - **Where they're managed:** each subject's own page (the node's in OS Environment, the user's profile), and one
   admin list of every live token?
+
+</details>
