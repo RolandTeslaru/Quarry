@@ -19,6 +19,7 @@ export const objectExplorerApp: App.Definition = {
             params: { rid },
         }),
     },
+    createsLabel: 'Search',
     creates: {
         'object-exploration': {
             label: 'Object exploration',

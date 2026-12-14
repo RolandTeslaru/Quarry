@@ -5,9 +5,8 @@ export const mediasetsApp: App.Definition = {
     label:        'Mediaset Viewer',
     description:  'Versioned collections of images, documents, audio and video with metadata for each file.',
     glyph: {
-        icon: 'media',
-        tile: 'bg-violet-500/15',
-        base: 'fill-violet-600 dark:fill-violet-400',
+        illustration: 'mediasetFlat',
+        tile:         'bg-violet-500/15',
     },
     to:           '/mediasets',
     inNavigation: false,

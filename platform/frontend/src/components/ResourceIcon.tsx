@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react'
 import { Library } from '@quarry/shared/domain'
-import { BoxFlatIllustration, BoxFrontIllustration, BoxIllustration, CodeWorkspaceFrontIllustration, DataConnectionFlatIllustration, DataConnectionFrontIllustration, DataConnectionIllustration, DatasetIllustration, FolderFlatIllustration, FolderFrontIllustration, FolderIllustration, Icon } from '@quarry/standard-ui/icons'
+import {
+    BoxFlatIllustration,
+    BoxFrontIllustration,
+    BoxIllustration,
+    CodeWorkspaceFrontIllustration,
+    DatasetIllustration,
+    FolderFlatIllustration,
+    FolderFrontIllustration,
+    FolderIllustration,
+    Icon,
+} from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { Glyph } from '@/AppKit/glyph/Glyph'
 import { resourceGlyph } from '@/routes/shell.layout/components/apps'
@@ -29,13 +39,6 @@ const MARKS: Partial<Record<Library.Resource.Type, Partial<Record<ResourceIconSi
         md: (pixels, className) => <DatasetIllustration className={className} style={{ width: pixels, height: pixels }} />,
         lg: (pixels, className) => <DatasetIllustration className={className} style={{ width: pixels, height: pixels }} />,
     },
-    // The disc stack: flat inline, simpler small, shaded on cards (also the app's own glyph).
-    source: {
-        xs: (pixels, className) => <DataConnectionFlatIllustration className={className} style={{ width: pixels, height: pixels }} />,
-        sm: (pixels, className) => <DataConnectionFrontIllustration className={className} style={{ width: pixels, height: pixels }} />,
-        md: (pixels, className) => <DataConnectionIllustration className={className} style={{ width: pixels, height: pixels }} />,
-        lg: (pixels, className) => <DataConnectionIllustration className={className} style={{ width: pixels, height: pixels }} />,
-    },
 }
 
 /** Projects: the cardboard box — flat inline, simpler small, shaded large (Typology's icons). */
@@ -60,13 +63,6 @@ interface Props {
     className?: string
 }
 
-/**
- * A resource's mark, the same everywhere it's shown (rows, links, recents, the
- * tree, pickers, cards): a project is the box and a folder the folder, by size; a type
- * with its own mark at this size shows it (workspaces: the shaded front brick small and on cards;
- * datasets: the full sheet on cards; sources: the disc stack, flat, simpler, then shaded); anything else is the glyph of the app
- * that opens it — same icon, same colours as the app.
- */
 export function ResourceIcon({ type, size = 'xs', className }: Props) {
     const pixels = PIXELS[size]
 

@@ -6,7 +6,7 @@ export const constellationApp: App.Definition = {
     description:  'A graph workspace for tracing relationships between individual objects in the ontology.',
     glyph: {
         illustration: 'constellationFlat',
-        tile:         'bg-cyan-500/15',
+        tile:         'bg-blue-500/15',
     },
     to:           '/constellation',
     inNavigation: true,
@@ -19,6 +19,7 @@ export const constellationApp: App.Definition = {
             params: { rid },
         }),
     },
+    createsLabel: 'Search',
     creates: {
         'constellation': {
             label: 'Constellation',

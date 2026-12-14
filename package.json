@@ -18,6 +18,7 @@
         "build:code-workspace-ide": "npm run package --workspace=applications/code-workspace/vscode-extension && docker build -f images/code-workspace-ide/Dockerfile -t quarry/code-workspace-ide:dev .",
         "build:python-transforms": "docker build -f images/python-transforms/Dockerfile -t quarry/python-transforms:dev .",
         "infra": "docker compose up -d",
+        "review:check": "node scripts/pretzel-review/check.mjs",
         "worktree:setup": "node scripts/worktree.mjs",
         "dev:frontend": "npm run dev --workspace=platform/frontend"
     },

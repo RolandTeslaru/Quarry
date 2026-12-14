@@ -9,12 +9,12 @@ Architecture and domain design documents live in [docs/design/](./docs/design/).
 
 ## How to work here
 
-- Work in `~/Desktop/Quarry`, never `~/Desktop/Quarry-dev`. There is no second dev
-  stack.
+- Stay in the assigned Quarry checkout. Follow [local review](.agents/reviewers/README.md)
+  from AGENTS.md, using the named `quarry-*` subagents. Reviewers never delegate.
 - A question gets an answer, and an offer if a change would follow. Only an
   instruction gets edits.
-- Do exactly the change asked, one at a time. If it breaks other code (callers,
-  tests, plans), list what broke and stop. Don't fix it unasked; ask, never assume.
+- Fix verified regressions caused by the task within its scope. If a fix requires
+  broader changes or a product decision, explain the impact and ask first.
 - While the user is still asking for changes, typecheck only. Run tests only when
   they say they're done, and then only the touched files or workspace.
 - Stage `.md` files, tests, `*.module.ts` and every mechanical change (renames,

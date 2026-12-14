@@ -5,7 +5,6 @@ export const dataConnectionApp: App.Definition = {
     id:           'data-connection',
     label:        'Data Connection',
     description:  'An ingestion service that syncs tables, query results and files from external systems into datasets.',
-    // The disc stack, flat — launchpad, sidebar, header. The home page shows it shaded.
     glyph: {
         illustration: 'dataConnectionFlat',
         tile:         'bg-amber-500/15',

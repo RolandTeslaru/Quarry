@@ -12,6 +12,13 @@ stops you writing something, check how PretzelGraph does it. Preserve establishe
 Quarry architecture and naming; adapt PretzelGraph's patterns to Quarry's domain
 and Blueprint components.
 
+## Local review
+
+Implementing agents must follow [.agents/reviewers/README.md](.agents/reviewers/README.md).
+For substantial changes, delegate design review before editing and spawn independent
+architecture, craftsmanship and correctness subagents before handoff. Reviewers
+never delegate. Use the assigned checkout throughout.
+
 ## Hard rule: no defensive noise
 
 Trust the methods, services, pipes and state you call. Write only what the code

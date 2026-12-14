@@ -34,7 +34,7 @@ export interface Definition {
      * it's chosen: definitions import no app code, so the main bundle doesn't grow with the apps.
      */
     creates?:     Partial<Record<Library.Resource.Type, Creator>>
-    /** The New menu's heading over what it creates, when it creates several; its label if left out. */
+    /** Apps with the same heading share a section in the Library's New menu. */
     createsLabel?: string
 }
 

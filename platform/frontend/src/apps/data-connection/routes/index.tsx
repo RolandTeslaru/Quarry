@@ -2,7 +2,6 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
-import { DataConnectionIllustration } from '@quarry/standard-ui/icons'
 import type { DataConnection } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
@@ -73,10 +72,7 @@ function DataConnectionHome() {
     return (
         <Home.Root>
             <Home.Header artwork={<SourceArray />}>
-                <Home.Logo>
-                    {/* The shaded stack — the app icon is the flat one. */}
-                    <DataConnectionIllustration style={{ width: 72, height: 72 }} />
-                </Home.Logo>
+                <Home.Logo />
                 <Home.PreTitle />
                 <Home.Title />
                 <Home.TitleDescription />
