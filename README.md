@@ -1,112 +1,111 @@
 # Quarry
 
-A self-hosted data platform: connect source systems, land their data as versioned datasets, and (later) model it as an ontology people can operate on. One deployment is one workspace.
+Quarry is a self-hosted data platform that brings data integration, Python pipelines and an ontology
+into one workspace. Connect databases and file stores, transform their contents into versioned datasets,
+and define the objects and relationships those datasets describe.
 
-## Getting started
+Quarry keeps track of how each dataset was built. When a result changes, you can open a previous
+version, trace its inputs and see which downstream datasets need rebuilding. You can also edit objects
+through actions. Quarry preserves those edits when the underlying data refreshes.
 
-```bash
-cp .env.example .env            # set QUARRY_BOOTSTRAP_ADMIN_EMAIL, and QUARRY_ENCRYPTION_KEY (openssl rand -hex 32)
+## What you can do
+
+### Bring data into a project
+
+**Library Explorer** organizes sources, datasets, code and other resources into projects and folders.
+Access is based on roles assigned to people and groups. Resources inherit grants from their parent
+folders and projects.
+
+Upload CSV, JSON or Parquet files directly, or use **Data Connection** to browse a source and sync tables,
+query results, collections or files. **Keychain** stores the credentials used to connect.
+
+| Source | Connectors |
+| --- | --- |
+| SQL databases | PostgreSQL, MySQL, SQL Server, ClickHouse |
+| Document databases | MongoDB |
+| Object storage | Amazon S3 and S3-compatible stores, Azure Blob Storage, Google Cloud Storage |
+
+### Build and maintain pipelines
+
+In **Code Workspaces**, write Python transforms in a Git repository using VS Code in the browser.
+Read inputs with Polars, Arrow or DuckDB and preview your changes on a sample before committing.
+Pushing a commit runs checks. Once they pass, the transforms are available for builds.
+
+**Forge** coordinates builds across applications, from source syncs and Python transforms to ontology
+indexing. Choose which datasets to build, include upstream dependencies when needed, and follow each
+job's progress. Schedule builds by time or trigger them when datasets change.
+
+**Lineage Explorer** shows how resources depend on one another. Follow a dataset upstream to its sources
+or downstream to see what a change will affect. Highlight datasets whose inputs or logic have changed,
+then save the graph for later.
+
+### Inspect versions and model objects
+
+**Dataset Viewer** lets you preview rows, inspect column statistics, apply a schema to raw files and
+revisit earlier versions. **Mediaset Viewer** gives you a searchable gallery of versioned files, with
+previews for images, PDFs, audio and video.
+
+In **Ontology Studio**, define what a row represents. Map columns to properties, choose the key that
+identifies each object, and connect object types through foreign keys or a join dataset. Define actions
+that create, modify or delete objects while preserving the original dataset.
+
+## Run locally
+
+For the web app and file uploads, use a recent Node.js 22 release with npm, Docker with Compose, and OpenSSL.
+You can try dataset versioning without a Kubernetes cluster.
+
+From the repository root, create your local configuration once.
+
+```sh
+cp .env.example .env
+openssl rand -hex 32
+```
+
+Set `QUARRY_BOOTSTRAP_ADMIN_EMAIL` in `.env` to the address you'll sign up with. Set
+`QUARRY_ENCRYPTION_KEY` to the generated value and keep it safe. Keychain needs the same key to read
+stored credentials.
+
+If you have a kubeconfig, check its current context or set `KUBES_CONTEXT` before starting Quarry.
+The server tries to create its namespace in the selected cluster at startup.
+
+```sh
 npm install
-npm run infra                   # postgres (+ the ontology's index) · redis · gotrue · seaweedfs (docker compose)
-npm run dev                     # the server and the frontend at http://localhost:5173
+npm run infra
+docker compose ps
 ```
 
-The first login with `QUARRY_BOOTSTRAP_ADMIN_EMAIL` becomes the workspace admin.
+Once both PostgreSQL services are healthy, start the API and frontend.
 
-Everything Quarry runs in a container (builds, checks, IDE sessions, connector probes) runs on Kubernetes, through Kubes ([kubes.md](docs/design/kubes.md)). Locally: Docker Desktop → Settings → Kubernetes → Enable (kubeadm), then build the images pods run (`images/`): `npm run build:code-workspace-ide`, `npm run build:python-transforms`.
-
-Open [http://localhost:5173](http://localhost:5173), create an account with that email,
-then create a project. Add a PostgreSQL credential in Keychain, connect a source
-inside the project, and create a sync from a table or SQL query. Run it to inspect
-its history and the output dataset's versions, schema, and file list.
-
-To run only the frontend (the server must run separately):
-
-```bash
-npm run dev:frontend
+```sh
+npm run dev
 ```
 
-The frontend proxies API and authentication requests to `QUARRY_SERVER_URL` and
-`GOTRUE_URL` from the root `.env`. See [frontend setup](platform/frontend/README.md)
-for its structure, build commands, and deployment configuration.
+Open [localhost:5173](http://localhost:5173) and choose **Create an account**. The first verified login
+with the configured email becomes the workspace administrator.
 
-### Linked worktrees
+**Try it with a CSV.** In Library Explorer, create a project, open it and choose **New → Dataset**.
+Upload a CSV with column headers. Change a value locally and use **File → Upload file… → Snapshot**
+to upload the revised file. Open **History → Show history** and select the first version to see the
+original value.
 
-Run `npm run worktree:setup` in a fresh linked checkout with Node 22 and Docker Desktop.
-It works before `npm install`. T3 Code can run the same command automatically on worktree creation.
-The main checkout needs a configured `.env` for shared GoTrue authentication.
+### Enable connectors, builds and Code Workspaces
 
-Each checkout gets a private Compose project with two PostgreSQL servers, Redis, and SeaweedFS.
-Setup saves the ports and credentials in the ignored `.env` and prints the API and frontend URLs.
-Rerunning it starts the same stack. It leaves the main checkout and custom environments alone.
-Run `npm install` and `npm run dev` to apply the branch's migrations and start Quarry.
+Source connections, Python execution and ontology indexing run on Kubernetes.
 
-Use `docker compose stop` in the worktree to stop its services. Before removing a worktree,
-use `docker compose down` there to remove its containers while keeping its volumes.
+Stop the development server, enable Kubernetes in Docker Desktop with **Kubeadm** and set
+`KUBES_CONTEXT=docker-desktop` in `.env`. Code Workspaces also requires Git and `uv` on the server's
+`PATH`. Build the images and restart the development server.
 
-## Repository layout
+```sh
+npm run build:python-transforms
+npm run build:code-workspace-ide
+npm run dev
+```
 
-Three folders: **`platform/`** — the server and what every application stands on; **`applications/<application>/<part>`** — one folder per application, one package per part (its module, and what it runs in a container: a runtime, an extension); **`libraries/`** — code to import, nothing that runs on its own.
+On subsequent starts, `npm run dev:all` brings up the infrastructure and starts the server and frontend.
+Use `docker compose stop` to stop the infrastructure without removing its data.
 
-Quarry's CRUD backend is **one server process**. Each application's backend (`applications/<application>/microservice`) is a module the server loads; applications reach each other only through the facade their `src/index.ts` exports (`ForgeService`, `CatalogService`), and each writes only its own schema, on its own database roles ([architecture-split.md §12](docs/design/architecture-split.md#12-back-to-one-process-2026-11-15)). Anything that runs user code or reaches a source system runs in a pod on Kubernetes, which the server starts through Kubes.
+## Architecture
 
-| Package | What |
-|---|---|
-| `platform/server` (`@quarry/platform-server`) | **The server** (NestJS), on `PORT` (4000): every application's module, plus the platform's own routes — identity, Library, grants, Keychain, audit's store — the realtime gateway and **all migrations** |
-| `platform/kernel` (`@quarry/platform-kernel`) | The platform layer every application imports: auth, the database layer (one pool, roles per transaction), queues and storage, Identity / Library / Gatekeeper / Keychain / Audit / Realtime, and `KernelModule` |
-| `platform/frontend` | The web app (React/Vite): every application's UI on one shell, typed SDK stores, file-based routes |
-| `applications/catalog/microservice` | Datasets, their storage and DuckDB — `CatalogService` for other applications |
-| `applications/forge/microservice` | Recipes, builds and jobs, each job run in a Kubes job (`RunJobProcessor`) — `ForgeService` for other applications |
-| `applications/kubes/microservice` | Kubes: containers on Kubernetes for the other applications — environs (kept, asleep when idle) and jobs — `KubesService` |
-| `applications/data-connection/microservice` | Sources and syncs (each published as a Forge recipe, run by its job runner from the connector's template), and probes in Kubes jobs |
-| `applications/code-workspace/{microservice,vscode-extension}` | Workspaces, Git and checks; IDE sessions and check runs on Kubes, the IDE proxy, and the runner of transforms' Forge jobs; the VS Code extension (previews included) |
-| `applications/lineage-explorer/microservice` | Saved lineage explorations |
-| `applications/ontology/microservice` | Object and link types, and Holocron's index (its generation jobs' runner) |
-| `libraries/shared` | Domain types + API contracts (zod), server helpers |
-| `libraries/quarry-python` | The `quarry` Python package baked into `python-transforms`: `quarry.transforms` (run, preview, manifest), `quarry.data_connection` (connector syncs and probes) and `quarry.holocron` (generations) |
-| `repository-templates/` | Repository templates: the Python workspace's, and each Data Connection connector's (`data-connectors/<id>`) |
-| `images/{python-transforms,code-workspace-ide}` | The images Kubes pods run |
-| `libraries/standard-ui` | Shared React components, theme styles, icons, and DialogSDK |
-| `libraries/integrations` | One folder per external system (Postgres, …): source definition and credential template |
-
-## Library over MCP
-
-Connect a Streamable HTTP client to `$QUARRY_SERVER_URL/api/mcp` (locally
-`http://localhost:4000/api/mcp`). Send `Authorization: Bearer <access-token>`
-with each request, using the workspace member's Quarry access token.
-
-1. Call `quarry_library_list_projects` with `{}` to get the projects visible to that member.
-2. Call `quarry_library_open` with `{"reference":"/Sales/Analytics"}` or pass a project
-   or folder RID in `reference`. It records the visit under `mcp` and returns the
-   name, type, description and a short handle bound to the resolved RID.
-3. Call `quarry_library_list_children` with `{"handle":"<handle>"}` to list immediate
-   children. To descend into a folder, open its path or RID and use the new handle.
-
-Each handle belongs to the member who opened the resource and expires 30 minutes
-after opening. Multiple folders can stay open at once. Library checks access on each call.
-
-## Application logs
-
-The server uses `System.log` from `@quarry/shared/server/system`.
-Each process sets its name at startup; services use `System.log.withContext('ServiceName')`.
-The logger writes colored console output with a timestamp, level, process name, and service context.
-Calls accept optional metadata; a numeric `ms` field renders as a trailing duration.
-Keep credentials and request authorization headers out of log messages and metadata.
-
-Set `LOG_LEVEL` to `debug`, `info` (default), `warning`, or `error`.
-Set `LOG_TIMESTAMPS=false` when the collector adds timestamps, or `LOG_APP_NAME`
-to override the process name. These settings also pass through Docker Compose.
-Nest's framework messages retain its default logger and are separate from `LOG_LEVEL`.
-
-## Docs
-
-- [Code-writing guidelines](AGENTS.md)
-- [Architecture & file structure](docs/design/architecture.md)
-- [Database design](docs/design/database.md)
-- [Jobs & queues](docs/design/jobs.md)
-- [Kubes — containers on Kubernetes](docs/design/kubes.md)
-- [Gatekeeper — authorization](docs/design/gatekeeper.md)
-- [Keychain — credentials](docs/design/keychain.md)
-- [Catalog — datasets](docs/design/catalog.md)
-- [Data Connection — sources and syncs](docs/design/data-connection.md)
-- [Research: Palantir Foundry's ontology](docs/research/palantir-foundry-ontology.md)
+[How Quarry works](ARCHITECTURE.md) follows a dataset from its source through a build and into the
+ontology. It also covers the repository layout, storage, permissions and Kubernetes configuration.
