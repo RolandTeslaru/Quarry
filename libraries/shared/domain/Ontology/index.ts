@@ -8,6 +8,7 @@ import * as EditMod         from "./Edit"
 import * as ValidationMod   from "./Validation"
 import * as NamingMod       from "./Naming"
 import * as ApiMod          from "./api"
+import * as McpMod          from "./mcp"
 
 /** Quarry's model of the world on top of datasets: its types (docs/design/ontology.md). One ontology per deployment. */
 export namespace Ontology {
@@ -24,6 +25,7 @@ export namespace Ontology {
     export import Validation = ValidationMod.Validation
     export import Naming     = NamingMod.Naming
 
-    export import API          = ApiMod.API
+    export import API = ApiMod.API
+    export import MCP = McpMod.MCP
 }
 export type Ontology = OntologyMod.Ontology

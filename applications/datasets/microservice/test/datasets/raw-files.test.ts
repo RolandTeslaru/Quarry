@@ -31,12 +31,27 @@ describe('raw files', () => {
     it('a JSON lines upload is kept as a raw file: no schema, nothing to preview or sample', async () => {
         const { datasets } = await harness.createDatasets(user, ['a']);
 
-        const schema = await harness.datasets.upload(user, datasets.a, 'snapshot', file('entities.ftm.json', '{"id":"a"}\n{"id":"b"}\n'));
+        const entities = file('entities.ftm.json', '{"id":"a"}\n{"id":"b"}\n');
+
+        const upload  = await harness.datasets.upload(user, datasets.a, 'snapshot', entities);
         const version = await getVersion(datasets.a);
 
-        expect(schema).toBeNull();
+        expect(upload).toEqual({
+            sequence: 1,
+            schema:   null,
+        });
         expect(version).toMatchObject({ sequence: 1, schema: null, files: [{ logicalPath: 'entities.ftm.json', format: 'json' }] });
-        expect(await harness.datasets.preview(user, datasets.a, 10)).toEqual({ schema: null, rows: [] });
+
+        const preview = await harness.datasets.preview(user, datasets.a, {
+            limit:  10,
+            offset: 0,
+        });
+
+        expect(preview).toEqual({
+            sequence: upload.sequence,
+            schema:   null,
+            rows:     [],
+        });
         await expect(harness.datasets.sample(user, datasets.a, 10)).rejects.toThrow(/raw files/);
     });
 

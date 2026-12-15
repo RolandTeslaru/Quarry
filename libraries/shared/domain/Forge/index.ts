@@ -9,6 +9,7 @@ import * as SweepMod   from "./sweep"
 import * as DurableQueueMod from "./durable-queue"
 import * as DurableEventMod from "./durable-event"
 import * as EventListenerMod from "./EventListener"
+import * as McpMod     from "./mcp"
 import * as ApiMod     from "./api"
 
 /** Builds: computing new versions of datasets from the recipes producers publish. See docs/design/forge.md. */
@@ -19,6 +20,7 @@ export namespace Forge {
     export import Job     = JobMod.Job
     export import Schedule = ScheduleMod.Schedule
 
+    export import MCP   = McpMod.MCP
     export import API   = ApiMod.API
     export import Queue = QueueMod.Queue
     export import Sweep = SweepMod.Sweep

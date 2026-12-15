@@ -68,6 +68,13 @@ export namespace Resource {
     })
     export type Base = z.infer<typeof Base>
 
+    export const TreeEntry = z.object({
+        rid:  Rid,
+        type: Type,
+        path: z.string(),
+    })
+    export type TreeEntry = z.infer<typeof TreeEntry>
+
     /** How long a trashed resource stays restorable before it's purged. */
     export const TRASH_RETENTION_DAYS = 30
 

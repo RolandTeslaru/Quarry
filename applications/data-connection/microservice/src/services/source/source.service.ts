@@ -28,7 +28,7 @@ const DATA_CONNECTION = Principal.SELF('data-connection');
 @Injectable()
 export class SourceService {
 
-    constructor(
+    public constructor(
         private readonly gatekeeper: GatekeeperService,
         private readonly keychain:   KeychainService,
         private readonly library:    LibraryService,
@@ -126,8 +126,8 @@ export class SourceService {
 
 
     @Transactional()
-    public async list(principal: Principal): Promise<Source[]> {
-        return this.repository.list(principal);
+    public async list(principal: Principal, query: API.List.Query = {}): Promise<Source[]> {
+        return this.repository.list(principal, query);
     }
 
 

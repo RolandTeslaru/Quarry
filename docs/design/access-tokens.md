@@ -1,8 +1,68 @@
 # Proposal · Access tokens
 
 > For authentication in this checkout see [Gatekeeper](gatekeeper.md#2-authentication-and-membership).
-> The [MCP tools](../../ARCHITECTURE.md#library-access-over-mcp) use a member's session token.
 > The token management flows below are design proposals.
+
+## Current MCP access
+
+MCP clients send the signed-in member’s session access token on every request to
+[`/api/mcp`](../../ARCHITECTURE.md#library-and-datasets-over-mcp). Identity verifies the JWT and resolves the active member.
+Each tool passes that principal to the same services as the web app. Gatekeeper and PostgreSQL row-level
+security apply the member’s existing permissions. Opening a resource gives the client a handle for later
+calls. It grants no additional access.
+
+Forge keeps its existing job tokens. [`Recipe.getJobScope`](../../libraries/shared/domain/Forge/Recipe.ts)
+limits each job to its producer, declared inputs and outputs.
+
+## Deferred proposal — personal access tokens
+
+Revisit personal access tokens (PATs) when clients need credentials that can be revoked independently of a
+session, or when a user wants to give an agent less access than they have themselves.
+
+### Token management
+
+- Identity would expose `identity.accessTokens.create`, `list` and `revoke` under `/api/me/access-tokens`.
+  Only the owner’s personal session could manage them. The Directory profile would host the controls.
+- Show a random `quarry_pat_` secret once. Store its SHA-256 digest, display prefix, owner, name, scope and
+  timestamps for creation, expiry, last use and revocation. Keep secrets out of the SDK store, query cache and logs.
+- Use owner-only row policies and audit creation and revocation by token RID. Verify the token and current
+  membership on each request. Revocation and expiry must prevent further use.
+
+### Scope selection
+
+A token could cap each service independently. The picker would offer `none`, `discover`, `read`, `write` and
+`manage`, with exact resource overrides selected from Library. An omitted service allows nothing. A project
+override covers that RID alone. The member’s current grants always set the upper bound.
+
+For example, an agent could browse Library and write one dataset through Catalog.
+
+```json
+{
+    "library": {
+        "default": "read",
+        "resources": {}
+    },
+    "catalog": {
+        "default": "none",
+        "resources": {
+            "ri.catalog.main.dataset.0192f3a1-7c2e-7b4d-9a10-3f5e8c2d1b6a": "write"
+        }
+    }
+}
+```
+
+Gatekeeper and row policies would need to evaluate the same service and RID. Each service in a composed
+operation must check the caller’s permissions. For example, resolving a dataset by path still requires
+Library access. A job started through a PAT must retain the caller’s restrictions when Forge issues a job token.
+
+The prototype in `893c03d0` covered management and the scope contract. PAT authentication and service-aware
+enforcement were unfinished. Databases that ran the prototype may retain its table and audit trigger.
+Both `003_access_token` migration names are reserved for compatibility. Use new migration names if work resumes.
+
+---
+
+<details>
+<summary>Earlier design for machine tokens and personal tokens (historical)</summary>
 
 _Design, 2026-11-30. Not built. Its first users were to be OS Environment's nodes and the ForgeAgents; both were deleted
 on 2026-12-02, when containers moved to Kubes ([kubes.md](kubes.md)), so the first user is now personal access tokens
@@ -136,3 +196,5 @@ Every issue and revoke is audited.
   are)?
 - **Where they're managed:** each subject's own page (the node's in OS Environment, the user's profile), and one
   admin list of every live token?
+
+</details>

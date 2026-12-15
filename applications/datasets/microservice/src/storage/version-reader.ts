@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Dataset } from '@quarry/shared/domain';
 import { identifier, literal, scan, toColumnType } from '@quarry/integrations/core/duckdb';
 import { DuckDb } from '@quarry/platform-kernel/infra/duckdb';
@@ -78,23 +78,41 @@ export class VersionReader {
 
 
 
-    public async preview(version: Dataset.Version, limit: number): Promise<API.Preview.Response> {
+    public async preview(
+        version: Dataset.Version,
+        query:   Pick<API.Preview.Query, 'limit' | 'offset' | 'columns'>,
+    ): Promise<API.Preview.Response> {
 
-        if (!version.schema || version.files.length === 0) {
+        const { limit, offset, columns } = query;
+
+        if (!version.schema) {
+            if (columns)
+                throw new BadRequestException(`Unknown column "${columns[0]}". This version has no tabular schema.`);
+
             return {
-                schema: version.schema,
+                schema: null,
                 rows:   [],
             };
         }
 
-        const urls    = this.getFileUrls(version);
-        const table   = scan(version.schema, urls);
-        const columns = getColumnList(version.schema);
+        const schema = columns ? selectColumns(version.schema, columns) : version.schema;
 
-        const rows = await this.duckdb.readRows(`SELECT ${columns} FROM ${table} LIMIT ${limit}`);
+        if (version.files.length === 0) {
+            return {
+                schema,
+                rows:   [],
+            };
+        }
+
+        // CSV fields are positional. Scan with the full schema and project only in SELECT.
+        const urls   = this.getFileUrls(version);
+        const table  = scan(version.schema, urls);
+        const select = getColumnList(schema);
+
+        const rows = await this.duckdb.readRows(`SELECT ${select} FROM ${table} LIMIT ${limit} OFFSET ${offset}`);
 
         return {
-            schema: version.schema,
+            schema,
             rows,
         };
     }
@@ -206,4 +224,23 @@ export class VersionReader {
     private getFileUrls(version: Pick<Dataset.Version, 'files'>): string[] {
         return version.files.map((file) => this.lake.url(file.key));
     }
+}
+
+
+
+function selectColumns(schema: TabularSchema, names: string[]): TabularSchema {
+
+    const byName = Object.fromEntries(schema.columns.map(column => [column.name, column]));
+
+    const columns = names.map(name => {
+        if (!Object.hasOwn(byName, name))
+            throw new BadRequestException(`Unknown column "${name}" in this dataset version`);
+
+        return byName[name];
+    });
+
+    return {
+        ...schema,
+        columns,
+    };
 }

@@ -9,6 +9,7 @@ import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { DataConnectionDB } from '../../data-connection.db';
 
+import API        = DataConnection.API.Source;
 import Source     = DataConnection.Source;
 import Credential = Keychain.Credential;
 import Resource   = Library.Resource;
@@ -16,7 +17,7 @@ import Resource   = Library.Resource;
 @Injectable()
 export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
-    constructor(
+    public constructor(
         public readonly resources: ResourceRepository,  // @EnsureResource's
         private readonly audit:    AuditRepository,
     ) {
@@ -107,15 +108,29 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<Source[]> {
-        const rows = await this.trx
+    public async list(principal: Principal, query: API.List.Query): Promise<Source[]> {
+
+        const { definitionId, offset, limit } = query;
+
+        let sources = this.trx
             .selectFrom('data_connection.source as s')
             .innerJoin('library.resource as r', 'r.rid', 's.rid')
             .selectAll('r')
             .select(['s.rid as source_rid', 's.definition_id', 's.config', 's.credential_rid', 's.output_folder_rid'])
             .where(isLive('r.rid'))
             .orderBy('r.name')
-            .execute();
+            .orderBy('s.rid');
+
+        if (definitionId !== undefined)
+            sources = sources.where('s.definition_id', '=', definitionId);
+
+        if (offset !== undefined)
+            sources = sources.offset(offset);
+
+        if (limit !== undefined)
+            sources = sources.limit(limit);
+
+        const rows = await sources.execute();
 
         return rows.map(({ source_rid, definition_id, config, credential_rid, output_folder_rid, ...resource }) => {
             const source = {

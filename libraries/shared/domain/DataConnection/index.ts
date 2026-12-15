@@ -4,6 +4,7 @@ import * as SourceMod  from "./Source"
 import * as SyncMod    from "./Sync"
 import * as ProbeMod   from "./Probe"
 import * as ApiMod     from "./api"
+import * as McpMod     from "./mcp"
 
 /** External systems and the syncs that copy them into datasets. */
 export namespace DataConnection {
@@ -29,4 +30,5 @@ export namespace DataConnection {
     export import Probe   = ProbeMod.Probe
 
     export import API   = ApiMod.API
+    export import MCP   = McpMod.MCP
 }

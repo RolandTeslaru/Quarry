@@ -1,4 +1,5 @@
 import { Dataset as Base } from "./Dataset"
+import * as McpMod            from "./mcp"
 import * as ApiMod            from "./api"
 import * as TabularSchemaMod  from "./TabularSchema"
 import * as ViewMod           from "./View"
@@ -15,6 +16,7 @@ export namespace Dataset {
     export import createRid      = Base.createRid
 
     export import API            = ApiMod.API
+    export import MCP            = McpMod.MCP
     export import TabularSchema  = TabularSchemaMod.TabularSchema
     export import View           = ViewMod.View
     export import Version        = VersionMod.Version

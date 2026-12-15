@@ -4,6 +4,7 @@ import { DurableModule } from '@quarry/platform-kernel/infra/durable';
 import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.module';
 import { CatalogModule } from '@quarry/platform-kernel/services/Catalog/catalog.module';
 import { DatasetController } from './controllers/http.controller';
+import { DatasetTools } from './controllers/dataset.tools';
 import { DatasetService } from './dataset.service';
 import { DatasetRepository } from './dataset.repository';
 import { FileInferenceService } from './services/file-inference/file-inference.service';
@@ -19,6 +20,7 @@ import { VersionReader } from './storage/version-reader';
     ],
     controllers: [DatasetController],
     providers:   [
+        DatasetTools,
         DatasetService,
         DatasetRepository,
         FileInferenceService,

@@ -12,7 +12,7 @@ import { LibraryDB } from './library.db';
 @Injectable()
 export class ResourceRepository extends Repository<LibraryDB.Tables> {
 
-    constructor(private readonly audit: AuditRepository) {
+    public constructor(private readonly audit: AuditRepository) {
         super();
     }
 
@@ -89,6 +89,49 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
             .orderBy('r.type')
             .orderBy('r.name')
             .execute();
+    }
+
+
+
+    // Traverse visible parents only, so a hidden folder also hides its descendants.
+    @Transactional()
+    @Repository.Operation()
+    public async getTree(
+        principal: Principal,
+        root:      Library.Resource.Rid,
+        depth:     number,
+        type:      Library.Resource.Type | undefined,
+        offset:    number,
+        limit:     number,
+    ) {
+
+        const filter = type ? sql`AND type = ${type}` : sql``;
+
+        const { rows } = await sql<Library.Resource.TreeEntry>`
+            WITH RECURSIVE tree AS (
+                SELECT rid, type, ''::text AS path, 0 AS depth
+                  FROM library.resource
+                 WHERE rid = ${root}
+
+                UNION ALL
+
+                SELECT r.rid, r.type, tree.path || '/' || r.name, tree.depth + 1
+                  FROM tree
+                  JOIN library.resource r ON r.parent_rid = tree.rid
+                  JOIN library.resource_type t ON t.type = r.type
+                 WHERE tree.depth < ${depth}
+                   AND r.trashed_at IS NULL
+                   AND t.show_in_explorer
+                   AND NOT ('hidden' = ANY(r.flags))
+            )
+            SELECT rid, type, path
+              FROM tree
+             WHERE depth > 0 ${filter}
+             ORDER BY path, rid
+             LIMIT ${limit} OFFSET ${offset}
+        `.execute(this.trx);
+
+        return rows;
     }
 
 

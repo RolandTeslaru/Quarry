@@ -93,7 +93,7 @@ export class TransactionService {
         principal:    Principal,
         transactions: Record<Resource.Rid, Transaction.Rid>,
         incremental:  Record<Resource.Rid, Transaction.Incremental> = {},
-    ): Promise<Transaction[]> {
+    ): Promise<Transaction.Committed[]> {
 
         const commits = Object.entries(transactions).map(([targetRid, rid]) => ({
             rid,

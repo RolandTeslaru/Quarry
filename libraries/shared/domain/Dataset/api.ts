@@ -79,13 +79,21 @@ export namespace API {
         export type  Query = z.infer<typeof Query>
     }
 
-    /** The first rows of the latest version, or of the version at `sequence`. Needs read. */
+    /** A page of rows from the latest or a selected version. Needs read. */
     export namespace Preview {
+
         export const Query = z.object({
             limit:    z.coerce.number().int().min(1).max(1000).default(100),
+            offset:   z.coerce.number().int().min(0).default(0),
             sequence: z.coerce.number().int().positive().pipe(DatasetD.Sequence).optional(),
+            columns:  TabularSchema.Column.shape.name.array().min(1).optional(),
         })
         export type  Query = z.infer<typeof Query>
+
+        // A single query parameter arrives as a string, repeated ones as an array.
+        export const HttpQuery = Query.extend({
+            columns: z.preprocess(value => typeof value === "string" ? [value] : value, Query.shape.columns),
+        })
 
         export const Response = z.object({
             schema: TabularSchema.Schema.nullable(),                 // null: nothing committed yet
@@ -259,7 +267,12 @@ export namespace API {
     }
 
     export async function preview(api: AxiosInstance, rid: DatasetD.Rid, query: z.input<typeof Preview.Query> = {}): Promise<Preview.Response> {
-        const { data } = await api.get(`/api/catalog/datasets/${rid}/preview`, { params: query })
+        // Axios otherwise drops an empty selection and sends repeated names as columns[].
+        const { data } = await api.get(`/api/catalog/datasets/${rid}/preview`, {
+            params:           Preview.Query.parse(query),
+            paramsSerializer: { indexes: null },
+        })
+
         return Preview.Response.parse(data)
     }
 

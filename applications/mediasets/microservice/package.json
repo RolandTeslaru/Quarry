@@ -10,8 +10,10 @@
     },
     "dependencies": {
         "@hyzyla/pdfium": "3.0.1",
+        "@modelcontextprotocol/server": "^2.5.0",
         "@nestjs-cls/transactional": "^4.0.4",
         "@nestjs/common": "^12.6.3",
+        "@nestjs/mcp": "^1.0.0",
         "@quarry/platform-kernel": "*",
         "@quarry/shared": "*",
         "express": "^5.2.1",

@@ -1,5 +1,6 @@
 import * as ConstellationMod from "./Constellation"
 import * as ApiMod           from "./api"
+import * as McpMod           from "./mcp"
 
 export namespace Constellation {
 
@@ -8,5 +9,6 @@ export namespace Constellation {
     export import Schema    = ConstellationMod.Constellation.Schema
 
     export import API = ApiMod.API
+    export import MCP = McpMod.MCP
 }
 export type Constellation = ConstellationMod.Constellation

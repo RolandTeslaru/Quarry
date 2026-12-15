@@ -66,14 +66,28 @@ export function getExitCode(status: k8s.V1Status): number | null {
 
 
 
-export function collect(): { stream: PassThrough; text(): string } {
+export function collect(maxBytes = Infinity) {
 
     const stream = new PassThrough();
     const chunks: Buffer[] = [];
 
-    stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+    let size = 0;
 
-    return { stream, text: () => Buffer.concat(chunks).toString('utf8') };
+    // Keep draining the stream after the limit so the process can finish.
+    stream.on('data', (chunk: Buffer) => {
+        const remaining = maxBytes - size;
+
+        if (remaining > 0)
+            chunks.push(chunk.subarray(0, remaining));
+
+        size += chunk.length;
+    });
+
+    return {
+        stream,
+        get truncated() { return size > maxBytes; },
+        text: () => Buffer.concat(chunks).toString('utf8'),
+    };
 }
 
 

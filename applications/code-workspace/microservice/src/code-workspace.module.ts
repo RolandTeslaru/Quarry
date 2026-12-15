@@ -14,6 +14,7 @@ import { PublisherService } from './services/publisher/publisher.service';
 import { CheckRunRepository } from './services/ci/check-run/check-run.repository';
 import { GitRepos } from './services/git/git-repos';
 import { GitService } from './services/git/git.service';
+import { CodeWorkspaceTools } from './controllers/code-workspace.tools';
 import { CodeWorkspaceController } from './controllers/http.controller';
 import { CIController } from './services/ci/controllers/http.controller';
 import { GitController } from './services/git/git.controller';
@@ -47,6 +48,7 @@ import CI = CodeWorkspace.CI;
         GitController,
     ],
     providers:   [
+        CodeWorkspaceTools,
         CodeWorkspaceService,
         CodeWorkspaceRepository,
         CheckRunRepository,

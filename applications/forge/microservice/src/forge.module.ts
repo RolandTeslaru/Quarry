@@ -7,6 +7,8 @@ import { LibraryModule } from '@quarry/platform-kernel/services/Library/library.
 import { DatasetModule } from '@quarry/datasets-microservice';
 import { ForgeService } from './forge.service';
 import { BuildService } from './services/build/build.service';
+import { ForgeTools } from './controllers/forge.tools';
+import { ScheduleTools } from './services/schedule/controllers/schedule.tools';
 import { ForgeController } from './controllers/http.controller';
 import { JobController } from './services/job/controllers/http.controller';
 import { ForgeRepository } from './repository/forge.repository';
@@ -56,6 +58,8 @@ import { ScheduleJobSucceededProcessor } from './services/schedule/listeners/sch
         ScheduleController,
     ],
     providers:   [
+        ForgeTools,
+        ScheduleTools,
         ForgeService, BuildService, JobService, RecipeService, StalenessService, ScheduleService,
         ForgeRepository, BuildRepository, OutputLockRepository, JobRepository, RecipeRepository, ScheduleRepository,
         FireScheduleProcessor, ScheduleDatasetUpdatedProcessor, ScheduleJobSucceededProcessor,

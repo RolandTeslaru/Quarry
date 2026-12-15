@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataConnection } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { SourceTools } from '../../src/controllers/source.tools';
 import { DataConnectionHarness } from '../support/data-connection-fixtures';
 
 /** Sources: the definitions on offer, creating one (validated), reading it back, opening its page. */
@@ -91,12 +92,68 @@ describe('sources', () => {
             await expect(harness.sources.get(user, source.rid)).resolves.toEqual(source);
         });
 
+        it('returns source metadata through MCP without recording a visit', async () => {
+
+            const { source } = await harness.createSource(user);
+            const tools      = harness.get(SourceTools);
+
+            const details = await tools.get({ reference: source.rid }, user);
+            const events  = await harness.auditEvents(source.rid);
+
+            expect(details).toEqual({
+                rid:             source.rid,
+                name:            source.name,
+                parentRid:       source.parentRid,
+                definitionId:    source.definitionId,
+                description:     source.description,
+                outputFolderRid: source.outputFolderRid,
+                capabilities:    { explore: 'tables' },
+            });
+            expect(events.some(event => event.action === 'open')).toBe(false);
+        });
+
         it('lists it among the sources the user can see', async () => {
             const { source } = await harness.createSource(user);
 
             const listed = await harness.sources.list(user);
 
             expect(listed.map((found) => found.rid)).toContain(source.rid);
+        });
+
+        it('filters visible sources by definition before paging', async () => {
+
+            const viewer = await harness.createUser('member');
+            const first  = await harness.createSource(user);
+            const second = await harness.createSource(user);
+
+            await harness.grant(user, first.projectRid, viewer, 'viewer');
+            await harness.grant(user, second.projectRid, viewer, 'viewer');
+
+            const api      = await harness.getApi(viewer);
+            const postgres = await DataConnection.API.Source.list(api, { definitionId: 'postgres' });
+            const mysql    = await DataConnection.API.Source.list(api, { definitionId: 'mysql' });
+
+            expect(postgres.sources).toHaveLength(2);
+            expect(mysql.sources).toEqual([]);
+
+            const tools = harness.get(SourceTools);
+            const page  = await tools.list({
+                definitionId: 'postgres',
+                offset:       1,
+                limit:        1,
+            }, viewer);
+
+            expect(page.sources.map(source => source.rid)).toEqual([postgres.sources[1].rid]);
+            expect(page.nextOffset).toBeNull();
+
+            const empty = await tools.list({
+                definitionId: 'mysql',
+                offset:       0,
+                limit:        1,
+            }, viewer);
+
+            expect(empty.sources).toEqual([]);
+            expect(empty.nextOffset).toBeNull();
         });
 
         it("404s a source that doesn't exist", async () => {
@@ -135,8 +192,12 @@ describe('sources', () => {
         it('is for users only — not a run acting for one: 403', async () => {
             const { source } = await harness.createSource(user);
 
-            await expect(harness.sources.open(Principal.onBehalfOf(user.userRid, 'sync:test'), source.rid, 'data-connection'))
-                .rejects.toBeInstanceOf(ForbiddenException);
+            const delegate = Principal.delegate(user.userRid, 'sync:test');
+
+            // @ts-expect-error Exercise the runtime gate with a principal that the typed API already excludes.
+            const opening = harness.sources.open(delegate, source.rid, 'data-connection');
+
+            await expect(opening).rejects.toBeInstanceOf(ForbiddenException);
         });
     });
 });

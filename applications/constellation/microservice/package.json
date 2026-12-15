@@ -9,8 +9,10 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
+        "@modelcontextprotocol/server": "^2.5.0",
         "@nestjs-cls/transactional": "^4.0.4",
         "@nestjs/common": "^12.6.3",
+        "@nestjs/mcp": "^1.0.0",
         "@quarry/platform-kernel": "*",
         "@quarry/shared": "*",
         "kysely": "^0.28.9",

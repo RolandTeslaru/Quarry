@@ -29,8 +29,16 @@ export namespace Source {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Every live source the caller can discover, across projects — Data Connection's home. */
+    /** Live sources visible across projects. Omit the query to list them all. */
     export namespace List {
+
+        export const Query = z.object({
+            definitionId: SourceD.DefinitionId.optional(),
+            offset:       z.coerce.number().int().nonnegative().optional(),
+            limit:        z.coerce.number().int().positive().optional(),
+        })
+        export type Query = z.infer<typeof Query>
+
         export const Response = z.object({ sources: SourceD.Schema.array() })
         export type  Response = z.infer<typeof Response>
     }
@@ -89,8 +97,10 @@ export namespace Source {
         return ListDefinitions.Response.parse(data)
     }
 
-    export async function list(api: AxiosInstance): Promise<List.Response> {
-        const { data } = await api.get("/api/data-connection/sources")
+    export async function list(api: AxiosInstance, query: List.Query = {}): Promise<List.Response> {
+
+        const { data } = await api.get("/api/data-connection/sources", { params: query })
+
         return List.Response.parse(data)
     }
 

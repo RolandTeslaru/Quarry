@@ -39,5 +39,6 @@ to open the resource. The server records the open and returns the dataset and la
 seeds both queries and invalidates recents. A history selection or background refresh reads data without
 creating another app visit.
 
-[Library's MCP tools](../../platform/server/src/services/Library/controllers/library.tools.ts) record
-a project or folder open under `mcp`. Listing projects or children is a separate operation.
+MCP metadata lookups do not record page visits. Dataset and mediaset version reads retain their
+`read` events. `quarry_workspace_open` records the workspace visit under `mcp` and starts or resumes
+the member's IDE session.

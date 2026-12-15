@@ -16,7 +16,7 @@ export namespace Rid {
     const SEGMENT = /^[a-z][a-z0-9-]*$/
     const UUID    = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
-    const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")
+    const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
     const pattern = (service: string | null, type: string | readonly string[] | null) => {
         const s = service === null ? "[a-z][a-z0-9-]*" : escape(service)

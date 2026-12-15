@@ -35,7 +35,7 @@ export namespace CatalogDB {
         });
         export type Row = z.infer<typeof Row>;
 
-        export const toDomain = (row: Row) => TransactionD.Schema.parse({
+        const fields = (row: Row) => ({
             rid:         row.rid,
             targetRid:   row.target_rid,
             branch:      row.branch,
@@ -49,6 +49,9 @@ export namespace CatalogDB {
             expiresAt:   row.expires_at,
             finishedAt:  row.finished_at,
         });
+
+        export const toDomain    = (row: Row) => TransactionD.Schema.parse(fields(row));
+        export const toCommitted = (row: Row) => TransactionD.Committed.parse(fields(row));
     }
 
     export namespace TransactionChange {

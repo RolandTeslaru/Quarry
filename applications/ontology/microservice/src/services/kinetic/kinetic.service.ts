@@ -5,35 +5,21 @@ import { ActionTypeService } from '../action-type/action-type.service';
 import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeService } from '../object-type/object-type.service';
 
-import API = Ontology.API.Kinetic;
+import API        = Ontology.API.Kinetic;
 import ActionType = Ontology.ActionType;
-import Edit = Ontology.Edit;
+import Edit       = Ontology.Edit;
 import ObjectType = Ontology.ObjectType;
-import Property = Ontology.Property;
+import Property   = Ontology.Property;
 import Validation = Ontology.Validation.Action;
 
 type Parameters = API.ExecuteAction.Request['parameters'];
 type Properties = Record<Property.ApiName, Property.Value>;
 
 
-// Kinetics: running action types. A run's values are checked against its action type's parameters, made into one
-// edit per object, and handed to Holocron, which stores them in its edit queue, all of them or none, then applies
-// them to the object database before the response.
-//
-// Its effects run in order, and effects on the same object become one edit:
-//
-//   create, then modify   one create, with both effects' properties
-//   modify, then modify   one modify; where both set a property, the later one's value
-//   either, then delete   one delete
-//
-// Creating an object an earlier effect already writes, or changing one after deleting it, is refused. An object is
-// its object type and its primary key.
-//
-// Who may run one, for now: whoever may read the action type and every object type its effects write.
 @Injectable()
 export class KineticService {
 
-    constructor(
+    public constructor(
         private readonly actionTypes: ActionTypeService,
         private readonly objectTypes: ObjectTypeService,
         private readonly holocron:    HolocronService,
@@ -41,8 +27,6 @@ export class KineticService {
 
 
 
-    // The edits it stored. 404 if the action type or one of its object types can't be read; 400 naming every
-    // problem with the values.
     public async executeAction(
         principal:     Principal.User,
         actionTypeRid: ActionType.Rid,
@@ -60,14 +44,14 @@ export class KineticService {
             throw new BadRequestException(problems.join('. '));
 
         const drafts = this.generateEditDrafts(principal, actionType, objectTypes, parameters);
-        const edits  = await this.holocron.appendEdits(objectTypes, drafts);
+
+        const edits = await this.holocron.appendEdits(objectTypes, drafts);
 
         return { edits };
     }
 
 
 
-    // One edit per object: one 400 naming every effect that can't be made into one.
     private generateEditDrafts(
         principal:   Principal.User,
         actionType:  ActionType,
@@ -109,7 +93,6 @@ export class KineticService {
 
 
 
-    // What one effect writes on its own, or why it can't.
     private getEdit(
         principal:  Principal.User,
         actionType: ActionType,
@@ -156,7 +139,6 @@ export class KineticService {
 
 
 
-    // A new object, named by the primary key its mappings give it.
     private getCreate(
         principal:  Principal.User,
         actionType: ActionType,
@@ -182,7 +164,6 @@ export class KineticService {
 
 
 
-    // The object an object parameter picked, changed or deleted.
     private getChange(
         principal:  Principal.User,
         actionType: ActionType,
@@ -205,7 +186,6 @@ export class KineticService {
 
 
 
-    // The properties an effect sets: each mapping's value, except those from a parameter that was left out.
     private getProperties(
         principal:  Principal.User,
         mappings:   Record<Property.ApiName, ActionType.Mapping>,
@@ -251,7 +231,6 @@ export class KineticService {
 
 
 
-    // Two effects on the same object, as one edit, or why they can't be.
     private merge(earlier: Edit.Draft, later: Edit.Draft): Edit.Draft | string {
 
         if (earlier.kind === 'delete')
@@ -269,7 +248,10 @@ export class KineticService {
 
         return {
             ...earlier,
-            properties: { ...earlier.properties, ...later.properties },
+            properties: {
+                ...earlier.properties,
+                ...later.properties,
+            },
         };
     }
 }

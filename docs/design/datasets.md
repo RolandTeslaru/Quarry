@@ -17,6 +17,10 @@ current dataset.
 only the dataset RID and path. The server resolves that path against the latest version. A replaced
 path can show newer contents and a removed path can be missing. Schema changes also target the head.
 
+The [MCP tools](../../ARCHITECTURE.md#library-and-datasets-over-mcp) take a dataset RID directly.
+Pass `sequence` on each table preview, file listing, file preview or statistics call to select a version.
+Omitting it reads the latest version. Uploads and schema changes target the current head.
+
 | Operation | Behavior |
 | --- | --- |
 | Create from file | Create the resource and upload the first snapshot. The filename stem supplies the default name. |

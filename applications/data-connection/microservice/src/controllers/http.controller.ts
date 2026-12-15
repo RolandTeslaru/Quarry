@@ -30,8 +30,11 @@ export class DataConnectionController {
 
 
     @Get()
-    public async list(@CurrentPrincipal() principal: Principal.User): Promise<API.Source.List.Response> {
-        return { sources: await this.dataConnection.sources.list(principal) };
+    public async list(
+        @CurrentPrincipal() principal: Principal.User,
+        @Query(new ZodPipe(API.Source.List.Query)) query: API.Source.List.Query,
+    ): Promise<API.Source.List.Response> {
+        return { sources: await this.dataConnection.sources.list(principal, query) };
     }
 
 

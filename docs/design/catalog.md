@@ -47,6 +47,7 @@ and belongs to its [purge handler](purge.md).
 ## 4. Reading a version
 
 `getVersionFiles` resolves the requested sequence or the current head. Sequence zero has no files.
+Only commits advance the head, so a sequence beyond the head returns a 404.
 The reader finds the latest snapshot at or before that sequence and replays committed changes from
 there, in sequence order. An add replaces the entry at its logical path. A remove drops it.
 

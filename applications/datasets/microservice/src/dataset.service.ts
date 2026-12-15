@@ -241,8 +241,7 @@ export class DatasetService {
 
 
 
-    // An app opening the dataset's page: the dataset, read with the audit `open` recorded (one transaction), then its
-    // latest version. Gated like version: it hands out storage keys.
+    // The version includes storage keys, so opening needs read access.
     @RequireUserPrincipal('Only users open pages')
     @SecurityGate('read')
     @Transactional()
@@ -250,16 +249,25 @@ export class DatasetService {
         principal:   Principal.User,
         rid:         Dataset.Rid,
         application: Platform.Application.Id,
+        sequence?:   Dataset.Sequence,
     ): Promise<DatasetAPI.Open.Response> {
+
+        // A concurrent commit must never make the pinned sequence newer than the head we return.
+        const selected = sequence === undefined
+            ? undefined
+            : await this.resolveVersion(principal, rid, sequence);
 
         const dataset = await this.repository.open(principal, rid, application);
 
         if (!dataset)
             throw new NotFoundException('Not found');
 
-        const version = await this.resolveVersion(principal, rid);
+        const version = selected ?? await this.resolveVersion(principal, rid, dataset.lastSequence);
 
-        return { dataset, version };
+        return {
+            dataset,
+            version,
+        };
     }
 
 
@@ -292,47 +300,66 @@ export class DatasetService {
 
 
 
-    // RLS alone would answer a discoverer with an empty version.
-    @Audit('read', (limit: number, sequence?: Dataset.Sequence) => ({ op: 'preview', limit, sequence: sequence ?? null }))
+    // The returned sequence must identify the files actually read, even if the head advanced during the scan.
+    @Audit('read', ({ limit, sequence, offset, columns }: DatasetAPI.Preview.Query) => ({
+        op: 'preview',
+        limit,
+        sequence: sequence ?? null,
+        offset,
+        columns,
+    }))
     @SecurityGate('read')
     public async preview(
         principal:  Principal,
         datasetRid: Dataset.Rid,
-        limit:      number,
-        sequence?:  Dataset.Sequence,
-    ): Promise<DatasetAPI.Preview.Response> {
+        query:      DatasetAPI.Preview.Query,
+    ): Promise<DatasetAPI.Preview.Response & Pick<Dataset.Version, 'sequence'>> {
 
-        const version = await this.resolveVersion(principal, datasetRid, sequence);
+        const version = await this.resolveVersion(principal, datasetRid, query.sequence);
+        const preview = await this.reader.preview(version, query);
 
-        return this.reader.preview(version, limit);
+        return {
+            ...preview,
+            sequence: version.sequence,
+        };
     }
 
 
 
-    @Audit('read', (path: string, limit: number) => ({ op: 'preview-file', path, limit }))
+    @Audit('read', (path: string, limit: number, sequence?: Dataset.Sequence) => ({
+        op: 'preview-file',
+        path,
+        limit,
+        sequence,
+    }))
     @SecurityGate('read')
     public async previewFile(
         principal:  Principal,
         datasetRid: Dataset.Rid,
         path:       string,
         limit:      number,
+        sequence?:  Dataset.Sequence,
     ): Promise<DatasetAPI.PreviewFile.Response> {
 
-        const version = await this.resolveVersion(principal, datasetRid);
+        const version = await this.resolveVersion(principal, datasetRid, sequence);
 
         return this.reader.previewFile(version, path, limit);
     }
 
 
 
-    @Audit('read', () => ({ op: 'column-stats' }))
+    @Audit('read', (sequence?: Dataset.Sequence) => ({
+        op: 'column-stats',
+        sequence,
+    }))
     @SecurityGate('read')
     public async getColumnStats(
         principal:  Principal,
         datasetRid: Dataset.Rid,
+        sequence?:  Dataset.Sequence,
     ): Promise<DatasetAPI.GetColumnStats.Response> {
 
-        const version = await this.resolveVersion(principal, datasetRid);
+        const version = await this.resolveVersion(principal, datasetRid, sequence);
 
         return this.reader.getColumnStats(version);
     }
@@ -361,7 +388,7 @@ export class DatasetService {
         principal:    Principal,
         transactions: Record<Dataset.Rid, Transaction.Rid>,
         cursors:      Record<Dataset.Rid, string | null> = {},
-    ): Promise<Transaction[]> {
+    ): Promise<Transaction.Committed[]> {
 
         const pending = await this.catalog.transactions.getCommittingMany(principal, transactions);
         const views   = await this.views.computeNewViews(principal, pending);
@@ -397,7 +424,7 @@ export class DatasetService {
         transactions: Record<Dataset.Rid, Transaction.Rid>,
         incremental:  Record<Dataset.Rid, Transaction.Incremental>,
         views:        NewView[],
-    ): Promise<Transaction[]> {
+    ): Promise<Transaction.Committed[]> {
 
         const committed = await this.catalog.transactions.commitMany(principal, transactions, incremental);
 
@@ -413,18 +440,17 @@ export class DatasetService {
 
 
 
-    // A person's file, stored as it came and committed with the view it brings; aborted if that's refused. The
-    // dataset's schema after it: none, for raw files.
     public async upload(
         principal:  Principal,
         datasetRid: Dataset.Rid,
         mode:       'snapshot' | 'append',
         file:       IncomingFile,
-    ): Promise<TabularSchema | null> {
+    ): Promise<Pick<Dataset.Version, 'sequence' | 'schema'>> {
 
         const { filename, format } = requireFormat(file);
 
         let transaction: Transaction;
+        let committed:   Transaction.Committed;
 
         try {
             transaction = await this.catalog.transactions.open(principal, datasetRid, mode, {
@@ -456,7 +482,7 @@ export class DatasetService {
                 }
             }
 
-            await this.commitMany(principal, { [datasetRid]: transaction.rid });
+            [committed] = await this.commitMany(principal, { [datasetRid]: transaction.rid });
         }
         catch (error) {
             file.stream.resume();
@@ -470,9 +496,13 @@ export class DatasetService {
             throw error;
         }
 
-        const schemas = await this.views.getSchemas(principal, [datasetRid]);
+        const { branch, sequence } = committed;
+        const schema = await this.views.getSchema(principal, datasetRid, branch, sequence);
 
-        return schemas[datasetRid];
+        return {
+            sequence,
+            schema,
+        };
     }
 
 
@@ -494,7 +524,7 @@ export class DatasetService {
         });
 
         try {
-            const schema = await this.upload(principal, dataset.rid, 'snapshot', file);
+            const { schema } = await this.upload(principal, dataset.rid, 'snapshot', file);
 
             return {
                 dataset: await this.get(principal, dataset.rid),

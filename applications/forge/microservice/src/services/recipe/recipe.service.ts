@@ -1,3 +1,4 @@
+import { Transactional } from '@nestjs-cls/transactional';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Forge, type Foundations, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -12,7 +13,7 @@ export type { PublishedRecipe };
 @Injectable()
 export class RecipeService {
 
-    constructor(
+    public constructor(
         private readonly library:    LibraryService,
         private readonly repository: RecipeRepository,
     ) {}
@@ -35,6 +36,17 @@ export class RecipeService {
     public async removePublisher(principal: Principal, producerRid: Resource.Rid): Promise<void> {
         await this.library.lineage.removeAll(principal, producerRid);
         await this.repository.removePublisher(principal, producerRid);
+    }
+
+
+
+    @Transactional()
+    public async listCurrentByProducer(
+        principal:   Principal,
+        producerRid: Resource.Rid,
+        branch:      Foundations.Branch,
+    ) {
+        return this.repository.listCurrentByProducer(principal, producerRid, branch);
     }
 
 

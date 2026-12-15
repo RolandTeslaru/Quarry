@@ -51,7 +51,23 @@ import { TabularIndexRepository } from './object-database/tabular/tabular-index.
         // users: an object type's indexation, on request
         HolocronController,
     ],
-    providers:   [TabularIndexDatabase, TabularIndexRepository, GenerationRepository, GenerationService, EditQueueRepository, ObjectDatabaseService, PipelineRepository, PipelineService, ObjectTypeMethods, HolocronService, ForgeJobRunnerService, RecipeChangedProcessor, BackingDatasetUpdatedProcessor, JobFailedProcessor, BuildCanceledProcessor],
+    providers:   [
+        TabularIndexDatabase,
+        TabularIndexRepository,
+        GenerationRepository,
+        GenerationService,
+        EditQueueRepository,
+        ObjectDatabaseService,
+        PipelineRepository,
+        PipelineService,
+        ObjectTypeMethods,
+        HolocronService,
+        ForgeJobRunnerService,
+        RecipeChangedProcessor,
+        BackingDatasetUpdatedProcessor,
+        JobFailedProcessor,
+        BuildCanceledProcessor,
+    ],
     exports:     [HolocronService],
 })
 export class HolocronModule {}

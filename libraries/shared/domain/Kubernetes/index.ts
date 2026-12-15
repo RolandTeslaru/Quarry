@@ -71,13 +71,17 @@ export namespace Kubernetes {
             stdin:          z.string().nullable().default(null),
             env:            z.record(z.string(), z.string()).default({}),
             timeoutSeconds: z.number().int().positive().default(DEFAULT_TIMEOUT_SECONDS),
+            timeoutScope:   z.enum(["connection", "process"]).optional(),
+            maxOutputBytes: z.number().int().positive().optional(),
         })
         export type  Request = z.input<typeof Request>
 
         export const Result = z.object({
-            exitCode: z.number().int(),
-            stdout:   z.string(),
-            stderr:   z.string(),
+            exitCode:  z.number().int(),
+            stdout:    z.string(),
+            stderr:    z.string(),
+            truncated: z.boolean(),
+            timedOut:  z.boolean(),
         })
         export type  Result = z.infer<typeof Result>
     }

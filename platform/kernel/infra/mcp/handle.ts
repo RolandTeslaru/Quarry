@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createParamDecorator, type ExecutionContext, NotFoundException } from '@nestjs/common';
 import { McpExecutionContext } from '@nestjs/mcp';
+import { z } from 'zod';
 import { Foundations, MCP } from '@quarry/shared/domain';
 import { getCurrentPrincipal } from '../../auth/current-principal';
 import type { Principal } from '../../auth/principal';
@@ -17,29 +18,32 @@ export async function issueHandle<Rid extends Foundations.Rid>(
 
     const handle = randomBytes(9).toString('base64url') as MCP.Handle<Rid>;
 
-    await sharedRedis().set(getKey(principal, handle), rid, 'EX', LIFETIME_SECONDS);
+    await sharedRedis().set(getKey(principal, handle), JSON.stringify({ rid }), 'EX', LIFETIME_SECONDS);
 
     return handle;
 }
 
 
 
-export function ResolveHandle(types: string | readonly string[]): ParameterDecorator {
+export function ResolveHandle(type: string): ParameterDecorator {
 
-    const schema = Foundations.Rid.ofTypes(typeof types === 'string' ? [types] : types);
+    const schema = z.object({ rid: Foundations.Rid.ofTypes([type]) });
 
     return createParamDecorator(async (_data: unknown, context: ExecutionContext) => {
 
         const principal  = getCurrentPrincipal(context);
         const { handle } = McpExecutionContext.create(context).getInput<{ handle: string }>();
 
-        const rid      = await sharedRedis().get(getKey(principal, handle));
-        const resolved = schema.safeParse(rid);
+        const value = await sharedRedis().get(getKey(principal, handle));
+
+        // Handles issued before version selection contain a bare RID until they expire.
+        const state: unknown = value?.startsWith('{') ? JSON.parse(value) : { rid: value };
+        const resolved = schema.safeParse(state);
 
         if (!resolved.success)
             throw new NotFoundException('Unknown, expired or incompatible handle. Open the resource again.');
 
-        return resolved.data;
+        return resolved.data.rid;
     })();
 }
 

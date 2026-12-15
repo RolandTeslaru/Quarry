@@ -112,10 +112,11 @@ export namespace Transaction {
         sequence: z.null(),
     })
 
-    const Committed = Base.extend({
+    export const Committed = Base.extend({
         status:   z.literal("committed"),
         sequence: Sequence,
     })
+    export type Committed = z.infer<typeof Committed>
 
     export const Schema = z.union([Uncommitted, Committed])
 
