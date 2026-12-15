@@ -49,7 +49,7 @@ export class DatasetController {
     ): Promise<API.Upload.Response> {
         const { fields, file } = await readUpload(request, API.Upload.Fields);
 
-        const schema = await this.datasets.upload(principal, rid, fields.mode, file);
+        const { schema } = await this.datasets.upload(principal, rid, fields.mode, file);
 
         return {
             dataset: await this.datasets.get(principal, rid),
@@ -58,12 +58,18 @@ export class DatasetController {
     }
 
     @Get(':rid/preview')
-    preview(
+    public async preview(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', DatasetRidParam) rid: Dataset.Rid,
-        @Query(new ZodPipe(API.Preview.Query)) query: API.Preview.Query,
+        @Query(new ZodPipe(API.Preview.HttpQuery)) query: API.Preview.Query,
     ): Promise<API.Preview.Response> {
-        return this.datasets.preview(principal, rid, query.limit, query.sequence);
+
+        const { schema, rows } = await this.datasets.preview(principal, rid, query);
+
+        return {
+            schema,
+            rows,
+        };
     }
 
     @Post(':rid/preview')

@@ -181,7 +181,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
     // Lock the open transactions and advance their heads together. A single refused commit rolls back the batch.
     @Transactional()
     @Repository.Operation()
-    public async commitMany(principal: Principal, transactions: Committing[]): Promise<Transaction[]> {
+    public async commitMany(principal: Principal, transactions: Committing[]): Promise<Transaction.Committed[]> {
 
         if (transactions.length === 0)
             return [];
@@ -231,7 +231,7 @@ export class TransactionRepository extends Repository<CatalogDB.Tables> {
             if (!committedRids.has(rid))
                 await this.requireOpen(targetRid, rid);
 
-        return rows.map(CatalogDB.Transaction.toDomain);
+        return rows.map(CatalogDB.Transaction.toCommitted);
     }
 
 

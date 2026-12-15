@@ -12,13 +12,20 @@ import { ObjectExplorerModule } from '@quarry/object-explorer-microservice';
 import { ConstellationModule } from '@quarry/constellation-microservice';
 import { OntologyModule } from '@quarry/ontology-microservice';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
+import { AuditTools } from '@/services/Audit/controllers/audit.tools';
 import { AuditController } from '@/services/Audit/controllers/http.controller';
+import { GatekeeperTools } from '@/services/Gatekeeper/controllers/gatekeeper.tools';
 import { GrantsController } from '@/services/Gatekeeper/controllers/http.controller';
 import { IdentityController } from '@/services/Identity/controllers/http.controller';
+import { IdentityTools } from '@/services/Identity/controllers/identity.tools';
 import { KeychainController } from '@/services/Keychain/controllers/http.controller';
+import { KeychainTools } from '@/services/Keychain/controllers/keychain.tools';
 import { LibraryController } from '@/services/Library/controllers/http.controller';
 import { LibraryTools } from '@/services/Library/controllers/library.tools';
 import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.module';
+import { SkillTools } from '@/services/Skills/controllers/skill.tools';
+import { QUARRY_INSTRUCTIONS } from '@/services/Skills/instructions';
+import { SkillService } from '@/services/Skills/skill.service';
 
 /**
  * Quarry's one server: the platform — identity, Library, Gatekeeper's grants, Keychain, audit's store, the
@@ -29,8 +36,9 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
     imports: [
         KernelModule,
         McpModule.forRoot({
-            name:    'quarry',
-            version: '0.0.1',
+            name:         'quarry',
+            version:      '0.0.1',
+            instructions: QUARRY_INSTRUCTIONS,
         }),
         RealtimeGatewayModule,
         DatasetModule,
@@ -48,7 +56,15 @@ import { RealtimeGatewayModule } from '@/services/Realtime/realtime-gateway.modu
         OntologyModule,
         KubesModule,
     ],
-    providers: [LibraryTools],
+    providers: [
+        AuditTools,
+        GatekeeperTools,
+        IdentityTools,
+        KeychainTools,
+        LibraryTools,
+        SkillService,
+        SkillTools,
+    ],
     controllers: [
         IdentityController,
         LibraryController,

@@ -109,5 +109,5 @@ Use `docker compose stop` to stop the infrastructure without removing its data.
 
 [How Quarry works](ARCHITECTURE.md) follows a dataset from its source through a build and into the
 ontology. It also covers the repository layout, storage, permissions and Kubernetes configuration.
-See [Library and datasets over MCP](ARCHITECTURE.md#library-and-datasets-over-mcp) for agent access.
+See [Working on a project over MCP](docs/design/mcp.md) for agent access.
 The [documentation index](docs/README.md) links to the guides for each application and shared service.

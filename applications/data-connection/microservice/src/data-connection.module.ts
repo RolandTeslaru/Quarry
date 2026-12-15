@@ -13,6 +13,7 @@ import { SourceService } from './services/source/source.service';
 import { SyncRepository } from './services/sync/sync.repository';
 import { SyncService } from './services/sync/sync.service';
 import { DataConnectionController } from './controllers/http.controller';
+import { SourceTools } from './controllers/source.tools';
 import { DataConnectionService } from './data-connection.service';
 
 /**
@@ -28,6 +29,7 @@ import { DataConnectionService } from './data-connection.service';
         DataConnectionController,
     ],
     providers:   [
+        SourceTools,
         DataConnectionService,
         SourceService, SourceRepository,
         SyncService, SyncRepository,

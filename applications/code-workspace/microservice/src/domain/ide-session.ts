@@ -14,7 +14,8 @@ export namespace IDESession {
     export const PORT = 3000;
 
     /** The environ's volume: the working copy (`repo/`), its venv and uv's cache. */
-    export const DIRECTORY = '/workspace';
+    export const DIRECTORY  = '/workspace';
+    export const REPOSITORY = DIRECTORY + '/repo';
 
     /** Clone, venv and `uv sync`: minutes on a cold cache. */
     export const SETUP_TIMEOUT_SECONDS = 5 * 60;

@@ -136,7 +136,10 @@ describe('views', () => {
         await harness.datasets.upload(user, datasets.a, 'append', file('part-1.csv', 'id,status,region\n3,open,EU\n'));
 
         const version = await getVersion(datasets.a);
-        const preview = await harness.datasets.preview(user, datasets.a, 10);
+        const preview = await harness.datasets.preview(user, datasets.a, {
+            limit:  10,
+            offset: 0,
+        });
 
         expect(getNames(version.schema)).toEqual(['id', 'status', 'region']);
         expect(getNames((await getVersion(datasets.a, 1 as Dataset.Sequence)).schema)).toEqual(['id', 'status']);

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
+import { z } from "zod"
 import { Rid } from "../Rid"
 
 describe("Rid", () => {
@@ -28,6 +29,18 @@ describe("Rid", () => {
 
         expect(Container.safeParse(Rid.create("library", "folder")).success).toBe(true)
         expect(Container.safeParse(Rid.create("library", "dataset")).success).toBe(false)
+    })
+
+    it("exports hyphenated RID types as valid Unicode patterns for MCP clients", () => {
+        const resource    = Rid.ofTypes(["dataset", "object-type"])
+        const { pattern } = z.toJSONSchema(resource.in)
+
+        assert(typeof pattern === "string")
+
+        const matcher = new RegExp(pattern, "u")
+
+        expect(Rid.create("ontology", "object-type")).toMatch(matcher)
+        expect(Rid.create("ontology", "link-type")).not.toMatch(matcher)
     })
 
     it("splits a RID into its parts", () => {

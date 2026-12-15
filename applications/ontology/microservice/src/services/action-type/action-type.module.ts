@@ -5,12 +5,13 @@ import { ObjectTypeModule } from '../object-type/object-type.module';
 import { ActionTypeRepository } from './action-type.repository';
 import { ActionTypeService } from './action-type.service';
 import { ActionTypeController } from './controllers/http.controller';
+import { ActionTypeTools } from './controllers/action-type.tools';
 
 // Action types, checked against their object types (ObjectTypeService) when saved.
 @Module({
     imports:     [LibraryModule, GatekeeperModule, ObjectTypeModule],
     controllers: [ActionTypeController],
-    providers:   [ActionTypeService, ActionTypeRepository],
+    providers:   [ActionTypeService, ActionTypeRepository, ActionTypeTools],
     exports:     [ActionTypeService],
 })
 export class ActionTypeModule {}

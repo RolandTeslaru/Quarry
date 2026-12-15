@@ -25,7 +25,7 @@ export interface PublishedRecipe {
 @Injectable()
 export class RecipeRepository extends Repository<ForgeDB.Tables> {
 
-    constructor(
+    public constructor(
         private readonly library: LibraryService,
         @InjectDurableEvent(Forge.DurableEvent.RecipeChanged)
         private readonly durableRecipeChangedEvent: DurableEventHandle<typeof Forge.DurableEvent.RecipeChanged>,
@@ -149,6 +149,32 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
                 changes.push({ datasetRid: resource_rid as Dataset.Rid, branch, producerRid, recipeRid: null });
 
         await this.durableRecipeChangedEvent.publish(changes.map((payload) => ({ payload, eventId: Foundations.uuidv7() })));
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation()
+    public async listCurrentByProducer(
+        principal:   Principal,
+        producerRid: Resource.Rid,
+        branch:      Foundations.Branch,
+    ) {
+
+        const rows = await this.trx
+            .selectFrom('forge.recipe as recipe')
+            .innerJoin('forge.current_recipe as pointer', 'pointer.recipe_rid', 'recipe.rid')
+            .select(['recipe.rid', 'recipe.runtime_config as runtimeConfig'])
+            .where('recipe.producer_rid', '=', producerRid)
+            .where('pointer.branch', '=', branch)
+            .distinctOn('recipe.rid')
+            .orderBy('recipe.rid')
+            .execute();
+
+        return rows.map(row => ({
+            rid:           row.rid,
+            runtimeConfig: Forge.Runtime.Config.Schema.parse(row.runtimeConfig),
+        }));
     }
 
 

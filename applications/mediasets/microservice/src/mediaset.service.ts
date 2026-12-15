@@ -119,6 +119,19 @@ export class MediasetService {
 
 
 
+    @SecurityGate('read')
+    @Transactional()
+    public async getHistory(
+        principal: Principal,
+        rid:       Mediaset.Rid,
+        offset:    number,
+        limit:     number,
+    ): Promise<Transaction.HistoryEntry[]> {
+        return this.catalog.transactions.getHistory(principal, rid, Foundations.MAIN_BRANCH, offset, limit);
+    }
+
+
+
     private async resolveVersion(
         principal: Principal,
         rid:       Mediaset.Rid,

@@ -190,15 +190,14 @@ export class ViewService {
     @Transactional()
     public async insertDetected(
         principal: Principal,
-        committed: Transaction[],
+        committed: Transaction.Committed[],
         newViews:  NewView[],
     ): Promise<void> {
 
         const sequences: Record<Transaction.Rid, Transaction.Sequence> = {};
 
         for (const transaction of committed)
-            if (transaction.status === 'committed')
-                sequences[transaction.rid] = transaction.sequence;
+            sequences[transaction.rid] = transaction.sequence;
 
         const views = newViews.map(({ transaction, schema }): View => ({
             rid:            View.createRid(),

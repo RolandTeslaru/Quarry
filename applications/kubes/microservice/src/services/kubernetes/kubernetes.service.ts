@@ -9,11 +9,17 @@ import { Env } from '../../domain/env';
 import { OnHttpStatus } from './decorators';
 import { collect, getExitCode, getKubeConfig, getMessage, getStuckReason, isReady, sleep } from './utils';
 
+import Exec                  = Kubernetes.Exec;
 import Job                   = Kubernetes.Job;
 import PersistentVolumeClaim = Kubernetes.PersistentVolumeClaim;
 import Pod                   = Kubernetes.Pod;
 import Service               = Kubernetes.Service;
 import StatefulSet           = Kubernetes.StatefulSet;
+
+// Leave time for the container to report the process exit before closing its exec stream.
+const EXEC_GRACE_SECONDS = 5;
+const SIGKILL_EXIT_CODE  = 137;
+const TIMEOUT_EXIT_CODE  = 124;
 
 const MERGE_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.MergePatch);
 const APPLY_PATCH = k8s.setHeaderOptions('Content-Type', k8s.PatchStrategy.ServerSideApply);
@@ -274,7 +280,7 @@ export class JobMethods {
 /** Pods, in Kubes' namespace: waiting for them, and running processes in them. */
 export class PodMethods {
 
-    constructor(
+    public constructor(
         private readonly core:  k8s.CoreV1Api,
         private readonly execs: k8s.Exec,
     ) {}
@@ -330,28 +336,36 @@ export class PodMethods {
 
 
 
-    // Only exec itself failing (timed out, no such pod) throws: a non-zero exit is a result.
     public exec(
         name:      Pod.Name,
         container: Pod.Container.Name,
-        request:   z.output<typeof Kubernetes.Exec.Request>,
-    ): Promise<Kubernetes.Exec.Result> {
+        request:   z.output<typeof Exec.Request>,
+    ): Promise<Exec.Result> {
 
-        const { command, stdin, env, timeoutSeconds } = request;
+        const { command, stdin, env, timeoutSeconds, timeoutScope, maxOutputBytes } = request;
 
         const assignments = Object.entries(env).map(([key, value]) => `${key}=${value}`);
-        const full        = assignments.length > 0 ? ['env', ...assignments, ...command] : command;
+        const executable  = assignments.length > 0 ? ['env', ...assignments, ...command] : command;
+
+        const killProcess       = timeoutScope === 'process';
+        const deadline          = performance.now() + timeoutSeconds * 1000;
+        const connectionTimeout = killProcess ? timeoutSeconds + EXEC_GRACE_SECONDS : timeoutSeconds;
+
+        // Closing the Kubernetes socket alone can leave a command running in a persistent environ.
+        const argv = killProcess
+            ? ['timeout', '--signal=KILL', String(timeoutSeconds), ...executable]
+            : executable;
 
         return new Promise((resolve, reject) => {
-            const stdout = collect();
-            const stderr = collect();
+            const stdout = collect(maxOutputBytes);
+            const stderr = collect(maxOutputBytes);
 
             let socket: { close(): void } | undefined;
 
             const timer = setTimeout(() => {
                 socket?.close();
-                reject(new Error(`exec: timed out after ${timeoutSeconds} s`));
-            }, timeoutSeconds * 1000);
+                reject(new Error(`exec: timed out after ${connectionTimeout} s`));
+            }, connectionTimeout * 1000);
 
             const onStatus = (status: k8s.V1Status) => {
                 clearTimeout(timer);
@@ -361,15 +375,29 @@ export class PodMethods {
                 if (exitCode === null)
                     return reject(new Error(`exec: ${status.message ?? status.reason ?? 'failed'}`));
 
-                resolve({ exitCode, stdout: stdout.text(), stderr: stderr.text() });
+                // GNU timeout kills its own process group. An earlier SIGKILL still belongs to the command.
+                const timedOut = killProcess && exitCode === SIGKILL_EXIT_CODE && performance.now() >= deadline;
+
+                resolve({
+                    exitCode:  timedOut ? TIMEOUT_EXIT_CODE : exitCode,
+                    stdout:    stdout.text(),
+                    stderr:    stderr.text(),
+                    truncated: stdout.truncated || stderr.truncated,
+                    timedOut,
+                });
             };
 
             const input = stdin === null ? null : Readable.from([stdin]);
 
-            this.execs.exec(Env.NAMESPACE, name, container, full, stdout.stream, stderr.stream, input, false, onStatus)
+            this.execs.exec(Env.NAMESPACE, name, container, argv, stdout.stream, stderr.stream, input, false, onStatus)
                 .then(
-                    (opened) => { socket = opened; },
-                    (error)  => { clearTimeout(timer); reject(error); },
+                    opened => {
+                        socket = opened;
+                    },
+                    error => {
+                        clearTimeout(timer);
+                        reject(error);
+                    },
                 );
         });
     }

@@ -7,6 +7,7 @@ traces a request, a build and an ontology refresh across the platform.
 
 | Task | Guide |
 | --- | --- |
+| Work through a project with an agent | [MCP tools and workflows](design/mcp.md) |
 | Connect a system, test a connection or run a sync | [Data Connection](design/data-connection.md) · [Keychain](design/keychain.md) |
 | Write a connector | [Connector templates](design/connectors.md) |
 | Read an earlier version, apply a schema or inspect files | [Datasets](design/datasets.md) · [Catalog](design/catalog.md) · [Storage](design/catalog-storage.md) |

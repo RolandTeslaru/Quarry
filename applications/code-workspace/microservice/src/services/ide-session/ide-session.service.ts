@@ -1,6 +1,6 @@
 import * as http from 'node:http';
 import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
-import { CodeWorkspace, Kubes } from '@quarry/shared/domain';
+import { CodeWorkspace, Kubernetes, Kubes } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-principal';
@@ -11,13 +11,13 @@ import { KubesService } from '@quarry/kubes-microservice';
 import { Env } from '../../domain/env';
 import { IDESession } from '../../domain/ide-session';
 
-/** Who keeps sessions' environs. */
+import Environ = Kubes.Environ;
+import Exec    = Kubernetes.Exec;
+
 const CODE_WORKSPACE = Principal.SELF('code-workspace');
 
 /** How often a used session tells Kubes so: the idle sweep only needs to know it was used lately. */
 const TOUCH_INTERVAL_MS = 60_000;
-
-import Environ = Kubes.Environ;
 
 type Address = Environ.Address;
 
@@ -36,12 +36,18 @@ export class IDESessionService {
 
     private readonly log = System.log.withContext('CodeWorkspace.IDESession');
 
+
+
     // Each session's address, by secret: it stays the same while the session sleeps and wakes.
     private readonly addresses: Record<string, Address> = {};
 
+
+
     private readonly touchedAt: Record<string, number> = {};
 
-    constructor(
+
+
+    public constructor(
         private readonly gatekeeper: GatekeeperService,          // @SecurityGate's
         private readonly identity:   IdentityService,
         private readonly kubes:      KubesService,
@@ -76,6 +82,22 @@ export class IDESessionService {
         await this.kubes.environs.restart(CODE_WORKSPACE, environ);
 
         return this.setUp(principal, rid, environ, secret);
+    }
+
+
+
+    @RequireUserPrincipal('Only users have sessions')
+    @SecurityGate('write')
+    public async exec(
+        principal: Principal.User,
+        rid:       CodeWorkspace.Rid,
+        request:   Exec.Request,
+    ): Promise<Exec.Result> {
+
+        const key     = IDESession.getEnvironKey(rid, principal.userRid);
+        const environ = this.kubes.environs.get(CODE_WORKSPACE, key);
+
+        return this.kubes.environs.exec(CODE_WORKSPACE, environ, request);
     }
 
 

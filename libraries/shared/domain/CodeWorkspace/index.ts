@@ -7,6 +7,7 @@ import * as TransformMod  from "./Transform"
 import * as GitMod      from "./Git"
 import * as EventMod    from "./Event"
 import * as CIMod       from "./CI"
+import * as McpMod       from "./mcp"
 import * as ApiMod       from "./api"
 
 /**
@@ -28,6 +29,7 @@ export namespace CodeWorkspace {
     export import CI       = CIMod.CI
     export import Event    = EventMod.Event
 
+    export import MCP = McpMod.MCP
     export import API = ApiMod.API
 }
 export type CodeWorkspace = WorkspaceMod.Workspace

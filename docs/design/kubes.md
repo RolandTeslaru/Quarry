@@ -121,6 +121,12 @@ check's step, a job's setup). `stream` leaves it running: its stdin to write to,
 as they're printed, and its exit; its stderr also goes to the server's own log. A Forge job's transform is streamed,
 and served by `StdioApp`: its requests answered, its events handled, by middlewares ([forge-runtimes.md](forge-runtimes.md) §4).
 
+An `exec` caller can set `maxOutputBytes` to cap stdout and stderr independently. Kubes drains both
+streams, returns the captured prefixes and reports `truncated` if either stream exceeded its limit.
+By default the timeout closes the connection. For commands in a persistent environment, set
+`timeoutScope` to `process` to run under GNU `timeout` in the container. This requires an image with
+Coreutils. Kubes reports a process group killed at the deadline as `timedOut` with exit code 124.
+
 **Pods** drop every capability but `SETUID` and `SETGID` (so root can switch to `transform`, as the Python transforms
 image's commands do with `setpriv`), never escalate privileges, and get the spec's `resources`: `requests` reserved by the scheduler, `limits` the most they may use. A
 spec may set `runAsUser` (probes run as `transform`, 1001).

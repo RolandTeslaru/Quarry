@@ -96,6 +96,17 @@ describe('a live workspace', () => {
         expect(credentials.user.email).toContain(viewer.userRid);
     });
 
+    it('requires write access to run a command in the IDE session', async () => {
+
+        const { rid, projectRid } = await createWorkspace(harness, admin);
+        const viewer              = await harness.createUser('member');
+
+        await harness.grant(admin, projectRid, viewer, 'viewer');
+
+        await expect(service.ideSessions.exec(viewer, rid, { command: ['pwd'] }))
+            .rejects.toBeInstanceOf(ForbiddenException);
+    });
+
     it("refuses a reader's push; hides it from an outsider", async () => {
         const { rid, projectRid } = await createWorkspace(harness, admin);
         const viewer = await harness.createUser('member');

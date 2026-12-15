@@ -1,12 +1,12 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
-import { type Dataset, Ontology } from '@quarry/shared/domain';
+import { type Dataset, type Holocron, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DatasetService } from '@quarry/datasets-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { HolocronService } from '../holocron/holocron.service';
 import { ObjectTypeRepository } from './object-type.repository';
 
-import API = Ontology.API.ObjectType;
+import API        = Ontology.API.ObjectType;
 import Validation = Ontology.Validation.ObjectType;
 
 // Undoing a creation is the service's: a user may trash an object type, never delete its rows.
@@ -33,7 +33,7 @@ export interface GetManyOptions {
 @Injectable()
 export class ObjectTypeService {
 
-    constructor(
+    public constructor(
         private readonly gatekeeper: GatekeeperService,
         private readonly repository: ObjectTypeRepository,
         private readonly datasets:   DatasetService,
@@ -42,12 +42,15 @@ export class ObjectTypeService {
         private readonly holocron:   HolocronService,
     ) {}
 
+
+
     /** Needs write on the parent folder (RLS, on the library row) and read on the backing dataset. */
-    async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
+    public async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
+
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
-        const schemas = await this.datasets.getSchemas(principal, [request.backingDatasetRid]);
-        const schema = schemas[request.backingDatasetRid];
+        const schemas  = await this.datasets.getSchemas(principal, [request.backingDatasetRid]);
+        const schema   = schemas[request.backingDatasetRid];
         const problems = Validation.validate(request, schema);
 
         if (problems.length > 0)
@@ -69,16 +72,22 @@ export class ObjectTypeService {
             throw error;
         }
 
-        return { objectType, mappingHealth: Validation.getMappingHealth(objectType, schema) };
+        return {
+            objectType,
+            mappingHealth: Validation.getMappingHealth(objectType, schema),
+        };
     }
 
-    // Every live object type the principal can read, by name.
+
+
     // The object types backed by this dataset: those an update to it should index again.
-    async listByBackingDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Ontology.ObjectType[]> {
+    public async listByBackingDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Ontology.ObjectType[]> {
         return this.repository.listByBackingDataset(principal, datasetRid);
     }
 
-    async list(principal: Principal): Promise<API.List.Response> {
+
+
+    public async list(principal: Principal): Promise<API.List.Response> {
 
         const objectTypes = await this.repository.list(principal);
 
@@ -88,7 +97,7 @@ export class ObjectTypeService {
 
 
     // A page of the object types the principal can read, as meta: a picker's list.
-    async listMeta(principal: Principal, query: API.Meta.List.Query): Promise<API.Meta.List.Response> {
+    public async listMeta(principal: Principal, query: API.Meta.List.Query): Promise<API.Meta.List.Response> {
 
         const rows        = await this.repository.listMeta(principal, query);
         const objectTypes = rows.slice(0, query.limit);
@@ -103,7 +112,7 @@ export class ObjectTypeService {
 
 
     // These object types as meta, by RID: one the principal can't read is left out.
-    async getMetas(principal: Principal, { rids }: API.Meta.GetMany.Request): Promise<API.Meta.GetMany.Response> {
+    public async getMetas(principal: Principal, { rids }: API.Meta.GetMany.Request): Promise<API.Meta.GetMany.Response> {
 
         const metas = await this.repository.getMetas(principal, rids);
 
@@ -115,7 +124,7 @@ export class ObjectTypeService {
 
 
     // These object types, by RID: one the principal can't read is left out, unless requireAll.
-    async getMany(
+    public async getMany(
         principal: Principal,
         rids:      Ontology.ObjectType.Rid[],
         options:   GetManyOptions = {},
@@ -132,7 +141,7 @@ export class ObjectTypeService {
 
 
     // Each one's properties' mapping health against its backing dataset now, by RID.
-    async getMappingHealth(
+    public async getMappingHealth(
         principal:   Principal,
         objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>,
     ): Promise<Record<Ontology.ObjectType.Rid, Validation.MappingHealth>> {
@@ -153,9 +162,18 @@ export class ObjectTypeService {
 
 
     /** The object type, and each property's mapping health against its backing dataset now unless left out. */
-    async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response>;
-    async get(principal: Principal, rid: Ontology.ObjectType.Rid, options: { includeMappingHealth: false }): Promise<Pick<API.Get.Response, 'objectType'>>;
-    async get(principal: Principal, rid: Ontology.ObjectType.Rid, options: GetOptions = {}): Promise<API.Get.Response | Pick<API.Get.Response, 'objectType'>> {
+    public async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response>;
+    public async get(
+        principal: Principal,
+        rid:       Ontology.ObjectType.Rid,
+        options:   { includeMappingHealth: false },
+    ): Promise<Pick<API.Get.Response, 'objectType'>>;
+    public async get(
+        principal: Principal,
+        rid:       Ontology.ObjectType.Rid,
+        options:   GetOptions = {},
+    ): Promise<API.Get.Response | Pick<API.Get.Response, 'objectType'>> {
+
         const objectType = await this.repository.get(principal, rid);
 
         if (!objectType)
@@ -166,22 +184,29 @@ export class ObjectTypeService {
 
         const schemas = await this.datasets.getSchemas(principal, [objectType.backingDatasetRid]);
 
-        return { 
-            objectType, 
-            mappingHealth: Validation.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]) 
+        return {
+            objectType,
+            mappingHealth: Validation.getMappingHealth(objectType, schemas[objectType.backingDatasetRid]),
         };
     }
+
+
 
     /**
      * Needs write on it — asserted first: under RLS alone a reader's replace would match no rows and read as
      * not found — and read on its backing dataset, the new one if it changes.
      */
-    async replace(principal: Principal, rid: Ontology.ObjectType.Rid, request: API.Replace.Request): Promise<API.Replace.Response> {
+    public async replace(
+        principal: Principal,
+        rid:       Ontology.ObjectType.Rid,
+        request:   API.Replace.Request,
+    ): Promise<API.Replace.Response> {
+
         await this.gatekeeper.assert(principal, 'write', rid);
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
 
-        const schemas = await this.datasets.getSchemas(principal, [request.backingDatasetRid]);
-        const schema = schemas[request.backingDatasetRid];
+        const schemas  = await this.datasets.getSchemas(principal, [request.backingDatasetRid]);
+        const schema   = schemas[request.backingDatasetRid];
         const problems = Validation.validate(request, schema);
 
         if (problems.length > 0)
@@ -197,5 +222,22 @@ export class ObjectTypeService {
             objectType,
             mappingHealth: Validation.getMappingHealth(objectType, schema),
         };
+    }
+
+
+
+    // ── Indexation ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public async getIndexation(
+        principal: Principal,
+        rid:       Ontology.ObjectType.Rid,
+    ): Promise<Holocron.API.Indexation.Get.Response> {
+        return { pipeline: await this.holocron.objectType.getPipeline(principal, rid) };
+    }
+
+
+
+    public startIndexation(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<void> {
+        return this.holocron.objectType.startIndexation(principal, rid);
     }
 }

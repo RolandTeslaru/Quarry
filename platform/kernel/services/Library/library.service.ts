@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
 import type { z } from 'zod';
 import { Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -131,6 +132,28 @@ export class LibraryService {
         const [project] = await this.path(principal, rid);
 
         return project;
+    }
+
+
+
+    @Transactional()
+    public async getTree(
+        principal: Principal,
+        root:      Resource.Rid,
+        depth:     number,
+        type:      Resource.Type | undefined,
+        offset:    number,
+        limit:     number,
+    ): Promise<Resource.TreeEntry[]> {
+
+        const path = await this.path(principal, root);
+        const base = Resource.getPath(path);
+        const rows = await this.repository.getTree(principal, root, depth, type, offset, limit);
+
+        return rows.map(row => ({
+            ...row,
+            path: base + row.path,
+        }));
     }
 
 

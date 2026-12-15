@@ -190,32 +190,35 @@ the worktree. Use `docker compose down` there before removing it to keep its vol
 
 ### Library and datasets over MCP
 
+The [agent guide](docs/design/mcp.md) covers data connections, workspace edits, builds, lineage,
+ontology authoring, media and administration. Tools sit beside their service's HTTP controllers
+and use the same principal and services. Shared contracts live under each domain’s MCP namespace.
+
 Connect a Streamable HTTP client to `$QUARRY_SERVER_URL/api/mcp`. Send the current Quarry session’s
 access token as `Authorization: Bearer <access-token>` on every request. Use only a client you trust
-with your workspace permissions. Each call checks access. Handles belong to the member who opened
-the resource and expire after 30 minutes. Several handles can stay open at once.
+with your workspace permissions. Each call checks access. Code Workspace operations use a member-specific
+handle from `quarry_workspace_open` that expires after 30 minutes. Other tools accept resource RIDs directly.
 
 Use the [Library tools](platform/server/src/services/Library/controllers/library.tools.ts) to find a dataset.
 
 1. Call `quarry_library_list_projects` with `{}` to list visible projects.
-2. Call `quarry_library_open` with `{"reference":"/Project/Folder"}` or pass a project or folder RID in
-   `reference`. Opening records the visit and returns a handle.
-3. Call `quarry_library_list_children` with `{"handle":"<handle>"}` to list immediate children.
-   Open a child folder to get its own handle.
+2. Pass a project RID as `rid` to `quarry_library_tree` with `"type":"dataset"` to find datasets.
+   For immediate children, pass a project or folder RID to `quarry_library_list_children`.
+3. If you have a path, `quarry_library_resolve` returns the RID. To inspect a project or folder,
+   call `quarry_library_get` with its path or RID in `reference`.
 
-Use the [Dataset tools](applications/datasets/microservice/src/controllers/dataset.tools.ts) with a dataset
-RID or path. Call `quarry_dataset_open` with `{"reference":"/Sales/Analytics/orders"}` to follow the latest
-commit. Include `"sequence":3` to pin the handle to version 3. The response includes the selected sequence,
-latest sequence, schema and file count. Open returns `rowCount: 0` for a version without files and `null`
-otherwise. Use `quarry_dataset_get_column_stats` for a table’s row count.
+Use the [Dataset tools](applications/datasets/microservice/src/controllers/dataset.tools.ts) directly
+with a dataset RID. To inspect the schema, use `quarry_dataset_get` with a path or RID in `reference`.
+The response includes the selected sequence, latest sequence, schema and file count. The tool returns
+`rowCount: 0` for a version without files and `null` otherwise.
 
-| Tool | What to pass with the dataset handle |
+| Tool | What to pass with the dataset RID |
 | --- | --- |
 | `quarry_dataset_list_versions` | Use `nextOffset` as `offset` to page through committed versions and schema changes. |
-| `quarry_dataset_preview` | On a handle following latest, pass `sequence` for a single historical preview. A pinned handle keeps its version. |
-| `quarry_dataset_get_column_stats` | No other input. This scans the selected table for row count, nulls and approximate distinct values. |
+| `quarry_dataset_preview` | Optionally select `columns` by name in the desired order. |
+| `quarry_dataset_get_column_stats` | No other input required. This scans the table for row count, nulls and approximate distinct values. |
 | `quarry_dataset_list_files` | Use `nextOffset` as `offset` to page through logical paths, formats and sizes. |
 | `quarry_dataset_preview_file` | Pass a listed `path`. CSV and Parquet return rows. JSON returns up to 8,000 characters and a `truncated` flag. |
 
-Both row previews default to 10 rows and accept a `limit` from 1 to 100. To compare versions, open the
-same dataset twice with different sequences and use the two handles independently.
+Both row previews default to 10 rows and accept a `limit` from 1 to 100. To compare versions, use the
+same RID and pass a different `sequence` on each read. Omit `sequence` for the latest version.

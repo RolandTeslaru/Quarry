@@ -14,35 +14,20 @@ const LIFETIME_SECONDS = MCP.Handle.LIFETIME_MINUTES * 60;
 export async function issueHandle<Rid extends Foundations.Rid>(
     principal: Principal.User,
     rid:       Rid,
-    state?:    object,
 ): Promise<MCP.Handle<Rid>> {
 
     const handle = randomBytes(9).toString('base64url') as MCP.Handle<Rid>;
-    const value  = JSON.stringify({
-        ...state,
-        rid,
-    });
 
-    await sharedRedis().set(getKey(principal, handle), value, 'EX', LIFETIME_SECONDS);
+    await sharedRedis().set(getKey(principal, handle), JSON.stringify({ rid }), 'EX', LIFETIME_SECONDS);
 
     return handle;
 }
 
 
 
-export function ResolveHandle(
-    target: string | readonly string[] | z.ZodType<{ rid: Foundations.Rid }>,
-): ParameterDecorator {
+export function ResolveHandle(type: string): ParameterDecorator {
 
-    let schema: z.ZodType;
-
-    if (target instanceof z.ZodType) {
-        schema = target;
-    } else {
-        const types = typeof target === 'string' ? [target] : target;
-
-        schema = z.object({ rid: Foundations.Rid.ofTypes(types) }).transform(state => state.rid);
-    }
+    const schema = z.object({ rid: Foundations.Rid.ofTypes([type]) });
 
     return createParamDecorator(async (_data: unknown, context: ExecutionContext) => {
 
@@ -58,7 +43,7 @@ export function ResolveHandle(
         if (!resolved.success)
             throw new NotFoundException('Unknown, expired or incompatible handle. Open the resource again.');
 
-        return resolved.data;
+        return resolved.data.rid;
     })();
 }
 
