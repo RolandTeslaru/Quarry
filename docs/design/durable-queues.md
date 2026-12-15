@@ -45,7 +45,7 @@ domain state determines whether the work can still proceed.
 2. The [contract](../../libraries/shared/domain/Dataset/durable-event.ts) keeps the topic
    `catalog:dataset:updated`. Consumers read `transaction.targetRid` and `transaction.branch`.
 3. [Forge schedules](../../libraries/shared/domain/Forge/EventListener.ts) and
-   [Holocron](../../applications/ontology/microservice/src/services/holocron/listeners/backing-dataset-updated.processor.ts)
+   [Holocron](../../applications/holocron/microservice/src/listeners/backing-dataset-updated.processor.ts)
    receive independent messages. The former evaluates event triggers. The latter finds object types
    backed by that dataset on `main` and starts indexing.
 

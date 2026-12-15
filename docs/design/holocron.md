@@ -1,18 +1,21 @@
 # Holocron
 
-[Ontology](ontology.md) owns the type definitions. [Kinetics](kinetics.md) executes actions.
-[Holocron](../../applications/ontology/microservice/src/services/holocron) stores the edits and builds
-the corresponding indexes.
+[Ontology Semantic](ontology.md) owns the type definitions. [Kinetics](kinetics.md) executes actions.
+[Holocron](../../applications/holocron/microservice/src) runs the indexing pipelines.
+[Ontology Storage](../../applications/ontology-storage/microservice/src) owns the edit queue and index generations.
 
-**Holocron** is the ontology's object storage. It keeps each object type's objects in an **index** that reads serve
-from, and keeps that index up to date from two sources of truth:
+Holocron keeps the live index for each object type up to date from two sources of truth:
 
 - the **backing dataset**, which a pipeline (a sync, a transform) owns;
 - the **edits** users make through actions (Kinetics), which can't be written into the backing dataset, since the
   next run of its pipeline would overwrite them.
 
-An object is its row in the backing dataset with its edits applied, in order. Holocron is part of the Ontology
-application (`applications/ontology/microservice/src/services/holocron`), reached as `HolocronService`.
+An object is its row in the backing dataset with its edits applied, in order.
+
+Ontology Semantic calls `HolocronService` to update pipelines and lookup indexes when definitions change.
+Holocron reads those definitions through `semantic.objectTypes` and `semantic.linkTypes` on
+`OntologySemanticService`. These two applications use NestJS `forwardRef()` because each needs the other's
+facade. Ontology Kinetic sends edits directly to Ontology Storage.
 
 How an object reaches a read: edits go to the queue and straight onto the live generation, and each indexation
 folds the queue into the merged dataset and loads a new generation.
@@ -25,7 +28,7 @@ flowchart LR
     end
 
     subgraph main["Main database"]
-        queue[("holocron.edit_queue<br/>numbered per type, per action")]
+        queue[("ontology_storage.edit_queue<br/>numbered per type, per action")]
     end
 
     subgraph holocronProject["Holocron's project (only its account sees it)"]
@@ -40,8 +43,8 @@ flowchart LR
         next[("next generation<br/>g#lt;n+1#gt;")]
     end
 
-    action -- "appendEdits: queued first" --> queue
-    action -- "then applied at once, one transaction" --> live
+    action -- "storage.editQueue.append" --> queue
+    action -- "storage.generations.applyEdits" --> live
     queue -- "drain (indexation step 1)" --> edits
     backing --> merge
     edits --> merge
@@ -57,9 +60,9 @@ flowchart LR
 `Operative`, backed by `operatives_clean` (primary key `id`). Its live generation is `ot_…_g3`, built from
 `operatives_clean` at version 12.
 
-1. **An action edits two objects.** "Suspend operative" modifies `o-7` (`status: SUSPENDED`). Kinetics hands the edit
-   to `HolocronService.appendEdits`, which appends it to the **edit queue** as sequence 41 of `Operative`, then
-   applies it to `g3` at once. A read now sees `o-7` suspended.
+1. **An action edits an object.** "Suspend operative" modifies `o-7` (`status: SUSPENDED`). Kinetic calls
+   `storage.editQueue.append`, which assigns sequence 41 for `Operative`. Kinetic then calls
+   `storage.generations.applyEdits` to update `g3`. A read now sees `o-7` suspended.
 2. **The backing dataset gets a new version.** A sync commits `operatives_clean` version 13. Datasets'
    `DatasetUpdated` reaches Holocron, which starts an **indexation**:
    1. **Drain:** the queued edits, sequence 41 included, are appended to the type's `edits` dataset as one version
@@ -70,7 +73,7 @@ flowchart LR
 3. **Meanwhile, another action** suspends `o-9` (sequence 42). It's queued and applied to `g3`, the live generation.
    It isn't in `v1/merged`, which was built from a drain that ended at 41.
 4. **The commit catches up.** Under the type's lock, the commit reads the edits still queued (42), applies them to
-   `g4`, points `holocron.generation` at `g4`, and drops `g3`. Reads switch from `g3` to `g4`
+   `g4`, points `ontology_storage.generation` at `g4`, and drops `g3`. Reads switch from `g3` to `g4`
    with `o-9` suspended in both: nothing is lost in the swap.
 
 
@@ -84,17 +87,15 @@ sequenceDiagram
     participant I as index database
 
     Note over I: g3 live, built from operatives_clean v12
-    K->>H: suspend o-7
-    H->>Q: append edit, sequence 41
-    H->>I: apply to g3 (one transaction)
+    K->>Q: queue suspension of o-7, sequence 41
+    K->>I: apply to g3 (one transaction)
     Note over H: operatives_clean v13 committed, DatasetUpdated
     H->>Q: drain up to 41 into edits-41.parquet
     H->>F: forced build of merge, then generation
     F->>F: merge v13 + every edit into v1/merged
     F->>I: open g4, load v1/merged
-    K->>H: suspend o-9
-    H->>Q: append edit, sequence 42
-    H->>I: apply to g3, the live one
+    K->>Q: queue suspension of o-9, sequence 42
+    K->>I: apply to g3, the live one
     F->>H: commit g4
     H->>I: under the type's lock: apply 42 to g4, point at g4, drop g3
     Note over I: g4 live with o-7 and o-9 suspended
@@ -104,11 +105,11 @@ sequenceDiagram
 
 | Part | What | Where |
 |---|---|---|
-| **Edit queue** | `holocron.edit_queue`: every edit not yet drained, in order. `holocron.edit_counter`: each type's last sequence (§3) | main database, `holocron` schema |
+| **Edit queue** | `ontology_storage.edit_queue`: every edit not yet drained, in order. `ontology_storage.edit_counter`: each type's last sequence (§3) | main database, `ontology_storage` schema |
 | **Pipeline** | per object type: a Code Workspace (`Pipeline`) with one file per pipeline version, its `edits` dataset, and a merged dataset per version (`v<N>/merged`). `holocron.pipeline` holds its latest version, the version the index serves, and the latest run's status | Holocron's project, `/Holocron/<ontology>/Object types/<object type>/`, which only Holocron's account can see ([lineage.md](lineage.md) §3) |
 | **Recipes** | **merge** (Python, `holocron-pipelines`): backing dataset + `edits` → `v<N>/merged`, published by the workspace's check run. **generation** (Holocron's runner, loading in `python-transforms`): `v<N>/merged` → the object type, published by `PipelineService` | Forge |
-| **Object database** | `ObjectDatabaseService`: each object type's index. Tabular only, for now: a Postgres table per generation | the index database (`postgres-ontology-index`), apart from the main one |
-| **Generations** | `Holocron.Generation`, in `holocron.generation`: each build of a type, numbered per type and never reused, its status (`open`, `live`, `retired`, `aborted`), the open one's lease, the job that opened it and the dataset version it was built from. `GenerationService` | main database, `holocron` schema |
+| **Tabular storage** | Ontology Storage manages a PostgreSQL table per generation | the index database (`postgres-ontology-index`), apart from the main one |
+| **Generations** | `Ontology.Generation`, in `ontology_storage.generation`: each build of a type, numbered per type and never reused, its status (`open`, `live`, `retired`, `aborted`), the open one's lease, the job that opened it and the dataset version it was built from. `GenerationService` | main database, `ontology_storage` schema |
 | **Generation tables** | `objects.ot_<uuid>_g<n>`: generation *n*'s objects in the tabular index. The index server holds nothing else: its `tabular_index` schema keeps only its migrations' history | the index database |
 
 Holocron's account (`Holocron.ACCOUNT`) owns the project, commits the pipelines and runs their builds. When a type is
@@ -120,13 +121,13 @@ may not be able to grant themselves.
 An **edit** (`Ontology.Edit`) is one change to one object: `create` (the object, replacing a backing row), `modify`
 (only the properties it names; `null` empties one), or `delete`.
 
-- **Appended per action, all or nothing.** `EditQueueRepository.append` writes an action's edits in one transaction,
+- **Appended per action, all or nothing.** `EditQueueService.append` writes an action's edits in one transaction,
   type by type in RID order.
 - **Numbered per object type, per action.** For each type it edits, the action takes the type's next sequence: an
-  upsert on `holocron.edit_counter`, which locks the row until the action commits. All of that action's edits to that
+  upsert on `ontology_storage.edit_counter`, which locks the row until the action commits. All of that action's edits to that
   type share the number. The type's next action waits, so a type's sequences commit in order with no gaps, and a
   rollback gives its number back. `UNIQUE (object_type_rid, sequence, primary_key)`: one edit per object per action.
-- **Applied at once, in one transaction.** `ObjectDatabaseService.applyEdits` applies an action's edits to each type's
+- **Applied at once, in one transaction.** `GenerationService.applyEdits` applies an action's edits to each type's
   live generation together: a read sees the whole action or none of it. Every type's family is locked first, in RID
   order, so two actions on the same types wait instead of deadlocking, and none lands on a generation a commit is
   replacing. A type never indexed has no live generation: its first build takes the edits in.
@@ -135,21 +136,15 @@ An **edit** (`Ontology.Edit`) is one change to one object: `create` (the object,
 
 ```mermaid
 sequenceDiagram
-    participant A as action (Kinetics)
-    participant H as HolocronService
-    participant Q as edit queue (main database)
-    participant I as live generations (index database)
+    participant K as OntologyKineticService
+    participant Q as Storage edit queue (main database)
+    participant I as Storage generations (index database)
 
-    A->>H: appendEdits(object types, drafts)
-    rect rgba(110, 140, 200, 0.15)
-        Note over H,Q: one transaction, all or nothing
-        H->>Q: per type in RID order, take the next sequence (edit_counter row locked until commit)
-        H->>Q: insert the edits, one per object
-    end
-    rect rgba(90, 170, 120, 0.15)
-        Note over H,I: one transaction, every type's family locked in RID order
-        H->>I: apply each type's edits to its live generation
-    end
+    K->>Q: append drafts
+    Note over Q: Assign sequences and persist all edits in one transaction
+    Q-->>K: stored edits
+    K->>I: applyEdits(object types, stored edits)
+    Note over I: Lock the affected types in RID order and apply edits to their live generations
     Note over Q: the edits stay queued until an indexation drains them
 ```
 
@@ -158,7 +153,7 @@ no action log, no undo yet.
 
 ## 4. Indexation
 
-`ObjectTypeMethods.startIndexation`, as Holocron's account:
+`ObjectTypeIndexService.startIndexation`, as Holocron's account:
 
 1. **Drain** (`drainEditQueue`): the queued edits, oldest first, appended to `edits` as one Parquet file named after
    the newest sequence, `N` (`edits-<N>.parquet`), committed; then the queue's edits up to `N` deleted. Appends to a
@@ -216,13 +211,23 @@ A job of an older run, or of a build no pipeline runs, changes nothing.
 
 ## 5. Generations
 
-Since 2026-12-04 a generation job is driven by Holocron's runner (`holocron/forge-job-runner/`, `@ForgeJobRunner('holocron')`,
+Holocron's [runner](../../applications/holocron/microservice/src/services/forge-job-runner/) drives each generation job
+(`@ForgeJobRunner('holocron')`,
 [forge-runtimes.md](forge-runtimes.md)): it opens the generation in-process, hands the load to Quarry's own Python in
 the job's pod (`python -m quarry.holocron.generation`, `Holocron.GenerationJob`) on stdin, and commits or aborts by its
 exit code. Each step runs as the job's token: it needs write on the object type, and refuses a person's session (only a
 running job builds an index).
 
-`ObjectDatabaseService` runs each step, `GenerationService` keeps the records and the **family lock**: an advisory lock
+Holocron checks the job's permissions and asks `storage.generations` to open, commit or abort a generation.
+Ontology Storage's [GenerationService](../../applications/ontology-storage/microservice/src/services/generation/generation.service.ts)
+manages leases, selects live generations and coordinates table writes through
+[TabularService](../../applications/ontology-storage/microservice/src/services/tabular/tabular.service.ts).
+When replacing an open generation, Holocron checks the previous Forge job while Storage holds the lock.
+When promoting a generation, Storage reads the pending edits through its own
+[EditQueueService](../../applications/ontology-storage/microservice/src/services/edit-queue/edit-queue.service.ts)
+under that same lock. Only Holocron's dataset drain removes edits from the queue.
+
+`GenerationRepository` stores the records and acquires the **family lock**, an advisory lock
 on (type, branch) in the main database, taken first by an open, a commit, an abort and an action's apply, so they
 never cross. The index server's work runs in its own transactions inside the lock's: what it changes in the main
 database lands when the lock's transaction commits.

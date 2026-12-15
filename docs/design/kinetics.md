@@ -20,8 +20,8 @@ type and effect. A generated UUID is for a string primary key on creation.
 
 ## From submission to edits
 
-[KineticService](../../applications/ontology/microservice/src/services/kinetic/kinetic.service.ts) reads
-the action and affected object types as the caller, validates the submitted values, then evaluates
+[OntologyKineticService](../../applications/ontology-kinetic/microservice/src/ontology-kinetic.service.ts) reads
+the action and affected object types through `OntologySemanticService` as the caller. It validates the submitted values and evaluates
 effects in order. The caller needs visibility sufficient to read the definitions.
 
 Effects on the same type and primary key combine into one edit. A modification after creation contributes
@@ -31,9 +31,9 @@ deletion is refused.
 
 ## Persistence and refresh
 
-[Holocron](../../applications/ontology/microservice/src/services/holocron/holocron.service.ts) appends
-the edits to the workspace database and then applies them to the object database. These are separate
-database operations. A failed index write can leave queued edits for a later refresh.
+Kinetic calls [Ontology Storage](../../applications/ontology-storage/microservice/src/ontology-storage.service.ts) directly through
+`storage.editQueue.append` before `storage.generations.applyEdits`. These operations commit separately.
+If the index write fails, the queue retains the edits for a later refresh.
 
 During [indexation](holocron.md), the merge transform replays edits over the backing rows.
 A modification leaves unmentioned properties intact. Explicit null clears a value. A delete removes

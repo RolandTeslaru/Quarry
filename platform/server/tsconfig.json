@@ -34,11 +34,23 @@
             "@quarry/architecture-microservice": [
                 "../../applications/architecture/microservice/src/index.ts"
             ],
-            "@quarry/ontology-microservice": [
-                "../../applications/ontology/microservice/src/index.ts"
+            "@quarry/holocron-microservice": [
+                "../../applications/holocron/microservice/src/index.ts"
+            ],
+            "@quarry/ontology-semantic-microservice": [
+                "../../applications/ontology-semantic/microservice/src/index.ts"
+            ],
+            "@quarry/ontology-kinetic-microservice": [
+                "../../applications/ontology-kinetic/microservice/src/index.ts"
+            ],
+            "@quarry/ontology-query-microservice": [
+                "../../applications/ontology-query/microservice/src/index.ts"
             ],
             "@quarry/kubes-microservice": [
                 "../../applications/kubes/microservice/src/index.ts"
+            ],
+            "@quarry/ontology-storage-microservice": [
+                "../../applications/ontology-storage/microservice/src/index.ts"
             ],
             "@quarry/platform-kernel/*": [
                 "../kernel/*"

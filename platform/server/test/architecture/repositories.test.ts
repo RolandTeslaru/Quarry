@@ -16,7 +16,11 @@ const SOURCES = [
     'applications/object-explorer/microservice',
     'applications/constellation/microservice',
     'applications/architecture/microservice',
-    'applications/ontology/microservice',
+    'applications/ontology-semantic/microservice',
+    'applications/ontology-kinetic/microservice',
+    'applications/ontology-query/microservice',
+    'applications/ontology-storage/microservice',
+    'applications/holocron/microservice',
 ].map((pkg) => path.join(ROOT, pkg, 'src'));
 
 /** A service's facade repository: `…/repository/<name>.repository.ts` whose class composes the rest. */
@@ -26,6 +30,14 @@ const FACADES = [
 
 /** Sub-repositories in their concept's folder, not beside a facade: only their service, the facade if it composes them, and the module that provides them may import these. */
 const CONCEPT_SUB_REPOSITORIES: Record<string, string[]> = {
+    'applications/ontology-storage/microservice/src/services/generation/generation.repository.ts': [
+        'applications/ontology-storage/microservice/src/services/generation/generation.service.ts',
+        'applications/ontology-storage/microservice/src/ontology-storage.module.ts',
+    ],
+    'applications/ontology-storage/microservice/src/services/edit-queue/edit-queue.repository.ts': [
+        'applications/ontology-storage/microservice/src/services/edit-queue/edit-queue.service.ts',
+        'applications/ontology-storage/microservice/src/ontology-storage.module.ts',
+    ],
     'applications/mediasets/microservice/src/services/item/item.repository.ts': [
         'applications/mediasets/microservice/src/services/item/item.service.ts',
         'applications/mediasets/microservice/src/mediaset.module.ts',
@@ -119,7 +131,7 @@ function resolveImport(from: string, specifier: string): string | null {
     if (specifier.startsWith('@/'))
         return `${path.join(SOURCES.find((source) => from.startsWith(source))!, specifier.slice(2))}.ts`;
 
-    const service = /^@quarry\/(datasets|mediasets|data-connection|forge|code-workspace|lineage-explorer|object-explorer|constellation|architecture|ontology)-microservice\/(.*)$/.exec(specifier);
+    const service = /^@quarry\/(datasets|mediasets|data-connection|forge|code-workspace|lineage-explorer|object-explorer|constellation|architecture|ontology-semantic|ontology-kinetic|ontology-query|ontology-storage|holocron)-microservice\/(.*)$/.exec(specifier);
 
     if (service)
         return `${path.join(ROOT, 'applications', service[1], 'microservice/src', service[2])}.ts`;

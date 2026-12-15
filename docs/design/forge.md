@@ -24,7 +24,7 @@ once even if several of its outputs are targets.
 | --- | --- | --- |
 | Data Connection source | [Enabled syncs](../../applications/data-connection/microservice/src/services/publisher/publisher.service.ts) on `main` | A connector template with the sync's configuration |
 | Code workspace | [Transforms](../../applications/code-workspace/microservice/src/services/publisher/publisher.service.ts) from a passing check on the pushed branch | The published Git commit and transform name |
-| Object type | [Holocron generation recipe](../../applications/ontology/microservice/src/services/holocron/pipeline/pipeline.service.ts) | Load the merged dataset into a new index generation |
+| Object type | [Holocron generation recipe](../../applications/holocron/microservice/src/services/pipeline/pipeline.service.ts) | Load the merged dataset into a new index generation |
 
 [Publication](../../applications/forge/microservice/src/services/recipe/recipe.repository.ts) replaces the
 producer's current recipes on that branch. It updates dataset lineage and emits recipe changes.

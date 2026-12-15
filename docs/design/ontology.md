@@ -5,6 +5,17 @@ Start with a dataset that has a tabular schema. Define the object type and map i
 link types and actions. Object indexing uses the [Code Workspaces](code-workspaces/README.md) and
 [Forge](forge.md) execution paths, so the Kubernetes setup matters even when the backing data came from a file.
 
+Five applications in the server share the `Ontology` domain. HTTP routes stay under `/api/ontology`.
+
+- [Ontology Semantic](../../applications/ontology-semantic/microservice/src/ontology-semantic.service.ts)
+  owns object, link and action type definitions in the `ontology` schema.
+- [Ontology Kinetic](kinetics.md) executes actions and sends edits directly to Ontology Storage.
+- [Holocron](holocron.md) drains queued edits into datasets, runs indexing pipelines and requests generation changes.
+- [Ontology Storage](../../applications/ontology-storage/microservice/src/ontology-storage.service.ts)
+  owns the edit queue, sequence counters, generations, leases, tables, loader logins and lookup indexes.
+- [Ontology Query](../../applications/ontology-query/microservice/src/ontology-query.service.ts)
+  is registered for future object reads. It has no query operations yet.
+
 ## 1. Vocabulary
 
 | Term | Meaning |
@@ -18,15 +29,16 @@ link types and actions. Object indexing uses the [Code Workspaces](code-workspac
 
 ## 2. One ontology per deployment
 
-The [object type service](../../applications/ontology/microservice/src/services/object-type/object-type.service.ts)
+The [object type service](../../applications/ontology-semantic/microservice/src/services/object-type/object-type.service.ts)
 creates types in the default ontology. A type's Library location determines where it appears and which
 grants it inherits. Its backing dataset is a separate resource.
 
 ## 3. Tables and API
 
 The [ontology schema](../../platform/server/migrations/ontology) holds the ontology, types and the
-association between action types and affected object types. [Holocron](holocron.md) owns edit queues,
-pipelines and index generations. Indexed rows live on the separate tabular index server.
+association between action types and affected object types. [Holocron](holocron.md) owns the indexing
+pipelines. Ontology Storage keeps pending edits, sequence counters and generation records in the
+workspace database's `ontology_storage` schema. Indexed rows live on the separate tabular index server.
 
 The [API](../../libraries/shared/domain/Ontology/api) exposes `object-types`, `link-types` and
 `action-types` under `/api/ontology`. Object type metadata supports lightweight lists and batch reads.
@@ -56,7 +68,7 @@ find the related keys.
 | Join dataset | A dataset holds one key column per side |
 | Intermediary object | Another object type has two foreign-key properties and can carry additional properties |
 
-The [link service](../../applications/ontology/microservice/src/services/link-type/link-type.service.ts)
+The [link service](../../applications/ontology-semantic/microservice/src/services/link-type/link-type.service.ts)
 resolves the participating types and any join dataset. Defining a link and interactively traversing
 linked objects are separate capabilities.
 

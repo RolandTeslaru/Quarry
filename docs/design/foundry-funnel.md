@@ -146,7 +146,7 @@ A user's delete hides the object for good: a new row with key `LH123` in `flight
 
 | | Foundry | Holocron today |
 |---|---|---|
-| Where edits wait | a queue with offset tracking | `holocron.edit_queue`, sequence numbers per object type |
+| Where edits wait | a queue with offset tracking | `ontology_storage.edit_queue`, sequence numbers per object type |
 | Into the index at once | yes **[docs]** | no: only through the next indexation |
 | Leaving the queue | flushed by the merge **[summary]** | deleted by `drainEditQueue` before the merge |
 | Merge | the changelogs and the recent edits into the merged dataset **[docs]** | the whole backing dataset and every edit ever, in Python, every run |

@@ -51,7 +51,7 @@ describe('schema map', () => {
 
     it('points a column held to a RID type at that type\'s table', () => {
         expect(findReference('rid', 'data_connection.source.credential_rid', 'keychain.credential.rid')).toBeDefined();
-        expect(findReference('rid', 'holocron.generation.job_rid', 'forge.job.rid')).toBeDefined();
+        expect(findReference('rid', 'ontology_storage.generation.job_rid', 'forge.job.rid')).toBeDefined();
     });
 
     it('draws no RID reference where a foreign key already points', () => {

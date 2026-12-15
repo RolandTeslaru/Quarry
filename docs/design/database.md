@@ -1,6 +1,6 @@
 # Database map
 
-Quarry uses one workspace database and a separate PostgreSQL server for Holocron's tabular index.
+Quarry uses one workspace database and a separate PostgreSQL server for the tabular index.
 Local GoTrue uses a separate database on the workspace PostgreSQL instance. Files live in
 [object storage](catalog-storage.md). Workspace administrators can inspect the live database at
 `/architecture` through the [schema map](../../applications/architecture/microservice/src/services/schema-map).
@@ -11,7 +11,7 @@ Local GoTrue uses a separate database on the workspace PostgreSQL instance. File
 before creating the Nest application. The migrator visits the workspace schemas in dependency order,
 reads numbered SQL files by name and keeps a Kysely migration history in each schema.
 `npm run migrate` targets the workspace database. The
-[index module](../../applications/ontology/microservice/src/services/holocron/object-database/tabular/tabular-index.database.ts)
+[index module](../../applications/ontology-storage/microservice/src/services/tabular/tabular.database.ts)
 runs its own migrations at startup with the migration URL and connects as `holocron_service` for normal work.
 
 Read the full [migration sequence](../../platform/server/migrations) for a schema. For example, the
@@ -37,7 +37,8 @@ A database that has already applied a file will not replay it when its contents 
 | [lineage_explorer](../../platform/server/migrations/lineage_explorer) | Saved exploration documents. Library owns the actual dependency edges. |
 | [object_explorer](../../platform/server/migrations/object_explorer) and [constellation](../../platform/server/migrations/constellation) | Exploration and constellation resources |
 | [ontology](../../platform/server/migrations/ontology) | Ontologies, object types, link types, action types and affected object types |
-| [holocron](../../platform/server/migrations/holocron) | Edit counters and queues, pipeline and generation records |
+| [holocron](../../platform/server/migrations/holocron) | Indexing pipelines |
+| [ontology_storage](../../platform/server/migrations/ontology_storage) | Pending edits and sequence counters, generation history, leases and the live generation per type and branch |
 | [audit](../../platform/server/migrations/audit) | Access events and change triggers |
 
 ## Resource identity
@@ -63,6 +64,6 @@ for users and delegates or `quarry_service` for service work. The
 identity, delegation and scope, and restores them on return. See [policy evaluation](gatekeeper-and-rls.md)
 and [service transactions](service-transactions.md) for cross-application calls.
 
-The [tabular index](../../applications/ontology/microservice/migrations/tabular_index) has a separate
+The [tabular index](../../applications/ontology-storage/microservice/migrations/tabular_index) has a separate
 pool and transaction context. A generation job receives a temporary database login for its load.
 The workspace stores which generation is live. See [Holocron](holocron.md).

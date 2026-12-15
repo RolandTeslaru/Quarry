@@ -27,7 +27,23 @@ export default defineConfig({
                 replacement: path.resolve(__dirname, '../../applications/constellation/microservice/src/index.ts'),
             },
             { find: /^@quarry\/architecture-microservice$/, replacement: path.resolve(__dirname, '../../applications/architecture/microservice/src/index.ts') },
-            { find: /^@quarry\/ontology-microservice$/, replacement: path.resolve(__dirname, '../../applications/ontology/microservice/src/index.ts') },
+            { find: /^@quarry\/holocron-microservice$/, replacement: path.resolve(__dirname, '../../applications/holocron/microservice/src/index.ts') },
+            {
+                find:        /^@quarry\/ontology-semantic-microservice$/,
+                replacement: path.resolve(__dirname, '../../applications/ontology-semantic/microservice/src/index.ts'),
+            },
+            {
+                find:        /^@quarry\/ontology-kinetic-microservice$/,
+                replacement: path.resolve(__dirname, '../../applications/ontology-kinetic/microservice/src/index.ts'),
+            },
+            {
+                find:        /^@quarry\/ontology-query-microservice$/,
+                replacement: path.resolve(__dirname, '../../applications/ontology-query/microservice/src/index.ts'),
+            },
+            {
+                find:        /^@quarry\/ontology-storage-microservice$/,
+                replacement: path.resolve(__dirname, '../../applications/ontology-storage/microservice/src/index.ts'),
+            },
             { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../kernel/$1') },
             { find: /^@quarry\/shared\/(.*)$/,       replacement: path.resolve(__dirname, '../../libraries/shared/$1') },
             { find: /^@quarry\/integrations\/(.*)$/, replacement: path.resolve(__dirname, '../../libraries/integrations/$1') },

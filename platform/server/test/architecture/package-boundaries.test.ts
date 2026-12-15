@@ -16,7 +16,11 @@ const APPLICATIONS = [
     'object-explorer',
     'constellation',
     'architecture',
-    'ontology',
+    'ontology-semantic',
+    'ontology-kinetic',
+    'ontology-query',
+    'ontology-storage',
+    'holocron',
 ];
 
 /** Every import of the package's TypeScript files that matches, as `file → import`. */

@@ -15,8 +15,7 @@ System.log.setAppName('Server');
 const log = System.log.withContext('Server');
 
 async function bootstrap(): Promise<void> {
-    // The server owns migrations: the workers start after it and never migrate. Ontology's index database
-    // migrates as its module starts (TabularIndexDatabase).
+    // Ontology Storage migrates the separate index database during Nest initialization.
     await migrateAll(db(), MIGRATIONS_FOLDER);
 
     const app = await NestFactory.create<NestExpressApplication>(MainServerModule);

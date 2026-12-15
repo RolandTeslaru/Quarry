@@ -62,7 +62,7 @@ and records the dependencies of dataset outputs in Library.
 | --- | --- | --- |
 | [Data Connection](applications/data-connection/microservice/src/services/publisher/publisher.service.ts) | An enabled sync | Executes the connector with the source connection and writes the output dataset |
 | [Code Workspaces](applications/code-workspace/microservice/src/services/publisher/publisher.service.ts) | A transform from a passing check run | Checks out the recorded commit, prepares dependencies and runs the Python transform |
-| [Holocron](applications/ontology/microservice/src/services/holocron/pipeline/pipeline.service.ts) | An object type's index generation | Loads the merged dataset into a new index table |
+| [Holocron](applications/holocron/microservice/src/services/pipeline/pipeline.service.ts) | An object type's index generation | Loads the merged dataset into a new index table |
 
 [Forge](applications/forge/microservice/src/forge.service.ts) starts with the resources requested for a
 **build**. Builds currently run on `main`. A target can select just the resources' own recipes, include their
@@ -107,21 +107,25 @@ with [media items](applications/mediasets/microservice/src/services/item), metad
 
 ## From dataset rows to objects
 
+[Ontology Semantic](applications/ontology-semantic/microservice/src/ontology-semantic.service.ts)
+owns the object, link and action definitions. [Ontology Query](applications/ontology-query/microservice/src/)
+is registered for future object reads and exposes no operations yet.
+
 An [object type](libraries/shared/domain/Ontology/ObjectType.ts) maps properties to a backing dataset and
 identifies a primary key and title property. A [link type](libraries/shared/domain/Ontology/LinkType.ts)
-can use a foreign key or a join dataset. [Kinetics](applications/ontology/microservice/src/services/kinetic/kinetic.service.ts)
+can use a foreign key or a join dataset. [Kinetics](applications/ontology-kinetic/microservice/src/ontology-kinetic.service.ts)
 executes actions, turning their parameters and effects into edits to individual objects.
 
-[Holocron](applications/ontology/microservice/src/services/holocron/holocron.service.ts) records edits separately
-and applies them to the live index. This lets users change objects without writing into a dataset that
+Kinetics calls [Ontology Storage](applications/ontology-storage/microservice/src/) directly to
+queue the edits, then to apply them to the live generation. Users can change objects without writing into a dataset that
 the next sync or transform may replace.
 
-When a backing dataset changes on `main`, [Holocron's listener](applications/ontology/microservice/src/services/holocron/listeners/backing-dataset-updated.processor.ts)
+When a backing dataset changes on `main`, [Holocron's listener](applications/holocron/microservice/src/listeners/backing-dataset-updated.processor.ts)
 starts indexing the affected object types. Holocron drains queued edits into an edits dataset and requests
 a forced build with two targets. A [Python transform](repository-templates/holocron-pipelines/src/holocron_pipelines/merge.py)
-merges the backing rows and edits. The [generation runner](applications/ontology/microservice/src/services/holocron/forge-job-runner/forge-job-runner.service.ts)
-loads that result into a new table on a separate PostgreSQL server. Holocron accounts for edits made
-during the build when it switches the live index to the new generation.
+merges the backing rows and edits. The [generation runner](applications/holocron/microservice/src/services/forge-job-runner/forge-job-runner.service.ts)
+loads that result into a new table on a separate PostgreSQL server. When Holocron requests promotion,
+Storage applies edits queued during the build before switching the live generation.
 
 ## Server and repository boundaries
 
@@ -150,7 +154,7 @@ at `/architecture` to inspect the running database's tables, columns and relatio
 
 [Local setup](README.md#run-locally) uses [Docker Compose](docker-compose.yml) for PostgreSQL, Redis,
 GoTrue and SeaweedFS. The server applies [workspace migrations](platform/server/migrations) at startup.
-Holocron applies its [index migrations](applications/ontology/microservice/migrations) separately.
+Ontology Storage applies its [index migrations](applications/ontology-storage/microservice/migrations) separately.
 
 Use `npm run dev:server` or `npm run dev:frontend` to start either process on its own. The server's
 [logger](libraries/shared/server/system.ts) accepts `LOG_LEVEL` values of `debug`, `info` (default),

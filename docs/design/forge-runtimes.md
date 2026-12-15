@@ -35,7 +35,7 @@ flowchart TB
 |---|---|---|---|
 | `code-workspace` | Code Workspace's `ForgeJobRunnerService` | a clone of the workspace at the recipe's commit | the transform: `quarry.transforms.run` |
 | `data-connection` | Data Connection's `ForgeJobRunnerService` | the source type's connector template, the sync's file rendered in (`@ForgeJobSpec`) | the sync's transform: `quarry.transforms.run` |
-| `holocron` | Ontology's `ForgeJobRunnerService` (Holocron) | the image: Quarry's own Python package | the generation: `quarry.holocron.generation` |
+| `holocron` | Holocron's `ForgeJobRunnerService` | the image: Quarry's own Python package | the generation: `quarry.holocron.generation` |
 
 All three run in one image, `quarry/python-transforms` (`Images.PythonTransforms`, §5).
 

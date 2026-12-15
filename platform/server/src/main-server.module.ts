@@ -10,7 +10,11 @@ import { KubesModule } from '@quarry/kubes-microservice';
 import { ExplorationModule } from '@quarry/lineage-explorer-microservice';
 import { ObjectExplorerModule } from '@quarry/object-explorer-microservice';
 import { ConstellationModule } from '@quarry/constellation-microservice';
-import { OntologyModule } from '@quarry/ontology-microservice';
+import { HolocronModule } from '@quarry/holocron-microservice';
+import { OntologySemanticModule } from '@quarry/ontology-semantic-microservice';
+import { OntologyKineticModule } from '@quarry/ontology-kinetic-microservice';
+import { OntologyQueryModule } from '@quarry/ontology-query-microservice';
+import { OntologyStorageModule } from '@quarry/ontology-storage-microservice';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { AuditTools } from '@/services/Audit/controllers/audit.tools';
 import { AuditController } from '@/services/Audit/controllers/http.controller';
@@ -53,7 +57,11 @@ import { SkillService } from '@/services/Skills/skill.service';
         ObjectExplorerModule,
         ConstellationModule,
         SchemaMapModule,
-        OntologyModule,
+        OntologySemanticModule,
+        OntologyKineticModule,
+        OntologyQueryModule,
+        OntologyStorageModule,
+        HolocronModule,
         KubesModule,
     ],
     providers: [

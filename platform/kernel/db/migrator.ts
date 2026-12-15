@@ -57,6 +57,7 @@ export const SCHEMAS = [
     'constellation',
     'ontology',
     'holocron',
+    'ontology_storage',
     'audit',
 ] as const;
 

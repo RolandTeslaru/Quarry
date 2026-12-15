@@ -1,9 +1,9 @@
 import { z } from "zod"
 import { TabularSchema } from "../Dataset/TabularSchema"
 import { Property } from "../Ontology/Property"
-import { Generation } from "./Generation"
+import { Generation } from "../Ontology/Generation"
 
-// A generation job, as Ontology's runner runs it in the Python transforms image: Quarry's own module, given its
+// A generation job, as Holocron's runner runs it in the Python transforms image: Quarry's own module, given its
 // handoff on stdin, loads the object type's merged dataset into the generation its runner opened, then exits. The
 // runner commits the generation if it exits 0, and aborts it otherwise.
 export namespace GenerationJob {

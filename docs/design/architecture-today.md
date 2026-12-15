@@ -17,7 +17,7 @@ Use the [local setup](../../README.md#run-locally) for a new checkout. The
 
 | Symptom | First place to check |
 | --- | --- |
-| Server exits before listening | [Bootstrap](../../platform/server/src/api.ts) migrates the workspace. [Holocron](../../applications/ontology/microservice/src/services/holocron/object-database/tabular/tabular-index.database.ts) migrates the index during module initialization. Check both PostgreSQL services. |
+| Server exits before listening | [Bootstrap](../../platform/server/src/api.ts) migrates the workspace. [Ontology Storage](../../applications/ontology-storage/microservice/src/services/tabular/tabular.database.ts) migrates the index during module initialization. Check both PostgreSQL services. |
 | Browser loads but cannot sign in | [Vite](../../platform/frontend/vite.config.ts) sends `/auth-api` to GoTrue and `/api` and `/socket` to the server. Check the two targets independently. |
 | API availability is unclear | `GET /api/health` executes a workspace database query. It does not probe storage, Redis, GoTrue or Kubernetes. |
 | Uploads or previews fail | Check the bucket initialization and the server's `S3_ENDPOINT`. [DuckDB](../../platform/kernel/infra/duckdb.ts) loads `httpfs` for S3 access. |
