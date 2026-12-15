@@ -1,4 +1,4 @@
-import type { Constellation } from '@quarry/shared/domain'
+import type { Constellation, Graph } from '@quarry/shared/domain'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
@@ -6,13 +6,14 @@ import { shallow } from 'zustand/shallow'
 import { BaseSDK } from '../core/BaseSDK'
 import { ConstellationActions } from './actions'
 import { _createConstellationDialogs_, type _ConstellationSDKDialogs } from './dialogs'
+import { _constellationSelectors_, type _ConstellationSDKSelectors } from './selectors'
 
 @SDK('Constellation')
 export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 
     public readonly useStore: BaseSDK.Store<ConstellationSDK.State> = createWithEqualityFn(
         immer<ConstellationSDK.State>(() => ({
-            constellations: {},
+            documents: {},
         })),
         shallow,
     )
@@ -20,6 +21,10 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 
 
     public readonly actions: ConstellationSDK.Actions = new ConstellationActions(this)
+
+
+
+    public readonly selectors: ConstellationSDK.Selectors = _constellationSelectors_
 
 
 
@@ -44,7 +49,7 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 
 
     public override cleanup(): void {
-        this.setState({ constellations: {} })
+        this.setState({ documents: {} })
     }
 }
 
@@ -52,10 +57,15 @@ export const ConstellationSDK = SDK.get<ConstellationSDKImpl>('Constellation')
 
 export namespace ConstellationSDK {
 
-    export type State = {
-        constellations: Record<Constellation.Rid, Constellation>
+    export interface Document extends Graph.Document<Constellation.Node> {
+        constellation: Constellation.Meta
     }
 
-    export type Actions = ConstellationActions
-    export type Dialogs = _ConstellationSDKDialogs
+    export type State = {
+        documents: Record<Constellation.Rid, Document>
+    }
+
+    export type Actions   = ConstellationActions
+    export type Dialogs   = _ConstellationSDKDialogs
+    export type Selectors = _ConstellationSDKSelectors
 }

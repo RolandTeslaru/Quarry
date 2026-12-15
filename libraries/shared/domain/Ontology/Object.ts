@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
+import { ObjectType } from "./ObjectType"
 
 
 // One thing of an object type: a row of its backing dataset with its edits applied. Found by its object type and
@@ -15,5 +16,14 @@ export namespace OntologyObject {
     // object type and never changed: another value is another object.
     export const PK = z.string().min(1).brand("Object.PK")
     export type  PK = z.infer<typeof PK>
+
+    export namespace Reference {
+
+        export const Schema = z.object({
+            objectTypeRid: ObjectType.Rid,
+            primaryKey:    PK,
+        })
+    }
+    export type Reference = z.infer<typeof Reference.Schema>
 }
 export { OntologyObject as Object }

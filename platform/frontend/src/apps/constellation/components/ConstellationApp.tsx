@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { Background, Controls, ReactFlow } from '@xyflow/react'
-import '@xyflow/react/dist/style.css'
 import type { Constellation } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { App } from '@/AppKit'
 import { ConstellationSDK } from '@/SDKs/ConstellationSDK/sdk'
+import { ConstellationCanvas } from '@/SDKs/ConstellationSDK/ui/Canvas'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { ResourceDetails } from '@/components/ResourceDetails'
-import { readTheme } from '@/routes/shell.layout/components/preferences'
+import { useTask } from '@/hooks/useTask'
 
 interface Props {
     rid: Constellation.Rid
@@ -19,17 +18,20 @@ export function ConstellationApp({ rid }: Props) {
 
     const app = App.useApp()
 
-    const constellation = ConstellationSDK.useStore(state => state.constellations[rid])
+    const [constellation, isDirty] = ConstellationSDK.useStore(state => [
+        state.documents[rid].constellation,
+        state.documents[rid].isDirty,
+    ] as const)
 
     const [detailsOpen, setDetailsOpen] = useState(true)
+    const [saveTask, withSaveTask] = useTask()
+
+    const save = withSaveTask(() => ConstellationSDK.actions.save(rid))
 
     return (
         <>
             <App.Background>
-                <ReactFlow colorMode={readTheme()}>
-                    <Background />
-                    <Controls position='bottom-right' showInteractive={false} showFitView={false} />
-                </ReactFlow>
+                <ConstellationCanvas rid={rid} />
             </App.Background>
 
             <App.Float.Overlay>
@@ -49,8 +51,26 @@ export function ConstellationApp({ rid }: Props) {
                             aria-pressed={detailsOpen}
                             onClick={() => setDetailsOpen(open => !open)}
                         />
+
+                        <Button
+                            intent='primary'
+                            icon='floppy-disk'
+                            disabled={!isDirty}
+                            loading={saveTask.pending}
+                            onClick={save}
+                        >
+                            Save
+                        </Button>
                     </App.Float.Nav.End>
                 </App.Float.Nav>
+
+                <App.Float.Toolbar.Root aria-label='Canvas tools'>
+                    <App.Float.Toolbar.Item
+                        icon='plus'
+                        label='Add object'
+                        onClick={() => ConstellationSDK.dialogs.object.openAdd({ rid })}
+                    />
+                </App.Float.Toolbar.Root>
 
                 {detailsOpen && (
                     <App.Float.RightSidebar className='self-start'>

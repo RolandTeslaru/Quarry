@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Constellation } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -51,5 +51,16 @@ export class ConstellationController {
         @Body(new ZodPipe(API.Open.Request)) body: API.Open.Request,
     ): Promise<API.Open.Response> {
         return { constellation: await this.service.open(principal, rid, body.application) };
+    }
+
+
+
+    @Put(':rid')
+    public async save(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('rid', ConstellationRidParam) rid: Constellation.Rid,
+        @Body(new ZodPipe(API.Save.Request)) body: API.Save.Request,
+    ): Promise<API.Save.Response> {
+        return { constellation: await this.service.save(principal, rid, body) };
     }
 }

@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { Constellation, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { requireAffected } from '@quarry/platform-kernel/db/errors';
+import { json } from '@quarry/platform-kernel/db/table';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
@@ -13,7 +15,7 @@ import API = Constellation.API;
 @Injectable()
 export class ConstellationRepository extends Repository<ConstellationDB.Tables> {
 
-    constructor(
+    public constructor(
         public readonly resources: ResourceRepository, // @EnsureResource's
         private readonly audit:    AuditRepository,
     ) {
@@ -30,19 +32,20 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
         values:    API.Create.Request & { rid: Constellation.Rid },
     ): Promise<Constellation> {
 
-        await this.trx
+        const row = await this.trx
             .insertInto('constellation.constellation')
             .values({ rid: values.rid })
-            .execute();
+            .returning('nodes')
+            .executeTakeFirstOrThrow();
 
-        return ConstellationDB.toDomain(this.resource);
+        return ConstellationDB.toDomain(this.resource, row.nodes);
     }
 
 
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<Constellation[]> {
+    public async list(principal: Principal): Promise<Constellation.Meta[]> {
 
         const rows = await this.trx
             .selectFrom('constellation.constellation as constellation')
@@ -52,7 +55,7 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
             .orderBy('resource.name')
             .execute();
 
-        return rows.map(ConstellationDB.toDomain);
+        return rows.map(ConstellationDB.toMeta);
     }
 
 
@@ -65,13 +68,14 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
             .selectFrom('constellation.constellation as constellation')
             .innerJoin('library.resource as resource', 'resource.rid', 'constellation.rid')
             .selectAll('resource')
+            .select('constellation.nodes')
             .where('constellation.rid', '=', rid)
             .executeTakeFirst();
 
         if (!row)
             return null;
 
-        return ConstellationDB.toDomain(row);
+        return ConstellationDB.toDomain(row, row.nodes);
     }
 
 
@@ -95,6 +99,22 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
         }
 
         return constellation;
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation()
+    public async save(principal: Principal, rid: Constellation.Rid, request: API.Save.Request): Promise<void> {
+        const { nodes } = request;
+
+        const result = await this.trx
+            .updateTable('constellation.constellation')
+            .set({ nodes: json(nodes) })
+            .where('rid', '=', rid)
+            .executeTakeFirst();
+
+        requireAffected(result);
     }
 
 
