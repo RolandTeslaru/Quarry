@@ -2,7 +2,6 @@ import { ConflictException, ForbiddenException, Injectable } from '@nestjs/commo
 import { Forge, Holocron, type Kubes, type Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { StderrTailMiddleware, StdioApp } from '@quarry/platform-kernel/infra/stdio';
-import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { DatasetService } from '@quarry/datasets-microservice';
 import { ForgeJobRunner, type ForgeJobOutcome, ForgeService } from '@quarry/forge-microservice';
 import { KubesService } from '@quarry/kubes-microservice';
@@ -18,13 +17,12 @@ const HOLOCRON = Principal.SELF('holocron');
 export class ForgeJobRunnerService {
 
     public constructor(
-        private readonly kubes:      KubesService,
-        private readonly datasets:   DatasetService,
-        private readonly forge:      ForgeService,
-        private readonly gatekeeper: GatekeeperService,
-        private readonly semantic:   OntologySemanticService,
-        private readonly storage:    OntologyStorageService,
-        private readonly pipeline:   PipelineService,
+        private readonly kubes:    KubesService,
+        private readonly datasets: DatasetService,
+        private readonly forge:    ForgeService,
+        private readonly semantic: OntologySemanticService,
+        private readonly storage:  OntologyStorageService,
+        private readonly pipeline: PipelineService,
     ) {}
 
 
@@ -42,7 +40,7 @@ export class ForgeJobRunnerService {
         if (via !== 'forge-job' || provenance?.type !== 'forge-job')
             throw new ForbiddenException('Only a running job builds an index');
 
-        const { objectTypeRid, properties } = recipe.runtimeConfig as Forge.Runtime.Config.Holocron;
+        const { objectType, pipelineVersion } = recipe.runtimeConfig as Forge.Runtime.Config.Holocron;
 
         // Forge pins the merged dataset version when it claims the job.
         const [[datasetRid, sequence]] = Object.entries(job.inputs!);
@@ -50,12 +48,6 @@ export class ForgeJobRunnerService {
         const version = await this.datasets.getSignedReadUrls(principal, datasetRid, sequence);
 
         // ─── 1. Open ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-        await this.gatekeeper.assert(principal, 'write', objectTypeRid);
-
-        const { objectType } = await this.semantic.objectTypes.get(principal, objectTypeRid, {
-            includeMappingHealth: false,
-        });
 
         // Storage calls this while holding the generation lock.
         const assertReplaceable = async (open: Ontology.Generation.Meta) => {
@@ -67,7 +59,7 @@ export class ForgeJobRunnerService {
 
             if (Forge.Job.UNFINISHED.includes(opener.status)) {
                 throw new ConflictException(
-                    `Generation ${open.generation} of ${objectTypeRid} is still being built by ${opener.rid}`,
+                    `Generation ${open.generation} of ${objectType.rid} is still being built by ${opener.rid}`,
                 );
             }
         };
@@ -75,6 +67,14 @@ export class ForgeJobRunnerService {
         const connection = await this.storage.generations.open(objectType, provenance.jobRid, assertReplaceable);
 
         // ─── 2. Load ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+        // The merge already renamed backing columns to their property API names.
+        const properties = Object.fromEntries(
+            Object.keys(objectType.properties).map(apiName => [
+                apiName,
+                { column: apiName },
+            ]),
+        );
 
         const handoff: GenerationJob.Handoff = {
             files:      version.files.map(file => file.url),
@@ -96,10 +96,8 @@ export class ForgeJobRunnerService {
             exitCode = await app.listen();
         }
         finally {
-            if (exitCode !== 0) {
-                await this.gatekeeper.assert(principal, 'write', objectTypeRid, { allowTrashed: true });
-                await this.storage.generations.abort(objectTypeRid, connection.lease);
-            }
+            if (exitCode !== 0)
+                await this.storage.generations.abort(objectType.rid, connection.lease);
         }
 
         if (exitCode !== 0) {
@@ -113,23 +111,16 @@ export class ForgeJobRunnerService {
 
         // ─── 3. Commit ───────────────────────────────────────────────────────────────────────────────────────────────
 
-        // Permissions and the definition may have changed while the pod was loading.
-        await this.gatekeeper.assert(principal, 'write', objectTypeRid);
-
-        const { objectType: currentObjectType } = await this.semantic.objectTypes.get(principal, objectTypeRid, {
-            includeMappingHealth: false,
-        });
-
-        const lookupColumns = await this.semantic.linkTypes.getKeyProperties(HOLOCRON, objectTypeRid);
+        const lookupColumns = await this.semantic.linkTypes.getKeyProperties(HOLOCRON, objectType.rid);
 
         const source = {
             datasetRid,
             sequence,
         };
 
-        await this.storage.generations.commit(currentObjectType, connection.lease, source, lookupColumns);
+        await this.storage.generations.commit(objectType, connection.lease, source, lookupColumns);
 
-        await this.pipeline.setIndexed(objectTypeRid);
+        await this.pipeline.setIndexed(objectType.rid, pipelineVersion);
 
         return {
             status:  'succeeded',

@@ -229,7 +229,8 @@ The first failed upload skips the rest and fails the run. An output the transfor
 output with no rows is still one file, with its columns. Datasets checks that each Parquet part has the same column names.
 Raw files use `write_file` and stream directly to a signed URL. They do not use the Parquet part writer.
 
-**A Holocron generation** writes no dataset. `quarry.holocron.generation` reads the merged dataset with DuckDB and
+**A Holocron generation** uses the object type and pipeline version saved in its recipe.
+`quarry.holocron.generation` reads the merged dataset with DuckDB and
 inserts it, in one statement, into the generation's table on the index server, through the insert-only login its
 runner obtained from `storage.generations.open`. On exit 0 the runner calls `storage.generations.commit` with the
 merged dataset version, then marks the pipeline indexed. On a failed load it calls `storage.generations.abort`.

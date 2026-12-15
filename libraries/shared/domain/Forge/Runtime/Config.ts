@@ -8,7 +8,7 @@ import { ModuleFunctionPath } from "../../CodeWorkspace/ModuleFunctionPath"
 import { Transform } from "../../CodeWorkspace/Transform"
 import { Credential } from "../../Keychain/Credential"
 import { ObjectType } from "../../Ontology/ObjectType"
-import { Property } from "../../Ontology/Property"
+import { Pipeline } from "../../Holocron/Pipeline"
 
 // Which runtime runs a recipe, and what that runtime needs: one per kind of producer.
 export namespace Config {
@@ -38,12 +38,11 @@ export namespace Config {
     })
     export type DataConnection = z.infer<typeof DataConnection>
 
-    // A generation job: its merged dataset into its next generation.
+    // Queued jobs must use the same definition as the merge that produced their input.
     export const Holocron = z.object({
-        type:          z.literal("holocron"),
-        objectTypeRid: ObjectType.Rid,
-        primaryKey:    Property.ApiName,
-        properties:    z.record(Property.ApiName, z.object({ type: Property.Type, column: z.string() })),   // each read from its column of the input
+        type:            z.literal("holocron"),
+        objectType:      ObjectType.Schema,
+        pipelineVersion: Pipeline.Version,
     })
     export type Holocron = z.infer<typeof Holocron>
 

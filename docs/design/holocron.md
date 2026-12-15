@@ -205,6 +205,11 @@ pipeline version**, `v<N+1>`: its file committed to the workspace, its merged da
 republished. Its check run publishes its merge recipe, which starts its first indexation; that generation is its
 takeover. A save of a name or an icon makes none.
 
+Each generation recipe stores the object type as it was published and the pipeline version it belongs to.
+Reindexing the same version reuses that recipe. If v2 is published while a v1 job is queued or loading,
+the v1 job still opens and commits its table with v1's columns and primary key. Its promotion records
+`liveVersion = 1` and leaves `latestVersion = 2` intact.
+
 **Every 6 hours**, the sweep `holocron.sweep.edit-queues` (`HolocronService.sweepEditQueues`, [jobs.md](jobs.md) §4) starts
 an indexation for each object type with edits still queued, so they reach its merged dataset even when nothing else
 triggers one. A type with none is left alone. One that can't start (being built, trashed) is logged and tried again on
@@ -226,11 +231,14 @@ Holocron's [runner](../../applications/holocron/microservice/src/services/forge-
 (`@ForgeJobRunner('holocron')`,
 [forge-runtimes.md](forge-runtimes.md)): it opens the generation in-process, hands the load to Quarry's own Python in
 the job's pod (`python -m quarry.holocron.generation`, `Holocron.GenerationJob`) on stdin, and commits or aborts by its
-exit code. Each step runs as the job's token: it needs write on the object type, and refuses a person's session (only a
-running job builds an index).
+exit code.
 
-Holocron’s runner checks the job’s write access before each call to `storage.generations`.
-An abort can clean up a generation even if the object type was trashed during the load.
+Forge checks write access to the object type when it plans the build. The runner uses the job's identity to
+read the pinned merged dataset. The merge has already renamed columns to the property API names, so the loader
+uses those names even when the backing dataset uses different ones. The runner reads the current link keys
+when preparing lookup indexes.
+Storage requires the open generation's lease to commit or abort, so cleanup can proceed even if the type is trashed.
+
 Ontology Storage's [GenerationService](../../applications/ontology-storage/microservice/src/services/generation/generation.service.ts)
 manages leases, selects live generations and coordinates table writes through
 [TabularService](../../applications/ontology-storage/microservice/src/services/tabular/tabular.service.ts).

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { Dataset, Forge, Foundations, Kubes, type Ontology } from '@quarry/shared/domain';
+import { Dataset, Forge, Foundations, Holocron, Kubes, type Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { KernelModule } from '@quarry/platform-kernel/kernel.module';
 import { ResourceHarness } from '@quarry/platform-kernel/testing/resource-harness';
@@ -61,10 +61,9 @@ export function generationJob(user: Principal.User, objectType: Ontology.ObjectT
             producerRid: objectType.rid,
             branch:      Foundations.MAIN_BRANCH,
             runtimeConfig: {
-                type:          'holocron',
-                objectTypeRid: objectType.rid,
-                primaryKey:    objectType.primaryKey,
-                properties:    objectType.properties,
+                type: 'holocron',
+                objectType,
+                pipelineVersion: Holocron.Pipeline.FIRST_VERSION,
             },
             inputs: {
                 [datasetRid]: {

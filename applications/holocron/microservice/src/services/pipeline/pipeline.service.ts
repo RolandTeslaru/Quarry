@@ -11,9 +11,8 @@ import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 import { ForgeService } from '@quarry/forge-microservice';
 import { PipelineRepository } from './pipeline.repository';
 
-import Version          = Holocron.Pipeline.Version;
-import ObjectType       = Ontology.ObjectType;
-import GenerationConfig = Forge.Runtime.Config.Holocron;
+import Version    = Holocron.Pipeline.Version;
+import ObjectType = Ontology.ObjectType;
 
 const TEMPLATE_DIRECTORY = path.join(REPOSITORY_ROOT, Holocron.CODE_WORKSPACE_TEMPLATE_DIRECTORY);
 
@@ -105,9 +104,14 @@ export class PipelineService {
 
 
 
-    public async setIndexed(objectTypeRid: ObjectType.Rid): Promise<void> {
+    public async setIndexed(objectTypeRid: ObjectType.Rid, version: Version): Promise<void> {
 
-        const indexed = await this.repository.setIndexed(Holocron.ACCOUNT, objectTypeRid);
+        const indexed = await this.repository.setStatus(Holocron.ACCOUNT, objectTypeRid, {
+            status:      'indexed',
+            liveVersion: version,
+            indexedAt:   new Date(),
+            error:       null,
+        });
 
         this.announce(indexed);
     }
@@ -196,7 +200,7 @@ export class PipelineService {
             message = `${message}, replacing ${replacing}`;
 
         // A successful workspace check can start indexing immediately.
-        await this.publishGenerationRecipe(objectType, mergedRid);
+        await this.publishGenerationRecipe(objectType, version, mergedRid);
 
         await this.codeWorkspaces.commitFiles(Holocron.ACCOUNT, workspace, {
             message,
@@ -206,25 +210,17 @@ export class PipelineService {
 
 
 
-    // The merge has already renamed the backing columns to their property API names.
-    private async publishGenerationRecipe(objectType: ObjectType, mergedRid: Dataset.Rid): Promise<void> {
-
-        const properties: GenerationConfig['properties'] = Object.fromEntries(
-            Object.entries(objectType.properties).map(([apiName, property]) => [
-                apiName,
-                {
-                    type:   property.type,
-                    column: apiName,
-                },
-            ]),
-        );
+    private async publishGenerationRecipe(
+        objectType:      ObjectType,
+        pipelineVersion: Version,
+        mergedRid:       Dataset.Rid,
+    ): Promise<void> {
 
         await this.forge.recipes.publish(Holocron.ACCOUNT, objectType.rid, Foundations.MAIN_BRANCH, [{
             runtimeConfig: {
-                type:          'holocron',
-                objectTypeRid: objectType.rid,
-                primaryKey:    objectType.primaryKey,
-                properties,
+                type: 'holocron',
+                objectType,
+                pipelineVersion,
             },
             inputs: {
                 [mergedRid]: {
