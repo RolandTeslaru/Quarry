@@ -1,32 +1,55 @@
+import { PassThrough, Readable } from 'node:stream';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Dataset, Forge, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CodeWorkspaceService } from '@quarry/code-workspace-microservice';
 import { HolocronService } from '@quarry/holocron-microservice';
-import { asJob, HolocronHarness } from '../support/holocron-fixtures';
+import { KubesService } from '@quarry/kubes-microservice';
+import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
+import { ForgeJobRunnerService } from '../../src/services/forge-job-runner/forge-job-runner.service';
+import { generationJob, HolocronHarness } from '../support/holocron-fixtures';
 
 const MAIN = Foundations.MAIN_BRANCH;
 
-/** Holocron as a generation job's runtime uses it, with the job's token: an object type's next generation opened, committed, aborted. */
 describe('Holocron, for index jobs', () => {
 
-    let harness: HolocronHarness;
-    let holocron: HolocronService;
-    let owner: Kysely<unknown>;
-    let user: Principal.User;
+    let harness:    HolocronHarness;
+    let holocron:   HolocronService;
+    let storage:    OntologyStorageService;
+    let runner:     ForgeJobRunnerService;
+    let owner:      Kysely<unknown>;
+    let user:       Principal.User;
     let projectRid: Library.Project.Rid;
-    let entities: Dataset.Rid;
+    let entities:   Dataset.Rid;
 
     beforeAll(async () => {
-        harness = await HolocronHarness.start();
+        harness  = await HolocronHarness.start();
         holocron = harness.get(HolocronService);
-        owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: process.env.HOLOCRON_TABULAR_INDEX_MIGRATION_URL, max: 1 }) }) });
-        user = await harness.createUser();
+        storage  = harness.get(OntologyStorageService);
+        runner   = harness.get(ForgeJobRunnerService);
+
+        const pool = new Pool({
+            connectionString: process.env.HOLOCRON_TABULAR_INDEX_MIGRATION_URL,
+            max:              1,
+        });
+
+        owner = new Kysely<unknown>({ dialect: new PostgresDialect({ pool }) });
+
+        user       = await harness.createUser();
         projectRid = await harness.createProject(user);
-        entities = await harness.createDataset(user, projectRid, 'entities', 'node_id,name,valuation\ne1,Acme,1.5\ne2,Globex,2.5\n');
+        entities   = await harness.createDataset(
+            user,
+            projectRid,
+            'entities',
+            'node_id,name,valuation\ne1,Acme,1.5\ne2,Globex,2.5\n',
+        );
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
     });
 
     afterAll(async () => {
@@ -98,11 +121,21 @@ describe('Holocron, for index jobs', () => {
 
 
 
-    it("opens the next generation as a table of its properties, keyed by its primary key, and hands the job a login to it and a lease", async () => {
-        const objectType = await createObjectType();
-        const job = asJob(user);
+    function loaderExitsWith(exitCode: number) {
+        vi.spyOn(harness.get(KubesService).jobs, 'stream').mockResolvedValueOnce({
+            stdin:  new PassThrough(),
+            lines:  Readable.from([]),
+            stderr: Readable.from([]),
+            exited: Promise.resolve(exitCode),
+            close:  vi.fn(),
+        });
+    }
 
-        const connection = await holocron.objectType.openGeneration(job, objectType.rid);
+
+
+    it('opens a table with the properties and primary key of its object type', async () => {
+        const objectType = await createObjectType();
+        const connection = await storage.generations.open(objectType, Forge.Job.createRid(), vi.fn());
 
         const { rows: columns } = await sql<{ column_name: string; data_type: string }>`
             select column_name, data_type from information_schema.columns
@@ -122,41 +155,74 @@ describe('Holocron, for index jobs', () => {
         expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
     });
 
-    it("commits with its lease: the generation is live, built by the token's job — the next open is the generation after it", async () => {
+
+
+    it('promotes the generation built by the job after the loader succeeds', async () => {
         const objectType = await createObjectType();
-        const jobRid = Forge.Job.createRid();
-        const job = asJob(user, jobRid);
+        const { claim, principal, kubesJob } = generationJob(user, objectType);
 
-        const { lease } = await holocron.objectType.openGeneration(job, objectType.rid);
-        await holocron.objectType.commitGeneration(job, objectType.rid, { lease, source: { datasetRid: entities, sequence: 1 as Dataset.Sequence } });
+        loaderExitsWith(0);
 
-        expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: { generation: 1, jobRid } });
+        const result = await runner.handle(claim, principal, kubesJob);
+        const live   = await storage.generations.getLive([objectType.rid], MAIN);
 
-        const next = await holocron.objectType.openGeneration(job, objectType.rid);
+        expect(result.status).toBe('succeeded');
+        expect(live[objectType.rid]).toEqual({
+            generation: 1,
+            jobRid:     claim.job.rid,
+        });
+
+        const next = await storage.generations.open(objectType, Forge.Job.createRid(), vi.fn());
 
         expect(next.table).toMatch(/_g2$/);
     });
 
-    it('aborts with its lease: the open generation is dropped, its number never used again, and a second abort is refused', async () => {
+
+
+    it('rejects a second abort and never reuses the aborted generation number', async () => {
         const objectType = await createObjectType();
-        const job = asJob(user);
+        const jobRid     = Forge.Job.createRid();
 
-        const first = await holocron.objectType.openGeneration(job, objectType.rid);
+        const first = await storage.generations.open(objectType, jobRid, vi.fn());
 
-        await holocron.objectType.abortGeneration(job, objectType.rid, first.lease);
+        await storage.generations.abort(objectType.rid, first.lease);
 
         expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
-        await expect(holocron.objectType.abortGeneration(job, objectType.rid, first.lease)).rejects.toBeInstanceOf(ConflictException);
+        await expect(storage.generations.abort(objectType.rid, first.lease)).rejects.toBeInstanceOf(ConflictException);
 
-        const again = await holocron.objectType.openGeneration(job, objectType.rid);
+        const again = await storage.generations.open(objectType, jobRid, vi.fn());
 
         expect(first.table).toMatch(/_g1$/);
         expect(again.table).toMatch(/_g2$/);
     });
 
-    it("refuses anyone but a running job: a person's own session can't open a generation", async () => {
-        const objectType = await createObjectType();
 
-        await expect(holocron.objectType.openGeneration(user, objectType.rid)).rejects.toBeInstanceOf(ForbiddenException);
+
+    it('aborts the open generation when the loader exits unsuccessfully', async () => {
+        const objectType = await createObjectType();
+        const { claim, principal, kubesJob } = generationJob(user, objectType);
+
+        loaderExitsWith(1);
+
+        const result = await runner.handle(claim, principal, kubesJob);
+        const live   = await storage.generations.getLive([objectType.rid], MAIN);
+
+        expect(result.status).toBe('failed');
+        expect(live[objectType.rid]).toBeNull();
+
+        const replace = vi.fn();
+        const next    = await storage.generations.open(objectType, claim.job.rid, replace);
+
+        expect(replace).not.toHaveBeenCalled();
+        expect(next.table).toMatch(/_g2$/);
+    });
+
+
+
+    it("refuses a person's own session before opening a generation", async () => {
+        const objectType = await createObjectType();
+        const { claim, kubesJob } = generationJob(user, objectType);
+
+        await expect(runner.handle(claim, user, kubesJob)).rejects.toBeInstanceOf(ForbiddenException);
     });
 });

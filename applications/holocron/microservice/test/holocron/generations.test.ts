@@ -3,9 +3,8 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Dataset, Forge, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { HolocronService } from '@quarry/holocron-microservice';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
-import { asJob, HolocronHarness } from '../support/holocron-fixtures';
+import { HolocronHarness } from '../support/holocron-fixtures';
 
 const MAIN    = Foundations.MAIN_BRANCH;
 const KINETIC = Principal.SELF('ontology-kinetic');
@@ -24,7 +23,6 @@ describe('generations and their edits', () => {
     const tablesByJob: Record<Forge.Job.Rid, string> = {};
 
     let harness:     HolocronHarness;
-    let holocron:    HolocronService;
     let storage:     OntologyStorageService;
     let index:       Kysely<unknown>;
     let main:        Kysely<unknown>;
@@ -34,7 +32,6 @@ describe('generations and their edits', () => {
 
     beforeAll(async () => {
         harness     = await HolocronHarness.start();
-        holocron    = harness.get(HolocronService);
         storage     = harness.get(OntologyStorageService);
         index       = connect(process.env.HOLOCRON_TABULAR_INDEX_MIGRATION_URL!);
         main        = connect(process.env.DATABASE_URL!);
@@ -88,8 +85,7 @@ describe('generations and their edits', () => {
     // The next generation opened, loaded with these rows the way a job inserts them, and committed with its lease.
     const commitGeneration = async (objectType: Ontology.ObjectType, rows: Row[]) => {
         const jobRid = Forge.Job.createRid();
-        const job    = asJob(user, jobRid);
-        const opened = await holocron.objectType.openGeneration(job, objectType.rid);
+        const opened = await storage.generations.open(objectType, jobRid, vi.fn());
 
         tablesByJob[jobRid] = opened.table;
 

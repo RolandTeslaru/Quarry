@@ -1,12 +1,11 @@
-import { ConflictException, ForbiddenException, HttpException, Injectable } from '@nestjs/common';
-import { type Dataset, Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
+import { ConflictException, HttpException, Injectable } from '@nestjs/common';
+import { type Dataset, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DatasetService } from '@quarry/datasets-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
 import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { CacheService, Cached } from '@quarry/platform-kernel/infra/cache';
-import { ForgeService } from '@quarry/forge-microservice';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { OntologySemanticService } from '@quarry/ontology-semantic-microservice';
 import { PipelineService } from '../pipeline/pipeline.service';
@@ -18,7 +17,6 @@ const HOLOCRON = Principal.SELF('holocron');
 
 const log = System.log.withContext('Holocron');
 
-
 @Injectable()
 export class ObjectTypeIndexService {
 
@@ -28,7 +26,6 @@ export class ObjectTypeIndexService {
         private readonly datasets:   DatasetService,
         private readonly pipeline:   PipelineService,
         private readonly storage:    OntologyStorageService,
-        private readonly forge:      ForgeService,
         private readonly cache:      CacheService,
     ) {}
 
@@ -59,7 +56,9 @@ export class ObjectTypeIndexService {
                 if (error instanceof HttpException && error.getStatus() < 500)
                     failure = error.message;
 
-                log.error(`Initialization failed for ${objectTypeRid}`, { error: String(error) });
+                log.error(`Initialization failed for ${objectTypeRid}`, {
+                    error: String(error),
+                });
             }
 
             await this.semantic.objectTypes.finishInitialization(HOLOCRON, objectTypeRid, failure);
@@ -97,76 +96,6 @@ export class ObjectTypeIndexService {
 
 
 
-    // ── Generations ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-    @SecurityGate('write')
-    public async openGeneration(
-        principal:     Principal.User,
-        objectTypeRid: ObjectType.Rid,
-    ): Promise<Generation.Open.Response> {
-
-        const jobRid = this.requireJob(principal);
-
-        const { objectType } = await this.semantic.objectTypes.get(principal, objectTypeRid);
-
-        // The previous job must be checked while Storage holds the generation lock.
-        const assertReplaceable = async (open: Generation.Meta) => {
-
-            if (open.jobRid === jobRid)
-                return;
-
-            const opener = await this.forge.jobs.get(HOLOCRON, open.jobRid);
-
-            if (Forge.Job.UNFINISHED.includes(opener.status)) {
-                const message = `Generation ${open.generation} of ${objectTypeRid} is still being built by ${opener.rid}`;
-
-                throw new ConflictException(message);
-            }
-        };
-
-        return this.storage.generations.open(objectType, jobRid, assertReplaceable);
-    }
-
-
-
-    @SecurityGate('write')
-    public async commitGeneration(
-        principal:     Principal.User,
-        objectTypeRid: ObjectType.Rid,
-        request:       Generation.Commit.Request,
-    ): Promise<void> {
-
-        const { lease, source } = request;
-
-        this.requireJob(principal);
-
-        const { objectType } = await this.semantic.objectTypes.get(principal, objectTypeRid, {
-            includeMappingHealth: false,
-        });
-
-        const lookupColumns = await this.semantic.linkTypes.getKeyProperties(HOLOCRON, objectTypeRid);
-
-        await this.storage.generations.commit(objectType, lease, source, lookupColumns);
-
-        await this.pipeline.setIndexed(objectTypeRid);
-    }
-
-
-
-    @SecurityGate('write', { allowTrashed: true })
-    public async abortGeneration(
-        principal:     Principal.User,
-        objectTypeRid: ObjectType.Rid,
-        lease:         Generation.Lease,
-    ): Promise<void> {
-
-        this.requireJob(principal);
-
-        await this.storage.generations.abort(objectTypeRid, lease);
-    }
-
-
-
     // ── Indexes ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
     public async syncLookupIndexes(objectTypeRids: Iterable<ObjectType.Rid>): Promise<void> {
@@ -199,18 +128,6 @@ export class ObjectTypeIndexService {
 
 
     // ── Helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    private requireJob(principal: Principal.User): Forge.Job.Rid {
-
-        const { via, provenance } = principal;
-
-        if (via !== 'forge-job' || provenance?.type !== 'forge-job')
-            throw new ForbiddenException('Only a running job builds an index');
-
-        return provenance.jobRid;
-    }
-
-
 
     private async drainEditQueue(objectType: ObjectType): Promise<void> {
 

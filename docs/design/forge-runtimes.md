@@ -231,8 +231,8 @@ Raw files use `write_file` and stream directly to a signed URL. They do not use 
 
 **A Holocron generation** writes no dataset. `quarry.holocron.generation` reads the merged dataset with DuckDB and
 inserts it, in one statement, into the generation's table on the index server, through the insert-only login its
-runner opened (`HolocronService.objectType.openGeneration`). Its runner commits the generation, with the version it was
-loaded from, if it exits 0, and aborts it otherwise.
+runner obtained from `storage.generations.open`. On exit 0 the runner calls `storage.generations.commit` with the
+merged dataset version, then marks the pipeline indexed. On a failed load it calls `storage.generations.abort`.
 
 **Not chosen:** signing every part's URL upfront (nobody knows how many parts there'll be), and streaming bytes
 straight into a multipart upload (a URL per part, fiddly retries, and it only saves the local disk).

@@ -70,22 +70,5 @@ export namespace Generation {
         })
         export type  Response = z.infer<typeof Response>
     }
-
-    // The open generation goes live: loaded from its one source dataset, at the version Forge pinned for the job.
-    export namespace Commit {
-
-        export const Request = z.object({
-            lease:  Lease,
-            source: Source,
-        })
-        export type  Request = z.infer<typeof Request>
-    }
-
-    // The open generation dropped, and its login: the job's own, given up on.
-    export namespace Abort {
-
-        export const Request = z.object({ lease: Lease })
-        export type  Request = z.infer<typeof Request>
-    }
 }
 export type Generation = z.infer<typeof Generation.Schema>

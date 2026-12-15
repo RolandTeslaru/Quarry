@@ -214,7 +214,7 @@ the next sweep; the others go on.
 
 | Outcome | Pipeline |
 |---|---|
-| The generation committed | `indexed` (`commitGeneration` → `setIndexed`) |
+| The generation committed | `indexed` (`storage.generations.commit` → `pipeline.setIndexed`) |
 | A job of its latest run failed | `failed`, with the job's message (`JobFailedProcessor`, on Forge's `JobFailed`) |
 | Its build canceled | `failed`, as canceled (`BuildCanceledProcessor`, on Forge's `BuildCanceled`) |
 
@@ -229,7 +229,8 @@ the job's pod (`python -m quarry.holocron.generation`, `Holocron.GenerationJob`)
 exit code. Each step runs as the job's token: it needs write on the object type, and refuses a person's session (only a
 running job builds an index).
 
-Holocron checks the job's permissions and asks `storage.generations` to open, commit or abort a generation.
+Holocron’s runner checks the job’s write access before each call to `storage.generations`.
+An abort can clean up a generation even if the object type was trashed during the load.
 Ontology Storage's [GenerationService](../../applications/ontology-storage/microservice/src/services/generation/generation.service.ts)
 manages leases, selects live generations and coordinates table writes through
 [TabularService](../../applications/ontology-storage/microservice/src/services/tabular/tabular.service.ts).
@@ -245,10 +246,10 @@ database lands when the lock's transaction commits.
 
 | Step | Who | What happens |
 |---|---|---|
-| **Open** | the runner, `openGeneration` | An open generation still there was given up on (next paragraph): ended first. Then the type's next number (never reused, so it can skip one aborted), recorded as `open` with the job and a new **lease**; its empty table `ot_…_g<n>`, a column per property, keyed by the primary key; a login that may only `INSERT` into it, valid for 6 hours. Returns the connection and the lease |
+| **Open** | the runner, `storage.generations.open` | An open generation still there was given up on (next paragraph): ended first. Then the type's next number (never reused, so it can skip one aborted), recorded as `open` with the job and a new **lease**; its empty table `ot_…_g<n>`, a column per property, keyed by the primary key; a login that may only `INSERT` into it, valid for 6 hours. Returns the connection and the lease |
 | **Load** | the job's pod, `quarry.holocron.generation` | DuckDB (its postgres extension baked into the image) attaches the index database with that login and runs one `INSERT … SELECT` from the merged dataset's Parquet (signed URLs, in the handoff) |
-| **Commit** | the runner, on exit 0: `commitGeneration` `{ lease, source }` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), a Postgres lookup index on each key its link types keep in its objects (a foreign key on its side, an intermediary's two: `LinkTypeService.getKeyProperties`), so following a link backwards is an index lookup, `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Once that's committed, every other table of the type dropped: the old one, and any a crash left |
-| **Abort** | the runner, on a non-zero exit or a broken stream: `abortGeneration` `{ lease }` | 409 unless the lease is the open generation's. The record `aborted`, its loader cut off, its table and login dropped. The live generation stays live. Works on a type trashed meanwhile |
+| **Commit** | the runner, on exit 0: `storage.generations.commit` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), a Postgres lookup index on each key its link types keep in its objects (a foreign key on its side, an intermediary's two: `LinkTypeService.getKeyProperties`), so following a link backwards is an index lookup, `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Once that's committed, every other table of the type dropped: the old one, and any a crash left |
+| **Abort** | the runner, on a non-zero exit or a broken stream: `storage.generations.abort` | 409 unless the lease is the open generation's. The record `aborted`, its loader cut off, its table and login dropped. The live generation stays live. Works on a type trashed meanwhile |
 
 **An open generation an open finds** can only be left by a job Forge has given up on: the generation job's build
 holds the object type's output lock, so two builds of a type never run at once. The newcomer takes over:
