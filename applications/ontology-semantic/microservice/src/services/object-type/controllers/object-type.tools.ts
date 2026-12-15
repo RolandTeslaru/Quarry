@@ -41,6 +41,7 @@ export class ObjectTypeTools {
                 apiName:           type.apiName,
                 backingDatasetRid: type.backingDatasetRid,
                 propertyCount:     type.propertyCount,
+                initialization:    type.initialization,
             })),
             nextOffset,
         };
@@ -68,8 +69,10 @@ export class ObjectTypeTools {
 
         return {
             rid,
-            name:        objectType.name,
-            description: objectType.description,
+            name:                objectType.name,
+            description:         objectType.description,
+            initialization:      objectType.initialization,
+            initializationError: objectType.initializationError,
             mappingHealth,
             definition: {
                 apiName:           objectType.apiName,
@@ -89,7 +92,7 @@ export class ObjectTypeTools {
         name:         MCP.Tool.Name.parse('quarry_ontology_create_object_type'),
         description:  'Map columns to camelCase properties on a PascalCase type. Use property names '
                     + 'for primaryKey and titleProperty. Creation may start indexing. '
-                    + 'Check progress with quarry_ontology_get_indexation.',
+                    + 'Check initialization with quarry_ontology_get_object_type.',
         inputSchema:  Tools.Create,
         outputSchema: Tools.Saved,
         annotations:  { destructiveHint: false },
@@ -127,58 +130,23 @@ export class ObjectTypeTools {
 
 
 
-    // ── Indexation ───────────────────────────────────────────────────────────────────────────────────────────────────
-
     @Tool({
-        name:         MCP.Tool.Name.parse('quarry_ontology_get_indexation'),
-        description:  'Inspect the latest index build, last successful index time and live version of an object type.',
-        inputSchema:  Tools.Indexation.Request,
-        outputSchema: Tools.Indexation.Response,
-        annotations:  { readOnlyHint: true },
+        name:         MCP.Tool.Name.parse('quarry_ontology_retry_initialization'),
+        description:  'Retry failed first-time setup of an object type. '
+                    + 'Check initialization with quarry_ontology_get_object_type.',
+        inputSchema:  Tools.RetryInitialization,
+        outputSchema: Tools.Saved,
+        annotations:  { destructiveHint: false },
     })
-    public async getIndexation(
-        request: Tools.Indexation.Request,
+    public async retryInitialization(
+        request: Tools.RetryInitialization,
         @CurrentPrincipal() principal: Principal.User,
-    ): Promise<Tools.Indexation.Response> {
+    ): Promise<Tools.Saved> {
 
-        const { pipeline } = await this.objectTypes.getIndexation(principal, request.rid);
+        const { rid } = request;
 
-        if (!pipeline)
-            return { pipeline: null };
+        await this.objectTypes.retryInitialization(principal, rid);
 
-        return {
-            pipeline: {
-                status:           pipeline.status,
-                latestVersion:    pipeline.latestVersion,
-                liveVersion:      pipeline.liveVersion,
-                mergedDatasetRid: pipeline.mergedDatasetRid,
-                buildRid:         pipeline.buildRid,
-                indexedAt:        pipeline.indexedAt?.toISOString() ?? null,
-            },
-        };
-    }
-
-
-
-    @Tool({
-        name:         MCP.Tool.Name.parse('quarry_ontology_start_indexation'),
-        description:  'Start a Forge build to merge edits and index the object type. '
-                    + 'If indexing is already in progress, poll quarry_ontology_get_indexation instead.',
-        inputSchema:  Tools.Indexation.Request,
-        outputSchema: Tools.Indexation.Started,
-    })
-    public async startIndexation(
-        request: Tools.Indexation.Request,
-        @CurrentPrincipal() principal: Principal.User,
-    ): Promise<Tools.Indexation.Started> {
-
-        await this.objectTypes.startIndexation(principal, request.rid);
-
-        const { pipeline } = await this.getIndexation(request, principal);
-
-        return {
-            started: true,
-            pipeline,
-        };
+        return { rid };
     }
 }

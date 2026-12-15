@@ -11,7 +11,7 @@ import { RepositoryTemplate } from '@quarry/shared/server/repository-template';
 import { ForgeService } from '@quarry/forge-microservice';
 import { PipelineRepository } from './pipeline.repository';
 
-import Version = Holocron.Pipeline.Version;
+import Version    = Holocron.Pipeline.Version;
 import ObjectType = Ontology.ObjectType;
 
 type GenerationConfig = Extract<Forge.Runtime.Config, { type: 'holocron' }>;
@@ -19,31 +19,13 @@ type GenerationConfig = Extract<Forge.Runtime.Config, { type: 'holocron' }>;
 const TEMPLATE_DIRECTORY = path.join(REPOSITORY_ROOT, Holocron.CODE_WORKSPACE_TEMPLATE_DIRECTORY);
 
 // A generation job's machine: it streams the merged dataset into the tabular database.
-const GENERATION_COMPUTE: Forge.Recipe.Compute = { cpuCores: 1, memoryGb: 4 };
+const GENERATION_COMPUTE: Forge.Recipe.Compute = {
+    cpuCores: 1,
+    memoryGb: 4,
+};
 
 
 
-// An object type's pipeline, as code: a workspace of its own (Holocron.FS), one file per pipeline version, rendered from
-// the holocron-pipelines template and committed as Holocron's account. A commit's checks republish only this object
-// type's recipes, and a failing one holds up only its pipeline.
-//
-//   initialize         the object type's first version, v1, for one just created: its workspace created first, and its
-//                      pipeline kept (holocron.pipeline), never run yet.
-//   createReplacement  its next version, beside the live one, when a save changed what the pipeline reads.
-//   start              the latest version's build started, and nothing waited for: one Forge build of two jobs, merge
-//                      (the Code Workspace runtime) writes v<N>/merged, then generation (Holocron's runtime) copies it
-//                      into the object type's next generation in the object database. A replacement's first
-//                      generation is its takeover.
-//
-// Each version is two recipes: merge, published by the workspace's check run, and generation, published here with the
-// object type as its producer, so the check run's next publish doesn't drop it. Both run as Holocron's account, which
-// HolocronService grants what they read and write before a pipeline is made.
-//
-// Only for an object type whose every property reads from its backing dataset: ObjectTypeService checks that of
-// each one it saves, before it calls here, so no pipeline is ever built on a missing or mistyped column.
-//
-// Its versions are kept with it: latestVersion is the newest committed. A version's row moves on only once its file is
-// committed, so a failed commit leaves the pipeline as it was.
 @Injectable()
 export class PipelineService {
 
@@ -58,21 +40,19 @@ export class PipelineService {
 
 
 
-    // 409 if the object type has a pipeline already: the row's primary key.
     public async initialize(objectType: ObjectType): Promise<void> {
 
         const version   = Holocron.Pipeline.FIRST_VERSION;
         const mergedRid = await this.ensureDatasets(objectType, version);
 
-        await this.repository.create(Holocron.ACCOUNT, objectType.rid, mergedRid);
+        // A retry can already have its first row and datasets but no committed workspace files.
+        await this.repository.ensureFirstVersion(Holocron.ACCOUNT, objectType.rid, mergedRid);
         await this.commitVersion(objectType, version, mergedRid, null);
     }
 
 
 
-    // The object type before and after a save: a new version only if what the pipeline reads changed, not for a new
-    // name or icon. Its commit deletes the last version's file: a workspace holds one version at a time. 409 if it has
-    // no pipeline yet: initialize it first.
+    // Changes to the name or icon leave the current pipeline intact.
     public async createReplacement(before: ObjectType, after: ObjectType): Promise<void> {
 
         if (isDeepStrictEqual(getPipelineInputs(before), getPipelineInputs(after)))
@@ -92,8 +72,6 @@ export class PipelineService {
 
 
 
-    // The latest version's build started: its merge, then its generation job. Returns once Forge has it; the agents run
-    // its jobs. 409 if the object type has no pipeline.
     public async start(objectType: ObjectType): Promise<void> {
 
         const pipeline = await this.repository.get(Holocron.ACCOUNT, objectType.rid);
@@ -202,7 +180,6 @@ export class PipelineService {
 
 
 
-    // The version's file committed, replacing the last version's, and its generation recipe published.
     private async commitVersion(
         objectType: ObjectType,
         version:    Version,
@@ -225,9 +202,13 @@ export class PipelineService {
         if (replacing !== null)
             message = `${message}, replacing ${replacing}`;
 
-        await this.codeWorkspaces.commitFiles(Holocron.ACCOUNT, workspace, { message, files });
-
+        // A successful workspace check can start indexing immediately.
         await this.publishGenerationRecipe(objectType, mergedRid);
+
+        await this.codeWorkspaces.commitFiles(Holocron.ACCOUNT, workspace, {
+            message,
+            files,
+        });
     }
 
 

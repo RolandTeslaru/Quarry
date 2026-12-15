@@ -6,6 +6,7 @@ import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Ontology } from '@quarry/shared/domain'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { NextPage } from '@/components/NextPage'
+import { InitializationStatus } from '../InitializationStatus'
 import { TypeIcon } from '../TypeIcon'
 
 // The first page's shape while it loads.
@@ -60,6 +61,7 @@ export function MetaList({ ref, request, metas, activeIndex, selectedRid, onActi
                 >
                     <TypeIcon ui={meta.ui} size={20} />
                     <span className='min-w-0 flex-1 truncate'>{meta.name}</span>
+                    <InitializationStatus status={meta.initialization} />
                     {meta.rid === selectedRid && <Icon name='tick' size={14} className='shrink-0 text-primary' />}
                 </button>
             ))}

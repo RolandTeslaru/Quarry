@@ -53,7 +53,6 @@ export namespace BaseSDK {
         queryFn:          () => Promise<Result>
         staleTime?:       number
         enabled?:         boolean
-        refetchInterval?: number | false
         placeholderData?: typeof keepPreviousData
     }
 

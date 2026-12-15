@@ -1,12 +1,11 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { Button } from '@quarry/standard-ui/foundations/button'
 import { Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
+import { IndexationAction } from '@/SDKs/OntologySDK/ui/IndexationAction'
 import { IndexationStatus } from '@/SDKs/OntologySDK/ui/IndexationStatus'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
-import { useTask } from '@/hooks/useTask'
 import { orNotFound } from '@/utils/loader'
 import { ObjectTypeDatasources } from '../components/ObjectTypeDatasources'
 import { ObjectTypeOverview } from '../components/ObjectTypeOverview'
@@ -58,8 +57,6 @@ function ObjectTypeRoute() {
     // Read by the loader.
     const objectType = objectTypeRequest.data!
 
-    const [indexation, withIndexation] = useTask()
-
     return (
         <App.Overlay>
             <App.Nav>
@@ -70,14 +67,7 @@ function ObjectTypeRoute() {
                     </App.Nav.Rows>
                 </App.Nav.Start>
                 <App.Nav.End>
-                    {/* A Forge build of its pipeline; the action toasts how starting it went. */}
-                    <Button
-                        icon='anvil'
-                        loading={indexation.pending}
-                        onClick={withIndexation(() => OntologySDK.actions.objectType.startIndexation(objectType))}
-                    >
-                        Index
-                    </Button>
+                    <IndexationAction objectType={objectType} />
                 </App.Nav.End>
             </App.Nav>
 
@@ -110,7 +100,9 @@ function Sidebar({ objectType, page }: SidebarProps) {
         <div className='flex items-center gap-2.5'>
             <TypeIcon ui={objectType.ui} size={32} />
             <h2 className='min-w-0 flex-1 truncate type-label font-semibold'>{objectType.name}</h2>
-            <IndexationStatus objectTypeRid={objectType.rid} />
+            {objectType.initialization === 'initialized' && (
+                <IndexationStatus objectTypeRid={objectType.rid} />
+            )}
         </div>
     )
 

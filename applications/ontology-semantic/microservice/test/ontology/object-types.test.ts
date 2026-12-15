@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
 type Changes = Partial<z.input<typeof Ontology.API.ObjectType.Create.Request>>;
@@ -61,6 +62,63 @@ describe('object types', () => {
         expect(mappingHealth).toEqual({ nodeId: 'ok', name: 'ok', valuation: 'ok' });
         expect(await harness.objectTypes.get(user, objectType.rid)).toEqual({ objectType, mappingHealth });
     });
+
+    it('rolls back the definition when recording the creation event fails', async () => {
+        const definition = request();
+        const outbox     = harness.get(OutboxRepository);
+        const failure    = new Error('Failed to publish');
+
+        const publish = vi.spyOn(outbox, 'publish').mockRejectedValueOnce(failure);
+
+        try {
+            await expect(harness.objectTypes.create(user, definition)).rejects.toThrow(failure);
+        }
+        finally {
+            publish.mockRestore();
+        }
+
+        expect(await harness.countRows('ontology.object_type', 'api_name', definition.apiName)).toBe(0);
+        expect(await harness.countRows('library.resource', 'name', definition.name)).toBe(0);
+    });
+
+
+
+    it('only writers can retry failed setup, and replacing a definition keeps its initialization state', async () => {
+        const definition     = request();
+        const { objectType } = await harness.objectTypes.create(user, definition);
+        const { rid }        = objectType;
+
+        expect(objectType.initialization).toBe('pending');
+        expect(await harness.countRows('durable.outbox', 'job_id', rid)).toBe(1);
+        await expect(harness.objectTypes.retryInitialization(user, rid)).rejects.toBeInstanceOf(ConflictException);
+
+        const service = Principal.SELF('holocron');
+        const viewer  = await harness.createUser('member');
+
+        await harness.grant(user, projectRid, viewer, 'viewer');
+        await harness.objectTypes.finishInitialization(service, rid, 'Setup failed');
+        await expect(harness.objectTypes.retryInitialization(viewer, rid)).rejects.toBeInstanceOf(ForbiddenException);
+
+        const failed = await harness.objectTypes.replace(user, rid, definition);
+
+        expect(failed.objectType.initialization).toBe('failed');
+        expect(failed.objectType.initializationError).toBe('Setup failed');
+
+        const api     = await harness.getApi(user);
+        const retried = await Ontology.API.ObjectType.retryInitialization(api, rid);
+
+        expect(retried.objectType.initialization).toBe('pending');
+        expect(retried.objectType.initializationError).toBeNull();
+
+        await harness.objectTypes.finishInitialization(service, rid, null);
+
+        const saved = await harness.objectTypes.replace(user, rid, definition);
+
+        expect(saved.objectType.initialization).toBe('initialized');
+        await expect(harness.objectTypes.retryInitialization(user, rid)).rejects.toBeInstanceOf(ConflictException);
+    });
+
+
 
     it('declares its lineage: its backing dataset → it', async () => {
         const { objectType } = await harness.objectTypes.create(user, request());

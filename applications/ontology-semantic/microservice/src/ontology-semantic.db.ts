@@ -13,18 +13,22 @@ export namespace OntologyDB {
         export type  PropertyRow = z.infer<typeof PropertyRow>;
 
         export const Row = z.object({
-            rid:                 Ontology.ObjectType.Rid,
-            type:                z.literal('object-type'),
-            ontology_rid:        Ontology.Rid,
-            api_name:            Ontology.ObjectType.ApiName,
-            plural_display_name: z.string(),
-            ui:                  Ontology.ObjectType.Ui,
-            backing_dataset_rid: Dataset.Rid,
-            primary_key:         Ontology.Property.ApiName,
-            title_property:      Ontology.Property.ApiName,
-            properties:          PropertyRow.array(),
+            rid:                  Ontology.ObjectType.Rid,
+            type:                 z.literal('object-type'),
+            initialization:       Ontology.ObjectType.Initialization,
+            initialization_error: z.string().nullable(),
+            ontology_rid:         Ontology.Rid,
+            api_name:             Ontology.ObjectType.ApiName,
+            plural_display_name:  z.string(),
+            ui:                   Ontology.ObjectType.Ui,
+            backing_dataset_rid:  Dataset.Rid,
+            primary_key:          Ontology.Property.ApiName,
+            title_property:       Ontology.Property.ApiName,
+            properties:           PropertyRow.array(),
         });
         export type Row = z.infer<typeof Row>;
+
+
 
         export const toDomain = (row: Row, resource: LibraryDB.Resource.Row) => {
             const properties: Ontology.ObjectType['properties'] = {};
@@ -34,55 +38,69 @@ export namespace OntologyDB {
 
             return Ontology.ObjectType.Schema.parse({
                 ...LibraryDB.Resource.toBase(resource),
-                ontologyRid:       row.ontology_rid,
-                apiName:           row.api_name,
-                pluralDisplayName: row.plural_display_name,
-                ui:                row.ui,
-                backingDatasetRid: row.backing_dataset_rid,
-                primaryKey:        row.primary_key,
-                titleProperty:     row.title_property,
+                initialization:       row.initialization,
+                initializationError:  row.initialization_error,
+                ontologyRid:          row.ontology_rid,
+                apiName:              row.api_name,
+                pluralDisplayName:    row.plural_display_name,
+                ui:                   row.ui,
+                backingDatasetRid:    row.backing_dataset_rid,
+                primaryKey:           row.primary_key,
+                titleProperty:        row.title_property,
                 properties,
             });
         };
 
-        /** A row as reads select it: joined with its library row. */
         export type Joined = LibraryDB.Resource.Row & Omit<Row, 'rid' | 'type'>;
 
-        export const fromJoined = (joined: Joined) => {
-            const { ontology_rid, api_name, plural_display_name, ui, backing_dataset_rid, primary_key, title_property, properties, ...resource } = joined;
 
-            return toDomain({
-                rid:  resource.rid as Ontology.ObjectType.Rid,
-                type: 'object-type',
-                ontology_rid, api_name, plural_display_name, ui, backing_dataset_rid, primary_key, title_property, properties,
-            }, resource);
-        };
 
-        /** A meta row as listing selects it: joined with its library row, with its properties' count instead of them. */
+        export const fromJoined = (joined: Joined) => toDomain({
+            rid:                  joined.rid as Ontology.ObjectType.Rid,
+            type:                 'object-type',
+            initialization:       joined.initialization,
+            initialization_error: joined.initialization_error,
+            ontology_rid:         joined.ontology_rid,
+            api_name:             joined.api_name,
+            plural_display_name:  joined.plural_display_name,
+            ui:                   joined.ui,
+            backing_dataset_rid:  joined.backing_dataset_rid,
+            primary_key:          joined.primary_key,
+            title_property:       joined.title_property,
+            properties:           joined.properties,
+        }, joined);
+
         export type MetaJoined = Omit<Joined, 'properties'> & { property_count: number };
 
-        export const fromMetaJoined = (joined: MetaJoined) => {
-            const { ontology_rid, api_name, plural_display_name, ui, backing_dataset_rid, primary_key, title_property, property_count, ...resource } = joined;
 
+
+        export const fromMetaJoined = (joined: MetaJoined) => {
             return Ontology.ObjectType.Meta.Schema.parse({
-                ...LibraryDB.Resource.toBase(resource),
-                ontologyRid:       ontology_rid,
-                apiName:           api_name,
-                pluralDisplayName: plural_display_name,
-                ui,
-                backingDatasetRid: backing_dataset_rid,
-                primaryKey:        primary_key,
-                titleProperty:     title_property,
-                propertyCount:     property_count,
+                ...LibraryDB.Resource.toBase(joined),
+                initialization:       joined.initialization,
+                initializationError:  joined.initialization_error,
+                ontologyRid:          joined.ontology_rid,
+                apiName:              joined.api_name,
+                pluralDisplayName:    joined.plural_display_name,
+                ui:                   joined.ui,
+                backingDatasetRid:    joined.backing_dataset_rid,
+                primaryKey:           joined.primary_key,
+                titleProperty:        joined.title_property,
+                propertyCount:        joined.property_count,
             });
         };
 
-        /** Its properties as stored, in display order. */
+
+
+        // JSON arrays preserve the property order.
         export function toPropertyRows(properties: Ontology.ObjectType['properties']): PropertyRow[] {
             const rows: PropertyRow[] = [];
 
             for (const [apiName, property] of Object.entries(properties))
-                rows.push({ apiName, ...property });
+                rows.push({
+                    apiName,
+                    ...property,
+                });
 
             return rows;
         }
@@ -215,7 +233,7 @@ export namespace OntologyDB {
     }
 
     export interface Tables extends LibraryDB.ReadTables, IdentityDB.ReadTables {
-        'ontology.object_type':             Table<typeof ObjectType.Row, 'type'>;
+        'ontology.object_type':             Table<typeof ObjectType.Row, 'type' | 'initialization' | 'initialization_error'>;
         'ontology.link_type':               Table<typeof LinkType.Row, 'type'>;
         'ontology.action_type':             Table<typeof ActionType.Row, 'type'>;
         'ontology.action_type_object_type': Table<typeof ActionType.ObjectTypeRow>;

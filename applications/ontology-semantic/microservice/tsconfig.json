@@ -7,23 +7,8 @@
             "@quarry/ontology-semantic-microservice/*": [
                 "./src/*"
             ],
-            "@quarry/holocron-microservice": [
-                "../../holocron/microservice/src/index.ts"
-            ],
-            "@quarry/kubes-microservice": [
-                "../../kubes/microservice/src/index.ts"
-            ],
             "@quarry/datasets-microservice": [
                 "../../datasets/microservice/src/index.ts"
-            ],
-            "@quarry/code-workspace-microservice": [
-                "../../code-workspace/microservice/src/index.ts"
-            ],
-            "@quarry/forge-microservice": [
-                "../../forge/microservice/src/index.ts"
-            ],
-            "@quarry/ontology-storage-microservice": [
-                "../../ontology-storage/microservice/src/index.ts"
             ],
             "@quarry/platform-kernel/*": [
                 "../../../platform/kernel/*"

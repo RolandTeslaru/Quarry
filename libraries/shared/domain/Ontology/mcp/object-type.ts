@@ -23,9 +23,10 @@ export namespace ObjectType {
         export type Request = z.infer<typeof Request>
 
         const Entry = Type.Meta.Schema.pick({
-            name:          true,
-            apiName:       true,
-            propertyCount: true,
+            name:           true,
+            apiName:        true,
+            propertyCount:  true,
+            initialization: true,
         }).extend({
             rid:               Type.Rid.in,
             backingDatasetRid: Dataset.Rid.in,
@@ -49,10 +50,12 @@ export namespace ObjectType {
         export type Request = z.infer<typeof Request>
 
         export const Response = Saved.extend({
-            name:          Resource.Base.shape.name,
-            description:   Resource.Base.shape.description,
-            mappingHealth: Validation.ObjectType.MappingHealth,
-            definition:    API.Replace.Request.extend({
+            name:                Resource.Base.shape.name,
+            description:         Resource.Base.shape.description,
+            initialization:      Type.Initialization,
+            initializationError: Type.Schema.shape.initializationError,
+            mappingHealth:       Validation.ObjectType.MappingHealth,
+            definition:          API.Replace.Request.extend({
                 backingDatasetRid: Dataset.Rid.in,
             }),
         })
@@ -74,6 +77,11 @@ export namespace ObjectType {
         definition: API.Replace.Request,
     })
     export type Replace = z.infer<typeof Replace>
+
+
+
+    export const RetryInitialization = z.object({ rid: Type.Rid })
+    export type RetryInitialization = z.infer<typeof RetryInitialization>
 
 
 

@@ -1,3 +1,4 @@
+import type { InfiniteData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
@@ -8,7 +9,10 @@ import { OntologyActions } from './actions'
 import { _createOntologyDialogs_, type _OntologySDKDialogs } from './dialogs'
 
 // Types change from other tabs and users: always refetched on mount.
-const TYPES_STALE_TIME = 0
+const TYPES_STALE_TIME        = 0
+const INITIALIZATION_POLL_MS = 2_000
+
+type MetaPages = InfiniteData<Ontology.API.ObjectType.Meta.List.Response>
 
 /** The ontology's types — object, link and action types — as Ontology Studio shows them (query cache only, for now). */
 @SDK('Ontology')
@@ -33,6 +37,13 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
             queryKey:         ['ontology', 'objectTypes', 'meta', search] as const,
             queryFn:          ({ pageParam }: { pageParam: number }) => this.actions.objectType.listMeta(search, pageParam),
             initialPageParam: 0,
+            refetchInterval:  ({ state }: { state: { data?: MetaPages } }) => {
+                const pending = state.data?.pages.some(page =>
+                    page.objectTypes.some(type => type.initialization === 'pending'),
+                )
+
+                return pending ? INITIALIZATION_POLL_MS : false
+            },
             getNextPageParam: (page: Ontology.API.ObjectType.Meta.List.Response) => page.nextOffset,
             staleTime:        TYPES_STALE_TIME,
         }),
@@ -42,7 +53,6 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
             queryFn:   () => this.actions.objectType.getMetas(rids),
             staleTime: TYPES_STALE_TIME,
         }),
-        /** One object type, whole: its properties included. */
         /**
          * Its indexation pipeline, as Holocron keeps it; under the object type's key. Kept live by
          * `actions.objectType.followIndexation` while it's on screen.
@@ -53,10 +63,13 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
         }),
 
         objectType: (rid: Ontology.ObjectType.Rid | null) => ({
-            queryKey:  ['ontology', 'objectTypes', 'one', rid] as const,
-            queryFn:   () => this.actions.objectType.get(rid!),
-            staleTime: TYPES_STALE_TIME,
-            enabled:   rid !== null,
+            queryKey:        ['ontology', 'objectTypes', 'one', rid] as const,
+            queryFn:         () => this.actions.objectType.get(rid!),
+            staleTime:       TYPES_STALE_TIME,
+            enabled:         rid !== null,
+            refetchInterval: ({ state }: { state: { data?: Ontology.ObjectType } }) => {
+                return state.data?.initialization === 'pending' ? INITIALIZATION_POLL_MS : false
+            },
         }),
         /** One object type's link types, from either side; under linkTypes' key, so a create refreshes it. */
         objectTypeLinkTypes: (rid: Ontology.ObjectType.Rid) => ({

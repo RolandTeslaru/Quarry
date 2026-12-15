@@ -23,18 +23,23 @@ export namespace ObjectType {
     })
     export type  Ui = z.infer<typeof Ui>
 
+    export const Initialization = z.enum(["pending", "initialized", "failed"])
+    export type  Initialization = z.infer<typeof Initialization>
+
     export const Schema = Resource.Base.extend({
-        rid:               Rid,
-        type:              z.literal("object-type"),
-        parentRid:         Resource.Rid,
-        ontologyRid:       Ontology.Rid,
-        apiName:           ApiName,
-        pluralDisplayName: z.string().min(1),       // the singular one is the resource's name
-        ui:                Ui,
-        backingDatasetRid: Dataset.Rid,
-        primaryKey:        Property.ApiName,         // the property that identifies an object
-        titleProperty:     Property.ApiName,         // the property shown as an object's title
-        properties:        z.record(Property.ApiName, Property.Schema),    // in display order
+        initialization:      Initialization,
+        initializationError: z.string().nullable(),
+        rid:                 Rid,
+        type:                z.literal("object-type"),
+        parentRid:           Resource.Rid,
+        ontologyRid:         Ontology.Rid,
+        apiName:             ApiName,
+        pluralDisplayName:   z.string().min(1),       // the singular one is the resource's name
+        ui:                  Ui,
+        backingDatasetRid:   Dataset.Rid,
+        primaryKey:          Property.ApiName,         // the property that identifies an object
+        titleProperty:       Property.ApiName,         // the property shown as an object's title
+        properties:          z.record(Property.ApiName, Property.Schema),    // in display order
     })
 
     // A list's or a picker's row: who it is and how it looks, without its properties or description; only their count.

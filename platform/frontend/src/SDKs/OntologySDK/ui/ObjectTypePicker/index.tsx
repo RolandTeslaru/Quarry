@@ -6,6 +6,7 @@ import { selectTriggerClasses } from '@quarry/standard-ui/foundations/select'
 import { Icon } from '@quarry/standard-ui/icons'
 import type { Ontology } from '@quarry/shared/domain'
 import { OntologySDK } from '../../sdk'
+import { InitializationStatus } from '../InitializationStatus'
 import { TypeIcon } from '../TypeIcon'
 import { MetaList } from './list'
 import { Preview } from './preview'
@@ -154,6 +155,7 @@ function SelectedValue({ objectType, placeholder }: SelectedValueProps) {
         <span className='flex min-w-0 items-center gap-2'>
             <TypeIcon ui={objectType.ui} size={18} />
             <span className='truncate'>{objectType.name}</span>
+            <InitializationStatus status={objectType.initialization} />
         </span>
     )
 }

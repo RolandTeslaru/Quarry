@@ -53,16 +53,15 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
 
 
 
-    // Its first version, never run.
     @Transactional()
     @Repository.Operation()
-    public async create(
+    public async ensureFirstVersion(
         principal:        Principal,
         objectTypeRid:    ObjectType.Rid,
         mergedDatasetRid: Dataset.Rid,
-    ): Promise<Pipeline> {
+    ): Promise<void> {
 
-        const row = await this.trx
+        await this.trx
             .insertInto('holocron.pipeline')
             .values({
                 object_type_rid:    objectTypeRid,
@@ -70,10 +69,10 @@ export class PipelineRepository extends Repository<HolocronDB.Tables> {
                 merged_dataset_rid: mergedDatasetRid,
                 status:             'idle',
             })
-            .returningAll()
-            .executeTakeFirstOrThrow();
-
-        return HolocronDB.Pipeline.toDomain(row);
+            .onConflict(conflict => conflict.column('object_type_rid').doUpdateSet({
+                merged_dataset_rid: mergedDatasetRid,
+            }))
+            .execute();
     }
 
 

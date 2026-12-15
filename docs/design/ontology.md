@@ -56,6 +56,16 @@ boolean, date and timestamp. Binary columns have no matching property type. Use 
 to edit mappings. Saving validates against the backing schema and updates the indexing pipeline when
 the mapping used by the pipeline changes.
 
+### First-time initialization
+
+Creation returns the saved definition with `initialization` set to `pending`. Holocron prepares the
+pipeline asynchronously. A type becomes `initialized` when setup succeeds, before its first index build
+necessarily completes. A later mapping change or failed build leaves this state alone.
+
+A failed setup leaves the definition and RID in place. Ontology Studio shows the error and offers
+**Retry initialization**. A writer can also call `POST /api/ontology/object-types/:rid/retry-initialization`.
+The request returns 202 and the pending object type. Only a failed setup can be retried.
+
 ## 5. Link types
 
 Both sides of a [link type](../../libraries/shared/domain/Ontology/LinkType.ts) name an object type,
@@ -70,7 +80,8 @@ find the related keys.
 
 The [link service](../../applications/ontology-semantic/microservice/src/services/link-type/link-type.service.ts)
 resolves the participating types and any join dataset. Defining a link and interactively traversing
-linked objects are separate capabilities.
+linked objects are separate capabilities. Pending and failed types remain selectable. Link validation
+uses their saved definitions and backing schemas.
 
 ## 6. Validation and mapping state
 

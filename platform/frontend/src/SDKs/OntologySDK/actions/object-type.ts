@@ -26,6 +26,8 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         })
     }
 
+
+
     /** These object types as meta, by RID: what a list of links or actions names. */
     public async getMetas(rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>> {
         const { objectTypes } = await Meta.getMany(api, { rids })
@@ -33,11 +35,15 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         return objectTypes
     }
 
+
+
     public async get(rid: Ontology.ObjectType.Rid): Promise<Ontology.ObjectType> {
         const { objectType } = await Ontology.API.ObjectType.get(api, rid)
 
         return objectType
     }
+
+
 
     /** Its link types, from either side. */
     public async getLinkTypes(rid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
@@ -46,12 +52,16 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         return linkTypes
     }
 
+
+
     /** Its action types: the ways to change its objects. */
     public async getActionTypes(rid: Ontology.ObjectType.Rid): Promise<Ontology.ActionType[]> {
         const { actionTypes } = await Ontology.API.ObjectType.listActionTypes(api, rid)
 
         return actionTypes
     }
+
+
 
     public async create(request: Ontology.API.ObjectType.Create.Request): Promise<Ontology.ObjectType> {
         try {
@@ -72,6 +82,8 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         }
     }
 
+
+
     /** Its whole definition, as edited: its index is rebuilt to match. */
     public async replace(rid: Ontology.ObjectType.Rid, request: Ontology.API.ObjectType.Replace.Request): Promise<Ontology.ObjectType> {
         try {
@@ -89,12 +101,35 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         }
     }
 
+
+
+    public async retryInitialization(rid: Ontology.ObjectType.Rid): Promise<void> {
+
+        try {
+            const { objectType } = await Ontology.API.ObjectType.retryInitialization(api, rid)
+
+            this.sdk.seedQuery(query => query.objectType(rid), objectType)
+
+            await this.sdk.invalidate(this.sdk.query.objectTypes)
+        }
+        catch (error) {
+            this.log.error('retryInitialization failed', describeError(error))
+            NotificationSDK.toast.error("Couldn't retry initialization", { description: errorMessage(error) })
+
+            throw error
+        }
+    }
+
+
+
     /** Its indexation pipeline as it is now: null before it has one. */
     public async getIndexation(rid: Ontology.ObjectType.Rid): Promise<Holocron.Pipeline | null> {
         const { pipeline } = await Holocron.API.Indexation.get(api, rid)
 
         return pipeline
     }
+
+
 
     /**
      * Keeps its indexation live — a run started, went live, failed or was canceled — until the returned function is
@@ -118,6 +153,8 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         }
     }
 
+
+
     /** Its queued edits written, then its pipeline's build started in Forge: resolves once Forge has the build. */
     public async startIndexation(objectType: Ontology.ObjectType): Promise<void> {
         try {
@@ -133,6 +170,8 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
             throw error
         }
     }
+
+
 
     /** Into the Library's trash, which reports how it went; then out of every list, theirs and those naming it. */
     public async trash(objectType: Ontology.ObjectType.Meta): Promise<void> {

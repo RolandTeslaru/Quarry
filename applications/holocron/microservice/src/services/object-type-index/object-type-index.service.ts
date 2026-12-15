@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, forwardRef } from '@nestjs/common';
+import { ConflictException, ForbiddenException, HttpException, Injectable } from '@nestjs/common';
 import { type Dataset, Forge, Foundations, Holocron, Ontology } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -23,7 +23,6 @@ const log = System.log.withContext('Holocron');
 export class ObjectTypeIndexService {
 
     public constructor(
-        @Inject(forwardRef(() => OntologySemanticService))
         private readonly semantic:   OntologySemanticService,
         private readonly gatekeeper: GatekeeperService,
         private readonly datasets:   DatasetService,
@@ -37,23 +36,40 @@ export class ObjectTypeIndexService {
 
     // ── Pipelines ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    public async initialize(objectType: ObjectType): Promise<void> {
+    public async updatePipeline(objectTypeRid: ObjectType.Rid, before: ObjectType | null): Promise<void> {
+
+        // Holocron's account only receives its grants during initialization.
+        const { objectType } = await this.semantic.objectTypes.get(HOLOCRON, objectTypeRid, {
+            includeMappingHealth: false,
+        });
+
+        if (before)
+            this.cache.invalidate(Holocron.Cache.BackedObjectTypes.getKey(before.backingDatasetRid));
+
+        if (objectType.initialization === 'pending') {
+            let failure: string | null = null;
+
+            try {
+                await this.ensureGrants(objectType);
+                await this.pipeline.initialize(objectType);
+            }
+            catch (error) {
+                failure = 'Could not set up the indexing pipeline. Retry initialization.';
+
+                if (error instanceof HttpException && error.getStatus() < 500)
+                    failure = error.message;
+
+                log.error(`Initialization failed for ${objectTypeRid}`, { error: String(error) });
+            }
+
+            await this.semantic.objectTypes.finishInitialization(HOLOCRON, objectTypeRid, failure);
+        }
+        else if (before && objectType.initialization === 'initialized') {
+            await this.ensureGrants(objectType);
+            await this.pipeline.createReplacement(before, objectType);
+        }
 
         this.cache.invalidate(Holocron.Cache.BackedObjectTypes.getKey(objectType.backingDatasetRid));
-
-        await this.ensureGrants(objectType);
-        await this.pipeline.initialize(objectType);
-    }
-
-
-
-    public async replace(before: ObjectType, after: ObjectType): Promise<void> {
-
-        this.cache.invalidate(Holocron.Cache.BackedObjectTypes.getKey(before.backingDatasetRid));
-        this.cache.invalidate(Holocron.Cache.BackedObjectTypes.getKey(after.backingDatasetRid));
-
-        await this.ensureGrants(after);
-        await this.pipeline.createReplacement(before, after);
     }
 
 
@@ -68,9 +84,12 @@ export class ObjectTypeIndexService {
     @SecurityGate('write')
     public async startIndexation(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<void> {
 
-        const { objectType } = await this.semantic.objectTypes.get(Holocron.ACCOUNT, objectTypeRid, {
+        const { objectType } = await this.semantic.objectTypes.get(HOLOCRON, objectTypeRid, {
             includeMappingHealth: false,
         });
+
+        if (objectType.initialization !== 'initialized')
+            throw new ConflictException('Initialize this object type before starting indexation');
 
         await this.drainEditQueue(objectType);
         await this.pipeline.start(objectType);
@@ -153,15 +172,9 @@ export class ObjectTypeIndexService {
     public async syncLookupIndexes(objectTypeRids: Iterable<ObjectType.Rid>): Promise<void> {
 
         for (const objectTypeRid of objectTypeRids) {
-            try {
-                const columns = await this.semantic.linkTypes.getKeyProperties(HOLOCRON, objectTypeRid);
+            const columns = await this.semantic.linkTypes.getKeyProperties(HOLOCRON, objectTypeRid);
 
-                await this.storage.generations.syncLookupIndexes(objectTypeRid, columns);
-            }
-            catch (error) {
-                // The next generation also builds the lookup indexes.
-                log.warning(`Couldn't sync the lookup indexes of ${objectTypeRid}: ${(error as Error).message}`);
-            }
+            await this.storage.generations.syncLookupIndexes(objectTypeRid, columns);
         }
     }
 

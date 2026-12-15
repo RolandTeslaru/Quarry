@@ -98,6 +98,11 @@ export namespace ObjectType {
         export type  Response = z.infer<typeof Response>
     }
 
+    export namespace RetryInitialization {
+        export const Response = z.object({ objectType: ObjectTypeD.Schema })
+        export type  Response = z.infer<typeof Response>
+    }
+
     /** Its link types, from either side. */
     export namespace ListLinkTypes {
         export const Response = z.object({ linkTypes: LinkTypeD.Schema.array() })
@@ -129,6 +134,14 @@ export namespace ObjectType {
         const { data } = await api.put(`/api/ontology/object-types/${rid}`, req)
         return Replace.Response.parse(data)
     }
+
+    export async function retryInitialization(api: AxiosInstance, rid: ObjectTypeD.Rid): Promise<RetryInitialization.Response> {
+        const { data } = await api.post(`/api/ontology/object-types/${rid}/retry-initialization`)
+
+        return RetryInitialization.Response.parse(data)
+    }
+
+
 
     export async function listLinkTypes(api: AxiosInstance, rid: ObjectTypeD.Rid): Promise<ListLinkTypes.Response> {
         const { data } = await api.get(`/api/ontology/object-types/${rid}/link-types`)

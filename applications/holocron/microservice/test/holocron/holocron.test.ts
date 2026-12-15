@@ -1,9 +1,10 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Dataset, Forge, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { CodeWorkspaceService } from '@quarry/code-workspace-microservice';
 import { HolocronService } from '@quarry/holocron-microservice';
 import { asJob, HolocronHarness } from '../support/holocron-fixtures';
 
@@ -54,6 +55,48 @@ describe('Holocron, for index jobs', () => {
 
         return objectType;
     }
+
+    it('keeps a failed definition and resumes the same first pipeline on retry', async () => {
+        const workspaces = harness.get(CodeWorkspaceService);
+        const commit     = vi.spyOn(workspaces, 'commitFiles').mockRejectedValueOnce(new Error('Workspace unavailable'));
+        const timeout    = 12_000;
+
+        try {
+            const type = await createObjectType();
+
+            expect(type.initialization).toBe('pending');
+
+            await vi.waitFor(async () => {
+                const { objectType } = await harness.objectTypes.get(user, type.rid);
+
+                expect(objectType.initialization).toBe('failed');
+                expect(objectType.initializationError).toBeTruthy();
+            }, { timeout });
+
+            const first = await holocron.objectType.getPipeline(user, type.rid);
+
+            expect(first?.latestVersion).toBe(1);
+
+            await harness.objectTypes.retryInitialization(user, type.rid);
+
+            await vi.waitFor(async () => {
+                const { objectType } = await harness.objectTypes.get(user, type.rid);
+
+                expect(objectType.initialization).toBe('initialized');
+                expect(objectType.initializationError).toBeNull();
+            }, { timeout });
+
+            const retried = await holocron.objectType.getPipeline(user, type.rid);
+
+            expect(retried?.latestVersion).toBe(1);
+            expect(retried?.mergedDatasetRid).toBe(first?.mergedDatasetRid);
+        }
+        finally {
+            commit.mockRestore();
+        }
+    });
+
+
 
     it("opens the next generation as a table of its properties, keyed by its primary key, and hands the job a login to it and a lease", async () => {
         const objectType = await createObjectType();

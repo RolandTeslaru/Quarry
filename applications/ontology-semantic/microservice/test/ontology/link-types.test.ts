@@ -2,7 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { type Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { TrashService } from '@quarry/platform-kernel/services/Library/services/trash/trash.service';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
@@ -95,6 +95,37 @@ describe('link types', () => {
             backing,
         });
     }
+
+    it('allows a link between a pending type and a type whose setup failed', async () => {
+        const service = Principal.SELF('holocron');
+
+        await harness.objectTypes.finishInitialization(service, entity.rid, 'Setup failed');
+
+        const { objectTypes } = await harness.objectTypes.getMetas(user, { rids: [officer.rid, entity.rid] });
+
+        expect(objectTypes[officer.rid].initialization).toBe('pending');
+        expect(objectTypes[entity.rid].initialization).toBe('failed');
+
+        const definition = request(
+            {
+                a: side(officer, 'pendingEmployer', 'one'),
+                b: side(entity, 'pendingEmployees', 'many'),
+            },
+            {
+                kind: 'foreign-key',
+                foreignKey: {
+                    side:     'a',
+                    property: 'entityId',
+                },
+            },
+        );
+
+        const { linkType } = await harness.linkTypes.create(user, definition);
+
+        expect(linkType.sides).toEqual(definition.sides);
+    });
+
+
 
     it("by a foreign key: named after its object types, listed from both, its lineage from both", async () => {
         const { linkType, mappingHealth } = await harness.linkTypes.create(user, {

@@ -14,7 +14,6 @@ export default defineConfig({
                 find:        /^@quarry\/ontology-semantic-microservice$/,
                 replacement: path.resolve(__dirname, '../../ontology-semantic/microservice/src/index.ts'),
             },
-            { find: /^@quarry\/holocron-microservice$/, replacement: path.resolve(__dirname, '../../holocron/microservice/src/index.ts') },
             { find: /^@quarry\/datasets-microservice$/, replacement: path.resolve(__dirname, '../../datasets/microservice/src/index.ts') },
             {
                 find:        /^@quarry\/ontology-storage-microservice$/,

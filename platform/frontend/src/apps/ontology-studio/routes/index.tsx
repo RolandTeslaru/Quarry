@@ -8,6 +8,7 @@ import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { Ontology } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
+import { InitializationStatus } from '@/SDKs/OntologySDK/ui/InitializationStatus'
 import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { NextPage } from '@/components/NextPage'
@@ -233,6 +234,7 @@ function ObjectTypesTable({ objectTypes }: ObjectTypesTableProps) {
                             <span className='flex min-w-0 items-center gap-2'>
                                 <TypeIcon ui={objectType.ui} />
                                 <span className='truncate'>{objectType.name}</span>
+                                <InitializationStatus status={objectType.initialization} />
                             </span>
                         </ListView.Cell>
                         <ListView.Cell secondary>{objectType.apiName}</ListView.Cell>

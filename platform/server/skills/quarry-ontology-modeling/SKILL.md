@@ -29,6 +29,10 @@ backing row intact. Inspect all effects before execution, especially when an act
 
 ## Indexation
 
+After creation, check `initialization` with `quarry_ontology_get_object_type`. Pending and failed types
+can participate in link definitions. If setup failed, inspect `initializationError` and use
+`quarry_ontology_retry_initialization` with the same RID to retry setup.
+
 Creation and replacement can start indexing automatically. Call `quarry_ontology_get_indexation`
 using the object type `rid`. If a build is already running, follow its build RID. Use
 `quarry_ontology_start_indexation` when a refresh is needed. Check for an indexed status and compare

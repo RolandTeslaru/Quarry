@@ -1,16 +1,17 @@
-import { BadRequestException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
-import { type Dataset, type Holocron, Ontology } from '@quarry/shared/domain';
-import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
+import { type Dataset, Foundations, Ontology } from '@quarry/shared/domain';
+import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DatasetService } from '@quarry/datasets-microservice';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
-import { HolocronService } from '@quarry/holocron-microservice';
+import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
+import { DurableEventHandle, InjectDurableEvent } from '@quarry/platform-kernel/infra/durable';
 import { ObjectTypeRepository } from './object-type.repository';
 
-import API        = Ontology.API.ObjectType;
-import Validation = Ontology.Validation.ObjectType;
-
-// Undoing a creation is the service's: a user may trash an object type, never delete its rows.
-const ONTOLOGY = Principal.SELF('ontology.object-type');
+import API          = Ontology.API.ObjectType;
+import DurableEvent = Ontology.DurableEvent;
+import ObjectType   = Ontology.ObjectType;
+import Validation   = Ontology.Validation.ObjectType;
 
 // What get may leave out.
 export interface GetOptions {
@@ -22,14 +23,6 @@ export interface GetManyOptions {
     readonly requireAll?: boolean;      // a 404 unless the principal can read every one
 }
 
-/**
- * Object types (docs/design/ontology.md §4): created in the default ontology, checked against their
- * backing dataset's schema (Catalog's) when saved, and read with each property's mapping health against
- * it now. Rows are plain, so row-level security decides who may read or change one.
- *
- * Each has a pipeline (Holocron's): its first version when it's created, a replacement when a save changes what
- * the pipeline reads. Holocron reads object types too, so the two inject each other (forwardRef).
- */
 @Injectable()
 export class ObjectTypeService {
 
@@ -38,13 +31,21 @@ export class ObjectTypeService {
         private readonly repository: ObjectTypeRepository,
         private readonly datasets:   DatasetService,
 
-        @Inject(forwardRef(() => HolocronService))
-        private readonly holocron:   HolocronService,
+        @InjectDurableEvent(DurableEvent.ObjectTypeCreated)
+        private readonly createdEvent: DurableEventHandle<typeof DurableEvent.ObjectTypeCreated>,
+
+        @InjectDurableEvent(DurableEvent.ObjectTypeReplaced)
+        private readonly replacedEvent: DurableEventHandle<typeof DurableEvent.ObjectTypeReplaced>,
+
+        @InjectDurableEvent(DurableEvent.ObjectTypeInitializationRetried)
+        private readonly retriedEvent: DurableEventHandle<typeof DurableEvent.ObjectTypeInitializationRetried>,
     ) {}
 
 
 
-    /** Needs write on the parent folder (RLS, on the library row) and read on the backing dataset. */
+    // ── Definitions ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Transactional()
     public async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
 
         await this.gatekeeper.assert(principal, 'read', request.backingDatasetRid);
@@ -58,19 +59,17 @@ export class ObjectTypeService {
 
         const objectType = await this.repository.create(principal, {
             ...request,
-            rid:         Ontology.ObjectType.createRid(),
+            rid:         ObjectType.createRid(),
             ontologyRid: Ontology.DEFAULT_RID,
         });
 
-        // A saved object type always has its pipeline: one whose pipeline fails is deleted again, its name free.
-        try {
-            await this.holocron.objectType.initialize(objectType);
-        }
-        catch (error) {
-            await this.repository.delete(ONTOLOGY, objectType.rid);
-
-            throw error;
-        }
+        await this.createdEvent.publish([{
+            eventId: objectType.rid,
+            payload: {
+                objectTypeRid: objectType.rid,
+                before:        null,
+            },
+        }]);
 
         return {
             objectType,
@@ -80,13 +79,18 @@ export class ObjectTypeService {
 
 
 
-    // The object types backed by this dataset: those an update to it should index again.
-    public async listByBackingDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Ontology.ObjectType[]> {
+    // Dataset updates only start builds once initialization has finished.
+    @Transactional()
+    public async listByBackingDataset(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+    ): Promise<ObjectType[]> {
         return this.repository.listByBackingDataset(principal, datasetRid);
     }
 
 
 
+    @Transactional()
     public async list(principal: Principal): Promise<API.List.Response> {
 
         const objectTypes = await this.repository.list(principal);
@@ -96,7 +100,7 @@ export class ObjectTypeService {
 
 
 
-    // A page of the object types the principal can read, as meta: a picker's list.
+    @Transactional()
     public async listMeta(principal: Principal, query: API.Meta.List.Query): Promise<API.Meta.List.Response> {
 
         const rows        = await this.repository.listMeta(principal, query);
@@ -112,7 +116,10 @@ export class ObjectTypeService {
 
 
     // These object types as meta, by RID: one the principal can't read is left out.
-    public async getMetas(principal: Principal, { rids }: API.Meta.GetMany.Request): Promise<API.Meta.GetMany.Response> {
+    @Transactional()
+    public async getMetas(principal: Principal, request: API.Meta.GetMany.Request): Promise<API.Meta.GetMany.Response> {
+
+        const { rids } = request;
 
         const metas = await this.repository.getMetas(principal, rids);
 
@@ -123,12 +130,12 @@ export class ObjectTypeService {
 
 
 
-    // These object types, by RID: one the principal can't read is left out, unless requireAll.
+    @Transactional()
     public async getMany(
         principal: Principal,
-        rids:      Ontology.ObjectType.Rid[],
+        rids:      ObjectType.Rid[],
         options:   GetManyOptions = {},
-    ): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
+    ): Promise<Record<ObjectType.Rid, ObjectType>> {
 
         const objectTypes = await this.repository.getMany(principal, rids);
 
@@ -140,11 +147,10 @@ export class ObjectTypeService {
 
 
 
-    // Each one's properties' mapping health against its backing dataset now, by RID.
     public async getMappingHealth(
         principal:   Principal,
-        objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>,
-    ): Promise<Record<Ontology.ObjectType.Rid, Validation.MappingHealth>> {
+        objectTypes: Record<ObjectType.Rid, ObjectType>,
+    ): Promise<Record<ObjectType.Rid, Validation.MappingHealth>> {
 
         const all         = Object.values(objectTypes);
         const datasetRids = all.map(objectType => objectType.backingDatasetRid);
@@ -161,16 +167,16 @@ export class ObjectTypeService {
 
 
 
-    /** The object type, and each property's mapping health against its backing dataset now unless left out. */
-    public async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<API.Get.Response>;
+    public async get(principal: Principal, rid: ObjectType.Rid): Promise<API.Get.Response>;
     public async get(
         principal: Principal,
-        rid:       Ontology.ObjectType.Rid,
+        rid:       ObjectType.Rid,
         options:   { includeMappingHealth: false },
     ): Promise<Pick<API.Get.Response, 'objectType'>>;
+    @Transactional()
     public async get(
         principal: Principal,
-        rid:       Ontology.ObjectType.Rid,
+        rid:       ObjectType.Rid,
         options:   GetOptions = {},
     ): Promise<API.Get.Response | Pick<API.Get.Response, 'objectType'>> {
 
@@ -196,9 +202,10 @@ export class ObjectTypeService {
      * Needs write on it — asserted first: under RLS alone a reader's replace would match no rows and read as
      * not found — and read on its backing dataset, the new one if it changes.
      */
+    @Transactional()
     public async replace(
         principal: Principal,
-        rid:       Ontology.ObjectType.Rid,
+        rid:       ObjectType.Rid,
         request:   API.Replace.Request,
     ): Promise<API.Replace.Response> {
 
@@ -216,7 +223,13 @@ export class ObjectTypeService {
 
         const objectType = await this.repository.replace(principal, rid, request);
 
-        await this.holocron.objectType.replace(before, objectType);
+        await this.replacedEvent.publish([{
+            eventId: Foundations.uuidv7(),
+            payload: {
+                objectTypeRid: rid,
+                before,
+            },
+        }]);
 
         return {
             objectType,
@@ -226,18 +239,39 @@ export class ObjectTypeService {
 
 
 
-    // ── Indexation ───────────────────────────────────────────────────────────────────────────────────────────────────
+    // ── Initialization ───────────────────────────────────────────────────────────────────────────────────────────────
 
-    public async getIndexation(
-        principal: Principal,
-        rid:       Ontology.ObjectType.Rid,
-    ): Promise<Holocron.API.Indexation.Get.Response> {
-        return { pipeline: await this.holocron.objectType.getPipeline(principal, rid) };
+    @SecurityGate('write')
+    @Transactional()
+    public async retryInitialization(
+        principal: Principal.User,
+        rid:       ObjectType.Rid,
+    ): Promise<API.RetryInitialization.Response> {
+
+        const pending = await this.repository.retryInitialization(principal, rid);
+
+        if (!pending)
+            throw new ConflictException('Only a failed initialization can be retried');
+
+        await this.retriedEvent.publish([{
+            eventId: Foundations.uuidv7(),
+            payload: {
+                objectTypeRid: rid,
+                before:        null,
+            },
+        }]);
+
+        return this.get(principal, rid, { includeMappingHealth: false });
     }
 
 
 
-    public startIndexation(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<void> {
-        return this.holocron.objectType.startIndexation(principal, rid);
+    @Transactional()
+    public async finishInitialization(
+        principal: Principal.Service,
+        rid:       ObjectType.Rid,
+        error:     string | null,
+    ): Promise<void> {
+        await this.repository.finishInitialization(principal, rid, error);
     }
 }

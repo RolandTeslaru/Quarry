@@ -12,10 +12,21 @@ Holocron keeps the live index for each object type up to date from two sources o
 
 An object is its row in the backing dataset with its edits applied, in order.
 
-Ontology Semantic calls `HolocronService` to update pipelines and lookup indexes when definitions change.
-Holocron reads those definitions through `semantic.objectTypes` and `semantic.linkTypes` on
-`OntologySemanticService`. These two applications use NestJS `forwardRef()` because each needs the other's
-facade. Ontology Kinetic sends edits directly to Ontology Storage.
+Ontology Semantic records definition changes through the [transactional outbox](durable-queues.md).
+[Holocron's object type listener](../../applications/holocron/microservice/src/listeners/object-type-changed.processor.ts)
+handles creation, retry and replacement on the same queue. It loads the current definition as a service,
+grants Holocron's account access and provisions the pipeline. Semantic can save definitions without
+loading Holocron. Holocron reads object and link metadata through `OntologySemanticService`.
+
+A new object type starts `pending`. Holocron reports `initialized` after provisioning the first pipeline
+or `failed` with a message. The listener acknowledges a failed setup once Semantic has saved the failure.
+A user retry resumes version one with the same RID, workspace and datasets. The initial setup status is
+independent of pipeline runs. Replacing an initialized definition leaves it initialized and the current
+generation live while its replacement builds.
+
+The [link type listener](../../applications/holocron/microservice/src/listeners/link-type-changed.processor.ts)
+refreshes lookup indexes on the previous and current endpoints, including intermediary types.
+A type without a live generation gets its indexes during promotion.
 
 How an object reaches a read: edits go to the queue and straight onto the live generation, and each indexation
 folds the queue into the merged dataset and loads a new generation.

@@ -8,6 +8,7 @@ import * as EditMod         from "./Edit"
 import * as GenerationMod   from "./Generation"
 import * as ValidationMod   from "./Validation"
 import * as NamingMod       from "./Naming"
+import * as DurableEventMod from "./durable-event"
 import * as ApiMod          from "./api"
 import * as McpMod          from "./mcp"
 
@@ -27,7 +28,8 @@ export namespace Ontology {
     export import Validation = ValidationMod.Validation
     export import Naming     = NamingMod.Naming
 
-    export import API = ApiMod.API
-    export import MCP = McpMod.MCP
+    export import DurableEvent = DurableEventMod.DurableEvent
+    export import API          = ApiMod.API
+    export import MCP          = McpMod.MCP
 }
 export type Ontology = OntologyMod.Ontology

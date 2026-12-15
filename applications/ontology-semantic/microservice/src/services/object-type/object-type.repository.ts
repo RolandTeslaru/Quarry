@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { type Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
-import { Principal } from '@quarry/platform-kernel/auth/principal';
+import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
@@ -13,7 +13,19 @@ import { OntologyDB } from '../../ontology-semantic.db';
 /** What an object type's definition is: what creating sets and replacing changes. */
 export type ObjectTypeDefinition = Ontology.API.ObjectType.Replace.Request;
 
-/** ontology.object_type (and its library row). */
+const OBJECT_TYPE_COLUMNS = [
+    'o.ontology_rid',
+    'o.api_name',
+    'o.plural_display_name',
+    'o.ui',
+    'o.backing_dataset_rid',
+    'o.primary_key',
+    'o.title_property',
+    'o.initialization',
+    'o.initialization_error',
+] as const;
+
+
 @Injectable()
 export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
@@ -26,7 +38,6 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    /** Library row (via @EnsureResource), object type row, and its lineage — backing dataset → object type — in one transaction. */
     @Transactional()
     @Repository.Operation()
     @EnsureResource('object-type')
@@ -37,6 +48,7 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
         parentRid:   Library.Resource.Rid;
         ontologyRid: Ontology.Rid;
     }): Promise<Ontology.ObjectType> {
+
         const row = await this.trx
             .insertInto('ontology.object_type')
             .values({
@@ -53,19 +65,24 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
             .returningAll()
             .executeTakeFirstOrThrow();
 
-        await this.library.lineage.replace(principal, values.rid, Foundations.MAIN_BRANCH, [         // joins this transaction
-            { upstreamRid: values.backingDatasetRid, downstreamRid: values.rid },
-        ]);
+        await this.library.lineage.replace(principal, values.rid, Foundations.MAIN_BRANCH, [{
+            upstreamRid:   values.backingDatasetRid,
+            downstreamRid: values.rid,
+        }]);
 
         return OntologyDB.ObjectType.toDomain(row, this.resource);
     }
 
 
 
-    /** Replaces its definition and redeclares its lineage, in one transaction: the object type as it is now. */
     @Transactional()
     @Repository.Operation()
-    public async replace(principal: Principal, rid: Ontology.ObjectType.Rid, definition: ObjectTypeDefinition): Promise<Ontology.ObjectType> {
+    public async replace(
+        principal:  Principal,
+        rid:        Ontology.ObjectType.Rid,
+        definition: ObjectTypeDefinition,
+    ): Promise<Ontology.ObjectType> {
+
         requireAffected(await this.trx
             .updateTable('ontology.object_type')
             .set({
@@ -80,11 +97,11 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
             .where('rid', '=', rid)
             .executeTakeFirst());
 
-        await this.library.lineage.replace(principal, rid, Foundations.MAIN_BRANCH, [                 // joins this transaction
-            { upstreamRid: definition.backingDatasetRid, downstreamRid: rid },
-        ]);
+        await this.library.lineage.replace(principal, rid, Foundations.MAIN_BRANCH, [{
+            upstreamRid:   definition.backingDatasetRid,
+            downstreamRid: rid,
+        }]);
 
-        // Read back in this transaction, joined with its library row: the update just matched it.
         const objectTypes = await this.getMany(principal, [rid]);
 
         return objectTypes[rid];
@@ -92,24 +109,49 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    /** Its rows gone, for a creation undone: the object type, then its library row, its lineage and grants with it. */
+    @Transactional()
+    @Repository.Operation({ accepts: ['user'] })
+    public async retryInitialization(principal: Principal.User, rid: Ontology.ObjectType.Rid): Promise<boolean> {
+
+        const row = await this.trx
+            .updateTable('ontology.object_type')
+            .set({
+                initialization:       'pending',
+                initialization_error: null,
+            })
+            .where('rid', '=', rid)
+            .where('initialization', '=', 'failed')
+            .returning('rid')
+            .executeTakeFirst();
+
+        return row !== undefined;
+    }
+
+
+
     @Transactional()
     @Repository.Operation({ accepts: ['service'] })
-    public async delete(principal: Principal.Service, rid: Ontology.ObjectType.Rid): Promise<void> {
-        await this.trx
-            .deleteFrom('ontology.object_type')
-            .where('rid', '=', rid)
-            .execute();
+    public async finishInitialization(
+        principal: Principal.Service,
+        rid:       Ontology.ObjectType.Rid,
+        error:     string | null,
+    ): Promise<void> {
+
+        const initialization = error === null ? 'initialized' : 'failed';
 
         await this.trx
-            .deleteFrom('library.resource')
+            .updateTable('ontology.object_type')
+            .set({
+                initialization,
+                initialization_error: error,
+            })
             .where('rid', '=', rid)
+            .where('initialization', '=', 'pending')
             .execute();
     }
 
 
 
-    /** The live object types backed by this dataset that the principal can read (RLS). */
     @Transactional()
     @Repository.Operation()
     public async listByBackingDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Ontology.ObjectType[]> {
@@ -117,11 +159,9 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
             .selectFrom('ontology.object_type as o')
             .innerJoin('library.resource as r', 'r.rid', 'o.rid')
             .selectAll('r')
-            .select([
-                'o.ontology_rid', 'o.api_name', 'o.plural_display_name', 'o.ui', 'o.backing_dataset_rid',
-                'o.primary_key', 'o.title_property', 'o.properties',
-            ])
+            .select([...OBJECT_TYPE_COLUMNS, 'o.properties'])
             .where('o.backing_dataset_rid', '=', datasetRid)
+            .where('o.initialization', '=', 'initialized')
             .where(isLive('r.rid'))
             .execute();
 
@@ -130,7 +170,6 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    /** Every live object type the principal can read (RLS), by name. */
     @Transactional()
     @Repository.Operation()
     public async list(principal: Principal): Promise<Ontology.ObjectType[]> {
@@ -138,28 +177,25 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
             .selectFrom('ontology.object_type as o')
             .innerJoin('library.resource as r', 'r.rid', 'o.rid')
             .selectAll('r')
-            .select([
-                'o.ontology_rid', 'o.api_name', 'o.plural_display_name', 'o.ui', 'o.backing_dataset_rid',
-                'o.primary_key', 'o.title_property', 'o.properties',
-            ])
+            .select([...OBJECT_TYPE_COLUMNS, 'o.properties'])
             .where(isLive('r.rid'))
             .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
-        const objectTypes: Ontology.ObjectType[] = [];
-
-        for (const row of rows)
-            objectTypes.push(OntologyDB.ObjectType.fromJoined(row));
-
-        return objectTypes;
+        return rows.map(OntologyDB.ObjectType.fromJoined);
     }
 
 
 
-    // A page of the live object types the principal can read, by name, plus one to tell whether another follows.
     @Transactional()
     @Repository.Operation()
-    public async listMeta(principal: Principal, { query, offset, limit }: Ontology.API.ObjectType.Meta.List.Query): Promise<Ontology.ObjectType.Meta[]> {
+    public async listMeta(
+        principal: Principal,
+        request:   Ontology.API.ObjectType.Meta.List.Query,
+    ): Promise<Ontology.ObjectType.Meta[]> {
+
+        const { query, offset, limit } = request;
+
         const pattern = `%${escapeLike(query)}%`;
 
         const rows = await this.selectMetas()
@@ -179,7 +215,6 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // These object types as meta: one the principal can't read is left out.
     @Transactional()
     @Repository.Operation()
     public async getMetas(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Ontology.ObjectType.Meta[]> {
@@ -195,23 +230,18 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // Live object types joined with their library rows, their properties counted rather than read.
     private selectMetas() {
         return this.trx
             .selectFrom('ontology.object_type as o')
             .innerJoin('library.resource as r', 'r.rid', 'o.rid')
             .selectAll('r')
-            .select([
-                'o.ontology_rid', 'o.api_name', 'o.plural_display_name', 'o.ui', 'o.backing_dataset_rid',
-                'o.primary_key', 'o.title_property',
-            ])
+            .select(OBJECT_TYPE_COLUMNS)
             .select(eb => eb.fn<number>('jsonb_array_length', ['o.properties']).as('property_count'))
             .where(isLive('r.rid'));
     }
 
 
 
-    /** Null if the principal can't read it. A trashed one — or one in something trashed — is @Repository.Operation's 404. */
     @Transactional()
     @Repository.Operation()
     public async get(principal: Principal, rid: Ontology.ObjectType.Rid): Promise<Ontology.ObjectType | null> {
@@ -222,10 +252,13 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    /** These live object types, by RID; one that isn't there, or that the principal can't read, is left out. */
     @Transactional()
     @Repository.Operation()
-    public async getMany(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
+    public async getMany(
+        principal: Principal,
+        rids:      Ontology.ObjectType.Rid[],
+    ): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType>> {
+
         const objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType> = {};
 
         if (rids.length === 0)
@@ -235,10 +268,7 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
             .selectFrom('ontology.object_type as o')
             .innerJoin('library.resource as r', 'r.rid', 'o.rid')
             .selectAll('r')
-            .select([
-                'o.ontology_rid', 'o.api_name', 'o.plural_display_name', 'o.ui', 'o.backing_dataset_rid',
-                'o.primary_key', 'o.title_property', 'o.properties',
-            ])
+            .select([...OBJECT_TYPE_COLUMNS, 'o.properties'])
             .where('o.rid', 'in', rids)
             .where(isLive('r.rid'))
             .execute();
@@ -252,6 +282,8 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
         return objectTypes;
     }
 }
+
+
 
 // A LIKE pattern matching the text itself: its wildcards and the escape character, escaped.
 function escapeLike(text: string): string {

@@ -174,7 +174,9 @@ Use mapping health to check the relationship between properties, backing columns
 
 `quarry_ontology_execute_action` takes an action type `rid`, applies its ordered effects and returns edit receipts.
 A delete effect removes the selected ontology object. It leaves the backing dataset and Library resources
-intact. Object type creation and replacement can trigger indexing automatically. Inspect `quarry_ontology_get_indexation` first.
+intact. Inspect `initialization` on `quarry_ontology_get_object_type`. For failed setup use
+`quarry_ontology_retry_initialization` with the same RID. Creation and replacement can trigger indexing
+automatically. Inspect `quarry_ontology_get_indexation` first.
 If a refresh is needed, use `quarry_ontology_start_indexation` and check the pipeline until it settles.
 
 The backing dataset is the source. The merged dataset includes edits processed by its pipeline.

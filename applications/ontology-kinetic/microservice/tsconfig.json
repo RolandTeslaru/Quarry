@@ -10,9 +10,6 @@
             "@quarry/ontology-semantic-microservice": [
                 "../../ontology-semantic/microservice/src/index.ts"
             ],
-            "@quarry/holocron-microservice": [
-                "../../holocron/microservice/src/index.ts"
-            ],
             "@quarry/kubes-microservice": [
                 "../../kubes/microservice/src/index.ts"
             ],
