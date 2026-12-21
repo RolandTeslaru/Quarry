@@ -175,17 +175,18 @@ function* getObjectQueries(graph: Graph, references: Iterable<Reference>) {
 
 export async function getObjectMetas(graph: Graph, references: Iterable<Reference>): Promise<Ontology.Object.Meta[]> {
 
-    const requests = [];
+    const queries = getObjectQueries(graph, references);
 
-    for (const { rid, keys, objectType, query } of getObjectQueries(graph, references)) {
-        const title = gql.ref('n', objectType.titleProperty);
+    const requests = Array.from(queries, ({ rid, keys, objectType, query }) => {
+        const title      = gql.ref('n', objectType.titleProperty);
+        const projection = query.return(gql.as(title, 'caption'));
 
-        requests.push({
+        return {
             rid,
             keys,
-            text: compile(query.return(gql.as(title, 'caption'))).text,
-        });
-    }
+            text: compile(projection).text,
+        };
+    });
 
     if (!requests.length)
         return [];
@@ -205,9 +206,9 @@ export async function getObjectMetas(graph: Graph, references: Iterable<Referenc
 
 export async function getObjects(graph: Graph, references: Iterable<Reference>): Promise<Instance[]> {
 
-    const requests = [];
+    const queries = getObjectQueries(graph, references);
 
-    for (const { rid, keys, objectType, query } of getObjectQueries(graph, references)) {
+    const requests = Array.from(queries, ({ rid, keys, objectType, query }) => {
         const { properties, titleProperty } = objectType;
         const exact: string[] = [];
 
@@ -215,15 +216,17 @@ export async function getObjects(graph: Graph, references: Iterable<Reference>):
             if (property.type === 'long' || property.type === 'decimal')
                 exact.push(name);
 
-        requests.push({
+        const projection = query.return('n');
+
+        return {
             rid,
             keys,
-            text:   compile(query.return('n')).text,
+            text:   compile(projection).text,
             title:  titleProperty,
             fields: Object.keys(properties),
             exact,
-        });
-    }
+        };
+    });
 
     if (!requests.length)
         return [];

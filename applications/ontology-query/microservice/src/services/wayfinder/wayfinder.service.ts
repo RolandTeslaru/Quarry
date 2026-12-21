@@ -8,7 +8,7 @@ import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { getTypes, rethrowQueryError } from '../../read';
 import { getPaths, getShortestPaths } from './paths';
 import { getObjectMetas, getObjects, type Graph } from './pggraph';
-import { getGraph, type Relationship } from './relationships';
+import { getGraph, getReachableTypes, type Relationship } from './relationships';
 import { getConnections } from './traversal';
 import { getSharedNeighbors } from './shared-neighbors';
 
@@ -44,11 +44,15 @@ export class WayfinderService {
             const { types, relations, unavailable } = definition;
             const items = await getObjectMetas(graph, starts);
 
-            const saved     = new Set(links.map(Wayfinder.linkKey));
-            const requested = new Set(links.map(link => Wayfinder.relationKey(Wayfinder.getDirection(link))));
-            const forward   = relations.filter(({ direction }) => requested.has(Wayfinder.relationKey(direction)));
+            const saved      = new Set(links.map(Wayfinder.linkKey));
+            const directions = links.map(Wayfinder.getDirection);
+            const requested  = new Set(directions.map(Wayfinder.relationKey));
 
-            const result = await getLinks(graph, forward, starts, starts);
+            const requestedRelations = relations.filter(({ direction }) =>
+                requested.has(Wayfinder.relationKey(direction)),
+            );
+
+            const result = await getLinks(graph, requestedRelations, starts, starts);
 
             return {
                 items,
@@ -178,8 +182,9 @@ export class WayfinderService {
 
     private async read<T>(principal: Principal, starts: Reference[], work: Read<T>): Promise<T> {
 
-        const scope         = await getTypes(principal, this.semantic, this.storage);
         const { linkTypes } = await this.semantic.linkTypes.list(principal);
+        const reachable     = getReachableTypes(starts, linkTypes);
+        const scope         = await getTypes(principal, this.semantic, this.storage, reachable);
         const definition    = getGraph(scope.live, linkTypes, starts);
 
         const { nodes, edges } = definition;

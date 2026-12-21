@@ -10,15 +10,17 @@ export async function getTypes(
     principal: Principal,
     semantic:  OntologySemanticService,
     storage:   OntologyStorageService,
+    scope?:    Set<Ontology.ObjectType.Rid>,
 ) {
 
     const { objectTypes } = await semantic.objectTypes.list(principal);
-    const rids            = objectTypes.map(type => type.rid);
+    const selected        = scope ? objectTypes.filter(type => scope.has(type.rid)) : objectTypes;
+    const rids            = selected.map(type => type.rid);
     const generations     = await storage.generations.getLiveForRead(rids);
 
     const live: Ontology.Generation.Live[] = [];
 
-    for (const objectType of objectTypes) {
+    for (const objectType of selected) {
         const generation = generations[objectType.rid];
 
         if (generation)

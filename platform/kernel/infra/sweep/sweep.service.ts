@@ -29,6 +29,8 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
 
     private readonly workers: Worker[] = [];
 
+
+
     public constructor(
         private readonly discovery: DiscoveryService,
         private readonly scanner:   MetadataScanner,

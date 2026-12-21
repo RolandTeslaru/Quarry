@@ -108,8 +108,9 @@ export async function getConnections(
     const sources = getKeys(starts);
     const targets = within && getKeys(within);
 
-    const patterns:   Pattern[]             = [];
-    const directions: Wayfinder.Direction[] = [];
+    type DirectedPattern = Pattern & { direction: Wayfinder.Direction };
+
+    const patterns: DirectedPattern[] = [];
 
     for (const relation of relations) {
         const { direction } = relation;
@@ -118,7 +119,8 @@ export async function getConnections(
         if (!keys || (targets && !targets[direction.target]))
             continue;
 
-        const pattern: Pattern = {
+        const pattern: DirectedPattern = {
+            direction,
             keys,
             segments: getSegments(graph, relation, 0),
         };
@@ -129,13 +131,12 @@ export async function getConnections(
             };
 
         patterns.push(pattern);
-        directions.push(direction);
     }
 
     const { rows, partial } = await getMatches(graph, patterns);
 
     return {
-        connections: rows.map(({ row, pattern }) => getConnection(row, directions[pattern], 0)),
+        connections: rows.map(({ row, pattern }) => getConnection(row, patterns[pattern].direction, 0)),
         partial,
     };
 }

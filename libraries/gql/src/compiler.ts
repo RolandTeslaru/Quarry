@@ -24,7 +24,10 @@ export function compile(statement: Query.Statement, dialect: Dialect = "gql"): C
 class Compiler {
 
     private readonly parameters: Parameter[] = []
-    private readonly bindings   = new Set<string>()
+
+
+
+    private readonly bindings = new Set<string>()
 
 
 

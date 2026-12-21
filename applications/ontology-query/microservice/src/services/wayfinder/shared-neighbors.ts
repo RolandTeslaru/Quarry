@@ -14,21 +14,21 @@ export async function getSharedNeighbors(
 ) {
 
     const { connections, partial } = await getConnections(graph, relations, starts);
-    const origins = new Map<string, Set<string>>();
+
+    const origins: Record<string, Set<string>> = {};
 
     for (const { start, end } of connections) {
-        const key     = Wayfinder.key(end);
-        const sources = origins.get(key) ?? new Set<string>();
+        const key = Wayfinder.key(end);
 
-        sources.add(Wayfinder.key(start));
-        origins.set(key, sources);
+        origins[key] ??= new Set<string>();
+        origins[key].add(Wayfinder.key(start));
     }
 
     const links:    Wayfinder.Link[] = [];
     const selected                   = new Set(starts.map(Wayfinder.key));
 
     for (const { link, end } of connections)
-        if (origins.get(Wayfinder.key(end))?.size === selected.size)
+        if (origins[Wayfinder.key(end)].size === selected.size)
             links.push(link);
 
     return {

@@ -35,6 +35,7 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
     const mappings = new Map<string, OntologyStorageService.Mapping>();
 
     const relations:   Relationship[] = [];
+    const available:   LinkType[]     = [];
     const unavailable: LinkType[]     = [];
 
     // Multiple semantic links can use the same physical foreign key.
@@ -65,6 +66,8 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
             unavailable.push(link);
             continue;
         }
+
+        available.push(link);
 
         for (const side of LinkType.SideKey.options) {
             const other  = LinkType.getOtherSide(side);
@@ -126,18 +129,8 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
         }
     }
 
-    const reachable = new Set(starts.map(start => start.objectTypeRid));
+    const reachable = getReachableTypes(starts, available);
     const edges     = [...mappings.values()];
-
-    for (const rid of reachable) {
-        for (const { source, target } of edges) {
-            if (source === rid)
-                reachable.add(target);
-
-            if (target === rid)
-                reachable.add(source);
-        }
-    }
 
     const nodes = live.filter(node => reachable.has(node.objectType.rid));
     const types: Wayfinder.Graph['types'] = {};
@@ -165,4 +158,31 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
             )
             .map(link => link.name),
     };
+}
+
+
+
+export function getReachableTypes(starts: Reference[], links: LinkType[]) {
+
+    const groups = links
+        .filter(link => link.backing.kind !== 'dataset')
+        .map(link => {
+            const members = LinkType.getObjectTypeRids(link);
+
+            return new Set(members);
+        });
+
+    const reachable = new Set(starts.map(start => start.objectTypeRid));
+
+    for (const rid of reachable) {
+        for (const group of groups) {
+            if (!group.has(rid))
+                continue;
+
+            for (const member of group)
+                reachable.add(member);
+        }
+    }
+
+    return reachable;
 }

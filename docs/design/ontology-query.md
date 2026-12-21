@@ -373,7 +373,8 @@ returns at most 2,000 matches. A partial response cannot establish that no path 
 
 ### Projection lifetime
 
-Wayfinder derives the reachable types from the starting references and readable link mappings.
+Wayfinder follows readable link mappings from the starting types before locking their candidate
+generations. It then narrows the projection to reachable live types with compatible mappings.
 [Ontology Storage](../../applications/ontology-storage/microservice/src/services/tabular/graph.repository.ts)
 registers those live tables and their foreign keys in a named graph. A change to a generation, registered
 property list or edge mapping produces a different projection. Registration and build commit separately,
@@ -405,6 +406,9 @@ The extension's GQL profile lacks a shortest selector. Wayfinder expands one GQL
 and keeps the first parent per object. Shared neighbors are the intersection of one-hop results.
 PostgreSQL applies case-insensitive substring matching and typed non-string comparisons to hydrated
 GQL values. Object and link properties are checked against the current readable definition.
+
+Constellation saves and Wayfinder requests accept JSON bodies up to 5 MiB. Other APIs retain the
+server's default body limit.
 
 Constellation saves object placements, link references and named searches three seconds after the last
 edit. Leaving the graph or hiding its tab flushes pending edits. Selection and viewport changes stay
