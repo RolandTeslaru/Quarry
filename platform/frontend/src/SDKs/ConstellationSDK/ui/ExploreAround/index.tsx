@@ -68,11 +68,9 @@ export function ExploreAround({ rid, graph, starts, follow, pending }: Props) {
     const choices = data?.relationships
 
     function add(links: Wayfinder.Link[]) {
-        const previous = new Set(graph.links.map(Wayfinder.linkKey))
-        const fresh    = links.filter(link => !previous.has(Wayfinder.linkKey(link)))
+        const added = ConstellationSDK.actions.graph.connect(rid, links)
 
-        ConstellationSDK.actions.graph.connect(rid, fresh)
-        setMessage(fresh.length ? '' : 'All matching links are already on the canvas.')
+        setMessage(added ? '' : 'All matching links are already on the canvas.')
     }
 
     return (

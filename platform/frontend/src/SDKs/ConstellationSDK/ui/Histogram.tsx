@@ -44,21 +44,35 @@ export function Histogram({ starts, types, onSelect }: Props) {
     const type  = definition.data
     const items = getItemsByObject(valuesRequest.data?.items ?? [])
 
-    const groups = new Map<string, Ontology.Object.Reference[]>()
+    const groups = new Map<Ontology.Property.Value | undefined, Ontology.Object.Reference[]>()
 
     for (const object of starts) {
         const item = items[Wayfinder.key(object)]
-        let label  = types[object.objectTypeRid]?.name ?? 'Unavailable'
+        let value: Ontology.Property.Value | undefined = object.objectTypeRid
 
-        if (property !== 'objectType' && item) {
-            const value = item.properties[property as Ontology.Property.ApiName]
+        if (property !== 'objectType')
+            value = item?.properties[property as Ontology.Property.ApiName]
 
-            label = value === null ? 'Missing' : String(value)
-        }
+        const group = groups.get(value) ?? []
 
-        const group = groups.get(label) ?? []
         group.push(object)
-        groups.set(label, group)
+        groups.set(value, group)
+    }
+
+    function getLabel(value: Ontology.Property.Value | undefined) {
+        if (property === 'objectType')
+            return types[value as Ontology.ObjectType.Rid]?.name ?? 'Unavailable'
+
+        if (value === undefined)
+            return 'Unavailable'
+
+        if (value === null)
+            return 'Missing'
+
+        if (value === 'Missing' || value === 'Unavailable')
+            return JSON.stringify(value)
+
+        return String(value)
     }
 
     const values = [...groups].sort((a, b) => b[1].length - a[1].length)
@@ -77,14 +91,14 @@ export function Histogram({ starts, types, onSelect }: Props) {
             </Select.Root>
 
             <div className='max-h-44 overflow-y-auto'>
-                {values.map(([label, objects]) => (
+                {values.map(([value, objects]) => (
                     <Button
-                        key={label}
+                        key={JSON.stringify(value) ?? 'unavailable'}
                         variant='minimal'
                         className='w-full justify-start gap-2 px-2'
                         onClick={() => onSelect(objects)}
                     >
-                        <span className='min-w-0 flex-1 truncate text-left'>{label}</span>
+                        <span className='min-w-0 flex-1 truncate text-left'>{getLabel(value)}</span>
                         <span className='type-secondary tabular-nums'>{number(objects.length)}</span>
                         <span className='h-2 w-24 overflow-hidden rounded-sm bg-secondary'>
                             <span

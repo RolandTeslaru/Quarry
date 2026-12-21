@@ -157,6 +157,11 @@ function Workspace({ rid }: Props) {
                 break
         }
 
+        const current = ConstellationSDK.state.documents[rid]
+
+        if (selection.some(id => !current.nodes[id]))
+            return
+
         if (result.partial) {
             NotificationSDK.toast.warning('Search limit reached. Try a more specific route.')
             return
@@ -198,6 +203,7 @@ function Workspace({ rid }: Props) {
                 >
                     <ConstellationCanvas
                         rid={rid}
+                        connections={live}
                         graph={graph}
                         loading={inspection.isLoading}
                         viewport={viewport}

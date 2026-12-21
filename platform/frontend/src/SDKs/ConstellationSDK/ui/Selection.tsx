@@ -5,6 +5,7 @@ import { Icon } from '@quarry/standard-ui/icons'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { IndexationNotice } from '@/SDKs/OntologySDK/ui/IndexationStatus'
 import { ObjectInstanceIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
+import { ObjectProperties } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectProperties'
 import { Details, Detail } from '@/components/Details'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ConstellationSDK } from '../sdk'
@@ -173,13 +174,7 @@ function Properties({ item }: PropertiesProps) {
                 <Icon name='properties' />
                 Properties
             </h4>
-            <Details className='wrap-anywhere'>
-                {Object.entries(properties).map(([name, value]) => (
-                    <Detail key={name} label={type.properties[name].displayName}>
-                        {value === null ? <span className='type-secondary'>NULL</span> : String(value)}
-                    </Detail>
-                ))}
-            </Details>
+            <ObjectProperties properties={properties} definitions={type.properties} />
         </section>
     )
 }

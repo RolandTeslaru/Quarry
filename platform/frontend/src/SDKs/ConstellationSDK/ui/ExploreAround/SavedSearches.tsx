@@ -3,7 +3,6 @@ import type { Constellation, Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { useTask } from '@/hooks/useTask'
 import { ConstellationSDK } from '../../sdk'
 
 interface Props {
@@ -15,15 +14,18 @@ interface Props {
 
 export function SavedSearches({ rid, onOpen }: Props) {
 
-    const [source, setSource] = useState<Constellation | null>(null)
-    const [load, withLoad]    = useTask()
+    const [sourceRid, setSourceRid] = useState<Constellation.Rid | null>(null)
 
-    const [saved, [list]] = ConstellationSDK.useWith(
+    const [saved, [list, other]] = ConstellationSDK.useWith(
         state => state.documents[rid].searches,
-        query => [query.constellations],
+        query => [
+            query.constellations,
+            ...(sourceRid ? [query.constellation(sourceRid)] : []),
+        ],
     )
 
-    const searches = source?.searches ?? saved
+    const source   = other?.data?.constellation
+    const searches = sourceRid ? source?.searches : saved
 
     function remove(index: number) {
         const next = saved.filter((_, position) => position !== index)
@@ -31,35 +33,29 @@ export function SavedSearches({ rid, onOpen }: Props) {
         ConstellationSDK.actions.graph.setSearches(rid, next)
     }
 
-    const choose = withLoad(async (other: Constellation.Rid) => {
-        const { constellation } = await ConstellationSDK.fetch(ConstellationSDK.query.constellation(other))
-
-        setSource(constellation)
-    })
-
     return (
         <section className='mt-2 border-t px-2 pt-3'>
             <div className='flex items-center justify-between gap-2'>
                 <h3 className='type-column-header'>Saved searches</h3>
                 <DropdownMenu.Root>
                     <DropdownMenu.Trigger asChild>
-                        <Button variant='minimal' size='xs' endIcon='caret-down' loading={load.pending}>
+                        <Button variant='minimal' size='xs' endIcon='caret-down' loading={other?.isPending}>
                             <span className='max-w-36 truncate'>{source?.name ?? 'This graph'}</span>
                         </Button>
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Content>
-                        <DropdownMenu.Item onSelect={() => setSource(null)}>This graph</DropdownMenu.Item>
+                        <DropdownMenu.Item onSelect={() => setSourceRid(null)}>This graph</DropdownMenu.Item>
                         {list.data?.constellations.filter(item => item.rid !== rid).map(item => (
-                            <DropdownMenu.Item key={item.rid} onSelect={() => choose(item.rid)}>
+                            <DropdownMenu.Item key={item.rid} onSelect={() => setSourceRid(item.rid)}>
                                 {item.name}
                             </DropdownMenu.Item>
                         ))}
                     </DropdownMenu.Content>
                 </DropdownMenu.Root>
             </div>
-            <ErrorNotice error={list.error ?? load.error} />
-            {!searches.length && <p className='type-secondary py-2'>No searches saved in this graph.</p>}
-            {searches.map((search, index) => (
+            <ErrorNotice error={list.error ?? other?.error} />
+            {searches?.length === 0 && <p className='type-secondary py-2'>No searches saved in this graph.</p>}
+            {searches?.map((search, index) => (
                 <div key={search.name} className='flex items-center gap-1'>
                     <Button
                         icon='path-search'
@@ -69,7 +65,7 @@ export function SavedSearches({ rid, onOpen }: Props) {
                     >
                         <span className='truncate'>{search.name}</span>
                     </Button>
-                    {!source && (
+                    {!sourceRid && (
                         <Button
                             icon='cross'
                             variant='minimal'

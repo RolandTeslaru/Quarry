@@ -27,7 +27,7 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public connect(rid: Constellation.Rid, links: Iterable<Wayfinder.Link>): void {
+    public connect(rid: Constellation.Rid, links: Iterable<Wayfinder.Link>): number {
 
         const all = new Map<string, Wayfinder.Link>()
 
@@ -45,13 +45,15 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
         }
 
         if (!additions.length)
-            return
+            return 0
 
         this.sdk.actions.edit(rid, document => {
             document.expansion = insertLinkedObjects(document, additions)
             document.edges     = getEdges(document.nodes, all.values())
             document.isDirty   = true
         })
+
+        return additions.length
     }
 
 

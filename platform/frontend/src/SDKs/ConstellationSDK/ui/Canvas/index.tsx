@@ -17,7 +17,7 @@ import { type Constellation, type Graph, Ontology } from '@quarry/shared/domain'
 import { useDocumentTheme } from '@quarry/standard-ui/foundations/theme'
 import { Icon } from '@quarry/standard-ui/icons'
 import { ConstellationSDK } from '../../sdk'
-import { getEdges, getItemsByObject } from '../../selectors'
+import { getItemsByObject } from '../../selectors'
 import { CanvasMenu, type MenuTarget } from './CanvasMenu'
 import { useExpansion } from './useExpansion'
 import { ObjectNode, type NodeDriver } from './ObjectNode'
@@ -30,18 +30,19 @@ const EDGE_TYPES = { relationship: RelationshipEdge }
 const FIT_DURATION_MS = 300
 
 interface Props {
-    rid:       Constellation.Rid
-    graph?:    Wayfinder.Graph
-    loading:   boolean
-    viewport:  RefObject<HTMLDivElement | null>
-    layout:    number
-    edge:      Graph.Edge.Id | null
-    onEdge:    (id: Graph.Edge.Id) => void
+    rid        : Constellation.Rid
+    graph?     : Wayfinder.Graph
+    connections: ConstellationSDK.Document['edges']
+    loading    : boolean
+    viewport   : RefObject<HTMLDivElement | null>
+    layout     : number
+    edge       : Graph.Edge.Id | null
+    onEdge     : (id: Graph.Edge.Id) => void
 }
 
 
 
-export function ConstellationCanvas({ rid, graph, loading, viewport, layout, edge, onEdge }: Props) {
+export function ConstellationCanvas({ rid, graph, connections, loading, viewport, layout, edge, onEdge }: Props) {
 
     const { nodes, selection, expansion } = ConstellationSDK.useStore(state => state.documents[rid])
 
@@ -147,8 +148,6 @@ export function ConstellationCanvas({ rid, graph, loading, viewport, layout, edg
             return [...labels].join(' · ')
         }
 
-        const connections = getEdges(nodes, graph.links)
-
         setEdges(Object.entries(connections).map(([id, connection]): Edge => ({
             id,
             source:    connection.sourceRid,
@@ -162,7 +161,7 @@ export function ConstellationCanvas({ rid, graph, loading, viewport, layout, edg
                 color: 'var(--muted-foreground)',
             },
         })))
-    }, [graph, nodes, edge, loading])
+    }, [graph, connections, edge, loading])
 
     useEffect(() => {
         if (!viewport.current || !drivers.length)
