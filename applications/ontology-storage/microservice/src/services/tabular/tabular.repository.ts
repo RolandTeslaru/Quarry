@@ -17,9 +17,13 @@ const LOADER_TTL_MS = 6 * 60 * 60 * 1000;
 // How long ending a loader's session may take before its table is dropped anyway.
 const TERMINATE_TIMEOUT_MS = 5_000;
 
+const DROP_LOCK_TIMEOUT_MS = 1_000;
+
 
 // The tabular connection has no Library tables for top-level resource liveness checks.
 export type TableFamily = Pick<Ontology.Generation, 'resourceRid' | 'branch'>;
+
+export type GenerationTable = Pick<Ontology.Generation, 'resourceRid' | 'branch' | 'generation'>;
 
 export type JobConnection = Omit<Ontology.Generation.Open.Response, 'lease'>;
 
@@ -51,7 +55,7 @@ export class TabularRepository extends Repository<TabularDB.Tables> {
 
         const tableName = TabularDB.getTableName(family.resourceRid, generation);
 
-        await this.dropTableAndLogin(tableName);
+        await this.dropTableAndLoginRole(principal, family, generation);
 
         let table: CreateTableBuilder<string, string> = this.trx.schema
             .withSchema(OBJECTS)
@@ -107,22 +111,51 @@ export class TabularRepository extends Repository<TabularDB.Tables> {
 
 
 
-    // Whatever of it exists. A load still running is cut off: its session ends, its transaction rolls back, and the
-    // table's lock is free to drop it.
     @Transactional(TabularDatabase.connectionName)
     @Repository.Operation({ accepts: ['service'] })
-    public async dropGeneration(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
+    public async dropTableAndLoginRole(
+        principal:  Principal.Service,
+        family:     TableFamily,
+        generation: number,
+    ): Promise<void> {
 
         const tableName = TabularDB.getTableName(family.resourceRid, generation);
+        const role      = TabularDB.getLoaderRoleName(tableName);
 
-        await this.dropTableAndLogin(tableName);
+        await sql`set local lock_timeout = ${sql.lit(DROP_LOCK_TIMEOUT_MS)}`.execute(this.trx);
+
+        // End the loader's sessions so its transaction releases the table lock.
+        await sql`
+            select pg_terminate_backend(pid, ${TERMINATE_TIMEOUT_MS}) from pg_stat_activity where usename = ${role}
+        `.execute(this.trx);
+
+        await sql`select objects.retire_graphs(${tableName})`.execute(this.trx);
+        await this.trx.schema.withSchema(OBJECTS).dropTable(tableName).ifExists().execute();
+
+        await sql`
+            delete from objects.search
+            where object_type_rid = ${family.resourceRid} and generation = ${generation}
+        `.execute(this.trx);
+
+        await sql`drop role if exists ${sql.id(role)}`.execute(this.trx);
     }
 
 
 
-    // Readers see the old generation or this one, never between: the edits made while it was built applied first, then
-    // its lookup indexes and statistics, and its loader's login dropped: it's loaded. Holocron points at it once this
-    // has committed.
+    @Transactional(TabularDatabase.connectionName)
+    @Repository.Operation({ accepts: ['service'] })
+    public async populateSearch(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
+
+        const tableName = TabularDB.getTableName(family.resourceRid, generation);
+        const source    = `${OBJECTS}.${tableName}`;
+
+        await sql`
+            select objects.populate_search(${source}::regclass, ${family.resourceRid}, ${generation})
+        `.execute(this.trx);
+    }
+
+
+
     @Transactional(TabularDatabase.connectionName)
     @Repository.Operation({ accepts: ['service'] })
     public async prepareGeneration(
@@ -199,22 +232,42 @@ export class TabularRepository extends Repository<TabularDB.Tables> {
 
 
 
-    // Every generation table of the family but `keep`, and their logins: the one a commit retired, and any a crash
-    // left behind.
     @Transactional(TabularDatabase.connectionName)
     @Repository.Operation({ accepts: ['service'] })
-    public async dropOthers(principal: Principal.Service, family: TableFamily, keep: number): Promise<void> {
+    public async listOlder(
+        principal: Principal.Service,
+        live:      Iterable<GenerationTable>,
+    ): Promise<GenerationTable[]> {
 
-        const kept    = TabularDB.getTableName(family.resourceRid, keep);
-        const anyOf   = TabularDB.getTableName(family.resourceRid, 0).replace(/0$/, '[0-9]+');
+        const byPrefix = new Map<string, GenerationTable>();
 
-        const { rows } = await sql<{ name: string }>`
-            select tablename as name from pg_tables
-            where schemaname = ${OBJECTS} and tablename ~ ${`^${anyOf}$`} and tablename <> ${kept}
+        for (const current of live)
+            byPrefix.set(TabularDB.getTablePrefix(current.resourceRid), current);
+
+        const { rows } = await sql<{ tablename: string }>`
+            select tablename from pg_tables where schemaname = ${OBJECTS}
         `.execute(this.trx);
 
-        for (const { name } of rows)
-            await this.dropTableAndLogin(name);
+        const older: GenerationTable[] = [];
+
+        for (const { tablename } of rows) {
+            const match = /^(.*_g)([0-9]+)$/.exec(tablename);
+
+            if (!match)
+                continue;
+
+            const current    = byPrefix.get(match[1]);
+            const generation = Number(match[2]);
+
+            if (current && generation < current.generation)
+                older.push({
+                    resourceRid: current.resourceRid,
+                    branch:      current.branch,
+                    generation,
+                });
+        }
+
+        return older;
     }
 
 
@@ -317,23 +370,6 @@ export class TabularRepository extends Repository<TabularDB.Tables> {
             indexes[name] = valid;
 
         return indexes;
-    }
-
-
-
-    // Its loader's sessions ended first: their transactions roll back, and the table's lock is free. Then the table,
-    // whose one grant goes with it, and the login.
-    private async dropTableAndLogin(tableName: string): Promise<void> {
-
-        const role = TabularDB.getLoaderRoleName(tableName);
-
-        await sql`
-            select pg_terminate_backend(pid, ${TERMINATE_TIMEOUT_MS}) from pg_stat_activity where usename = ${role}
-        `.execute(this.trx);
-
-        await this.trx.schema.withSchema(OBJECTS).dropTable(tableName).ifExists().execute();
-
-        await sql`drop role if exists ${sql.id(role)}`.execute(this.trx);
     }
 
 

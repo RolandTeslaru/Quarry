@@ -6,14 +6,17 @@ import { Icon } from '../icons'
 import { Input } from './input'
 
 type SearchInputProps = Omit<React.ComponentProps<typeof Input>, 'onChange' | 'value'> & {
-    onSearch: (value: string) => void
-    delay?: number
+    onSearch:          (value: string) => void
+    delay?:            number
+    shape?:            'pill' | 'input'
     wrapperClassName?: string
 }
 
 function SearchInput({
     onSearch,
     delay = 250,
+    shape = 'pill',
+    variant = 'default',
     defaultValue = '',
     placeholder = 'Search',
     className,
@@ -23,6 +26,11 @@ function SearchInput({
     const [value, setValue] = React.useState(String(defaultValue))
 
     const debouncedSearch = useDebouncedCallback(onSearch, delay)
+
+    React.useEffect(() => {
+        if (!debouncedSearch.isPending())
+            setValue(String(defaultValue))
+    }, [defaultValue, debouncedSearch])
 
     React.useEffect(() => {
         return () => {
@@ -36,11 +44,17 @@ function SearchInput({
     }
 
     return (
-        <div className={cn('relative ', wrapperClassName)} data-slot='search-input'>
+        <div className={cn('relative', wrapperClassName)} data-slot='search-input'>
             <Input
                 type='search'
+                variant={variant}
                 placeholder={placeholder}
-                className={cn('pr-7 rounded-full! backdrop-blur-md', className)}
+                className={cn(
+                    'pr-7',
+                    shape === 'pill' && 'rounded-full!',
+                    shape === 'pill' && variant === 'default' && 'backdrop-blur-md',
+                    className,
+                )}
                 value={value}
                 onChange={handleChange}
                 {...props}

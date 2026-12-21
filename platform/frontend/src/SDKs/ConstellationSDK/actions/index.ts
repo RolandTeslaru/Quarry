@@ -6,9 +6,12 @@ import { api, describeError, errorMessage } from '@/SDKs/api'
 import type { AuditSDKImpl } from '@/SDKs/AuditSDK/sdk'
 import type { LibrarySDKImpl } from '@/SDKs/LibrarySDK/sdk'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
+import { getEdges } from '../selectors'
 import { GraphActions } from './graph'
 
 import API = Constellation.API
+
+const AUTOSAVE_DELAY_MS = 3_000
 
 export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
@@ -17,6 +20,14 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
     public readonly graph = new GraphActions(this.sdk)
+
+
+
+    private readonly timers = new Map<Constellation.Rid, ReturnType<typeof setTimeout>>()
+
+
+
+    private readonly saves = new Map<Constellation.Rid, Promise<void>>()
 
 
 
@@ -34,12 +45,18 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
     public async open(rid: Constellation.Rid, application: Platform.Application.Id): Promise<API.Open.Response> {
 
-        const data     = await API.open(api, rid, { application })
-        const document = createDocument(data.constellation)
+        await this.flush(rid)
 
-        this.sdk.setState(state => {
-            state.documents[rid] = document
-        })
+        const data = await API.open(api, rid, { application })
+
+        // A failed save leaves the local draft available when the graph reopens.
+        if (!this.sdk.state.documents[rid]?.isDirty) {
+            const document = createDocument(data.constellation)
+
+            this.sdk.setState(state => {
+                state.documents[rid] = document
+            })
+        }
 
         const audit = SDK.get<AuditSDKImpl>('Audit')
 
@@ -76,16 +93,83 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public async save(rid: Constellation.Rid): Promise<void> {
+    public edit(rid: Constellation.Rid, change: (document: ConstellationSDK.Document) => void): void {
 
-        const nodes      = this.sdk.state.documents[rid].nodes
-        const placements = this.sdk.selectors.getPlacements(nodes)
+        const previous = this.sdk.state.documents[rid]
+
+        this.sdk.setState(state => {
+            change(state.documents[rid])
+        })
+
+        if (sameContent(previous, this.sdk.state.documents[rid]))
+            return
+
+        clearTimeout(this.timers.get(rid))
+
+        const timer = setTimeout(() => void this.flush(rid), AUTOSAVE_DELAY_MS)
+
+        this.timers.set(rid, timer)
+    }
+
+
+
+    public async flush(rid: Constellation.Rid): Promise<void> {
+
+        clearTimeout(this.timers.get(rid))
+        this.timers.delete(rid)
+
+        // Each write replaces the whole graph. Finish the previous one before taking the next snapshot.
+        while (this.saves.has(rid))
+            await this.saves.get(rid)
+
+        const document = this.sdk.state.documents[rid]
+
+        if (!document?.isDirty)
+            return
+
+        const saving = this.save(rid, document)
+
+        this.saves.set(rid, saving)
 
         try {
-            await API.save(api, rid, { nodes: placements })
+            await saving
+        }
+        finally {
+            if (this.saves.get(rid) === saving)
+                this.saves.delete(rid)
+        }
+    }
 
-            // Edits made while the save was in flight still need saving.
-            if (this.sdk.state.documents[rid].nodes === nodes) {
+
+
+    public cleanup(): void {
+
+        for (const timer of this.timers.values())
+            clearTimeout(timer)
+
+        this.timers.clear()
+        this.saves.clear()
+    }
+
+
+
+    private async save(rid: Constellation.Rid, document: ConstellationSDK.Document): Promise<void> {
+
+        const { nodes, edges, searches } = document
+
+        const placements = this.sdk.selectors.getPlacements(nodes)
+        const links      = this.sdk.selectors.getLinks(edges)
+
+        try {
+            await API.save(api, rid, {
+                nodes: placements,
+                links,
+                searches,
+            })
+
+            const current = this.sdk.state.documents[rid]
+
+            if (current && sameContent(current, document)) {
                 this.sdk.setState(state => {
                     state.documents[rid].isDirty = false
                 })
@@ -96,19 +180,28 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
         catch (error) {
             this.log.error('save failed', describeError(error))
             NotificationSDK.toast.error("Couldn't save the constellation", {
+                id:          `save-${rid}`,
                 description: errorMessage(error),
+                action: {
+                    label:   'Retry',
+                    onClick: () => void this.flush(rid),
+                },
             })
-
-            throw error
         }
     }
 }
 
 
 
+function sameContent(a: ConstellationSDK.Document, b: ConstellationSDK.Document): boolean {
+    return a.nodes === b.nodes && a.edges === b.edges && a.searches === b.searches
+}
+
+
+
 function createDocument(resource: Constellation): ConstellationSDK.Document {
 
-    const { nodes: placements, ...constellation } = resource
+    const { nodes: placements, links, searches, ...constellation } = resource
 
     const nodes: ConstellationSDK.Document['nodes'] = {}
 
@@ -124,7 +217,9 @@ function createDocument(resource: Constellation): ConstellationSDK.Document {
     return {
         constellation,
         nodes,
-        edges:     {},
+        searches,
+        selection: [],
+        edges:     getEdges(nodes, links),
         isDirty:   false,
         reducers:  Graph.Document.reducers,
         selectors: Graph.Document.selectors,

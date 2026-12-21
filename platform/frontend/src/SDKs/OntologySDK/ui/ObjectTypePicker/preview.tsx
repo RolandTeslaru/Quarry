@@ -4,7 +4,7 @@ import type { Ontology } from '@quarry/shared/domain'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { OntologySDK } from '../../sdk'
 import { PropertyTypeIcon } from '../PropertyTypeIcon'
-import { TypeIcon } from '../TypeIcon'
+import { ObjectTypeIcon } from '../OntologyIcons'
 
 interface Props {
     rid: Ontology.ObjectType.Rid | null
@@ -41,7 +41,7 @@ export function Preview({ rid }: Props) {
     return (
         <div className='flex min-h-0 flex-col gap-3 overflow-y-auto bg-muted/30 p-3'>
             <div className='flex items-center gap-2.5'>
-                <TypeIcon ui={objectType.ui} size={32} />
+                <ObjectTypeIcon ui={objectType.ui} size={32} />
                 <div className='flex min-w-0 flex-col'>
                     <h2 className='truncate text-sm font-medium'>{objectType.name}</h2>
                     <span className='truncate text-xs text-muted-foreground'>{objectType.apiName}</span>

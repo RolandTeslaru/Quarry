@@ -3,6 +3,29 @@
         "target": "ES2022",
         "module": "ESNext",
         "moduleResolution": "Bundler",
+        "paths": {
+            "@quarry/ontology-semantic-microservice": [
+                "../../ontology-semantic/microservice/src/index.ts"
+            ],
+            "@quarry/datasets-microservice": [
+                "../../datasets/microservice/src/index.ts"
+            ],
+            "@quarry/ontology-storage-microservice": [
+                "../../ontology-storage/microservice/src/index.ts"
+            ],
+            "@quarry/platform-kernel/*": [
+                "../../../platform/kernel/*"
+            ],
+            "@quarry/gql": [
+                "../../../libraries/gql/src/index.ts"
+            ],
+            "@quarry/shared/*": [
+                "../../../libraries/shared/*"
+            ],
+            "@quarry/integrations/*": [
+                "../../../libraries/integrations/*"
+            ]
+        },
         "rootDir": "../../..",
         "outDir": "./dist",
         "lib": [

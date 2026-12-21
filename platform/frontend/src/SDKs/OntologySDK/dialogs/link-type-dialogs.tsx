@@ -16,7 +16,7 @@ import { errorMessage } from '@/SDKs/api'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { TypeIcon } from '../ui/TypeIcon'
+import { ObjectTypeIcon } from '../ui/OntologyIcons'
 import { ChoiceList } from '../ui/ChoiceList'
 import { ObjectTypePicker } from '../ui/ObjectTypePicker'
 import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
@@ -422,10 +422,12 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 <Form.Field control={form.control} name={`sides.${side}.objectTypeRid`} render={({ field }) => (
                     <Form.Item>
                         <Form.Label help={side === 'a' ? SIDE_A_HELP : SIDE_B_HELP}>{side === 'a' ? 'Object type' : 'Linked to'}</Form.Label>
-                        <ObjectTypePicker
-                            value={field.value ?? ''}
-                            onChange={rid => void selectObjectType(side, rid)}
-                        />
+                        <Form.Control>
+                            <ObjectTypePicker
+                                value={field.value ?? ''}
+                                onChange={rid => void selectObjectType(side, rid)}
+                            />
+                        </Form.Control>
                         <Form.Message />
                     </Form.Item>
                 )} />
@@ -534,10 +536,19 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 <Form.Field control={form.control} name='backing.objectTypeRid' render={({ field }) => (
                     <Form.Item>
                         <Form.Label help='An object type between the two, with a property for each side’s key. Use one when a link has facts of its own, like a role and its dates.'>Intermediary object type</Form.Label>
-                        <ObjectTypePicker
-                            value={field.value}
-                            onChange={rid => onSelectBacking({ kind: 'object', objectTypeRid: rid, foreignKeys: { a: '', b: '' } })}
-                        />
+                        <Form.Control>
+                            <ObjectTypePicker
+                                value={field.value}
+                                onChange={rid => onSelectBacking({
+                                    kind:          'object',
+                                    objectTypeRid: rid,
+                                    foreignKeys: {
+                                        a: '',
+                                        b: '',
+                                    },
+                                })}
+                            />
+                        </Form.Control>
                         <Form.Message />
                     </Form.Item>
                 )} />
@@ -667,7 +678,7 @@ interface ObjectTypeNameProps {
 function ObjectTypeName({ objectType, plural = false }: ObjectTypeNameProps) {
     return (
         <span className='inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-medium'>
-            <TypeIcon ui={objectType.ui} size={16} />
+            <ObjectTypeIcon ui={objectType.ui} size={16} />
             {plural ? objectType.pluralDisplayName : objectType.name}
         </span>
     )

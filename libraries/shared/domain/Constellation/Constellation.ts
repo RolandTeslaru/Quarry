@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
+import { Wayfinder } from "../Ontology/Wayfinder"
 import { Graph } from "../Graph/Graph"
 import { Resource } from "../Library/Resource"
 import { Object as OntologyObject } from "../Ontology/Object"
@@ -22,7 +23,7 @@ export namespace Constellation {
 
         export const createRid = () => Foundations.Rid.create("constellation", "node") as Rid
 
-        // A node's RID belongs to the open graph. Only the object and its position survive a save.
+        // A node's RID belongs to the open graph. A saved placement needs only the reference and position.
         export const Placement = Schema.omit({ rid: true })
         export type Placement = z.infer<typeof Placement>
     }
@@ -33,11 +34,17 @@ export namespace Constellation {
         type:      z.literal("constellation"),
         parentRid: Resource.Rid,
         nodes:     Node.Placement.array(),
+        links:     Wayfinder.Link.array(),
+        searches:  Wayfinder.Search.array(),
     })
 
     export namespace Meta {
 
-        export const Schema = Constellation.Schema.omit({ nodes: true })
+        export const Schema = Constellation.Schema.omit({
+            nodes:    true,
+            links:    true,
+            searches: true,
+        })
     }
     export type Meta = z.infer<typeof Meta.Schema>
 }

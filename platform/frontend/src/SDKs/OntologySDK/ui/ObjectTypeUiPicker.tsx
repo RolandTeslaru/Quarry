@@ -2,7 +2,7 @@ import { Popover } from '@quarry/standard-ui/foundations/popover'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Ontology } from '@quarry/shared/domain'
-import { OBJECT_TYPE_ICONS, TYPE_ACCENTS, TypeIcon } from './TypeIcon'
+import { OBJECT_TYPE_ICONS, TYPE_ACCENTS, ObjectTypeIcon } from './OntologyIcons'
 
 interface Props {
     value:    Ontology.ObjectType.Ui
@@ -10,10 +10,17 @@ interface Props {
     id?:      string
     /** The icons to choose from: an object type's, unless it's for another type (an action type's). */
     icons?:   readonly IconName[]
+    preview?: typeof ObjectTypeIcon
 }
 
 /** A type's icon on its tile; clicking it opens the colours and icons to choose from. */
-export function ObjectTypeUiPicker({ value, onChange, id, icons = OBJECT_TYPE_ICONS }: Props) {
+export function ObjectTypeUiPicker({
+    value,
+    onChange,
+    id,
+    icons = OBJECT_TYPE_ICONS,
+    preview: Preview = ObjectTypeIcon,
+}: Props) {
     return (
         <Popover.Root>
             <Popover.Trigger
@@ -22,7 +29,7 @@ export function ObjectTypeUiPicker({ value, onChange, id, icons = OBJECT_TYPE_IC
                 aria-label='Icon and colour'
                 className='cursor-pointer rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
             >
-                <TypeIcon ui={value} size={32} />
+                <Preview ui={value} size={32} />
             </Popover.Trigger>
 
             <Popover.Content align='start' className='flex w-72 flex-col gap-3 p-3'>

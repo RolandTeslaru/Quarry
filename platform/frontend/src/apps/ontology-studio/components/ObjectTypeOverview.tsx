@@ -4,7 +4,7 @@ import { Foundations, Ontology } from '@quarry/shared/domain'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
-import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
+import { ActionTypeIcon, ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { Detail } from '@/components/Details'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ResourceIcon } from '@/components/ResourceIcon'
@@ -45,7 +45,7 @@ function Header({ objectType }: Props) {
 
     return (
         <header className='flex items-center gap-3 pt-2'>
-            <TypeIcon ui={objectType.ui} size={40} />
+            <ObjectTypeIcon ui={objectType.ui} size={40} />
             <div className='flex min-w-0 flex-col'>
                 <h1 className='truncate type-page-title'>{objectType.name}</h1>
                 <span className='type-secondary'>
@@ -131,7 +131,7 @@ function ActionTypesCard({ objectType }: Props) {
             <ul className='flex flex-col py-2'>
                 {actionTypes.map(actionType => (
                     <li key={actionType.rid} className='flex h-8 items-center gap-2 px-4 type-body'>
-                        <TypeIcon ui={actionType.ui} />
+                        <ActionTypeIcon ui={actionType.ui} />
                         <span className='truncate'>{actionType.name}</span>
                         <span className='ml-auto shrink-0 type-secondary'>{actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}</span>
                     </li>
@@ -249,7 +249,7 @@ function LinkedObjectType({ objectType }: { objectType: Ontology.ObjectType.Meta
             params={{ rid: objectType.rid }}
             className='flex items-center gap-1.5 hover:underline'
         >
-            <TypeIcon ui={objectType.ui} />
+            <ObjectTypeIcon ui={objectType.ui} />
             {objectType.name}
         </Link>
     )

@@ -181,6 +181,30 @@ export class LinkTypeService {
 
 
 
+    @Transactional()
+    public async getForeignKeys(
+        principal: Principal,
+        holders:   Record<ObjectType.Rid, ObjectType>,
+    ): Promise<LinkType.ForeignKey[]> {
+
+        const links = await this.repository.listUsingMany(principal, Foundations.getKeys(holders));
+        const keys  = links
+            .flatMap(LinkType.getForeignKeys)
+            .filter(key => holders[key.holderRid]);
+
+        const targetRids = new Set(keys.map(key => key.targetRid));
+        const targets    = await this.objectTypes.getMany(principal, [...targetRids]);
+
+        return keys.filter(({ holderRid, property, targetRid }) => {
+            const target  = targets[targetRid];
+            const keyType = target?.properties[target.primaryKey]?.type;
+
+            return Validation.LinkType.getKeyHealth(holders[holderRid].properties[property], keyType) === 'ok';
+        });
+    }
+
+
+
     // What a definition is checked against: the object types it names that the principal can read, and its join
     // dataset's schema.
     @Transactional()

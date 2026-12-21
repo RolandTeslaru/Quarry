@@ -46,6 +46,7 @@ export default defineConfig({
             },
             { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../kernel/$1') },
             { find: /^@quarry\/shared\/(.*)$/,       replacement: path.resolve(__dirname, '../../libraries/shared/$1') },
+            { find: /^@quarry\/gql$/, replacement: path.resolve(__dirname, '../../libraries/gql/src/index.ts') },
             { find: /^@quarry\/integrations\/(.*)$/, replacement: path.resolve(__dirname, '../../libraries/integrations/$1') },
         ],
     },

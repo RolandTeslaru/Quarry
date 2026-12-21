@@ -188,6 +188,82 @@ describe('link types', () => {
         expect((await harness.library.lineage.getUpstream(user, linkType.rid, Foundations.MAIN_BRANCH)).edges.map((edge) => edge.upstreamRid)).toContain(position.rid);
     });
 
+    it('saves the target of an intermediary key and recomputes it when the parameter is remapped', async () => {
+        await harness.linkTypes.create(user, request(
+            {
+                a: side(officer, 'appointments', 'many'),
+                b: side(entity, 'appointees', 'many'),
+            },
+            {
+                kind:          'object',
+                objectTypeRid: position.rid,
+                foreignKeys: {
+                    a: 'officerId',
+                    b: 'entityId',
+                },
+            },
+        ));
+
+        const definition = Ontology.API.ActionType.Create.Request.parse({
+            parentRid: projectRid,
+            name:      'Assign position',
+            apiName:   'assignPosition',
+            ui: {
+                icon:  'person',
+                color: 'blue',
+            },
+            parameters: {
+                employer: {
+                    type:        'string',
+                    displayName: 'Employer',
+                    description: null,
+                    required:    true,
+                },
+            },
+            effects: [{
+                kind:          'create',
+                objectTypeRid: position.rid,
+                mappings: {
+                    positionId: { from: 'generated' },
+                    entityId: {
+                        from:      'parameter',
+                        parameter: 'employer',
+                    },
+                },
+            }],
+        });
+
+        const { actionType } = await harness.actionTypes.create(user, definition);
+
+        expect(actionType.parameters).toMatchObject({
+            employer: {
+                type:       'string',
+                foreignKey: { objectTypeRid: entity.rid },
+            },
+        });
+
+        const replacement = Ontology.API.ActionType.Replace.Request.parse({
+            ...actionType,
+            effects: [{
+                kind:          'create',
+                objectTypeRid: position.rid,
+                mappings: {
+                    positionId: { from: 'generated' },
+                    role: {
+                        from:      'parameter',
+                        parameter: 'employer',
+                    },
+                },
+            }],
+        });
+
+        const saved = await harness.actionTypes.replace(user, actionType.rid, replacement);
+
+        expect(saved.actionType.parameters).toEqual(definition.parameters);
+    });
+
+
+
     it("names each side once on its object type: not a property's name, not another link's, not both sides of a self-link", async () => {
         await harness.linkTypes.create(user, request(
             { a: side(officer, 'colleagues', 'many'), b: side(entity, 'staff', 'many') },

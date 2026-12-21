@@ -152,19 +152,27 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // The live link types using the object type: from either side, or as their intermediary. Unordered.
     @Transactional()
     @Repository.Operation()
     public async listUsing(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<LinkType[]> {
+        return this.listUsingMany(principal, [objectTypeRid]);
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation()
+    public async listUsingMany(principal: Principal, objectTypeRids: ObjectType.Rid[]): Promise<LinkType[]> {
+
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
             .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
             .where((eb) => eb.or([
-                eb('l.a_object_type_rid', '=', objectTypeRid),
-                eb('l.b_object_type_rid', '=', objectTypeRid),
-                sql<boolean>`l.backing ->> 'objectTypeRid' = ${objectTypeRid}`,
+                eb('l.a_object_type_rid', 'in', objectTypeRids),
+                eb('l.b_object_type_rid', 'in', objectTypeRids),
+                sql<boolean>`l.backing ->> 'objectTypeRid' = any(${objectTypeRids}::text[])`,
             ]))
             .where(isLive('r.rid'))
             .execute();

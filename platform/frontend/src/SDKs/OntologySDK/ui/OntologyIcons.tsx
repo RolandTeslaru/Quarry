@@ -1,4 +1,5 @@
 import { isIconName, type IconName, type PathIconName } from '@quarry/standard-ui/icons'
+import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 
@@ -11,10 +12,6 @@ export const OBJECT_TYPE_ICONS: readonly IconName[] = [
     'cog', 'database', 'lab-test', 'heart', 'star', 'tree', 'bug', 'link',
 ]
 
-/**
- * The accents a type can take. One accent gives everything it's drawn in: the tile behind its icon, the icon, and
- * the text colour of a swatch. Whole class names, so Tailwind generates them.
- */
 export const TYPE_ACCENTS: Record<string, { tile: string; fill: string; text: string }> = {
     blue:    { tile: 'bg-blue-500/15', fill: 'fill-blue-600', text: 'text-blue-600' },
     sky:     { tile: 'bg-sky-500/15', fill: 'fill-sky-600', text: 'text-sky-600' },
@@ -43,13 +40,40 @@ interface Props {
     className?: string
 }
 
-/**
- * An object or action type's icon on a tile of its accent, as an app's glyph is drawn: the same everywhere it's
- * shown. Saved by name, so an icon or accent this app doesn't know shows as the default.
- */
-export function TypeIcon({ ui, size = 20, className }: Props) {
-    const icon: PathIconName = isIconName(ui.icon) ? ui.icon : 'cube'
-    const accent = TYPE_ACCENTS[ui.color] ?? TYPE_ACCENTS[DEFAULT_OBJECT_TYPE_UI.color]
 
-    return <App.Glyph glyph={{ icon, tile: accent.tile, base: accent.fill }} size={size} className={className} />
+
+export function ObjectTypeIcon({ className, ...props }: Props) {
+    return <TypeGlyph {...props} className={cn('border border-current/60', className)} />
+}
+
+
+
+export function ObjectInstanceIcon({ className, ...props }: Props) {
+    return <TypeGlyph {...props} className={cn('bg-current', className)} fill='fill-white' />
+}
+
+
+
+export function ActionTypeIcon(props: Props) {
+    return <TypeGlyph {...props} />
+}
+
+
+
+function TypeGlyph({ ui, size = 20, className, fill }: Props & { fill?: string }) {
+
+    const icon: PathIconName = isIconName(ui.icon) ? ui.icon : 'cube'
+    const accent             = TYPE_ACCENTS[ui.color] ?? TYPE_ACCENTS[DEFAULT_OBJECT_TYPE_UI.color]
+
+    return (
+        <App.Glyph
+            glyph={{
+                icon,
+                tile: accent.tile,
+                base: fill ?? accent.fill,
+            }}
+            size={size}
+            className={cn(accent.text, className)}
+        />
+    )
 }

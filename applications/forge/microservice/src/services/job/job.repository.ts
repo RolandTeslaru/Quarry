@@ -13,7 +13,6 @@ import Recipe = Forge.Recipe;
 /** A job of the build's plan, one per node, before it's a row: its RID minted. */
 export type PlannedJob = Pick<Job, 'rid' | 'recipeRid'>;
 
-/** forge.job. Writes that also touch the build, or a job's message (the durable queue's outbox), are ForgeRepository's. */
 @Injectable()
 export class JobRepository extends Repository<ForgeDB.Tables> {
 
@@ -68,7 +67,6 @@ export class JobRepository extends Repository<ForgeDB.Tables> {
 
 
 
-    // Those the principal can see (RLS).
     @Transactional()
     @Repository.Operation()
     public async getMany(principal: Principal, rids: Job.Rid[]): Promise<Record<Job.Rid, Job>> {

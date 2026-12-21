@@ -93,20 +93,44 @@ export namespace LinkType {
         return [...rids]
     }
 
-    /**
-     * The properties of this object type the link type keeps its keys in: a foreign key on its side, or an
-     * intermediary's two. What following the link backwards looks up, so what the type's index keeps a Postgres index on.
-     */
-    export function getKeyProperties(linkType: Pick<LinkType, "sides" | "backing">, objectTypeRid: ObjectType.Rid): Property.ApiName[] {
-        const { sides, backing } = linkType
+    export interface ForeignKey {
+        holderRid: ObjectType.Rid
+        property:  Property.ApiName
+        targetRid: ObjectType.Rid
+    }
 
-        if (backing.kind === "foreign-key" && sides[backing.foreignKey.side].objectTypeRid === objectTypeRid)
-            return [backing.foreignKey.property]
 
-        if (backing.kind === "object" && backing.objectTypeRid === objectTypeRid)
-            return [backing.foreignKeys.a, backing.foreignKeys.b]
+
+    export function getForeignKeys({ sides, backing }: Pick<LinkType, "sides" | "backing">): ForeignKey[] {
+        if (backing.kind === "foreign-key") {
+            const { side, property } = backing.foreignKey
+
+            return [{
+                holderRid: sides[side].objectTypeRid,
+                property,
+                targetRid: sides[getOtherSide(side)].objectTypeRid,
+            }]
+        }
+
+        if (backing.kind === "object")
+            return SideKey.options.map(side => ({
+                holderRid: backing.objectTypeRid,
+                property:  backing.foreignKeys[side],
+                targetRid: sides[side].objectTypeRid,
+            }))
 
         return []
+    }
+
+
+
+    export function getKeyProperties(
+        linkType:      Pick<LinkType, "sides" | "backing">,
+        objectTypeRid: ObjectType.Rid,
+    ): Property.ApiName[] {
+        return getForeignKeys(linkType)
+            .filter(key => key.holderRid === objectTypeRid)
+            .map(key => key.property)
     }
 }
 export type LinkType = z.infer<typeof LinkType.Schema>

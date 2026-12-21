@@ -6,7 +6,7 @@ import { cn } from '@quarry/standard-ui/utils/cn'
 import { Ontology, type Dataset } from '@quarry/shared/domain'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
-import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
+import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { Detail, Details } from '@/components/Details'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { BACKING_ICONS, BACKING_LABELS } from '../constants'
@@ -81,7 +81,7 @@ function ObjectTypeTitle({ objectType }: { objectType: Ontology.ObjectType | und
             params={{ rid: objectType.rid }}
             className='flex min-w-0 items-center gap-2 text-foreground hover:underline'
         >
-            <TypeIcon ui={objectType.ui} size={28} />
+            <ObjectTypeIcon ui={objectType.ui} size={28} />
             <span className='truncate'>{objectType.name}</span>
         </Link>
     )
@@ -185,7 +185,7 @@ function ObjectTypeBox({ objectType, apiNames }: ObjectTypeBoxProps) {
 
     const title = (
         <>
-            <TypeIcon ui={objectType.ui} />
+            <ObjectTypeIcon ui={objectType.ui} />
             <span className='truncate'>{objectType.name}</span>
         </>
     )
@@ -306,7 +306,7 @@ function ObjectTypeChip({ objectType, label, bordered = false }: ObjectTypeChipP
 
     return (
         <span className={cn('inline-flex min-w-0 items-center gap-1.5', bordered && 'rounded-md border bg-card px-1.5 py-0.5 font-medium')}>
-            <TypeIcon ui={objectType.ui} size={16} />
+            <ObjectTypeIcon ui={objectType.ui} size={16} />
             <span className='truncate'>{label ?? objectType.name}</span>
         </span>
     )

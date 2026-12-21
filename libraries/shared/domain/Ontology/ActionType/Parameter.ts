@@ -22,9 +22,15 @@ export namespace Parameter {
         required:    z.boolean(),
     })
 
-    // A value typed into the form, of a property's type
+    export const ForeignKey = z.object({
+        objectTypeRid: ObjectType.Rid,
+    })
+    export type ForeignKey = z.infer<typeof ForeignKey>
+
+    // Semantic resolves the target when the definition is saved. The submitted value keeps its property type.
     export const Primitive = Base.extend({
-        type: Property.Type,
+        type:       Property.Type,
+        foreignKey: ForeignKey.optional(),
     })
 
     // An object picked in the form, of this object type: its value is the object's primary key
@@ -34,5 +40,14 @@ export namespace Parameter {
     })
 
     export const Schema = z.discriminatedUnion("type", [Primitive, ObjectRef])
+
+
+
+    export function getObjectTypeRid(parameter: Parameter): ObjectType.Rid | undefined {
+        if (parameter.type === "objectRef")
+            return parameter.objectTypeRid
+
+        return parameter.foreignKey?.objectTypeRid
+    }
 }
 export type Parameter = z.infer<typeof Parameter.Schema>

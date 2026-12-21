@@ -1,163 +1,267 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { keepPreviousData } from '@tanstack/react-query'
+import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from 'react'
 import {
     Background,
     Controls,
+    ControlButton,
+    getViewportForBounds,
+    MarkerType,
     ReactFlow,
+    useNodesInitialized,
     useNodesState,
+    useReactFlow,
+    type Edge,
     type NodeChange,
-    type ReactFlowInstance,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import type { Constellation, Graph } from '@quarry/shared/domain'
-import { Button } from '@quarry/standard-ui/foundations/button'
-import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
-import { Empty } from '@/components/Empty'
-import { ErrorNotice } from '@/components/ErrorNotice'
-import { readTheme } from '@/routes/shell.layout/components/preferences'
+import { type Constellation, type Graph, Ontology } from '@quarry/shared/domain'
+import { useDocumentTheme } from '@quarry/standard-ui/foundations/theme'
+import { Icon } from '@quarry/standard-ui/icons'
 import { ConstellationSDK } from '../../sdk'
+import { getEdges, getItemsByObject } from '../../selectors'
+import { CanvasMenu, type MenuTarget } from './CanvasMenu'
+import { useExpansion } from './useExpansion'
 import { ObjectNode, type NodeDriver } from './ObjectNode'
+import { RelationshipEdge } from './RelationshipEdge'
+
+import Wayfinder = Ontology.Wayfinder
 
 const NODE_TYPES = { object: ObjectNode }
-
-const FIT_OPTIONS = {
-    maxZoom: 1,
-    padding: 0.3,
-}
+const EDGE_TYPES = { relationship: RelationshipEdge }
+const FIT_DURATION_MS = 300
 
 interface Props {
-    rid: Constellation.Rid
+    rid:       Constellation.Rid
+    graph?:    Wayfinder.Graph
+    loading:   boolean
+    viewport:  RefObject<HTMLDivElement | null>
+    layout:    number
+    edge:      Graph.Edge.Id | null
+    onEdge:    (id: Graph.Edge.Id) => void
 }
 
 
 
-export function ConstellationCanvas({ rid }: Props) {
+export function ConstellationCanvas({ rid, graph, loading, viewport, layout, edge, onEdge }: Props) {
 
-    const nodes = ConstellationSDK.useStore(state => state.documents[rid].nodes)
+    const { nodes, selection, expansion } = ConstellationSDK.useStore(state => state.documents[rid])
 
-    const typeRids = useMemo(() => ConstellationSDK.selectors.getObjectTypeRids(nodes), [nodes])
-    const isEmpty  = typeRids.length === 0
-
-    const [, [typesRequest]] = OntologySDK.useWith(
-        () => null,
-        query => [{
-            ...query.objectTypeMetasByRid(typeRids),
-            enabled:         !isEmpty,
-            placeholderData: keepPreviousData,
-        }],
-    )
-
-    const [flow, setFlow] = useState<ReactFlowInstance<NodeDriver> | null>(null)
     const [drivers, setDrivers, applyChanges] = useNodesState<NodeDriver>([])
+    const [edges, setEdges]                   = useState<Edge[]>([])
+    const [target, setTarget]                 = useState<MenuTarget>('canvas')
 
-    const types   = typesRequest.data
-    const loading = typesRequest.isPending || typesRequest.isPlaceholderData
+    const visible     = useExpansion(drivers, expansion, !loading)
+    const flow        = useReactFlow<NodeDriver>()
+    const initialized = useNodesInitialized()
+    const theme       = useDocumentTheme()
+
+    const fit = useCallback(() => {
+        if (!viewport.current || !initialized)
+            return
+
+        // Fit to the destinations, even when React Flow is still drawing the nodes at their origins.
+        const area = viewport.current
+        const { nodes, expansion } = ConstellationSDK.state.documents[rid]
+
+        const destinations = flow.getNodes().map(node => {
+            const id = node.id as Graph.Node.Rid
+
+            if (!expansion?.[id])
+                return node
+
+            const internal = flow.getInternalNode(id)
+            const position = nodes[id]?.position
+
+            if (!internal || !position)
+                return node
+
+            return {
+                ...internal,
+                internals: {
+                    ...internal.internals,
+                    positionAbsolute: position,
+                },
+            }
+        })
+
+        const bounds = flow.getNodesBounds(destinations)
+        const view   = getViewportForBounds(bounds, area.clientWidth, area.clientHeight, 0.1, 1.15, 0.16)
+        const animate = expansion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+        void flow.setViewport({
+            x:    view.x + area.offsetLeft,
+            y:    view.y + area.offsetTop,
+            zoom: view.zoom,
+        }, {
+            duration: animate ? FIT_DURATION_MS : 0,
+        })
+    }, [flow, initialized, viewport, rid])
 
     useLayoutEffect(() => {
-        setDrivers(current => {
-            const previous: Record<string, NodeDriver> = {}
+        if (loading)
+            return
 
-            for (const driver of current)
-                previous[driver.id] = driver
+        const selected = new Set(selection)
+        const items    = getItemsByObject(graph?.items ?? [])
 
-            return Object.values(nodes).map(node => {
-                const driver     = previous[node.rid]
-                const objectType = types?.[node.object.objectTypeRid]
-                const pending    = loading && !objectType
+        setDrivers(previous => {
+            const byId: Record<string, NodeDriver> = {}
 
-                if (driver && driver.data.objectType === objectType && driver.data.loading === pending)
-                    return driver
+            for (const driver of previous)
+                byId[driver.id] = driver
 
-                return {
-                    ...driver,
-                    id:       node.rid,
-                    type:     'object',
-                    position: driver?.position ?? { ...node.position },
-                    data:     {
-                        object:  node.object,
-                        objectType,
-                        loading: pending,
-                    },
-                }
-            })
+            return Object.values(nodes).map(node => ({
+                ...byId[node.rid],
+                id:       node.rid,
+                type:     'object',
+                position: { ...node.position },
+                selected: selected.has(node.rid),
+                data: {
+                    object: node.object,
+                    type:   graph?.types[node.object.objectTypeRid],
+                    title:  items[Wayfinder.key(node.object)]?.title,
+                },
+            }))
         })
-    }, [nodes, types, loading, setDrivers])
+    }, [nodes, selection, graph, loading, setDrivers])
+
+    useLayoutEffect(() => {
+        if (loading)
+            return
+
+        if (!graph) {
+            setEdges([])
+            return
+        }
+
+        const names: Record<string, string> = {}
+
+        for (const direction of graph.directions)
+            names[Wayfinder.relationKey(direction)] = direction.name
+
+        function getLabel(connection: ConstellationSDK.Edge) {
+            const labels = new Set<string>()
+
+            for (const link of connection.links)
+                labels.add(names[Wayfinder.relationKey(Wayfinder.getDirection(link))])
+
+            return [...labels].join(' · ')
+        }
+
+        const connections = getEdges(nodes, graph.links)
+
+        setEdges(Object.entries(connections).map(([id, connection]): Edge => ({
+            id,
+            source:    connection.sourceRid,
+            target:    connection.targetRid,
+            type:      'relationship',
+            selected:  id === edge,
+            deletable: false,
+            label:     getLabel(connection),
+            markerEnd: {
+                type:  MarkerType.ArrowClosed,
+                color: 'var(--muted-foreground)',
+            },
+        })))
+    }, [graph, nodes, edge, loading])
 
     useEffect(() => {
-        if (flow && drivers.length > 0)
-            void flow.fitView(FIT_OPTIONS)
-    }, [flow, drivers.length])
+        if (!viewport.current || !drivers.length)
+            return
+
+        let frame: number
+
+        const observer = new ResizeObserver(() => {
+            cancelAnimationFrame(frame)
+            frame = requestAnimationFrame(fit)
+        })
+
+        const area = viewport.current
+        frame = requestAnimationFrame(() => observer.observe(area))
+
+        return () => {
+            cancelAnimationFrame(frame)
+            observer.disconnect()
+        }
+    }, [drivers.length, fit, layout, viewport])
 
     function changeNodes(changes: NodeChange<NodeDriver>[]) {
 
         applyChanges(changes)
 
         const positions: Record<Graph.Node.Rid, Graph.Node['position']> = {}
+        const selected = new Set(selection)
+        let changed = false
 
         for (const change of changes) {
             if (change.type === 'position' && !change.dragging && change.position)
                 positions[change.id as Graph.Node.Rid] = { ...change.position }
+
+            if (change.type === 'select') {
+                changed = true
+
+                if (change.selected)
+                    selected.add(change.id as Graph.Node.Rid)
+                else
+                    selected.delete(change.id as Graph.Node.Rid)
+            }
         }
 
-        if (Object.keys(positions).length > 0)
+        if (changed)
+            ConstellationSDK.actions.graph.select(rid, selected)
+
+        if (Object.keys(positions).length)
             ConstellationSDK.actions.graph.setPositions(rid, positions)
     }
 
     function removeNodes(removed: NodeDriver[]) {
-        const nodeRids = new Set<Graph.Node.Rid>()
+        const ids = removed.map(node => node.id as Graph.Node.Rid)
 
-        for (const node of removed)
-            nodeRids.add(node.id as Graph.Node.Rid)
-
-        ConstellationSDK.actions.graph.remove(rid, nodeRids)
+        ConstellationSDK.actions.graph.remove(rid, ids)
     }
 
-    function addObject() {
-        ConstellationSDK.dialogs.object.openAdd({ rid })
+    function targetNode(_event: unknown, node: NodeDriver) {
+        if (!node.selected)
+            ConstellationSDK.actions.graph.select(rid, [node.id as Graph.Node.Rid])
+
+        setTarget('selection')
     }
 
     return (
-        <>
-            <ReactFlow<NodeDriver>
-                nodes={drivers}
-                nodeTypes={NODE_TYPES}
-                onInit={setFlow}
-                onNodesChange={changeNodes}
-                onNodesDelete={removeNodes}
-                nodesConnectable={false}
-                deleteKeyCode={['Backspace', 'Delete']}
-                colorMode={readTheme()}
-                fitViewOptions={FIT_OPTIONS}
-            >
-                <Background />
-                <Controls position='bottom-right' showInteractive={false} showFitView={drivers.length > 0} />
-            </ReactFlow>
-
-            {isEmpty && (
-                <div className='pointer-events-none absolute inset-0 grid place-items-center'>
-                    <div className='pointer-events-auto'>
-                        <Empty
-                            icon='graph'
-                            title='Add your first object'
-                            description='Choose an object type and enter its primary key.'
-                            action={(
-                                <Button icon='plus' onClick={addObject}>
-                                    Add object
-                                </Button>
-                            )}
-                        />
-                    </div>
-                </div>
-            )}
-
-            {typesRequest.isError && (
-                <div className='absolute inset-x-0 bottom-6 mx-auto w-fit'>
-                    <ErrorNotice error={typesRequest.error} />
-                    <Button icon='refresh' onClick={() => void typesRequest.refetch()}>
-                        Retry loading object types
-                    </Button>
-                </div>
-            )}
-        </>
+        <CanvasMenu target={target} fit={fit} inspect={onEdge}>
+            <div className='h-full'>
+                <ReactFlow<NodeDriver>
+                    nodes={visible}
+                    edges={edges}
+                    nodeTypes={NODE_TYPES}
+                    edgeTypes={EDGE_TYPES}
+                    onNodesChange={changeNodes}
+                    onNodesDelete={removeNodes}
+                    onNodeContextMenu={targetNode}
+                    onSelectionContextMenu={() => setTarget('selection')}
+                    onPaneContextMenu={() => setTarget('canvas')}
+                    onEdgeContextMenu={(_, current) => setTarget(current.id as Graph.Edge.Id)}
+                    onEdgeClick={(_, current) => onEdge(current.id as Graph.Edge.Id)}
+                    nodesConnectable={false}
+                    edgesReconnectable={false}
+                    deleteKeyCode={['Backspace', 'Delete']}
+                    multiSelectionKeyCode={['Meta', 'Control']}
+                    minZoom={0.1}
+                    colorMode={theme}
+                    className='[--xy-background-color:var(--surface-board)]'
+                >
+                    <Background />
+                    <Controls
+                        position='bottom-left'
+                        className='ml-[calc(var(--shell-sidebar-width)+1rem)]!'
+                        showInteractive={false}
+                        showFitView={false}
+                    >
+                        <ControlButton onClick={fit} aria-label='Fit graph' disabled={!drivers.length}>
+                            <Icon name='zoom-to-fit' />
+                        </ControlButton>
+                    </Controls>
+                </ReactFlow>
+            </div>
+        </CanvasMenu>
     )
 }

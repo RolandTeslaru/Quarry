@@ -1,0 +1,17 @@
+{
+    "name": "@quarry/gql",
+    "version": "0.0.1",
+    "private": true,
+    "description": "A TypeScript builder and compiler for parameterized GQL queries.",
+    "sideEffects": false,
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "typecheck": "tsc --noEmit -p tsconfig.test.json",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "vitest": "^5.0.4"
+    }
+}

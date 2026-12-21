@@ -1,6 +1,7 @@
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { Textarea } from '@quarry/standard-ui/foundations/textarea'
+import { ActionTypeIcon } from '../../ui/OntologyIcons'
 import { ObjectTypeUiPicker } from '../../ui/ObjectTypeUiPicker'
 import { ACTION_TYPE_ICONS, type ActionTypeForm } from './constants'
 
@@ -17,7 +18,12 @@ export function MetadataStep({ form, onRename }: Props) {
                 <Form.Field control={form.control} name='ui' render={({ field }) => (
                     <Form.Item>
                         <Form.Label>Icon</Form.Label>
-                        <ObjectTypeUiPicker value={field.value} onChange={field.onChange} icons={ACTION_TYPE_ICONS} />
+                        <ObjectTypeUiPicker
+                            value={field.value}
+                            onChange={field.onChange}
+                            icons={ACTION_TYPE_ICONS}
+                            preview={ActionTypeIcon}
+                        />
                     </Form.Item>
                 )} />
 

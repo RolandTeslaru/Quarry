@@ -1,10 +1,11 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
 import { ObjectType } from "./ObjectType"
+import { Property } from "./Property"
 
 
 // One thing of an object type: a row of its backing dataset with its edits applied. Found by its object type and
-// its primary key. Slim for now: only how an object is identified. Declared under another name, exported as `Object`:
+// its primary key. Declared under another name and exported as `Object` because
 // a namespace named Object hides the built-in Object in its own compiled file, and CommonJS output then fails to load.
 export namespace OntologyObject {
 
@@ -23,7 +24,32 @@ export namespace OntologyObject {
             objectTypeRid: ObjectType.Rid,
             primaryKey:    PK,
         })
+
+        export const getKey = (object: Reference) => `${object.objectTypeRid}:${object.primaryKey}`
     }
     export type Reference = z.infer<typeof Reference.Schema>
+
+
+
+    export namespace Instance {
+
+        export const Schema = z.object({
+            object:     Reference.Schema,
+            title:      z.string(),
+            properties: z.record(Property.ApiName, Property.Value),
+        })
+    }
+    export type Instance = z.infer<typeof Instance.Schema>
+
+
+
+    export namespace Meta {
+
+        export const Schema = Instance.Schema.pick({
+            object: true,
+            title:  true,
+        })
+    }
+    export type Meta = z.infer<typeof Meta.Schema>
 }
 export { OntologyObject as Object }

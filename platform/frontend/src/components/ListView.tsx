@@ -1,5 +1,6 @@
 import { createContext, useContext, type ComponentProps } from 'react'
 import { Collapsible as CollapsiblePrimitive } from '@quarry/standard-ui/foundations/collapsible'
+import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Table } from '@quarry/standard-ui/foundations/table'
 import { cn } from '@quarry/standard-ui/utils/cn'
 
@@ -120,10 +121,11 @@ function Group({ className, ...props }: ComponentProps<'tbody'>) {
 
 interface RowProps extends ComponentProps<'tr'> {
     disabled?: boolean
+    striped?:  boolean
 }
 
 // The cells carry the stripe and the hover, as a row can't round its ends.
-function Row({ disabled = false, onClick, className, ...props }: RowProps) {
+function Row({ disabled = false, striped = true, onClick, className, ...props }: RowProps) {
     const onCard = useContext(OnCardContext)
     const inGroup = useContext(GroupContext)
 
@@ -133,7 +135,7 @@ function Row({ disabled = false, onClick, className, ...props }: RowProps) {
             className={cn(
                 'border-0 select-none hover:bg-transparent',
                 // On a card the darker stripe goes on even rows, so the first row is the lighter one, as on the page.
-                !inGroup && (onCard ? 'even:[&>td]:bg-list-stripe' : 'odd:[&>td]:surface'),
+                striped && !inGroup && (onCard ? 'even:[&>td]:bg-list-stripe' : 'odd:[&>td]:surface'),
                 !inGroup && '[&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md',
                 // Important: a stripe's colour can come later in the stylesheet than the hover, and would win.
                 onClick && !disabled && 'cursor-pointer hover:[&>td]:bg-highlight!',
@@ -200,8 +202,54 @@ function Cell({ secondary = false, className, ...props }: CellProps) {
     )
 }
 
+
+
+const SKELETON_WIDTHS = ['w-2/5', 'w-3/5', 'w-1/3', 'w-1/2', 'w-1/4']
+
+interface SkeletonProps extends Pick<RootProps, 'size' | 'onCard' | 'aria-label'> {
+    count:          number
+    rowClassName?:  string
+    iconClassName?: string
+    striped?:       boolean
+    checkbox?:      boolean
+    secondary?:     boolean
+}
+
+
+
+function ListSkeleton({ count, rowClassName, iconClassName, checkbox, secondary, striped, ...props }: SkeletonProps) {
+    return (
+        <Root {...props} aria-busy>
+            <Body>
+                {Array.from({ length: count }, (_, index) => (
+                    <Row key={index} striped={striped}>
+                        <Cell>
+                            <div className={cn('flex items-center gap-2', rowClassName)}>
+                                {checkbox && <Skeleton className='size-4 rounded-sm bg-foreground/10' />}
+                                {iconClassName && <Skeleton className={cn('bg-foreground/10', iconClassName)} />}
+                                <div className='flex flex-1 flex-col gap-1.5'>
+                                    <Skeleton
+                                        className={cn(
+                                            'h-3 bg-foreground/10',
+                                            SKELETON_WIDTHS[index % SKELETON_WIDTHS.length],
+                                        )}
+                                    />
+                                    {secondary && <Skeleton className='h-2.5 w-2/3 bg-foreground/10' />}
+                                </div>
+                            </div>
+                        </Cell>
+                    </Row>
+                ))}
+            </Body>
+        </Root>
+    )
+}
+
+
+
 export const ListView = {
     Root,
+    Skeleton: ListSkeleton,
     Header,
     Column,
     Body,

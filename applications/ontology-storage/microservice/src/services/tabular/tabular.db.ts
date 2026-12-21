@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Foundations, type Ontology } from '@quarry/shared/domain';
 
-// Generation records live on the workspace connection. This database holds only their physical tables.
+// Generation records live on the workspace connection. This database holds the physical tables and shared search index.
 export namespace TabularDB {
 
     export const OBJECTS_SCHEMA = 'objects';
@@ -19,17 +19,20 @@ export namespace TabularDB {
 
 
 
-    export function getTableName(
-        resourceRid: Ontology.ObjectType.Rid | Ontology.LinkType.Rid,
-        generation:  number,
-    ): string {
+    export function getTablePrefix(resourceRid: Ontology.Generation['resourceRid']): string {
 
         const { type, locator } = Foundations.Rid.parse(resourceRid);
 
         const prefix = type === 'object-type' ? 'ot' : 'lt';
         const uuid   = locator.replaceAll('-', '');
 
-        return `${prefix}_${uuid}_g${generation}`;
+        return `${prefix}_${uuid}_g`;
+    }
+
+
+
+    export function getTableName(resourceRid: Ontology.Generation['resourceRid'], generation: number): string {
+        return `${getTablePrefix(resourceRid)}${generation}`;
     }
 
 

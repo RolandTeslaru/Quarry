@@ -9,7 +9,7 @@ import { Ontology } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { InitializationStatus } from '@/SDKs/OntologySDK/ui/InitializationStatus'
-import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
+import { ActionTypeIcon, ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { NextPage } from '@/components/NextPage'
 import { DateTime } from '@/components/DateTime'
@@ -232,7 +232,7 @@ function ObjectTypesTable({ objectTypes }: ObjectTypesTableProps) {
                     >
                         <ListView.Cell>
                             <span className='flex min-w-0 items-center gap-2'>
-                                <TypeIcon ui={objectType.ui} />
+                                <ObjectTypeIcon ui={objectType.ui} />
                                 <span className='truncate'>{objectType.name}</span>
                                 <InitializationStatus status={objectType.initialization} />
                             </span>
@@ -321,7 +321,7 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                     <ListView.Row key={actionType.rid}>
                         <ListView.Cell>
                             <span className='flex items-center gap-2'>
-                                <TypeIcon ui={actionType.ui} />
+                                <ActionTypeIcon ui={actionType.ui} />
                                 {actionType.name}
                             </span>
                         </ListView.Cell>
@@ -441,7 +441,7 @@ function ObjectTypeName({ objectType }: ObjectTypeNameProps) {
 
     return (
         <span className='flex items-center gap-1.5'>
-            <TypeIcon ui={objectType.ui} />
+            <ObjectTypeIcon ui={objectType.ui} />
             {objectType.name}
         </span>
     )

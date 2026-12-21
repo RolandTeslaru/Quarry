@@ -68,7 +68,9 @@ function AddObjectDialog({ rid, dialog }: Props) {
                         <Form.Field control={form.control} name='objectTypeRid' render={({ field }) => (
                             <Form.Item>
                                 <Form.Label>Object type</Form.Label>
-                                <ObjectTypePicker value={field.value} onChange={field.onChange} />
+                                <Form.Control>
+                                    <ObjectTypePicker value={field.value} onChange={field.onChange} />
+                                </Form.Control>
                                 <Form.Message />
                             </Form.Item>
                         )} />

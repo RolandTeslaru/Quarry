@@ -55,6 +55,9 @@
             "@quarry/platform-kernel/*": [
                 "../kernel/*"
             ],
+            "@quarry/gql": [
+                "../../libraries/gql/src/index.ts"
+            ],
             "@quarry/shared/*": [
                 "../../libraries/shared/*"
             ],

@@ -6,7 +6,7 @@ import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { Foundations, type Ontology } from '@quarry/shared/domain'
-import { TypeIcon } from '../../ui/TypeIcon'
+import { ObjectTypeIcon } from '../../ui/OntologyIcons'
 import { PropertyTypeIcon } from '../../ui/PropertyTypeIcon'
 import {
     SOURCES,
@@ -44,7 +44,7 @@ export function MappingStep({ form, objectType }: Props) {
     return (
         <>
             <div className='flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-sm font-medium'>
-                <TypeIcon ui={objectType.ui} />
+                <ObjectTypeIcon ui={objectType.ui} />
                 {objectType.name}
                 <span className='ml-auto font-normal text-muted-foreground'>{objectType.apiName}</span>
             </div>
@@ -53,7 +53,7 @@ export function MappingStep({ form, objectType }: Props) {
                 <p className='flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground'>
                     Whoever runs it picks the
                     <span className='inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-medium text-foreground'>
-                        <TypeIcon ui={objectType.ui} size={16} />
+                        <ObjectTypeIcon ui={objectType.ui} size={16} />
                         {objectParameter.displayName}
                     </span>
                     to change, in its form

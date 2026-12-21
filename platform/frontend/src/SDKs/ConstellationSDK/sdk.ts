@@ -49,6 +49,7 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 
 
     public override cleanup(): void {
+        this.actions.cleanup()
         this.setState({ documents: {} })
     }
 }
@@ -57,8 +58,20 @@ export const ConstellationSDK = SDK.get<ConstellationSDKImpl>('Constellation')
 
 export namespace ConstellationSDK {
 
-    export interface Document extends Graph.Document<Constellation.Node> {
+    export interface Edge extends Graph.Edge {
+        links: Constellation['links']
+    }
+
+    export type Expansion = Record<Graph.Node.Rid, {
+        from: Graph.Node['position']
+        hop:  number
+    }>
+
+    export interface Document extends Graph.Document<Constellation.Node, Edge> {
         constellation: Constellation.Meta
+        selection:     Graph.Node.Rid[]
+        searches:      Constellation['searches']
+        expansion?:    Expansion
     }
 
     export type State = {

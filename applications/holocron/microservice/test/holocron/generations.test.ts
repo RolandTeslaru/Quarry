@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Dataset, Forge, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { SweepService } from '@quarry/platform-kernel/infra/sweep';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { HolocronHarness } from '../support/holocron-fixtures';
 
@@ -149,23 +150,88 @@ describe('generations and their edits', () => {
             ]);
         });
 
-        it('records the dataset version it was loaded from and the job that built it; the old generation retires and its table goes', async () => {
+        it('promotes before cleanup and wakes the sweep only when a generation retires', async () => {
+            const objectType = await createObjectType();
+            const ping       = vi.spyOn(harness.get(SweepService), 'ping');
+
+            try {
+                const first = await commitGeneration(objectType, [ADA]);
+
+                expect(ping).not.toHaveBeenCalled();
+
+                const second = await commitGeneration(objectType, [BO]);
+
+                expect(ping).toHaveBeenCalledExactlyOnceWith(Ontology.Sweep.RetiredGenerations.Definition);
+                expect(await readLive(objectType)).toEqual([BO]);
+
+                const { rows } = await sql`
+                    select generation, status, source_sequence from ontology_storage.generation
+                    where resource_rid = ${objectType.rid} order by generation
+                `.execute(main);
+
+                expect(rows).toEqual([
+                    {
+                        generation:      1,
+                        status:          'retired',
+                        source_sequence: 1,
+                    },
+                    {
+                        generation:      2,
+                        status:          'live',
+                        source_sequence: 1,
+                    },
+                ]);
+
+                const tables = async () => {
+                    const { rows } = await sql<{ tablename: string }>`
+                        select tablename from pg_tables
+                        where schemaname = 'objects' and tablename in (${first.table}, ${second.table})
+                        order by tablename
+                    `.execute(index);
+
+                    return rows.map(row => row.tablename);
+                };
+
+                expect(await tables()).toEqual([first.table, second.table]);
+
+                await storage.generations.sweepRetiredGenerations();
+
+                expect(await tables()).toEqual([second.table]);
+            }
+            finally {
+                ping.mockRestore();
+            }
+        });
+
+        it('retries a locked generation on the next sweep without another promotion', async () => {
             const objectType = await createObjectType();
             const first      = await commitGeneration(objectType, [ADA]);
-            const second     = await commitGeneration(objectType, [ADA]);
 
-            const { rows } = await sql<{ generation: number; status: string; source_sequence: number | null }>`
-                select generation, status, source_sequence from ontology_storage.generation
-                where resource_rid = ${objectType.rid} order by generation`.execute(main);
-            const { rows: tables } = await sql<{ tablename: string }>`
-                select tablename from pg_tables where schemaname = 'objects' and tablename in (${first.table}, ${second.table})`.execute(index);
+            await commitGeneration(objectType, [BO]);
+            await commitGeneration(objectType, [ADA]);
 
-            expect(first.table).toMatch(/^ot_[0-9a-f]{32}_g1$/);
-            expect(rows).toEqual([
-                { generation: 1, status: 'retired', source_sequence: 1 },
-                { generation: 2, status: 'live',    source_sequence: 1 },
-            ]);
-            expect(tables).toEqual([{ tablename: second.table }]);
+            const generations = async () => {
+                const { rows } = await sql<{ generation: number }>`
+                    select generation::int from objects.search
+                    where object_type_rid = ${objectType.rid} order by generation
+                `.execute(index);
+
+                return rows.map(row => row.generation);
+            };
+
+            await index.transaction().execute(async trx => {
+                await sql`select * from ${sql.id('objects', first.table)}`.execute(trx);
+
+                const result = await storage.generations.sweepRetiredGenerations();
+
+                expect(result.failed).toBe(1);
+            });
+
+            expect(await generations()).toEqual([1, 3]);
+
+            await storage.generations.sweepRetiredGenerations();
+
+            expect(await generations()).toEqual([3]);
         });
     });
 

@@ -48,6 +48,11 @@ export namespace Generation {
 
     export type Meta = Pick<Generation, "generation" | "jobRid">
 
+    export interface Live {
+        objectType: ObjectType
+        generation: number
+    }
+
 
 
     // Opening hands out a lease: commit and abort must bring it back. A generation another open has replaced since (its

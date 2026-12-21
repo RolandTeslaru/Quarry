@@ -25,8 +25,12 @@
     border-color: var(--border);
 }
 
-/* An app's layers: content sits lowest, panels (header, sidebars) one step up, cards (`surface`)
-   above both. Light content is pale grey; dark mode steps all three layers apart. */
+/* Graph boards sit below page content, panels and cards. */
+@utility surface-board {
+    background-color: var(--surface-board);
+    border-color: var(--border);
+}
+
 @utility surface-panel {
     background-color: var(--surface-panel);
     border-color: var(--border);
@@ -106,6 +110,7 @@ code {
     --surface: #ffffff;
     --surface-panel: #ffffff;
     --surface-content: #f4f6f8;
+    --surface-board: var(--background);
     --surface-elevated: #ffffff;
     --surface-elevated-sidebar: #ffffff;
     /* Behind an app home's dither: the surface in light mode, near black in dark. */
@@ -211,6 +216,7 @@ code {
     --surface: var(--dark-gray-3);
     --surface-panel: var(--dark-gray-2);
     --surface-content: var(--dark-gray-1);
+    --surface-board: var(--dark-gray-0);
     --surface-elevated: var(--dark-gray-2);
     --surface-elevated-sidebar: var(--dark-gray-1);
     /* The shell's outermost layer: the workspace rail, darker than any page. */

@@ -2,6 +2,8 @@ import { z } from "zod"
 import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
 import { Ontology } from "../Ontology"
+import type { LinkType } from "../LinkType"
+import type { Property } from "../Property"
 import { ObjectType } from "../ObjectType"
 import * as ParameterMod from "./Parameter"
 import * as MappingMod   from "./Mapping"
@@ -72,6 +74,71 @@ export namespace ActionType {
             rids.add(effect.objectTypeRid)
 
         return [...rids]
+    }
+
+
+
+    // Undefined until the first mapping, null once any mapping disagrees or has no target.
+    function getCommonTarget(
+        previous: ObjectType.Rid | null | undefined,
+        target:   ObjectType.Rid | null,
+    ): ObjectType.Rid | null {
+        return previous === undefined || previous === target ? target : null
+    }
+
+
+
+    export function getParametersWithForeignKeys(
+        definition: Definition,
+        keys:       Iterable<LinkType.ForeignKey>,
+    ): ActionType["parameters"] {
+
+        const byProperty: Record<ObjectType.Rid, Record<Property.ApiName, ObjectType.Rid | null>> = {}
+
+        for (const { holderRid, property, targetRid } of keys) {
+            byProperty[holderRid] ??= Object.create(null)
+            byProperty[holderRid][property] = getCommonTarget(byProperty[holderRid][property], targetRid)
+        }
+
+        const byParameter: Record<Parameter.ApiName, ObjectType.Rid | null> = Object.create(null)
+
+        for (const effect of definition.effects) {
+            if (effect.kind === "delete")
+                continue
+
+            for (const [property, mapping] of Object.entries(effect.mappings)) {
+                if (mapping.from !== "parameter")
+                    continue
+
+                const target = byProperty[effect.objectTypeRid]?.[property] ?? null
+
+                byParameter[mapping.parameter] = getCommonTarget(byParameter[mapping.parameter], target)
+            }
+        }
+
+        const parameters: ActionType["parameters"] = {}
+
+        for (const [name, parameter] of Object.entries(definition.parameters)) {
+            if (parameter.type === "objectRef") {
+                parameters[name] = parameter
+                continue
+            }
+
+            // Recompute on replace even when the caller sends back the previous snapshot.
+            const { foreignKey, ...primitive } = parameter
+            const objectTypeRid = byParameter[name]
+
+            if (objectTypeRid) {
+                parameters[name] = {
+                    ...primitive,
+                    foreignKey: { objectTypeRid },
+                }
+            } else {
+                parameters[name] = primitive
+            }
+        }
+
+        return parameters
     }
 }
 export type ActionType = z.infer<typeof ActionType.Schema>

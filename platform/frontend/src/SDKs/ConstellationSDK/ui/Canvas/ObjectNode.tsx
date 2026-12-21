@@ -1,57 +1,44 @@
 import { memo } from 'react'
-import { useReactFlow, type Node, type NodeProps } from '@xyflow/react'
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import type { Ontology } from '@quarry/shared/domain'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { Button } from '@quarry/standard-ui/foundations/button'
-import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
-import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
+import { DEFAULT_OBJECT_TYPE_UI, ObjectInstanceIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 
 type Data = {
-    object:     Ontology.Object.Reference
-    objectType: Ontology.ObjectType.Meta | undefined
-    loading:    boolean
+    object: Ontology.Object.Reference
+    type?:  Ontology.Wayfinder.Type
+    title?: string
 }
 
 export type NodeDriver = Node<Data, 'object'>
 
+const HANDLE = 'size-0! min-h-0! min-w-0! border-0! opacity-0'
 
 
-export const ObjectNode = memo(function ObjectNode({ id, data, selected }: NodeProps<NodeDriver>) {
 
-    const flow = useReactFlow<NodeDriver>()
+export const ObjectNode = memo(function ObjectNode({ data, selected }: NodeProps<NodeDriver>) {
 
-    const { object, objectType, loading } = data
-
-    if (loading)
-        return <Skeleton className='h-[46px] w-50 rounded-lg' />
+    const { object, type, title } = data
+    const ui = type?.ui ?? DEFAULT_OBJECT_TYPE_UI
 
     return (
-        <div
-            className={cn(
-                'flex h-[46px] w-50 items-center gap-2 rounded-lg border bg-card px-2 text-card-foreground shadow-sm',
-                selected && 'border-primary ring-2 ring-primary/20',
-            )}
-        >
-            {objectType && <TypeIcon ui={objectType.ui} size={30} />}
-
-            <div className='min-w-0 flex-1'>
-                <p className='truncate text-sm font-semibold' title={object.primaryKey}>
-                    {object.primaryKey}
-                </p>
-                <p className='truncate text-xs text-muted-foreground' title={object.objectTypeRid}>
-                    {objectType?.name ?? 'Object type unavailable'}
-                </p>
+        <div className='flex w-40 flex-col items-center gap-1.5'>
+            <Handle type='target' position={Position.Left} className={HANDLE} />
+            <ObjectInstanceIcon
+                ui={ui}
+                size={56}
+                className={cn(selected && 'ring-4 ring-primary/20')}
+            />
+            <div
+                className={cn(
+                    'surface-board max-w-full truncate px-1 text-xs font-medium',
+                    selected && 'text-primary',
+                )}
+                title={title ?? object.primaryKey}
+            >
+                {title ?? object.primaryKey}
             </div>
-
-            {selected && (
-                <Button
-                    variant='minimal'
-                    icon='cross'
-                    className='nodrag'
-                    aria-label='Remove from canvas'
-                    onClick={() => void flow.deleteElements({ nodes: [{ id }] })}
-                />
-            )}
+            <Handle type='source' position={Position.Right} className={HANDLE} />
         </div>
     )
 })

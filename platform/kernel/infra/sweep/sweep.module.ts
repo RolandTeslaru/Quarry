@@ -6,5 +6,6 @@ import { SweepService } from './sweep.service';
 @Module({
     imports:   [DiscoveryModule],
     providers: [SweepService],
+    exports:   [SweepService],
 })
 export class SweepModule {}

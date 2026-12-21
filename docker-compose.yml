@@ -22,11 +22,11 @@ services:
       timeout: 5s
       retries: 20
 
-  # Holocron, the ontology's object storage (docs/design/ontology-indexer.md): its tabular indexes, on a server of their own —
-  # Forge job containers connect here with roles scoped to one table, never to `postgres`. Only the Ontology
-  # service has a login, and it migrates this server at boot. Everything in it can be rebuilt from datasets.
+  # The tabular index needs both pg_search and pgGraph.
   postgres-ontology-index:
-    image: postgres:17-alpine
+    build: ./docker/ontology-index
+    image: quarry/ontology-index:pg17-0.28.0-1.2.1
+    shm_size: 512mb
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${HOLOCRON_TABULAR_INDEX_POSTGRES_USER:-postgres}

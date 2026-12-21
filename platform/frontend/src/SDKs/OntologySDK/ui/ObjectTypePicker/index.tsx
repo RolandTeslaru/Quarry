@@ -1,159 +1,184 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { Form } from '@quarry/standard-ui/foundations/form'
+import { useState, type ComponentProps, type ReactElement } from 'react'
+import { Button } from '@quarry/standard-ui/foundations/button'
 import { Popover } from '@quarry/standard-ui/foundations/popover'
 import { selectTriggerClasses } from '@quarry/standard-ui/foundations/select'
 import { Icon } from '@quarry/standard-ui/icons'
 import type { Ontology } from '@quarry/shared/domain'
+import { number } from '@/utils/format'
 import { OntologySDK } from '../../sdk'
 import { InitializationStatus } from '../InitializationStatus'
-import { TypeIcon } from '../TypeIcon'
-import { MetaList } from './list'
-import { Preview } from './preview'
+import { ObjectTypeIcon } from '../OntologyIcons'
+import { ObjectTypeBrowser } from './browser'
 
-// How long typing rests before the list asks for what it matches.
-const SEARCH_DELAY = 200
+type Rid = Ontology.ObjectType.Rid
 
-interface Props {
-    value:        string
-    onChange:     (rid: Ontology.ObjectType.Rid) => void
-    placeholder?: string
+interface Single {
+    multiple?: false
+    value:     string
+    onChange:  (rid: Rid) => void
 }
 
-// Foundry's object type picker: search, the metas a page at a time, the active one in full beside them; arrows and Enter.
-export function ObjectTypePicker({ value, onChange, placeholder = 'Select object type…' }: Props) {
+interface Multiple {
+    multiple:      true
+    value:         readonly Rid[]
+    onChange:      (rids: Rid[]) => void
+    changeNotice?: string
+    children?:     ReactElement
+}
+
+interface TriggerProps extends Pick<ComponentProps<typeof Popover.Trigger>, 'id' | 'aria-label' | 'disabled'> {
+    placeholder?: string
+    side?:        ComponentProps<typeof Popover.Content>['side']
+    include?:     (rid: Rid) => boolean
+}
+
+type Props = (Single | Multiple) & TriggerProps
+
+
+
+export function ObjectTypePicker(props: Props) {
+
     const [open, setOpen] = useState(false)
-    const [text, setText] = useState('')
-    const [search, setSearch] = useState('')
-    const [activeIndex, setActiveIndex] = useState(0)
 
-    const listRef = useRef<HTMLDivElement>(null)
-
-    const selectedRid = value === '' ? null : value as Ontology.ObjectType.Rid
-
-    const [, [selectedRequest]] = OntologySDK.useWith(
-        () => null,
-        query => [query.objectType(selectedRid)],
-    )
-
-    const metasRequest = useInfiniteQuery({ ...OntologySDK.query.objectTypeMetas(search), enabled: open })
-
-    const metas = metasRequest.data?.pages.flatMap(page => page.objectTypes) ?? []
-
-    const active = metas[activeIndex] ?? null
-
-    useEffect(() => {
-        const timer = setTimeout(() => setSearch(text.trim()), SEARCH_DELAY)
-
-        return () => clearTimeout(timer)
-    }, [text])
-
-    // Another search: its list starts at the top.
-    useEffect(() => setActiveIndex(0), [search])
-
-
-
-    function openChange(next: boolean) {
-        setOpen(next)
-
-        if (!next)
-            setText('')
-    }
-
-
-
-    function choose(meta: Ontology.ObjectType.Meta) {
-        onChange(meta.rid)
-        openChange(false)
-    }
-
-
-
-    function moveActive(next: number) {
-        const index = Math.max(0, Math.min(next, metas.length - 1))
-
-        setActiveIndex(index)
-        listRef.current?.querySelector(`[data-index='${index}']`)?.scrollIntoView({ block: 'nearest' })
-    }
-
-
-
-    function keyDown(event: KeyboardEvent<HTMLInputElement>) {
-        switch (event.key) {
-            case 'ArrowDown':
-                event.preventDefault()
-                moveActive(activeIndex + 1)
-                break
-
-            case 'ArrowUp':
-                event.preventDefault()
-                moveActive(activeIndex - 1)
-                break
-
-            case 'Enter':
-                event.preventDefault()
-
-                if (active)
-                    choose(active)
-
-                break
-        }
+    function close() {
+        setOpen(false)
     }
 
     return (
-        <Popover.Root open={open} onOpenChange={openChange}>
-            <Form.Control>
-                <Popover.Trigger type='button' data-size='default' className={selectTriggerClasses()}>
-                    <SelectedValue objectType={selectedRequest.data} placeholder={placeholder} />
-                    <Icon name='chevron-down' className='size-4 opacity-50' />
-                </Popover.Trigger>
-            </Form.Control>
+        <Popover.Root open={open} onOpenChange={setOpen}>
+            <PickerTrigger {...props} />
 
-            <Popover.Content align='start' className='flex h-96 w-xl flex-col p-0'>
-                <label className='flex h-10 shrink-0 items-center gap-2 border-b px-3'>
-                    <Icon name='search' size={14} className='shrink-0 text-muted-foreground' />
-                    <input
-                        autoFocus
-                        value={text}
-                        placeholder='Search object types…'
-                        onChange={event => setText(event.target.value)}
-                        onKeyDown={keyDown}
-                        className='min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground'
-                    />
-                </label>
-
-                {/* Clipped here, not on the popover: its pointer sits outside it. */}
-                <div className='grid min-h-0 flex-1 grid-cols-2 overflow-hidden rounded-b-lg'>
-                    <MetaList
-                        ref={listRef}
-                        request={metasRequest}
-                        metas={metas}
-                        activeIndex={activeIndex}
-                        selectedRid={value}
-                        onActive={setActiveIndex}
-                        onChoose={choose}
-                    />
-
-                    <Preview rid={active?.rid ?? null} />
-                </div>
+            <Popover.Content
+                side={props.side}
+                sideOffset={props.side === 'left' || props.side === 'right' ? 10 : 1}
+                collisionPadding={12}
+                className='flex h-96 max-h-(--radix-popover-content-available-height)
+                    w-xl max-w-[calc(100vw-2rem)] flex-col p-0'
+            >
+                <PickerContent picker={props} close={close} />
             </Popover.Content>
         </Popover.Root>
     )
 }
 
+
+
+function PickerTrigger(props: Props) {
+
+    if (props.multiple && props.children)
+        return <Popover.Trigger asChild>{props.children}</Popover.Trigger>
+
+    return (
+        <Popover.Trigger
+            id={props.id}
+            disabled={props.disabled}
+            aria-label={props['aria-label']}
+            type='button'
+            data-size='default'
+            className={selectTriggerClasses()}
+        >
+            {props.multiple ? (
+                <span className='truncate'>
+                    {props.value.length
+                        ? `${number(props.value.length)} selected`
+                        : props.placeholder ?? 'Select object types…'}
+                </span>
+            ) : (
+                <SelectedValue value={props.value} placeholder={props.placeholder ?? 'Select object type…'} />
+            )}
+            <Icon name='chevron-down' className='size-4 opacity-50' />
+        </Popover.Trigger>
+    )
+}
+
+interface ContentProps {
+    picker: Props
+    close:  () => void
+}
+
+
+
+function PickerContent({ picker, close }: ContentProps) {
+
+    const [chosen, setChosen] = useState(() => new Set<Rid>(picker.multiple ? picker.value : []))
+
+    const changed = picker.multiple && (
+        chosen.size !== picker.value.length || picker.value.some(rid => !chosen.has(rid))
+    )
+
+    function choose(rid: Rid) {
+        if (!picker.multiple) {
+            picker.onChange(rid)
+            close()
+            return
+        }
+
+        const next = new Set(chosen)
+
+        if (next.has(rid))
+            next.delete(rid)
+        else
+            next.add(rid)
+
+        setChosen(next)
+    }
+
+    function apply() {
+        if (picker.multiple)
+            picker.onChange([...chosen])
+
+        close()
+    }
+
+    return (
+        <>
+            <ObjectTypeBrowser
+                value={picker.multiple ? chosen : picker.value}
+                include={picker.include}
+                onChoose={choose}
+            />
+
+            {picker.multiple && (
+                <div className='flex shrink-0 items-center justify-end gap-2 border-t p-2'>
+                    {changed && picker.changeNotice && (
+                        <span className='mr-auto type-secondary'>{picker.changeNotice}</span>
+                    )}
+                    <Button size='sm' variant='minimal' onClick={close}>Cancel</Button>
+                    <Button size='sm' intent='primary' disabled={!changed} onClick={apply}>
+                        Apply ({number(chosen.size)})
+                    </Button>
+                </div>
+            )}
+        </>
+    )
+}
+
+
+
 interface SelectedValueProps {
-    objectType:  Ontology.ObjectType | undefined
+    value:       string
     placeholder: string
 }
 
-/** The chosen object type by its icon and name, or what to do while there's none. */
-function SelectedValue({ objectType, placeholder }: SelectedValueProps) {
+
+
+function SelectedValue({ value, placeholder }: SelectedValueProps) {
+
+    const selectedRid = value === '' ? null : value as Rid
+
+    const [, [selected]] = OntologySDK.useWith(
+        () => null,
+        query => [query.objectType(selectedRid)],
+    )
+
+    const objectType = selected.data
+
     if (!objectType)
         return <span className='truncate text-muted-foreground'>{placeholder}</span>
 
     return (
         <span className='flex min-w-0 items-center gap-2'>
-            <TypeIcon ui={objectType.ui} size={18} />
+            <ObjectTypeIcon ui={objectType.ui} size={18} />
             <span className='truncate'>{objectType.name}</span>
             <InitializationStatus status={objectType.initialization} />
         </span>

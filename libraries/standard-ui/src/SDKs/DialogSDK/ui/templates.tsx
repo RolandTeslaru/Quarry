@@ -196,6 +196,7 @@ export const TripleSplitTemplate: DialogSDK.TripleSplitTemplate = ({
     className,
     dismissible = true,
 }) => {
+    const rightSidebar = rightSidebarRenderer()
     const delayStyle = useAnimationDelay(entry.isOpen)
     const scaleOffset = (index - (dialogsSize - 1)) * 8
     const verticalOffset = (index - (dialogsSize - 1)) * 40
@@ -235,21 +236,24 @@ export const TripleSplitTemplate: DialogSDK.TripleSplitTemplate = ({
                 <div
                     className={cn(
                         'surface-elevated border-y flex flex-col h-full gap-4 p-3 flex-1  min-h-[150px] ',
+                        !rightSidebar && 'rounded-r-xl border-r',
                         contentClassName,
                     )}
                     style={{ ...surfaceStyle, ...delayStyle }}
                 >
                     {children}
                 </div>
-                <div
-                    className={cn(
-                        'surface-elevated-sidebar rounded-r-xl border border-l-separator min-w-[200px] p-4 pt-5 flex flex-col gap-2 ',
-                        rightSidebarClassName,
-                    )}
-                    style={{ ...surfaceStyle, ...delayStyle }}
-                >
-                    {rightSidebarRenderer()}
-                </div>
+                {rightSidebar && (
+                    <div
+                        className={cn(
+                            'surface-elevated-sidebar rounded-r-xl border border-l-separator min-w-[200px] p-4 pt-5 flex flex-col gap-2 ',
+                            rightSidebarClassName,
+                        )}
+                        style={{ ...surfaceStyle, ...delayStyle }}
+                    >
+                        {rightSidebar}
+                    </div>
+                )}
             </Dialog.Content>
         </Dialog.Root>
     )

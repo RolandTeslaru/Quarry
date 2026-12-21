@@ -12,13 +12,14 @@ import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '../sdk'
-import { TypeIcon } from '../ui/TypeIcon'
+import { ObjectInstanceInput } from '../ui/ObjectInstanceInput'
+import { ActionTypeIcon } from '../ui/OntologyIcons'
 
 import ActionType = Ontology.ActionType
-import Property = Ontology.Property
+import Parameter  = Ontology.ActionType.Parameter
+import Property   = Ontology.Property
 
-// Each field as typed, by its parameter's API name; a boolean's is its select's 'true' or 'false'.
-type FormValues = Record<string, string>
+type FormValues = Record<string, string | Ontology.Object.Instance | null>
 
 // Each field as its type's value: undefined for one left empty, which executing leaves out.
 type FormOutput = Record<string, Property.Value | undefined>
@@ -26,7 +27,7 @@ type FormOutput = Record<string, Property.Value | undefined>
 type Parameters = Ontology.API.Kinetic.ExecuteAction.Request['parameters']
 
 // What a field that doesn't read as its type says.
-const TYPE_PROBLEMS: Record<ActionType.Parameter.Type, string> = {
+const TYPE_PROBLEMS: Record<Property.Type, string> = {
     string:    'Enter text',
     integer:   'Enter a whole number',
     long:      'Enter a whole number',
@@ -35,7 +36,6 @@ const TYPE_PROBLEMS: Record<ActionType.Parameter.Type, string> = {
     boolean:   'Choose true or false',
     date:      'Enter a date',
     timestamp: 'Enter a date and time',
-    objectRef: 'Enter its primary key',
 }
 
 /** Executes an action type: a field per parameter, in form order. */
@@ -55,7 +55,12 @@ function ExecuteActionDialog({ actionType, dialog }: ExecuteActionDialogProps) {
 
     const form = useForm<FormValues, unknown, FormOutput>({
         resolver:      zodResolver(getSchema(actionType)),
-        defaultValues: Object.fromEntries(parameters.map(([apiName]) => [apiName, ''])),
+        defaultValues: Object.fromEntries(
+            parameters.map(([apiName, parameter]) => [
+                apiName,
+                Parameter.getObjectTypeRid(parameter) ? null : '',
+            ]),
+        ),
     })
 
     const submitting = form.formState.isSubmitting
@@ -85,7 +90,7 @@ function ExecuteActionDialog({ actionType, dialog }: ExecuteActionDialogProps) {
         <DialogSDK.Template {...dialog} dismissible={!submitting} className='max-h-[min(640px,calc(100dvh-96px))] w-[min(560px,calc(100vw-32px))]'>
             <Dialog.Header>
                 <Dialog.Title className='flex items-center gap-2'>
-                    <TypeIcon ui={actionType.ui} />
+                    <ActionTypeIcon ui={actionType.ui} />
                     {actionType.name}
                 </Dialog.Title>
             </Dialog.Header>
@@ -123,16 +128,37 @@ interface ParameterFieldProps {
     parameter: ActionType.Parameter
 }
 
-/** One parameter's field: a select for a boolean, a date or time picker for those, text for the rest. */
 function ParameterField({ form, apiName, parameter }: ParameterFieldProps) {
-    return (
-        <Form.Field control={form.control} name={apiName} render={({ field }) => (
-            <Form.Item>
-                <Form.Label help={parameter.description ?? undefined}>{parameter.displayName}</Form.Label>
 
-                {parameter.type === 'boolean'
-                    ? (
-                        <Select.Root value={field.value} onValueChange={field.onChange}>
+    const objectTypeRid = Parameter.getObjectTypeRid(parameter)
+
+    return (
+        <Form.Field
+            control={form.control}
+            name={apiName}
+            render={({ field }) => {
+                const { value, ...input } = field
+
+                let control
+
+                if (objectTypeRid) {
+                    control = (
+                        <Form.Control>
+                            <ObjectInstanceInput
+                                ref={input.ref}
+                                value={typeof value === 'string' ? null : value}
+                                onChange={input.onChange}
+                                onBlur={input.onBlur}
+                                filters={[{
+                                    type: 'objectType',
+                                    rids: [objectTypeRid],
+                                }]}
+                            />
+                        </Form.Control>
+                    )
+                } else if (parameter.type === 'boolean') {
+                    control = (
+                        <Select.Root value={String(value)} onValueChange={input.onChange}>
                             <Form.Control>
                                 <Select.Trigger size='default'>
                                     <Select.Value placeholder={parameter.required ? 'Choose…' : 'Unchanged'} />
@@ -144,20 +170,27 @@ function ParameterField({ form, apiName, parameter }: ParameterFieldProps) {
                             </Select.Content>
                         </Select.Root>
                     )
-                    : (
+                } else {
+                    control = (
                         <Form.Control>
-                            <Input {...field} type={getInputType(parameter.type)} />
+                            <Input {...input} value={String(value)} type={getInputType(parameter.type)} />
                         </Form.Control>
-                    )}
+                    )
+                }
 
-                {parameter.type === 'objectRef' && (
-                    <Form.Description>The {parameter.displayName.toLowerCase()}’s primary key.</Form.Description>
-                )}
-                <Form.Message />
-            </Form.Item>
-        )} />
+                return (
+                    <Form.Item>
+                        <Form.Label help={parameter.description ?? undefined}>{parameter.displayName}</Form.Label>
+                        {control}
+                        <Form.Message />
+                    </Form.Item>
+                )
+            }}
+        />
     )
 }
+
+
 
 /** The Library's trash dialog, trashing through Ontology so its lists drop it. */
 export function openTrashActionTypeDialog(actionType: ActionType) {
@@ -174,7 +207,12 @@ function getSchema(actionType: ActionType) {
 }
 
 function getFieldSchema(parameter: ActionType.Parameter) {
-    return z.string().trim().transform((text, context) => {
+
+    const input = Parameter.getObjectTypeRid(parameter)
+        ? z.transform((instance: Ontology.Object.Instance | null) => instance?.object.primaryKey ?? '')
+        : z.string().trim()
+
+    return input.transform((text, context) => {
         if (text === '') {
             if (parameter.required)
                 context.addIssue({ code: 'custom', message: `${parameter.displayName} is required` })
@@ -182,7 +220,15 @@ function getFieldSchema(parameter: ActionType.Parameter) {
             return undefined
         }
 
+        if (parameter.type === 'objectRef')
+            return text
+
         const value = parseValue(text, parameter.type)
+
+        if (parameter.foreignKey && parameter.type === 'long' && !Number.isSafeInteger(value)) {
+            context.addIssue({ code: 'custom', message: 'This primary key exceeds the supported integer precision' })
+            return z.NEVER
+        }
 
         if (value === undefined) {
             context.addIssue({ code: 'custom', message: TYPE_PROBLEMS[parameter.type] })
@@ -195,13 +241,12 @@ function getFieldSchema(parameter: ActionType.Parameter) {
 }
 
 // What the field holds, as its type's value; undefined if it doesn't read as one.
-function parseValue(text: string, type: ActionType.Parameter.Type): Property.Value | undefined {
+function parseValue(text: string, type: Property.Type): Property.Value | undefined {
     const number = Number(text)
 
     switch (type) {
         case 'string':
         case 'date':
-        case 'objectRef':
             return text
 
         case 'integer':

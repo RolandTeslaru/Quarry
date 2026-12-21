@@ -45,7 +45,7 @@ export function TableViewer({ columns, rows }: Props) {
             >
                 {columns.map((column, columnIndex) => (
                     <Column
-                        key={column.name}
+                        key={`${columnIndex}:${column.name}`}
                         columnHeaderCellRenderer={() => renderTypedHeader(column)}
                         cellRenderer={rowIndex => (
                             <Cell className={isNumeric(column.type) ? 'text-right font-mono' : 'font-mono'}>

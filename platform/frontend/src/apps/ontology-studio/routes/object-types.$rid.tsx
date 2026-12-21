@@ -4,7 +4,7 @@ import { App } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { IndexationAction } from '@/SDKs/OntologySDK/ui/IndexationAction'
 import { IndexationStatus } from '@/SDKs/OntologySDK/ui/IndexationStatus'
-import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
+import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { orNotFound } from '@/utils/loader'
 import { ObjectTypeDatasources } from '../components/ObjectTypeDatasources'
@@ -98,7 +98,7 @@ interface SidebarProps {
 function Sidebar({ objectType, page }: SidebarProps) {
     const header = (
         <div className='flex items-center gap-2.5'>
-            <TypeIcon ui={objectType.ui} size={32} />
+            <ObjectTypeIcon ui={objectType.ui} size={32} />
             <h2 className='min-w-0 flex-1 truncate type-label font-semibold'>{objectType.name}</h2>
             {objectType.initialization === 'initialized' && (
                 <IndexationStatus objectTypeRid={objectType.rid} />

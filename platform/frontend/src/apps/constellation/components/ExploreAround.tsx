@@ -8,7 +8,7 @@ const PLACE    = 'var(--color-blue-400)'
 
 
 
-export function SearchAround() {
+export function ExploreAround() {
     return (
         <Banner grid='dots' className='text-cyan-600 dark:text-cyan-400'>
             <path

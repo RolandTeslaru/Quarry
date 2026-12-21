@@ -23,6 +23,11 @@ export const Route = createFileRoute('/_shell/constellation/$rid')({
         else if (cause === 'preload')
             await ConstellationSDK.prefetch(ConstellationSDK.query.constellation(params.rid))
     },
+    onLeave: async match => {
+        const { ConstellationSDK } = await import('@/SDKs/ConstellationSDK/sdk')
+
+        await ConstellationSDK.actions.flush(match.params.rid)
+    },
     pendingComponent: App.Pending,
     pendingMs:        0,
     preloadStaleTime: 0,

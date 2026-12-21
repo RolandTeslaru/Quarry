@@ -147,7 +147,7 @@ export namespace Validation {
         }
 
         /** Whether a property holds keys of this type: it, or the key, missing reads as missing. */
-        function getKeyHealth(property: Property | undefined, keyType: Property.Type | undefined): Validation.MappingHealth {
+        export function getKeyHealth(property: Property | undefined, keyType: Property.Type | undefined): Validation.MappingHealth {
             if (!property || !keyType)
                 return "missing-column"
 

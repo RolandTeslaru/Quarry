@@ -3,6 +3,7 @@ import type { AxiosInstance } from "axios"
 import { Resource } from "../../Library/Resource"
 import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { Constellation } from "../Constellation"
+import { Wayfinder } from "../../Ontology/Wayfinder"
 
 export namespace API {
 
@@ -38,7 +39,17 @@ export namespace API {
 
     export namespace Save {
 
-        export const Request = Constellation.Schema.pick({ nodes: true })
+        export const Request = Constellation.Schema.pick({
+            nodes:    true,
+            links:    true,
+            searches: true,
+        }).refine(({ nodes, links }) => {
+            const objects = new Set(nodes.map(node => Wayfinder.key(node.object)))
+
+            return links.every(link =>
+                objects.has(Wayfinder.key(link.a)) && objects.has(Wayfinder.key(link.b)),
+            )
+        }, "Both ends of every link must be on the canvas")
         export type  Request = z.infer<typeof Request>
 
         export const Response = Get.Response

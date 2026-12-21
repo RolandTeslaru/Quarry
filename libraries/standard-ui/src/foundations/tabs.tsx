@@ -129,29 +129,23 @@ const List = ({
         }
     }, [variant])
 
-    // Update indicator on mount and when tabs change
     useEffect(() => {
         updateIndicatorToActiveTab()
 
-        // Use MutationObserver to detect when data-state changes on triggers
-        if (!listRef.current) {
+        if (!listRef.current)
             return
-        }
 
-        const observer = new MutationObserver((mutations) => {
-            for (const mutation of mutations) {
-                if (mutation.attributeName === 'data-state') {
-                    updateIndicatorToActiveTab()
-                    break
-                }
-            }
-        })
-
-        // Observe all trigger children for attribute changes
+        // Counts in tab labels can change the active indicator's width or position.
+        const observer = new MutationObserver(updateIndicatorToActiveTab)
         const triggers = listRef.current.querySelectorAll('[data-slot="tabs-trigger"]')
-        triggers.forEach((trigger) => {
-            observer.observe(trigger, { attributes: true, attributeFilter: ['data-state'] })
-        })
+
+        for (const trigger of triggers)
+            observer.observe(trigger, {
+                attributeFilter: ['data-state'],
+                characterData:   true,
+                childList:       true,
+                subtree:         true,
+            })
 
         return () => observer.disconnect()
     }, [updateIndicatorToActiveTab])

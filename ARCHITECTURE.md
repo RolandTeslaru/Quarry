@@ -108,8 +108,9 @@ with [media items](applications/mediasets/microservice/src/services/item), metad
 ## From dataset rows to objects
 
 [Ontology Semantic](applications/ontology-semantic/microservice/src/ontology-semantic.service.ts)
-owns the object, link and action definitions. [Ontology Query](applications/ontology-query/microservice/src/)
-is registered for future object reads and exposes no operations yet.
+owns the object, link and action definitions. [Ontology Query](docs/design/ontology-query.md) resolves the object
+types a caller can read and queries their live generations using current property definitions. It executes
+both quick searches and advanced SQL inside a read-only transaction supplied by Ontology Storage.
 
 An [object type](libraries/shared/domain/Ontology/ObjectType.ts) maps properties to a backing dataset and
 identifies a primary key and title property. A [link type](libraries/shared/domain/Ontology/LinkType.ts)
