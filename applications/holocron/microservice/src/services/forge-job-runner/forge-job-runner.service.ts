@@ -29,7 +29,11 @@ export class ForgeJobRunnerService {
 
 
     @ForgeJobRunner('holocron')
-    public async handle(claim: Forge.Job.Claim, principal: Principal.User, kubesJob: Kubes.Job): Promise<ForgeJobOutcome> {
+    public async handle(
+        claim:     Forge.Job.Claim, 
+        principal: Principal.User, 
+        kubesJob:  Kubes.Job
+    ): Promise<ForgeJobOutcome> {
 
         const { job, recipe } = claim;
         const { objectTypeRid, properties } = recipe.runtimeConfig as HolocronRuntimeConfig;

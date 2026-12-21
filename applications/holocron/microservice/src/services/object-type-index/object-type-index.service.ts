@@ -24,10 +24,10 @@ export class ObjectTypeIndexService {
 
     public constructor(
         private readonly semantic:   OntologySemanticService,
+        private readonly storage:    OntologyStorageService,
         private readonly gatekeeper: GatekeeperService,
         private readonly datasets:   DatasetService,
         private readonly pipeline:   PipelineService,
-        private readonly storage:    OntologyStorageService,
         private readonly forge:      ForgeService,
         private readonly cache:      CacheService,
     ) {}

@@ -1,13 +1,29 @@
 import type { SVGProps } from 'react'
+import { Icon } from '../Icon'
 
 
 
 export function ObjectExplorerFlatIllustration(props: SVGProps<SVGSVGElement>) {
     return (
-        <svg viewBox='0 0 40 40' aria-hidden {...props}>
-            <path d='M2 5Q2 3 4 3H36Q38 3 38 5V12H26L20 16L14 12H2Z' className='fill-blue-300 dark:fill-blue-200' />
-            <path d='M5 15H13L20 19.5L27 15H35V24H25L20 28L15 24H5Z' className='fill-blue-400' />
-            <path d='M9 27H14L20 31.5L26 27H31V34Q31 36 29 36H11Q9 36 9 34Z' className='fill-blue-700 dark:fill-blue-500' />
+        <svg viewBox='0 0 43 41' aria-hidden {...props}>
+            <path d='M2 5Q2 3 4 3H36Q38 3 38 5V11H26L20 17L14 11H2Z' className='fill-blue-300 dark:fill-blue-200' />
+            <path d='M2 14H13L20 21L27 14H38V23H26L20 29L14 23H2Z' className='fill-blue-400' />
+            <path
+                d='M2 26H13L20 33L27 26H38V34Q38 36 36 36H4Q2 36 2 34Z'
+                className='fill-blue-700 dark:fill-blue-500'
+            />
+
+            <circle cx='31' cy='27' r='7' className='fill-white dark:fill-blue-950' />
+            <Icon
+                name='search'
+                x={23}
+                y={19}
+                size={18}
+                overflow='visible'
+                paintOrder='stroke'
+                strokeWidth={3}
+                className='stroke-white text-blue-950 dark:stroke-blue-950 dark:text-blue-50'
+            />
         </svg>
     )
 }
