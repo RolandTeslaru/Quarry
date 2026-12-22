@@ -93,12 +93,6 @@ export class GenerationService {
 
         const family = getFamily(objectType.rid);
 
-        // Populate the private generation while edits can still reach the live one.
-        const loading = await this.requireOpen(family, lease);
-
-        await this.tabular.populateSearch(GENERATIONS, family, loading.generation);
-
-        // Verify the lease under the lock before applying late edits and promoting.
         await this.withLock([family], async () => {
 
             const open         = await this.requireOpen(family, lease);

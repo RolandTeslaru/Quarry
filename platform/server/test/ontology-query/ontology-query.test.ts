@@ -4,6 +4,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Dataset, Forge, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { executeAsGenerationJob } from '@quarry/platform-kernel/testing/ontology-index-test-env';
 import { db } from '@quarry/platform-kernel/db/pool';
 import { requireEnv } from '@quarry/platform-kernel/db/table';
 import { ProjectService } from '@quarry/platform-kernel/services/Library/services/project/project.service';
@@ -107,6 +108,8 @@ describe('Ontology Query reads on the tabular index', () => {
                     insert into ${sql.id(opened.schema, opened.table)} (id, "firstName", "lastName", city)
                     values ('P-1', 'Elena', 'Ionescu', 'Bucharest'), ('P-2', 'Elena', 'Marin', 'Paris')
                 `.execute(owner);
+
+                await executeAsGenerationJob(opened, 'select objects.populate_generation_search()');
 
                 await storage.generations.commit(objectType, opened.lease, {
                     datasetRid: objectType.backingDatasetRid,

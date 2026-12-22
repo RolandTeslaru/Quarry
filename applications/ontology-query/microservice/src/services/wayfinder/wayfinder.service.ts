@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { sql } from 'kysely';
 import { Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OntologySemanticService } from '@quarry/ontology-semantic-microservice';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
+import { getItems } from '../../items';
 import { getTypes, rethrowQueryError } from '../../read';
 import { getPaths, getShortestPaths } from './paths';
-import { getObjectMetas, getObjects, type Graph } from './pggraph';
+import { getSchema, type Graph } from './postgres';
 import { getGraph, getReachableTypes, type Relationship } from './relationships';
 import { getConnections } from './traversal';
 import { getSharedNeighbors } from './shared-neighbors';
@@ -15,9 +15,6 @@ import { getSharedNeighbors } from './shared-neighbors';
 import API       = Ontology.API.Wayfinder;
 import Wayfinder = Ontology.Wayfinder;
 import Reference = Ontology.Object.Reference;
-
-// pgGraph budgets node visibility against the size of the selected projection.
-const GRAPH_QUERY_MEMORY_MB = 512;
 
 type Definition = ReturnType<typeof getGraph>;
 type Read<T>    = (graph: Graph, definition: Definition) => Promise<T>;
@@ -42,7 +39,8 @@ export class WayfinderService {
 
         return this.read(principal, starts, async (graph, definition) => {
             const { types, relations, unavailable } = definition;
-            const items = await getObjectMetas(graph, starts);
+            const objects = await getItems(graph.trx, graph.tables, starts);
+            const items   = objects.map(({ object, title }) => ({ object, title }));
 
             const saved      = new Set(links.map(Wayfinder.linkKey));
             const directions = links.map(Wayfinder.getDirection);
@@ -76,7 +74,7 @@ export class WayfinderService {
         const { starts } = request;
 
         return this.read(principal, starts, async graph => ({
-            items: await getObjects(graph, starts),
+            items: await getItems(graph.trx, graph.tables, starts),
         }));
     }
 
@@ -187,20 +185,14 @@ export class WayfinderService {
         const scope         = await getTypes(principal, this.semantic, this.storage, reachable);
         const definition    = getGraph(scope.live, linkTypes, starts);
 
-        const { nodes, edges } = definition;
-        const projection = nodes.length ? await this.storage.prepareGraph(principal, nodes, edges) : undefined;
-
-        return this.storage.withReadTransaction(principal, nodes, async (trx, tables) => {
-            if (projection) {
-                await sql`set local graph.query_memory_mb = ${sql.lit(GRAPH_QUERY_MEMORY_MB)}`.execute(trx);
-                await sql`select graph.set_current_graph(${projection.name})`.execute(trx);
-            }
-
-            return work({
+        return this.storage.withReadTransaction(principal, scope.live, (trx, tables) => {
+            const graph: Graph = {
                 trx,
-                labels: projection?.labels ?? {},
                 tables,
-            }, definition);
+                schema: getSchema(trx, tables, definition.links),
+            };
+
+            return work(graph, definition);
         }).catch(rethrowQueryError);
     }
 }

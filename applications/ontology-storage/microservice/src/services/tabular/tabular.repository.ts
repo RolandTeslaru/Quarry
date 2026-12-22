@@ -129,7 +129,6 @@ export class TabularRepository extends Repository<TabularDB.Tables> {
             select pg_terminate_backend(pid, ${TERMINATE_TIMEOUT_MS}) from pg_stat_activity where usename = ${role}
         `.execute(this.trx);
 
-        await sql`select objects.retire_graphs(${tableName})`.execute(this.trx);
         await this.trx.schema.withSchema(OBJECTS).dropTable(tableName).ifExists().execute();
 
         await sql`
@@ -138,20 +137,6 @@ export class TabularRepository extends Repository<TabularDB.Tables> {
         `.execute(this.trx);
 
         await sql`drop role if exists ${sql.id(role)}`.execute(this.trx);
-    }
-
-
-
-    @Transactional(TabularDatabase.connectionName)
-    @Repository.Operation({ accepts: ['service'] })
-    public async populateSearch(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
-
-        const tableName = TabularDB.getTableName(family.resourceRid, generation);
-        const source    = `${OBJECTS}.${tableName}`;
-
-        await sql`
-            select objects.populate_search(${source}::regclass, ${family.resourceRid}, ${generation})
-        `.execute(this.trx);
     }
 
 

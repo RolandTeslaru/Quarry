@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Dataset, Forge, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { executeAsGenerationJob } from '@quarry/platform-kernel/testing/ontology-index-test-env';
 import { SweepService } from '@quarry/platform-kernel/infra/sweep';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { HolocronHarness } from '../support/holocron-fixtures';
@@ -98,6 +99,7 @@ describe('generations and their edits', () => {
             sequence:   1 as Dataset.Sequence,
         };
 
+        await executeAsGenerationJob(opened, 'select objects.populate_generation_search()');
         await storage.generations.commit(objectType, opened.lease, source, []);
 
         return opened;

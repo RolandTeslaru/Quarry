@@ -1,6 +1,7 @@
-import { compile, type CompiledQuery, type Dialect } from "./compiler"
+import { compile, type CompiledQuery, type Parameter } from "./compiler"
 import { condition, term, type Condition, type Input, type Predicate, type Projection, type Term } from "./expression"
 import { Path } from "./path"
+import { PostgresCompiler, type Schema } from "./postgres"
 
 type ReturnItem = Input | Projection
 
@@ -103,8 +104,15 @@ export class Query {
 
 
 
-    public compile(dialect?: Dialect): CompiledQuery {
-        return compile(this.statement, dialect)
+    public compile(): CompiledQuery
+    public compile(dialect: "postgres", schema: Schema, parameters?: Parameter[]): CompiledQuery
+    public compile(dialect?: "postgres", schema?: Schema, parameters?: Parameter[]): CompiledQuery {
+        if (!schema)
+            return compile(this.statement)
+
+        const compiler = new PostgresCompiler(schema, parameters)
+
+        return compiler.compile(this.statement)
     }
 
 

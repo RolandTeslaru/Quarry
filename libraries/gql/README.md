@@ -32,26 +32,43 @@ LIMIT 100
 
 The parameters are `["John", true]`. Pass them separately to an execution adapter.
 The builder has no connection or execution API. Its output targets GQL syntax.
-Wayfinder supplies the [PostgreSQL adapter](../../applications/ontology-query/microservice/src/services/wayfinder/pggraph.ts).
+Wayfinder supplies the [PostgreSQL adapter](../../applications/ontology-query/microservice/src/services/wayfinder/postgres.ts).
 
-## pgGraph
+## Postgres
 
-Use `compile("pggraph")` for the pgGraph read profile. This changes parameter names to `$p1`,
-`$p2` and so on, and renders `gql.fn.elementId("n")` as `id(n)`. The adapter binds those values as
-a JSONB object. Use `gql.parameter("sourceId")` for a named value supplied by the caller at execution
-time. Generated parameter names are reserved.
+`compile("postgres", schema)` renders the same query as SQL over ordinary tables. Each label is a table
+and each link is a foreign key column on its source, so it needs no graph index.
 
 ```ts
-const query = gql.match(path => path.node("a", "aircraft").out(undefined, "operator").node("b", "company"))
-    .where(gql.fn.elementId("a"), "=", gql.parameter("sourceId"))
-    .where(gql.inList(gql.fn.elementId("b"), ["C-1", "C-2"]))
-    .return(["a", "b"])
+const schema: GQL.Schema = {
+    nodes: {
+        Person:  { table: '"public"."person"', key: "id" },
+        Company: { table: '"public"."company"', key: "id" },
+    },
+    links: {
+        WORKS_AT: { column: "companyId" },
+    },
+}
 
-const { text, parameters } = query.compile("pggraph")
+const query = gql.match(path => path.node("p", "Person").out(undefined, "WORKS_AT").node("c", "Company"))
+    .where("c.name", "=", "Bolt")
+    .return("p.name")
+
+const { text, parameters } = query.compile("postgres", schema)
 ```
 
-The compiler only adapts syntax. The [pgGraph profile](https://github.com/Evokoa/pgGraph/blob/v1.2.1/docs/user_guide/querying.mdx)
-determines which queries the extension can execute.
+```sql
+SELECT "p"."name" AS "name"
+FROM "public"."person" "p"
+JOIN "public"."company" "c" ON "p"."companyId" = "c"."id"
+WHERE "c"."name" = $1
+```
+
+`table` is inserted as it is, so quote it. A third argument takes the parameters bound so far, for a query
+embedded in a larger statement. A whole node is returned as `jsonb`, and `gql.fn.elementId` as text.
+
+It covers `MATCH` over single links, predicates, `DISTINCT`, ordering and paging. Quantifiers, path searches
+and modes, groups, `OPTIONAL MATCH`, `GROUP BY` and named parameters throw.
 
 ## Paths
 
@@ -130,6 +147,8 @@ function follow(label: string, steps: readonly string[]): GQL.Query {
 - A string on the left of a comparison is a variable or a `variable.property` reference.
   A string on the right is a bound value. Use `gql.ref("other", "id")` to compare two properties.
 - Use `gql.compare`, `gql.and`, `gql.or`, `gql.not`, `gql.isNull` and `gql.isNotNull` for nested predicates.
+- `gql.contains(left, right)` renders `CONTAINS`, which is Cypher's and not standard GQL. Use `gql.value(...)`
+  where a bound value stands in for a property, as in `gql.fn.lower(gql.value(text))`.
 - Use `gql.as(gql.fn.count("b"), "total")` in a projection, then `.groupBy("a")` and
   `.orderBy("total", "desc")`. Pagination uses `.offset(n)` and `.limit(n)`.
 - Variables must be regular GQL identifiers. The compiler quotes labels, property names and

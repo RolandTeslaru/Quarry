@@ -22,10 +22,9 @@ services:
       timeout: 5s
       retries: 20
 
-  # The tabular index needs both pg_search and pgGraph.
+  # The tabular index needs pg_search, which ParadeDB's image carries.
   postgres-ontology-index:
-    build: ./docker/ontology-index
-    image: quarry/ontology-index:pg17-0.28.0-1.2.1
+    image: paradedb/paradedb:0.28.0-pg17
     shm_size: 512mb
     restart: unless-stopped
     environment:

@@ -3,7 +3,6 @@ import { identifier, variable } from "./identifiers"
 import type { Path } from "./path"
 import type { Query } from "./query"
 
-export type Dialect = "gql" | "pggraph"
 export type Parameter = Value | readonly Value[]
 
 export interface CompiledQuery {
@@ -13,25 +12,21 @@ export interface CompiledQuery {
 
 
 
-export function compile(statement: Query.Statement, dialect: Dialect = "gql"): CompiledQuery {
-    const compiler = new Compiler(dialect)
+export function compile(statement: Query.Statement): CompiledQuery {
+    const compiler = new Compiler()
 
     return compiler.compile(statement)
 }
 
 
 
-class Compiler {
+export class Compiler {
 
-    private readonly parameters: Parameter[] = []
-
-
-
-    private readonly bindings = new Set<string>()
+    protected readonly bindings = new Set<string>()
 
 
 
-    public constructor(private readonly dialect: Dialect) {}
+    public constructor(protected readonly parameters: Parameter[] = []) {}
 
 
 
@@ -198,7 +193,7 @@ class Compiler {
 
 
 
-    private predicate(predicate: Predicate): string {
+    protected predicate(predicate: Predicate): string {
         switch (predicate.kind) {
             case "and":
             case "or": {
@@ -218,7 +213,9 @@ class Compiler {
                 return `${this.term(predicate.term)} ${test}`
             }
             case "membership":
-                return `${this.term(predicate.term)} IN ${this.bind(predicate.values)}`
+                return this.membership(predicate.term, predicate.values)
+            case "contains":
+                return this.contains(predicate.left, predicate.right)
             case "comparison": {
                 const { left, operator, right } = predicate
                 const value = typeof right === "object" ? this.term(right) : this.bind(right)
@@ -230,7 +227,19 @@ class Compiler {
 
 
 
-    private reference(name: string): string {
+    protected membership(term: Term, values: readonly Value[]): string {
+        return `${this.term(term)} IN ${this.bind(values)}`
+    }
+
+
+
+    protected contains(left: Term, right: Term): string {
+        return `${this.term(left)} CONTAINS ${this.term(right)}`
+    }
+
+
+
+    protected reference(name: string): string {
         const binding = variable(name)
 
         if (!this.bindings.has(binding))
@@ -241,20 +250,16 @@ class Compiler {
 
 
 
-    private term(expression: Term): string {
-        if (expression.kind === "parameter") {
-            if (this.dialect === "pggraph" && /^p[0-9]+$/.test(expression.name))
-                throw new Error("pgGraph reserves p<number> for bound values")
+    protected term(expression: Term): string {
+        if (expression.kind === "value")
+            return this.bind(expression.value)
 
+        if (expression.kind === "parameter")
             return `$${variable(expression.name)}`
-        }
 
         if (expression.kind === "call") {
             const name = keyword(expression.name, FUNCTIONS)
             const arg  = expression.argument === "*" ? "*" : this.term(expression.argument)
-
-            if (this.dialect === "pggraph" && name === "ELEMENT_ID")
-                return `id(${arg})`
 
             return `${name}(${arg})`
         }
@@ -264,19 +269,13 @@ class Compiler {
         if (expression.property === undefined)
             return name
 
-        if (this.dialect === "pggraph" && /^[a-zA-Z_][a-zA-Z_0-9]*$/.test(expression.property))
-            return `${name}.${expression.property}`
-
         return `${name}.${identifier(expression.property)}`
     }
 
 
 
-    private bind(value: Parameter): string {
+    protected bind(value: Parameter): string {
         this.parameters.push(value)
-
-        if (this.dialect === "pggraph")
-            return `$p${this.parameters.length}`
 
         return `$${this.parameters.length}`
     }
@@ -318,7 +317,7 @@ function quantifier(bounds?: Path.Quantifier): string {
 
 
 
-function integer(value: number, min = 0): number {
+export function integer(value: number, min = 0): number {
     if (!Number.isSafeInteger(value) || value < min)
         throw new RangeError(`Expected an integer of at least ${min}`)
 
@@ -327,7 +326,7 @@ function integer(value: number, min = 0): number {
 
 
 
-function keyword(value: string, allowed: readonly string[]): string {
+export function keyword(value: string, allowed: readonly string[]): string {
     if (!allowed.includes(value))
         throw new Error(`Invalid GQL keyword or operator: ${value}`)
 

@@ -66,7 +66,7 @@ export class ForgeJobRunnerService {
 
         const connection = await this.storage.generations.open(objectType, provenance.jobRid, assertReplaceable);
 
-        // ─── 2. Load ─────────────────────────────────────────────────────────────────────────────────────────────────
+        // ─── 2. Load and index ───────────────────────────────────────────────────────────────────────────────────────
 
         // The merge already renamed backing columns to their property API names.
         const properties = Object.fromEntries(

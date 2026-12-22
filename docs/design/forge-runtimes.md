@@ -108,8 +108,8 @@ sequenceDiagram
 
 Data Connection's runner is the same run without the setup execs: its spec gives the template's files and
 `Command.Setup`, and its handoff carries the source, revealed by `DataConnectionService.getJobConnection`. Holocron's
-opens the generation before the run and commits or aborts it after, by the exit code; its handoff carries the
-generation's insert-only login (§9).
+opens the generation before the run. Its handoff carries the generation's scoped login.
+The pod must finish both index requests and exit successfully before promotion (§9).
 
 ## 4. `StdioApp` and its middlewares
 
@@ -229,11 +229,19 @@ The first failed upload skips the rest and fails the run. An output the transfor
 output with no rows is still one file, with its columns. Datasets checks that each Parquet part has the same column names.
 Raw files use `write_file` and stream directly to a signed URL. They do not use the Parquet part writer.
 
-**A Holocron generation** uses the object type and pipeline version saved in its recipe.
-`quarry.holocron.generation` reads the merged dataset with DuckDB and
-inserts it, in one statement, into the generation's table on the index server, through the insert-only login its
-runner obtained from `storage.generations.open`. On exit 0 the runner calls `storage.generations.commit` with the
-merged dataset version, then marks the pipeline indexed. On a failed load it calls `storage.generations.abort`.
+**A Holocron generation** runs two commands in the same Forge pod, with the same temporary login.
+The [Python entry point](../../libraries/quarry-python/src/quarry/holocron/generation.py) receives the
+handoff on stdin. It loads the merged dataset through DuckDB and calls `objects.populate_generation_search()`
+on the index database. The command exits before the runner chooses graph inputs.
+
+On success, [GenerationMiddleware](../../applications/holocron/microservice/src/services/forge-job-runner/generation.middleware.ts)
+takes the graph lock and registers the component using the recipe's object type and the current live
+neighbors. The runner executes `python -m quarry.holocron.generation graph` with the connection on stdin.
+This command calls `objects.build_generation_graph()` at `READ COMMITTED`. Neither command sends
+indexing requests over stdio. Storage verifies readiness before publishing the generation.
+
+Deploy the server and Python transforms image together. A failed command or missing index aborts
+the generation and leaves the previous one live.
 
 **Not chosen:** signing every part's URL upfront (nobody knows how many parts there'll be), and streaming bytes
 straight into a multipart upload (a URL per part, fiddly retries, and it only saves the local disk).

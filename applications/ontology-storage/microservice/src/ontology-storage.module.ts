@@ -9,7 +9,6 @@ import { GenerationService } from './services/generation/generation.service';
 import { TabularDatabase } from './services/tabular/tabular.database';
 import { TabularRepository } from './services/tabular/tabular.repository';
 import { TabularService } from './services/tabular/tabular.service';
-import { GraphRepository } from './services/tabular/graph.repository';
 import { ReadRepository } from './services/tabular/read.repository';
 
 @Module({
@@ -22,7 +21,6 @@ import { ReadRepository } from './services/tabular/read.repository';
         TabularRepository,
         TabularService,
         ReadRepository,
-        GraphRepository,
         EditQueueRepository,
         EditQueueService,
         GenerationRepository,

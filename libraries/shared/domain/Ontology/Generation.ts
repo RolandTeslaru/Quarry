@@ -59,7 +59,7 @@ export namespace Generation {
     // job given up on) is no longer this lease's, so a late commit or abort from it changes nothing (docs/design/
     // holocron.md §5). Its generation job's runner opens and finishes it, as the job's token.
 
-    // The next generation's empty table, and a login that may only INSERT into it.
+    // The next generation's empty table, and a login scoped to loading and indexing it.
     export namespace Open {
 
         // Where the job's container reaches the index server, as whom, the one table it loads, and its lease.

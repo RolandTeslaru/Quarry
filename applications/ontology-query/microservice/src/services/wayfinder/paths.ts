@@ -1,12 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { sql, type RawBuilder } from 'kysely';
 import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
 import { getKeys } from '../../items';
-import { containsText } from '../../search/match';
-import { getMatches, identifiers, type Graph, type Segment } from './pggraph';
+import { getMatches, type Graph } from './postgres';
 import type { Connection, Relationship } from './relationships';
-import { getConnection, getConnections, getSegments } from './traversal';
+import { getConnection, getConnections, getRouteQuery, hasId } from './traversal';
 
 import Wayfinder = Ontology.Wayfinder;
 import Reference = Ontology.Object.Reference;
@@ -46,21 +44,16 @@ export async function getPaths(
     if (!keys)
         return empty;
 
-    let type = source;
+    let type  = source;
+    let query = getRouteQuery(route, keys);
 
-    const segments:   Segment[]                                 = [];
-    const conditions: Record<string, GQL.Expression.Predicate[]> = {};
-    const predicates: RawBuilder<unknown>[]                     = [];
-
-    for (const [index, relation] of route.entries()) {
-        const { direction } = relation;
+    for (const [index, { direction }] of route.entries()) {
         const { intersection, filters } = hops[index];
 
         if (type !== direction.source)
             return empty;
 
         type = direction.target;
-        segments.push(...getSegments(graph, relation, index));
 
         const target = `n${index + 1}`;
         const via    = direction.origin ? `n${index}` : `m${index}`;
@@ -71,7 +64,7 @@ export async function getPaths(
             if (!allowed)
                 return empty;
 
-            conditions[target] = [identifiers(target, allowed)];
+            query = query.where(hasId(target, allowed));
         }
 
         for (const filter of filters) {
@@ -83,22 +76,11 @@ export async function getPaths(
             if (!properties || rid !== filter.objectTypeRid || !Object.hasOwn(properties, filter.property))
                 throw new BadRequestException('Unknown property for this relationship');
 
-            const condition = getCondition(variable, properties[filter.property].type, filter);
-
-            if ('kind' in condition) {
-                conditions[variable] ??= [];
-                conditions[variable].push(condition);
-            } else {
-                predicates.push(condition);
-            }
+            query = query.where(getCondition(variable, filter));
         }
     }
 
-    const { rows, partial } = await getMatches(graph, [{
-        keys,
-        segments,
-        filters: conditions,
-    }], predicates);
+    const { rows, partial } = await getMatches(graph, [query]);
 
     for (const { row } of rows)
         for (const [index, { direction }] of route.entries())
@@ -112,57 +94,25 @@ export async function getPaths(
 
 
 
-function getCondition(
-    variable: string,
-    type:     Ontology.Property.Type,
-    filter:   Wayfinder.Condition,
-): GQL.Expression.Predicate | RawBuilder<unknown> {
+function getCondition(variable: string, filter: Wayfinder.Condition): GQL.Expression.Predicate {
 
     const { property, operator, value } = filter;
     const field = gql.ref(variable, property);
 
-    if (operator === 'present')
-        return gql.isNotNull(field);
-
-    if (operator === 'missing')
-        return gql.isNull(field);
-
-    // pgGraph lacks case-insensitive substring matching and exact PostgreSQL numeric and temporal comparisons.
-    const text = sql`result.row -> ${variable}::text ->> ${property}::text`;
-
-    if (operator === 'contains')
-        return containsText(text, value);
-
-    const comparison = {
-        equals:   '=',
-        excludes: '<>',
-        atLeast:  '>=',
-        below:    '<',
-    } as const;
-
-    const op = comparison[operator];
-
-    if (type === 'string')
-        return gql.compare(field, op, value);
-
-    const cast = {
-        integer:   'integer',
-        long:      'bigint',
-        decimal:   'numeric',
-        double:    'double precision',
-        boolean:   'boolean',
-        date:      'date',
-        timestamp: 'timestamptz',
-    } as const;
-
-    const target = sql.raw(cast[type]);
-
-    return sql`(${text})::${target} ${sql.raw(op)} ${value}::${target}`;
+    switch (operator) {
+        case 'present':  return gql.isNotNull(field);
+        case 'missing':  return gql.isNull(field);
+        case 'contains': return gql.contains(gql.fn.lower(field), gql.fn.lower(gql.value(value)));
+        case 'equals':   return gql.compare(field, '=', value);
+        case 'excludes': return gql.compare(field, '<>', value);
+        case 'atLeast':  return gql.compare(field, '>=', value);
+        case 'below':    return gql.compare(field, '<', value);
+    }
 }
 
 
 
-// pgGraph 1.2 has no GQL shortest selector. Expand one logical hop at a time, including object-backed links.
+// Breadth-first, one logical hop at a time, so an object-backed link counts once.
 export async function getShortestPaths(graph: Graph, relations: Relationship[], starts: Reference[]) {
 
     const [source, target] = starts;

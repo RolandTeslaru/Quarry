@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { PassThrough, Readable } from 'node:stream';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Kysely, PostgresDialect, sql } from 'kysely';
@@ -5,6 +6,7 @@ import { Pool } from 'pg';
 import { afterAll, afterEach, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Dataset, Forge, Foundations, Holocron, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { executeAsGenerationJob } from '@quarry/platform-kernel/testing/ontology-index-test-env';
 import { CodeWorkspaceService } from '@quarry/code-workspace-microservice';
 import { ForgeService } from '@quarry/forge-microservice';
 import { HolocronService } from '@quarry/holocron-microservice';
@@ -124,17 +126,35 @@ describe('Holocron, for index jobs', () => {
 
     function loaderExitsWith(exitCode: number) {
 
-        const stdin = new PassThrough();
+        const messages: string[] = [];
 
-        vi.spyOn(harness.get(KubesService).jobs, 'stream').mockResolvedValueOnce({
-            stdin,
-            lines:  Readable.from([]),
-            stderr: Readable.from([]),
-            exited: Promise.resolve(exitCode),
-            close:  vi.fn(),
+        vi.spyOn(harness.get(KubesService).jobs, 'stream').mockImplementationOnce(async () => {
+            const stdin = new PassThrough();
+
+            const exited = once(stdin, 'data').then(async ([data]) => {
+                const message = data.toString();
+
+                messages.push(message);
+
+                if (!exitCode) {
+                    const handoff = Holocron.GenerationJob.Handoff.parse(JSON.parse(message));
+
+                    await executeAsGenerationJob(handoff.connection, 'select objects.populate_generation_search()');
+                }
+
+                return exitCode;
+            });
+
+            return {
+                stdin,
+                lines:  Readable.from([]),
+                stderr: Readable.from([]),
+                exited,
+                close:  vi.fn(),
+            };
         });
 
-        return stdin;
+        return messages;
     }
 
 
@@ -216,7 +236,7 @@ describe('Holocron, for index jobs', () => {
             });
         }, { timeout: INITIALIZATION_TIMEOUT_MS });
 
-        const stdin = loaderExitsWith(0);
+        const messages = loaderExitsWith(0);
 
         // Use the published snapshot with the fixture's populated input dataset.
         const queued: Forge.Job.Claim = {
@@ -229,7 +249,7 @@ describe('Holocron, for index jobs', () => {
 
         await runner.handle(queued, principal, kubesJob);
 
-        const handoff  = Holocron.GenerationJob.Handoff.parse(JSON.parse(stdin.read().toString()));
+        const handoff  = Holocron.GenerationJob.Handoff.parse(JSON.parse(messages[0]));
         const pipeline = await holocron.objectType.getPipeline(user, objectType.rid);
 
         expect(handoff.properties[objectType.primaryKey].column).toBe('nodeId');

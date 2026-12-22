@@ -3,32 +3,6 @@ import { GQL, gql } from "../src"
 
 describe("GQL queries", () => {
 
-    it("keeps the incoming pgGraph ID separate from bound filters and target keys", () => {
-        const query = gql.match(path => path.node("a", "pilot").out(undefined, "flies").node("b", "aircraft"))
-            .where(gql.fn.elementId("a"), "=", gql.parameter("sourceId"))
-            .where(gql.inList(gql.fn.elementId("b"), ["A-1", "A-2"]))
-            .where("b.name", "=", "O'Brien")
-            .return(["a", "b"])
-
-        expect(query.compile("pggraph")).toEqual({
-            text: [
-                "MATCH (a:pilot)-[:flies]->(b:aircraft)",
-                "WHERE id(a) = $sourceId AND id(b) IN $p1 AND b.name = $p2",
-                "RETURN a, b",
-            ].join("\n"),
-            parameters: [["A-1", "A-2"], "O'Brien"],
-        })
-    })
-
-    it("rejects pgGraph parameters that would shadow bound values", () => {
-        const query = gql.match(path => path.node("n"))
-            .where("n.id", "=", gql.parameter("p1"))
-            .where("n.city", "=", "Paris")
-            .return("n")
-
-        expect(() => query.compile("pggraph")).toThrow(/reserves/)
-    })
-
     it("compiles a traversal into text and separate parameters", () => {
         const query = gql.match(path => path
             .node("person", "Person")

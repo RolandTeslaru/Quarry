@@ -1,13 +1,4 @@
-"""One generation of an object type's index, as its job runs it (Holocron.GenerationJob).
-
-    python -m quarry.holocron.generation < handoff.json
-
-The handoff, stdin's one line, gives the object type's merged dataset as signed URLs with its schema, each property's
-column, and the generation its runner opened: the index server, the one table to load, and a login that may only
-INSERT into it. DuckDB loads the dataset into that table in one statement; a duplicate or null primary key fails it.
-Prints how many objects it loaded, and exits 0; anything failing exits 1, with the reason on stderr. The runner
-commits or aborts the generation by that.
-"""
+"""Load and index one generation on the tabular database using its scoped Forge login."""
 
 from __future__ import annotations
 
@@ -25,6 +16,22 @@ EXTENSIONS = "/opt/quarry/duckdb-extensions"
 def main() -> int:
     handoff = json.loads(sys.stdin.readline())
     connection = handoff["connection"]
+
+    with duckdb.connect(config={"extension_directory": EXTENSIONS}) as duck:
+        duck.execute("LOAD postgres")
+
+        dsn = sql_string(get_dsn(connection))
+        schema = sql_string(connection["schema"])
+        duck.execute(f"ATTACH {dsn} AS holocron (TYPE postgres, SCHEMA {schema})")
+
+        load_objects(duck, handoff)
+        duck.execute("CALL postgres_execute('holocron', 'SELECT objects.populate_generation_search()')")
+
+    return 0
+
+
+def load_objects(duck: duckdb.DuckDBPyConnection, handoff: dict) -> None:
+    connection = handoff["connection"]
     properties = handoff["properties"]
 
     source = TransformInput(rid="", sequence=0, files=handoff["files"], schema=handoff["schema"]).duckdb_scan()
@@ -36,19 +43,9 @@ def main() -> int:
         for name, property in properties.items()
     )
 
-    duck = duckdb.connect(config={"extension_directory": EXTENSIONS})
-
-    duck.execute("LOAD postgres")
-    dsn = sql_string(get_dsn(connection))
-    schema = sql_string(connection["schema"])
-
-    duck.execute(f"ATTACH {dsn} AS holocron (TYPE postgres, SCHEMA {schema})")
-
     [(count,)] = duck.execute(f"INSERT INTO {table} ({columns}) SELECT {selected} FROM {source}").fetchall()
 
-    print(f"Indexed {count} objects", file=sys.stderr)
-
-    return 0
+    print(f"Loaded {count} objects", file=sys.stderr)
 
 
 def get_dsn(connection: dict) -> str:

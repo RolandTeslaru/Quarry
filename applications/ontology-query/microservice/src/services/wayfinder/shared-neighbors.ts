@@ -1,5 +1,5 @@
 import { Ontology } from '@quarry/shared/domain';
-import type { Graph } from './pggraph';
+import type { Graph } from './postgres';
 import type { Relationship } from './relationships';
 import { getConnections } from './traversal';
 

@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Foundations, type Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { executeAsGenerationJob } from '@quarry/platform-kernel/testing/ontology-index-test-env';
 import { InfraModule } from '@quarry/platform-kernel/infra/infra.module';
 import { TabularDatabase } from '../../src/services/tabular/tabular.database';
 import { TabularDB } from '../../src/services/tabular/tabular.db';
@@ -87,7 +88,12 @@ describe('the tabular index', () => {
         const { rows } = await sql<{ name: string }>`select name from tabular_index.kysely_migration order by name`.execute(owner);
         const service = connect(process.env.HOLOCRON_TABULAR_INDEX_DATABASE_URL!);
 
-        expect(rows.map((row) => row.name)).toEqual(['001_initial', '002_wayfinder', '003_shared_search', '004_pggraph']);
+        expect(rows.map((row) => row.name)).toEqual([
+            '001_initial',
+            '002_wayfinder',
+            '003_shared_search',
+            '004_generation_search',
+        ]);
         await expect(sql`select name from tabular_index.kysely_migration`.execute(service)).rejects.toThrow(/permission denied/);
         await service.destroy();
     });
@@ -155,8 +161,11 @@ describe('the tabular index', () => {
         await sql`insert into ${sql.id('objects', first)} (id, name, age) values ('a', 'Ada', 36)`.execute(owner);
         await sql`insert into ${sql.id('objects', second)} (id, name) values ('a', 'Grace')`.execute(owner);
 
-        await tabular.populateSearch(SYSTEM, family, 1);
-        await tabular.populateSearch(SYSTEM, family, 2);
+        const firstJob  = await tabular.createLoaderRole(SYSTEM, family, 1);
+        const secondJob = await tabular.createLoaderRole(SYSTEM, family, 2);
+
+        await executeAsGenerationJob(firstJob, 'select objects.populate_generation_search()');
+        await executeAsGenerationJob(secondJob, 'select objects.populate_generation_search()');
 
         const read = async () => {
             const { rows } = await sql`

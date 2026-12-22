@@ -2,7 +2,8 @@
 
 [OntologyQueryService](../../applications/ontology-query/microservice/src/ontology-query.service.ts) searches and queries
 objects in the live generations managed by [Ontology Storage](../../applications/ontology-storage/microservice/src/).
-Search, SQL and graph traversal share access rules and live generation resolution.
+Search and SQL use live tabular generations. Wayfinder reads the last published graph for each
+connected component, subject to the caller's current access.
 
 ## 1. Public contract
 
@@ -243,9 +244,9 @@ flowchart TD
     A["OntologyQueryService.quickSearch"] --> C["Resolve readable types and properties through Ontology Semantic"]
     B["OntologyQueryService.query"] --> C
     X["WayfinderService.getNeighbors"] --> C
-    C --> D["Ontology Storage resolves live generations"]
-    D -->|Search and SQL| E["Storage opens a read-only tabular transaction"]
-    D -->|Wayfinder| G["Storage prepares the connected pgGraph projection"]
+    C -->|Search and SQL| D["Storage resolves live generations"]
+    C -->|Wayfinder| G["Storage looks up published graph components"]
+    D --> E["Storage opens a read-only tabular transaction"]
     G --> E
     E --> H["Ontology Query executes SQL or parameterized GQL"]
     H --> F[("PostgreSQL with pg_search and graph")]
@@ -255,7 +256,7 @@ flowchart TD
    ordering, facets and returned values. A readable type without a committed generation contributes
    no matches, even when explicitly selected. Other selected live types still match. Property filters,
    sorting by a property and facets require a single live type. Inaccessible types remain unavailable.
-2. **Ontology Storage** locks the live generations for the read. Ontology Query uses the current property
+2. **Ontology Storage** locks live generations for search and SQL. Ontology Query uses the current property
    definitions from Semantic and the table of each type's latest committed generation.
 3. [`storage.withReadTransaction`](../../applications/ontology-storage/microservice/src/ontology-storage.service.ts)
    passes the transaction, bound table references and generation numbers to Ontology Query. Storage owns
@@ -265,9 +266,9 @@ flowchart TD
    A property filter, sort or facet joins the selected type's table for native column semantics.
    Quick Search groups page references by type, reads full rows in one query and restores page order.
    Wayfinder retrieves object instances through pgGraph by their node identities.
-5. The workspace and tabular databases have separate transactions. Storage holds shared advisory locks
-   on the readable families through the tabular read. Promotion and edits acquire exclusive locks on
-   those same families. Each read uses one repeatable-read snapshot in the tabular database.
+5. The workspace and tabular databases have separate transactions. Search and SQL hold shared advisory
+   locks on the readable families during the tabular read. Graph reads pin published projections during
+   a repeatable-read transaction. The graph worker can publish a replacement while a reader finishes.
 
 While a replacement builds, full-text matches still reflect the previous generation. Object Explorer
 and Constellation use Holocron's status to warn that results may be stale. A query that references a
@@ -287,7 +288,7 @@ searches. Advanced SQL resolves the named property to a JSON field and maps `pdb
 row's identity. Only aliases using search expressions need the projection join. The SQL contract still
 exposes only object types and their properties.
 
-After bulk loading the private table, Storage populates its rows and installs a trigger in one
+After bulk loading the private table, the Forge pod populates search and installs a trigger in one
 transaction. The trigger applies inserts, updates and deletes to the shared table, including catch-up
 edits before promotion. ParadeDB maintains its existing index as those rows change. Promotion switches
 the live generation number. Retired rows stop matching immediately. The Storage sweep deletes them
@@ -296,7 +297,7 @@ directly. A newer open generation is preserved.
 
 The migration backfills existing completed tables and removes their individual search indexes.
 Run it with indexing workers drained before serving queries with the new application version.
-Open loaders are skipped and their new commit path populates search. The database must have working
+The migration skips open loaders. The database must have working
 space for the projection and the migration holds write locks on the source tables until it commits.
 
 - The [index definition](https://www.paradedb.com/docs/reference/indexing/create-index) stays stable when
@@ -327,7 +328,12 @@ The [tabular migration](../../applications/ontology-storage/microservice/migrati
 initializes the extension and read role. Migration 003 backfills the search projection on that same database.
 
 [Migration 004](../../applications/ontology-storage/microservice/migrations/tabular_index/004_pggraph.sql)
-installs the `graph` extension and the registry of projections built from live generations.
+installs the `graph` extension and its projection registry.
+[Migration 005](../../applications/ontology-storage/microservice/migrations/tabular_index/005_graph_components.sql)
+adds graph bindings by object type. Index existing object types through Holocron to populate
+their bindings before using Wayfinder.
+[Migration 006](../../applications/ontology-storage/microservice/migrations/tabular_index/006_generation_indexes.sql)
+lets the Forge pod populate search and build its assigned graph using the generation login.
 
 See the [layout measurements](ontology-query-measurements.md) for the comparison with a shared search table.
 
@@ -373,15 +379,20 @@ returns at most 2,000 matches. A partial response cannot establish that no path 
 
 ### Projection lifetime
 
-Wayfinder follows readable link mappings from the starting types before locking their candidate
-generations. It then narrows the projection to reachable live types with compatible mappings.
-[Ontology Storage](../../applications/ontology-storage/microservice/src/services/tabular/graph.repository.ts)
-registers those live tables and their foreign keys in a named graph. A change to a generation, registered
-property list or edge mapping produces a different projection. Registration and build commit separately,
-as required by pgGraph. A cold read waits for the build while generation read locks are held. Concurrent
-builds serialize. Existing projections load before the read-only transaction so the database session can
-reuse the mapping. pgGraph sync triggers record row edits and the next graph query applies pending edits.
-The retired-generation sweep unregisters dependent projections before dropping their source tables.
+[Holocron](holocron.md#graph-indexing) prepares the affected component inside the Forge generation job.
+The [storage planner](../../applications/ontology-storage/microservice/src/services/tabular/projection.ts)
+computes connected components of object **types** linked by compatible foreign keys. A type without
+links forms its own component. An object-backed link connects both endpoints through its intermediary.
+The identity covers generation tables, primary keys, registered fields and physical mappings.
+
+A canvas containing disconnected types reads their projections separately within one snapshot. The
+adapter selects each pgGraph graph in turn and merges the results under one response limit. The
+canvas, current selection and caller do not participate in projection identity.
+
+Wayfinder resolves the caller's readable types and links on each request. It uses only edges present
+in the active projection and still defined by a readable link. During a generation build, reads continue
+to use the previous projection. A refresh after publication reads the replacement. Individual row
+edits still use pgGraph's sync triggers.
 
 ### Query execution
 

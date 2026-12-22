@@ -1,7 +1,7 @@
-import { gql } from '@quarry/gql';
+import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
 import { getKeys } from '../../items';
-import { getMatches, identifiers, type Graph, type Match, type Pattern, type Segment } from './pggraph';
+import { getMatches, type Graph, type Match } from './postgres';
 import type { Connection, Relationship } from './relationships';
 
 import Wayfinder = Ontology.Wayfinder;
@@ -9,55 +9,46 @@ import Reference = Ontology.Object.Reference;
 
 
 
-export function getSegments(graph: Graph, relation: Relationship, index: number): Segment[] {
+// The objects along a route are n0, n1, …; the intermediary between n0 and n1 is m0.
+export function getRouteQuery(route: Relationship[], keys: Set<Ontology.Object.PK>): GQL.Query {
 
-    const { direction, incoming, outgoing, opposite } = relation;
-    const target = `n${index + 1}`;
+    const names = ['n0'];
+    const paths: GQL.Path[] = [];
 
-    let source = `n${index}`;
-    let label  = graph.labels[direction.source];
+    let path = gql.path().node('n0', route[0].direction.source);
 
-    const segments: Segment[] = [];
+    for (const [index, { direction, incoming, outgoing, opposite }] of route.entries()) {
+        const target = `n${index + 1}`;
 
-    // A polymorphic intermediary represents this link only when both endpoint keys resolve.
-    if (opposite) {
-        const name = `other${index}`;
+        // A polymorphic intermediary represents this link only when both endpoint keys resolve.
+        if (opposite)
+            paths.push(gql.path().node(`n${index}`).out(undefined, opposite.label).node(`other${index}`, opposite.type));
 
-        segments.push({
-            source,
-            target: name,
-            path: gql.path()
-                .node(source, label)
-                .out(undefined, opposite.label)
-                .node(name, graph.labels[opposite.type]),
-        });
+        if (incoming && direction.via) {
+            names.push(`m${index}`);
+            path = path.in(undefined, incoming).node(`m${index}`, direction.via);
+        }
+        else if (incoming) {
+            path = path.in(undefined, incoming).node(target, direction.target);
+        }
+
+        if (outgoing)
+            path = path.out(undefined, outgoing).node(target, direction.target);
+
+        names.push(target);
     }
 
-    if (incoming) {
-        const next = direction.via ? `m${index}` : target;
-        const end  = graph.labels[direction.via ?? direction.target];
+    const ids = names.map(name => gql.as(gql.fn.elementId(name), name));
 
-        segments.push({
-            source,
-            target: next,
-            path: gql.path().node(source, label).in(undefined, incoming).node(next, end),
-        });
+    return gql.match(path, ...paths)
+        .where(hasId('n0', keys))
+        .return(ids);
+}
 
-        source = next;
-        label  = end;
-    }
 
-    if (outgoing)
-        segments.push({
-            source,
-            target,
-            path: gql.path()
-                .node(source, label)
-                .out(undefined, outgoing)
-                .node(target, graph.labels[direction.target]),
-        });
 
-    return segments;
+export function hasId(variable: string, keys: Set<Ontology.Object.PK>): GQL.Expression.Predicate {
+    return gql.inList(gql.fn.elementId(variable), [...keys]);
 }
 
 
@@ -66,11 +57,11 @@ export function getConnection(row: Match, direction: Wayfinder.Direction, index:
 
     const start = {
         objectTypeRid: direction.source,
-        primaryKey:    row[`n${index}`]._id.id,
+        primaryKey:    row[`n${index}`],
     };
     const end = {
         objectTypeRid: direction.target,
-        primaryKey:    row[`n${index + 1}`]._id.id,
+        primaryKey:    row[`n${index + 1}`],
     };
 
     const link: Wayfinder.Link = {
@@ -85,7 +76,7 @@ export function getConnection(row: Match, direction: Wayfinder.Direction, index:
     } else if (direction.via) {
         link.via = {
             objectTypeRid: direction.via,
-            primaryKey:    row[`m${index}`]._id.id,
+            primaryKey:    row[`m${index}`],
         };
     }
 
@@ -108,9 +99,8 @@ export async function getConnections(
     const sources = getKeys(starts);
     const targets = within && getKeys(within);
 
-    type DirectedPattern = Pattern & { direction: Wayfinder.Direction };
-
-    const patterns: DirectedPattern[] = [];
+    const queries:    GQL.Query[]           = [];
+    const directions: Wayfinder.Direction[] = [];
 
     for (const relation of relations) {
         const { direction } = relation;
@@ -119,24 +109,19 @@ export async function getConnections(
         if (!keys || (targets && !targets[direction.target]))
             continue;
 
-        const pattern: DirectedPattern = {
-            direction,
-            keys,
-            segments: getSegments(graph, relation, 0),
-        };
+        let query = getRouteQuery([relation], keys);
 
         if (targets)
-            pattern.filters = {
-                n1: [identifiers('n1', targets[direction.target])],
-            };
+            query = query.where(hasId('n1', targets[direction.target]));
 
-        patterns.push(pattern);
+        queries.push(query);
+        directions.push(direction);
     }
 
-    const { rows, partial } = await getMatches(graph, patterns);
+    const { rows, partial } = await getMatches(graph, queries);
 
     return {
-        connections: rows.map(({ row, pattern }) => getConnection(row, patterns[pattern].direction, 0)),
+        connections: rows.map(({ row, query }) => getConnection(row, directions[query], 0)),
         partial,
     };
 }

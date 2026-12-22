@@ -41,13 +41,6 @@ export class TabularService {
 
 
     @Transactional(TabularDatabase.connectionName)
-    public async populateSearch(principal: Principal.Service, family: TableFamily, generation: number): Promise<void> {
-        await this.repository.populateSearch(principal, family, generation);
-    }
-
-
-
-    @Transactional(TabularDatabase.connectionName)
     public async prepareTable(
         principal:     Principal.Service,
         family:        TableFamily,

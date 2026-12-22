@@ -43,6 +43,7 @@ export namespace TabularDB {
 
 
 
+    // objects.populate_generation_search() reads the object type and generation from this name.
     export const getLoaderRoleName = (tableName: string) => `load_${tableName}`;
 
 

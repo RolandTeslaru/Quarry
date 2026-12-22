@@ -24,7 +24,12 @@ export interface Parameter {
     readonly name: string
 }
 
-export type Term  = Reference | Call | Parameter
+export interface Literal {
+    readonly kind:  "value"
+    readonly value: Value
+}
+
+export type Term  = Reference | Call | Parameter | Literal
 export type Input = string | Term
 
 export interface Projection {
@@ -37,6 +42,11 @@ export type Predicate =
         readonly kind:   "membership"
         readonly term:   Term
         readonly values: readonly Value[]
+    }
+    | {
+        readonly kind:  "contains"
+        readonly left:  Term
+        readonly right: Term
     }
     | {
         readonly kind:     "comparison"
@@ -66,6 +76,15 @@ export function parameter(name: string): Parameter {
     return {
         kind: "parameter",
         name,
+    }
+}
+
+
+
+export function value(value: Value): Literal {
+    return {
+        kind: "value",
+        value,
     }
 }
 
@@ -156,6 +175,16 @@ export function inList(input: Input, values: readonly Value[]): Predicate {
         kind:   "membership",
         term:   term(input),
         values,
+    }
+}
+
+
+
+export function contains(left: Input, right: Term): Predicate {
+    return {
+        kind: "contains",
+        left: term(left),
+        right,
     }
 }
 

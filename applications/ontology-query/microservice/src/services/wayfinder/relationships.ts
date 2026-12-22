@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
+import type { GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
-import type { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 
 import Wayfinder  = Ontology.Wayfinder;
 import ObjectType = Ontology.ObjectType;
@@ -32,24 +31,17 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
     for (const { objectType } of live)
         objectTypes[objectType.rid] = objectType;
 
-    const mappings = new Map<string, OntologyStorageService.Mapping>();
+    const links: GQL.Schema['links'] = {};
 
     const relations:   Relationship[] = [];
     const available:   LinkType[]     = [];
     const unavailable: LinkType[]     = [];
 
-    // Multiple semantic links can use the same physical foreign key.
-    function edge(source: ObjectType.Rid, property: Ontology.Property.ApiName, target: ObjectType.Rid) {
-        const key   = JSON.stringify([source, property, target]);
-        const label = 'e' + createHash('sha256').update(key).digest('hex').slice(0, 32);
+    // Each side of an object-backed link is a foreign key of its own.
+    function edge(link: LinkType, side: LinkType.SideKey, property: Ontology.Property.ApiName) {
+        const label = `${link.rid}:${side}`;
 
-        mappings.set(label, {
-            source,
-            target,
-            property,
-            pk: objectTypes[target].primaryKey,
-            label,
-        });
+        links[label] = { column: property };
 
         return label;
     }
@@ -83,25 +75,26 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
             };
 
             if (backing.kind === 'foreign-key') {
-                const { property } = backing.foreignKey;
+                const { side: holder, property } = backing.foreignKey;
+                const label = edge(link, holder, property);
 
-                if (backing.foreignKey.side === side)
+                if (holder === side)
                     relations.push({
                         direction,
-                        outgoing: edge(source, property, target),
+                        outgoing: label,
                     });
                 else
                     relations.push({
                         direction,
-                        incoming: edge(target, property, source),
+                        incoming: label,
                     });
 
                 continue;
             }
 
             const via      = backing.objectTypeRid;
-            const incoming = edge(via, backing.foreignKeys[side], source);
-            const outgoing = edge(via, backing.foreignKeys[other], target);
+            const incoming = edge(link, side, backing.foreignKeys[side]);
+            const outgoing = edge(link, other, backing.foreignKeys[other]);
 
             relations.push({
                 direction: {
@@ -130,13 +123,11 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
     }
 
     const reachable = getReachableTypes(starts, available);
-    const edges     = [...mappings.values()];
-
-    const nodes = live.filter(node => reachable.has(node.objectType.rid));
     const types: Wayfinder.Graph['types'] = {};
 
-    for (const { objectType } of nodes) {
-        const { rid, name, ui } = objectType;
+    for (const { rid, name, ui } of Object.values(objectTypes)) {
+        if (!reachable.has(rid))
+            continue;
 
         types[rid] = {
             rid,
@@ -146,8 +137,7 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
     }
 
     return {
-        nodes,
-        edges: edges.filter(mapping => reachable.has(mapping.source)),
+        links,
         types,
         relations: relations.filter(({ direction }) => reachable.has(direction.source)),
         unavailable: unavailable
