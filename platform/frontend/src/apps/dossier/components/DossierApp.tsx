@@ -9,6 +9,9 @@ import { cn } from '@quarry/standard-ui/utils/cn'
 import { App } from '@/AppKit'
 import { DossierSDK } from '@/SDKs/DossierSDK/sdk'
 import { DossierNav } from './DossierNav'
+import { Caption } from './figures/Caption'
+import { MediaFigure } from './figures/MediaFigure'
+import { MediaMention } from './mentions/MediaMention'
 import { MentionsProvider } from './mentions/MentionsProvider'
 import { ObjectMention } from './mentions/ObjectMention'
 import { ResourceMention } from './mentions/ResourceMention'
@@ -25,6 +28,9 @@ const extensions = [
     Highlight,
     ObjectMention,
     ResourceMention,
+    MediaMention,
+    MediaFigure,
+    Caption,
 ]
 
 const page = [

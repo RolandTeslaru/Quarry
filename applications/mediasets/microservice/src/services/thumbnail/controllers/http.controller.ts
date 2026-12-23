@@ -6,7 +6,7 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { ThumbnailService } from '../thumbnail.service';
 
-import API = Mediaset.API.Item.GetThumbnail;
+import API = Mediaset.API.Item;
 
 
 
@@ -17,18 +17,28 @@ export class ThumbnailController {
 
 
 
+    @Get(':itemRid/page-count')
+    public async getPageCount(
+        @CurrentPrincipal() principal: Principal.User,
+        @Param('itemRid', new ZodPipe(Mediaset.Item.Rid)) itemRid: Mediaset.Item.Rid,
+    ): Promise<API.GetPageCount.Response> {
+        return { count: await this.service.getPageCount(principal, itemRid) };
+    }
+
+
+
     @Get(':itemRid/thumbnail')
     @Header('Cache-Control', 'private, no-cache')
     @Header('Vary', 'Authorization')
     public async get(
         @CurrentPrincipal() principal: Principal.User,
         @Param('itemRid', new ZodPipe(Mediaset.Item.Rid)) itemRid: Mediaset.Item.Rid,
-        @Query(new ZodPipe(API.Query)) query: API.Query,
+        @Query(new ZodPipe(API.GetThumbnail.Query)) query: API.GetThumbnail.Query,
         @Req() request: Request,
         @Res({ passthrough: true }) response: Response,
     ): Promise<StreamableFile | void> {
 
-        const thumbnail = await this.service.get(principal, itemRid, query.size);
+        const thumbnail = await this.service.get(principal, itemRid, query.size, query.page);
 
         if (!thumbnail) {
             response.status(204);

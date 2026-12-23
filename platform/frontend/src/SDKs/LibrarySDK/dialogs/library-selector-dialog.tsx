@@ -17,6 +17,8 @@ export namespace LibrarySelector {
         accept:      Accept | readonly Accept[]
         /** The folder it opens in; by default, the projects. */
         initialCwd?: Library.Resource.Rid
+        /** Stays open under what `onSelect` opens next, to come back to; the caller closes it. */
+        keepOpen?:   boolean
         onSelect:    (resource: Library.Resource.Base) => void
         /** It closed, however: after a choice (after `onSelect`), or by Cancel, Escape or the overlay. */
         onClose?:    () => void
@@ -60,6 +62,7 @@ export function openLibrarySelectorDialog(options: LibrarySelector.Options) {
             dialog={dialog}
             accept={accept}
             initialCwd={options.initialCwd ?? null}
+            keepOpen={options.keepOpen ?? false}
             onSelect={options.onSelect}
         />
     ))
@@ -81,10 +84,11 @@ interface Props {
     dialog:     DialogSDK.TemplateProps
     accept:     readonly LibrarySelector.Accept[]
     initialCwd: Cwd
+    keepOpen:   boolean
     onSelect:   (resource: Library.Resource.Base) => void
 }
 
-function LibrarySelectorDialog({ dialog, accept, initialCwd, onSelect }: Props) {
+function LibrarySelectorDialog({ dialog, accept, initialCwd, keepOpen, onSelect }: Props) {
     const [cwd, setCwd] = useState<Cwd>(initialCwd)
 
     const current = LibrarySDK.useStore(state => (cwd ? state.resources[cwd] : undefined))
@@ -93,7 +97,9 @@ function LibrarySelectorDialog({ dialog, accept, initialCwd, onSelect }: Props) 
 
     function select(resource: Library.Resource.Base) {
         onSelect(resource)
-        DialogSDK.actions.pop(LIBRARY_SELECTOR_DIALOG_ID)
+
+        if (!keepOpen)
+            DialogSDK.actions.pop(LIBRARY_SELECTOR_DIALOG_ID)
     }
 
     // Containers always open — the way to what's inside; only what may be chosen is enabled otherwise.

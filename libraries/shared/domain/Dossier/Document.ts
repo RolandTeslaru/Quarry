@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { Resource as LibraryResource } from "../Library/Resource"
+import { Item as MediaItem } from "../Mediaset/Item"
 import { Object as OntologyObject } from "../Ontology/Object"
 
 export namespace Document {
@@ -43,7 +44,16 @@ export namespace Document {
         }
         export type Object = z.infer<typeof Object.Schema>
 
-        export const Schema = z.discriminatedUnion("type", [Resource.Schema, Object.Schema])
+        // The whole file. A page of one is a figure.
+        export namespace Media {
+            export const Schema = Base.extend({
+                type:  z.literal("mediaMention"),
+                attrs: z.object({ itemRid: MediaItem.Rid }),
+            })
+        }
+        export type Media = z.infer<typeof Media.Schema>
+
+        export const Schema = z.discriminatedUnion("type", [Resource.Schema, Object.Schema, Media.Schema])
     }
     export type Mention = z.infer<typeof Mention.Schema>
 
@@ -81,6 +91,29 @@ export namespace Document {
         content: Inline.array().optional(),
     })
 
+    export namespace Figure {
+
+        const Caption = z.object({
+            type:    z.literal("caption"),
+            content: Inline.array().optional(),
+        })
+
+        const Base = z.object({
+            content: z.tuple([Caption]),
+        })
+
+        export namespace Media {
+            export const Schema = Base.extend({
+                type:  z.literal("mediaFigure"),
+                attrs: z.object({
+                    itemRid: MediaItem.Rid,
+                    page:    MediaItem.Page.nullable(),     // null: an image, which has none
+                }),
+            })
+        }
+        export type Media = z.infer<typeof Media.Schema>
+    }
+
     const ListItem = z.object({
         type: z.literal("listItem"),
         get content() {
@@ -92,6 +125,7 @@ export namespace Document {
         Paragraph,
         Heading,
         CodeBlock,
+        Figure.Media.Schema,
         z.object({ type: z.literal("horizontalRule") }),
         z.object({
             type: z.literal("blockquote"),

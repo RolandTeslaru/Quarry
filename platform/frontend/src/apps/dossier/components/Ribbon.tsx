@@ -1,16 +1,20 @@
 import { type Editor, useEditorState } from '@tiptap/react'
 import type { ReactNode } from 'react'
-import type { Dossier } from '@quarry/shared/domain'
+import { Mediaset, type Dossier } from '@quarry/shared/domain'
+import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { FolderFrontIllustration } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { Glyph } from '@/AppKit/glyph/Glyph'
+import { mediasetsApp } from '@/apps/mediasets/definition'
 import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
 import { Overlay } from '@/components/overlay'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { MediasetsSDK } from '@/SDKs/MediasetsSDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
+import { createMediaFigure } from './figures/MediaFigure'
 import { clearFormatting, marks } from './formatting'
 
 const fonts = ['Geist', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Courier New']
@@ -183,6 +187,18 @@ export function Ribbon({ editor }: { editor: Editor }) {
             .run()
     }
 
+    // From another figure's caption, where a new one leaves the cursor, it goes after that figure.
+    function insertFigure(figure: Dossier.Document.Figure.Media) {
+
+        const { from, to, $from } = editor.state.selection
+
+        const position = $from.parent.type.name === 'caption'
+            ? $from.after(-1)
+            : { from, to }
+
+        editor.chain().focus().insertContentAt(position, figure).run()
+    }
+
     function insertObject() {
         OntologySDK.dialogs.object.openSelector({
             multiple:    false,
@@ -201,6 +217,38 @@ export function Ribbon({ editor }: { editor: Editor }) {
                 type:  'resourceMention',
                 attrs: { rid },
             }),
+        })
+    }
+
+    function insertMedia() {
+        LibrarySDK.dialogs.resource.openSelector({
+            accept:   'mediaset',
+            keepOpen: true,
+            onSelect: ({ rid, name }) => insertMediaFrom({
+                rid: Mediaset.Rid.parse(rid),
+                name,
+            }),
+        })
+    }
+
+    // What a reader should see goes on the page. Any other file is named in the sentence.
+    function insertMediaFrom(mediaset: Pick<Mediaset, 'rid' | 'name'>) {
+        MediasetsSDK.dialogs.item.openSelector({
+            mediaset,
+            actionLabel: 'Insert',
+            onSelect:    ({ item, page }) => {
+                DialogSDK.actions.popAll()
+
+                if (page !== null || item.metadata.mimeType.startsWith('image/')) {
+                    insertFigure(createMediaFigure(item, page))
+                    return
+                }
+
+                insert({
+                    type:  'mediaMention',
+                    attrs: { itemRid: item.rid },
+                })
+            },
         })
     }
 
@@ -365,6 +413,15 @@ export function Ribbon({ editor }: { editor: Editor }) {
                     onClick={insertResource}
                 >
                     <FolderFrontIllustration />
+                </Insertion>
+                <Insertion
+                    name='Media'
+                    title='Show an image or a page of a document, or mention a file'
+                    className='border-violet-500/30 bg-violet-500/15 hover:bg-violet-500/25'
+                    disabled={state.code}
+                    onClick={insertMedia}
+                >
+                    <Glyph glyph={mediasetsApp.glyph} size={24} bare />
                 </Insertion>
             </Group>
         </Overlay.Panel>

@@ -24,32 +24,52 @@ export async function renderImage(data: ArrayBuffer, size: Mediaset.Thumbnail.Si
 
 
 
-export async function renderPdf(data: ArrayBuffer, size: Mediaset.Thumbnail.Size): Promise<Buffer> {
+export async function renderPdf(
+    data: ArrayBuffer,
+    size: Mediaset.Thumbnail.Size,
+    page: Mediaset.Item.Page,
+): Promise<Buffer> {
 
-    const request: PdfRequest = {
+    const bitmap = await openPdf<PDFiumPageRender>({
         data,
-        size,
-    };
+        render: {
+            page,
+            size,
+        },
+    });
+
+    return sharp(bitmap.data, {
+        raw: {
+            width:    bitmap.width,
+            height:   bitmap.height,
+            channels: 4,
+        },
+    })
+        .webp({ quality: WEBP_QUALITY })
+        .toBuffer();
+}
+
+
+
+export async function countPdfPages(data: ArrayBuffer): Promise<number> {
+    return openPdf<number>({ data });
+}
+
+
+
+async function openPdf<Result>(request: PdfRequest): Promise<Result> {
 
     const entry  = __filename.endsWith('.ts') ? 'pdf.worker.mts' : 'pdf.worker.mjs';
     const worker = new Worker(join(__dirname, entry), {
         workerData:   request,
-        transferList: [data],
+        transferList: [request.data],
         execArgv:     [],
     });
 
     try {
-        const [page]: PDFiumPageRender[] = await once(worker, 'message');
+        const [result]: Result[] = await once(worker, 'message');
 
-        return sharp(page.data, {
-            raw: {
-                width:    page.width,
-                height:   page.height,
-                channels: 4,
-            },
-        })
-            .webp({ quality: WEBP_QUALITY })
-            .toBuffer();
+        return result;
     }
     finally {
         await worker.terminate();

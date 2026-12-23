@@ -14,14 +14,39 @@ export class ItemActions extends ActionGroup<MediasetsSDKImpl> {
 
 
 
+    /** By RID: one that's gone, or that the user can't read, is missing. */
+    public async getMany(rids: Mediaset.Item.Rid[]): Promise<Record<Mediaset.Item.Rid, Mediaset.Item>> {
+
+        const data = await API.getMany(api, { rids })
+
+        const items: Record<Mediaset.Item.Rid, Mediaset.Item> = {}
+
+        for (const item of data.items)
+            items[item.rid] = item
+
+        return items
+    }
+
+
+
+    public getPageCount(rid: Mediaset.Item.Rid): Promise<API.GetPageCount.Response> {
+        return API.getPageCount(api, rid)
+    }
+
+
+
     public getHistory(rid: Mediaset.Rid, logicalPath: string): Promise<API.History.Response> {
         return API.getHistory(api, rid, { logicalPath })
     }
 
 
 
-    public getThumbnail(rid: Mediaset.Item.Rid, size: Mediaset.Thumbnail.Size): Promise<Blob | null> {
-        return API.getThumbnail(api, rid, size)
+    public getThumbnail(
+        rid:  Mediaset.Item.Rid,
+        size: Mediaset.Thumbnail.Size,
+        page: Mediaset.Item.Page,
+    ): Promise<Blob | null> {
+        return API.getThumbnail(api, rid, size, page)
     }
 
 

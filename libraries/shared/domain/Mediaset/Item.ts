@@ -12,6 +12,10 @@ export namespace Item {
     export const Rid = Foundations.Rid.generateSchema("mediasets", "item")
     export const createRid = () => Foundations.Rid.create("mediasets", "item")
 
+    // Of a paged file, a PDF for now. The first is 1.
+    export const Page = z.number().int().positive()
+    export type  Page = z.infer<typeof Page>
+
     export const Metadata = z.object({
         mimeType: z.string().min(1),
     })

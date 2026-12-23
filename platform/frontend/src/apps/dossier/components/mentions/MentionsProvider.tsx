@@ -1,8 +1,9 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { type Editor, useEditorState } from '@tiptap/react'
-import { Ontology, type Library } from '@quarry/shared/domain'
+import { Ontology, type Library, type Mediaset } from '@quarry/shared/domain'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { MediasetsSDK } from '@/SDKs/MediasetsSDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 
 import ObjectType = Ontology.ObjectType
@@ -12,6 +13,7 @@ interface Mentions {
     resources: UseQueryResult<Record<Library.Resource.Rid, Library.Resource.Base>>
     objects:   UseQueryResult<Record<string, Ontology.Object.Instance>>
     types:     UseQueryResult<Record<ObjectType.Rid, ObjectType.Meta>>
+    media:     UseQueryResult<Record<Mediaset.Item.Rid, Mediaset.Item>>
 }
 
 interface Props {
@@ -49,8 +51,13 @@ export function MentionsProvider({ editor, children }: Props) {
         placeholderData: keepPreviousData,
     })
 
+    const media = useQuery({
+        ...MediasetsSDK.query.items(mentioned.itemRids),
+        placeholderData: keepPreviousData,
+    })
+
     return (
-        <MentionsContext value={{ resources, objects, types }}>
+        <MentionsContext value={{ resources, objects, types, media }}>
             {children}
         </MentionsContext>
     )
@@ -87,11 +94,15 @@ function getMentioned(editor: Editor) {
 
     const resourceRids   = new Set<Library.Resource.Rid>()
     const objectTypeRids = new Set<ObjectType.Rid>()
+    const itemRids       = new Set<Mediaset.Item.Rid>()
     const objects: Record<string, Reference> = {}
 
     editor.state.doc.descendants(node => {
         if (node.type.name === 'resourceMention')
             resourceRids.add(node.attrs.rid)
+
+        if (node.type.name === 'mediaMention' || node.type.name === 'mediaFigure')
+            itemRids.add(node.attrs.itemRid)
 
         if (node.type.name === 'objectMention') {
             const { objectTypeRid, primaryKey } = node.attrs as Reference
@@ -104,6 +115,7 @@ function getMentioned(editor: Editor) {
     return {
         resourceRids:   [...resourceRids].sort(),
         objectTypeRids: [...objectTypeRids].sort(),
+        itemRids:       [...itemRids].sort(),
         objects:        Object.keys(objects).sort().map(key => objects[key]),
     }
 }

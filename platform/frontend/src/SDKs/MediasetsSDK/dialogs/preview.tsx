@@ -10,6 +10,8 @@ import { MediaPreview } from '../ui/MediaPreview'
 interface PreviewArgs {
     items: Mediaset.Item[]
     index: number
+    // Where the first file shown opens, for a PDF.
+    page?: Mediaset.Item.Page
 }
 
 
@@ -26,7 +28,7 @@ export function openPreviewDialog(args: PreviewArgs) {
 
 
 
-function PreviewDialog({ items, index, dialog }: PreviewArgs & { dialog: DialogSDK.TemplateProps }) {
+function PreviewDialog({ items, index, page, dialog }: PreviewArgs & { dialog: DialogSDK.TemplateProps }) {
 
     const [current, setCurrent] = useState(index)
     const item = items[current]
@@ -54,7 +56,7 @@ function PreviewDialog({ items, index, dialog }: PreviewArgs & { dialog: DialogS
             <Dialog.Description className='sr-only'>Preview the selected media item.</Dialog.Description>
 
             <Dialog.Body className='flex flex-1 items-center justify-center overflow-hidden'>
-                <MediaPreview item={item} />
+                <MediaPreview item={item} page={current === index ? page : undefined} />
             </Dialog.Body>
 
             <Dialog.Footer className='flex-row items-center justify-between sm:justify-between'>
