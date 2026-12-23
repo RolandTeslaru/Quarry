@@ -439,10 +439,11 @@ export class PodMethods {
             fail(new Error('exec: the connection closed'));
         });
 
+        // Iterating from here on: readline drops the lines printed before someone iterates.
         return {
             stdin,
-            lines:  readline.createInterface({ input: stdout, crlfDelay: Infinity }),
-            stderr: readline.createInterface({ input: stderr, crlfDelay: Infinity }),
+            lines:  readline.createInterface({ input: stdout, crlfDelay: Infinity })[Symbol.asyncIterator](),
+            stderr: readline.createInterface({ input: stderr, crlfDelay: Infinity })[Symbol.asyncIterator](),
             exited,
             close:  () => socket.close(),
         };
