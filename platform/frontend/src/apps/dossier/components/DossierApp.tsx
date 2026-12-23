@@ -9,6 +9,9 @@ import { cn } from '@quarry/standard-ui/utils/cn'
 import { App } from '@/AppKit'
 import { DossierSDK } from '@/SDKs/DossierSDK/sdk'
 import { DossierNav } from './DossierNav'
+import { MentionsProvider } from './mentions/MentionsProvider'
+import { ObjectMention } from './mentions/ObjectMention'
+import { ResourceMention } from './mentions/ResourceMention'
 import { Outline } from './Outline'
 import { Ribbon } from './Ribbon'
 
@@ -20,6 +23,8 @@ const extensions = [
     TextStyleKit.configure({ backgroundColor: false }),
     TextAlign.configure({ types: ['paragraph', 'heading'] }),
     Highlight,
+    ObjectMention,
+    ResourceMention,
 ]
 
 const page = [
@@ -153,7 +158,9 @@ export function DossierApp({ rid }: Props) {
                     </div>
                 )}
 
-                <EditorContent editor={editor} />
+                <MentionsProvider editor={editor}>
+                    <EditorContent editor={editor} />
+                </MentionsProvider>
             </App.Content>
         </App.Overlay>
     )

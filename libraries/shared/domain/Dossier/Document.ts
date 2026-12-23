@@ -1,4 +1,6 @@
 import { z } from "zod"
+import { Resource as LibraryResource } from "../Library/Resource"
+import { Object as OntologyObject } from "../Ontology/Object"
 
 export namespace Document {
 
@@ -19,11 +21,41 @@ export namespace Document {
         }),
     ])
 
-    const Inline = z.object({
-        type:  z.literal("text"),
-        text:  z.string().min(1),
-        marks: Mark.array().optional(),
-    }).or(z.object({ type: z.literal("hardBreak") }))
+    export namespace Mention {
+
+        const Base = z.object({
+            marks: Mark.array().optional(),
+        })
+
+        export namespace Resource {
+            export const Schema = Base.extend({
+                type:  z.literal("resourceMention"),
+                attrs: z.object({ rid: LibraryResource.Rid }),
+            })
+        }
+        export type Resource = z.infer<typeof Resource.Schema>
+
+        export namespace Object {
+            export const Schema = Base.extend({
+                type:  z.literal("objectMention"),
+                attrs: OntologyObject.Reference.Schema,
+            })
+        }
+        export type Object = z.infer<typeof Object.Schema>
+
+        export const Schema = z.discriminatedUnion("type", [Resource.Schema, Object.Schema])
+    }
+    export type Mention = z.infer<typeof Mention.Schema>
+
+    const Inline = z.union([
+        z.object({
+            type:  z.literal("text"),
+            text:  z.string().min(1),
+            marks: Mark.array().optional(),
+        }),
+        z.object({ type: z.literal("hardBreak") }),
+        Mention.Schema,
+    ])
 
     const Alignment = z.object({
         textAlign: z.enum(["left", "center", "right", "justify"]).nullable(),

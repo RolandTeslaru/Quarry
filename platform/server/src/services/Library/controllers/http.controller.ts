@@ -45,6 +45,15 @@ export class LibraryController {
         return { resource: await this.library.getByPath(principal, query.path) };
     }
 
+    @Post('resources/by-rid')
+    @HttpCode(200)
+    async getMany(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.Resource.GetMany.Request)) body: API.Resource.GetMany.Request,
+    ): Promise<API.Resource.GetMany.Response> {
+        return { resources: await this.library.getMany(principal, body.rids) };
+    }
+
     /** Before `resources/:rid`, which would take "trash" for a RID. */
     @Get('resources/trash')
     async listTrash(@CurrentPrincipal() principal: Principal.User): Promise<API.Resource.Trash.Response> {

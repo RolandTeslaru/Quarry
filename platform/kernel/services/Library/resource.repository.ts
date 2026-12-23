@@ -22,14 +22,26 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
     @Transactional()
     @Repository.Operation()
     public async get(principal: Principal, rid: Library.Resource.Rid): Promise<LibraryDB.Resource.Row | null> {
-        const row = await this.trx
-            .selectFrom('library.resource as r')
-            .selectAll('r')
-            .where('r.rid', '=', rid)
-            .where(isLive('r.rid'))
-            .executeTakeFirst();
+        const [row] = await this.getMany(principal, [rid]);
 
         return row ?? null;
+    }
+
+
+
+    // Those that are live and visible: a trashed one is left out, not refused.
+    @Transactional()
+    @Repository.Operation()
+    public async getMany(
+        principal:      Principal,
+        @AllowTrashed() rids: Library.Resource.Rid[],
+    ): Promise<LibraryDB.Resource.Row[]> {
+        return this.trx
+            .selectFrom('library.resource as r')
+            .selectAll('r')
+            .where('r.rid', 'in', rids)
+            .where(isLive('r.rid'))
+            .execute();
     }
 
 

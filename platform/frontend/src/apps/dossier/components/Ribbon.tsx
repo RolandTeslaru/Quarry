@@ -1,10 +1,16 @@
 import { type Editor, useEditorState } from '@tiptap/react'
 import type { ReactNode } from 'react'
+import type { Dossier } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Select } from '@quarry/standard-ui/foundations/select'
+import { FolderFrontIllustration } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
+import { Glyph } from '@/AppKit/glyph/Glyph'
+import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
 import { Overlay } from '@/components/overlay'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { clearFormatting, marks } from './formatting'
 
 const fonts = ['Geist', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Courier New']
@@ -35,6 +41,8 @@ const headingSizes: Record<number, string> = {
     3: '20',
 }
 
+const tile = 'h-13 w-20 flex-col gap-0 border border-border px-1'
+
 interface GroupProps {
     label:    string
     children: ReactNode
@@ -45,6 +53,15 @@ interface PickerProps {
     value:    string
     choices:  string[]
     onChange: (value: string) => void
+}
+
+interface InsertionProps {
+    name:      string
+    title:     string
+    className: string
+    children:  ReactNode
+    disabled:  boolean
+    onClick:   () => void
 }
 
 interface StyleProps {
@@ -95,11 +112,29 @@ function Style({ name, className, active, apply }: StyleProps) {
             onMouseDown={event => event.preventDefault()}
             onClick={apply}
             className={cn(
-                'h-13 w-20 flex-col gap-0 border border-border px-1',
+                tile,
                 active && 'border-primary bg-primary/5 ring-1 ring-inset ring-primary',
             )}
         >
             <span className={cn('leading-6', className)}>AaBb</span>
+            <span className='text-[11px] font-normal'>{name}</span>
+        </Button>
+    )
+}
+
+
+
+function Insertion({ name, title, className, children, disabled, onClick }: InsertionProps) {
+    return (
+        <Button
+            variant='minimal'
+            title={title}
+            disabled={disabled}
+            onMouseDown={event => event.preventDefault()}
+            onClick={onClick}
+            className={cn(tile, '[&_svg]:size-6!', className)}
+        >
+            {children}
             <span className='text-[11px] font-normal'>{name}</span>
         </Button>
     )
@@ -138,6 +173,36 @@ export function Ribbon({ editor }: { editor: Editor }) {
             }
         },
     })
+
+    // The space after it lets the sentence go on.
+    function insert(mention: Dossier.Document.Mention) {
+        editor
+            .chain()
+            .focus()
+            .insertContent([mention, { type: 'text', text: ' ' }])
+            .run()
+    }
+
+    function insertObject() {
+        OntologySDK.dialogs.object.openSelector({
+            multiple:    false,
+            actionLabel: 'Insert',
+            onSelect:    ({ object }) => insert({
+                type:  'objectMention',
+                attrs: object,
+            }),
+        })
+    }
+
+    function insertResource() {
+        LibrarySDK.dialogs.resource.openSelector({
+            accept:   'any',
+            onSelect: ({ rid }) => insert({
+                type:  'resourceMention',
+                attrs: { rid },
+            }),
+        })
+    }
 
     return (
         <Overlay.Panel
@@ -280,6 +345,27 @@ export function Ribbon({ editor }: { editor: Editor }) {
                     active={state.code}
                     apply={() => editor.chain().focus().toggleCodeBlock().run()}
                 />
+            </Group>
+
+            <Group label='Insert'>
+                <Insertion
+                    name='Object'
+                    title='Mention an object from the ontology'
+                    className='border-blue-500/30 bg-blue-500/15 hover:bg-blue-500/25'
+                    disabled={state.code}
+                    onClick={insertObject}
+                >
+                    <Glyph glyph={ontologyStudioApp.glyph} size={24} bare />
+                </Insertion>
+                <Insertion
+                    name='Resource'
+                    title='Mention anything in the Library'
+                    className='border-amber-400/30 bg-amber-400/15 hover:bg-amber-400/25'
+                    disabled={state.code}
+                    onClick={insertResource}
+                >
+                    <FolderFrontIllustration />
+                </Insertion>
             </Group>
         </Overlay.Panel>
     )

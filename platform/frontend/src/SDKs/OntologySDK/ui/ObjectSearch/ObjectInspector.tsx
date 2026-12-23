@@ -60,7 +60,7 @@ interface PropertiesProps {
 
 
 
-function InspectorProperties({ item, type }: PropertiesProps) {
+export function InspectorProperties({ item, type }: PropertiesProps) {
 
     const [showEmpty, setShowEmpty] = useState(false)
 
