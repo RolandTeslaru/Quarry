@@ -32,7 +32,7 @@ export namespace Exploration {
         /** A resource is on the canvas if it's a key here. */
         nodes:     z.record(Resource.Rid, Node.Schema),
         legend:    Legend.Schema,
-        /** How every edge is drawn: `bezier` from side to side, or `floating` from border to border. */
+        /** How every edge is drawn. */
         edgeType:  Graph.Edge.Type,
     })
 

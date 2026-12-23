@@ -8,6 +8,7 @@ import { ObjectInstanceIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { ObjectProperties } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectProperties'
 import { Details, Detail } from '@/components/Details'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { number } from '@/utils/format'
 import { ConstellationSDK } from '../sdk'
 import { getItemsByObject, getNodesByObject } from '../selectors'
 import { Histogram } from './Histogram'
@@ -19,13 +20,13 @@ interface Props {
     graph:     Wayfinder.Graph
     starts:    Ontology.Object.Reference[]
     edge?:     ConstellationSDK.Edge
-    onExplore: () => void
+    onSearch: () => void
     onLinked:  (extend: boolean) => void
 }
 
 
 
-export function Selection({ rid, graph, starts, edge, onExplore, onLinked }: Props) {
+export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Props) {
 
     const nodes = ConstellationSDK.useStore(state => state.documents[rid].nodes)
 
@@ -84,6 +85,11 @@ export function Selection({ rid, graph, starts, edge, onExplore, onLinked }: Pro
         )
 
     const selected = getNodesByObject(nodes)
+    const types    = new Set(starts.map(object => object.objectTypeRid))
+
+    const grouped = starts
+        .map(object => selected[Wayfinder.key(object)])
+        .filter(node => node.groupRid)
 
     return (
         <>
@@ -127,7 +133,19 @@ export function Selection({ rid, graph, starts, edge, onExplore, onLinked }: Pro
                     Select linked objects
                     <span className='type-secondary ml-auto'>L</span>
                 </Button>
-                <Button intent='primary' icon='graph' onClick={onExplore}>Explore Around</Button>
+                {grouped.length > 0 && (
+                    <Button
+                        variant='minimal'
+                        icon='ungroup-objects'
+                        onClick={() => ConstellationSDK.actions.graph.ungroup(rid, grouped.map(node => node.rid))}
+                    >
+                        Ungroup
+                        <span className='type-secondary ml-auto tabular-nums'>{number(grouped.length)}</span>
+                    </Button>
+                )}
+                <Button intent='primary' icon='path-search' disabled={types.size > 1} onClick={onSearch}>
+                    Search from here
+                </Button>
             </div>
         </>
     )

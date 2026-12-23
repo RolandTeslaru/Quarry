@@ -1,10 +1,28 @@
-import dagre from '@dagrejs/dagre'
-import { Constellation, Graph, Ontology } from '@quarry/shared/domain'
+import { Constellation, Foundations, Graph, Ontology } from '@quarry/shared/domain'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
+import { arrange, getRankBlock, type Layout } from '@/components/Graph/layouts'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
-import { getEdges, getNodesByObject } from '../selectors'
+import { getCanvasEdges, getCanvasNodes, getCanvasRid, getEdges, getNodesByObject } from '../selectors'
 
 import Wayfinder = Ontology.Wayfinder
+
+type Positions = Record<Graph.Node.Rid, Graph.Node['position']>
+
+const NODE_SIZE: Graph.Document.Size = {
+    width:  156,
+    height: 92,
+}
+
+const NODE_STEP: Graph.Node['position'] = {
+    x: NODE_SIZE.width + Graph.Document.ROW_GAP,
+    y: NODE_SIZE.height + Graph.Document.ROW_GAP,
+}
+
+// New objects of one type past this count arrive as a group.
+const MAX_UNGROUPED_OBJECTS = 100
+
+// Past this count, a ring around one node is too wide to read.
+const MAX_RING_NODES = 24
 
 export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
@@ -87,53 +105,97 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public setPositions(
-        rid:       Constellation.Rid,
-        positions: Record<Graph.Node.Rid, Graph.Node['position']>,
-    ): void {
-
+    public setEdgeType(rid: Constellation.Rid, edgeType: Constellation['edgeType']): void {
         this.sdk.actions.edit(rid, document => {
-            document.reducers.layout.node.setPositions(document, positions)
+            document.edgeType = edgeType
+            document.isDirty  = true
         })
     }
 
 
 
-    public arrange(rid: Constellation.Rid): void {
+    public group(rid: Constellation.Rid, nodeRids: Iterable<Graph.Node.Rid>): void {
 
-        const { nodes, edges } = this.sdk.state.documents[rid]
-        const graph = new dagre.graphlib.Graph()
+        this.sdk.actions.edit(rid, document => {
+            const members  = Array.from(nodeRids, nodeRid => document.nodes[nodeRid])
+            const groupRid = Constellation.Group.createRid()
+            const position = { ...members[0].position }
 
-        graph.setGraph({
-            rankdir: 'LR',
-            ranksep: Graph.Document.COLUMN_GAP,
-            nodesep: Graph.Document.ROW_GAP,
-        })
-        graph.setDefaultEdgeLabel(() => ({}))
-
-        for (const node of Object.values(nodes))
-            graph.setNode(node.rid, {
-                width:  156,
-                height: 92,
-            })
-
-        for (const edge of Object.values(edges))
-            graph.setEdge(edge.sourceRid, edge.targetRid)
-
-        dagre.layout(graph)
-
-        const positions: Record<Graph.Node.Rid, Graph.Node['position']> = {}
-
-        for (const node of Object.values(nodes)) {
-            const { x, y } = graph.node(node.rid)
-
-            positions[node.rid] = {
-                x,
-                y,
+            for (const member of members) {
+                member.groupRid = groupRid
+                document.reducers.layout.node.setPosition(document, member.rid, position)
             }
-        }
 
-        this.setPositions(rid, positions)
+            document.isDirty = true
+        })
+    }
+
+
+
+    // Any of a group's objects can leave it; the rest stay grouped.
+    public ungroup(rid: Constellation.Rid, nodeRids: Iterable<Graph.Node.Rid>): void {
+
+        const leaving = new Set(nodeRids)
+
+        this.sdk.actions.edit(rid, document => {
+            const expansion: ConstellationSDK.Expansion = {}
+
+            for (const group of Object.values(getCanvasNodes(document.nodes))) {
+                const members = group.members.filter(node => node.groupRid && leaving.has(node.rid))
+
+                if (!members.length)
+                    continue
+
+                const from      = { ...group.position }
+                const positions = getPositions(document, members.map(node => node.rid), [group.rid])
+
+                for (const member of members) {
+                    delete member.groupRid
+                    member.position = positions[member.rid]
+
+                    expansion[member.rid] = {
+                        from,
+                        hop: 0,
+                    }
+                }
+            }
+
+            document.expansion = expansion
+            document.isDirty   = true
+        })
+    }
+
+
+
+    // Positions are the canvas nodes': a group's objects move together.
+    public setPositions(rid: Constellation.Rid, positions: Positions): void {
+
+        this.sdk.actions.edit(rid, document => {
+            for (const node of Object.values(document.nodes)) {
+                const position = positions[getCanvasRid(node)]
+
+                if (position)
+                    document.reducers.layout.node.setPosition(document, node.rid, position)
+            }
+        })
+    }
+
+
+
+    public arrange(rid: Constellation.Rid, layout: Layout): void {
+
+        const { nodes, edges, selection } = this.sdk.state.documents[rid]
+
+        const layoutNodes = Object.values(getCanvasNodes(nodes)).map(node => ({
+            ...node,
+            size: NODE_SIZE,
+            type: node.members[0].object.objectTypeRid,
+        }))
+
+        const canvasEdges = Object.values(getCanvasEdges(nodes, edges))
+        const selected    = new Set(selection.map(id => getCanvasRid(nodes[id])))
+
+        this.setPositions(rid, arrange(layout, layoutNodes, canvasEdges, selected))
     }
 }
 
@@ -164,17 +226,22 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Wayfind
             else if (!placed[a]) {
                 layer.push(link.a)
                 parents[a] ??= placed[b].rid
-                anchors.add(placed[b].rid)
+                anchors.add(getCanvasRid(placed[b]))
             }
             else if (!placed[b]) {
                 layer.push(link.b)
                 parents[b] ??= placed[a].rid
-                anchors.add(placed[a].rid)
+                anchors.add(getCanvasRid(placed[a]))
             }
         }
 
-        if (!layer.length)
-            break
+        // Nothing on the canvas leads to these links, so one of their own objects does.
+        if (!layer.length) {
+            const [id] = insertNodes(document, [next[0].a])
+
+            placed[Wayfinder.key(next[0].a)] = document.nodes[id]
+            continue
+        }
 
         const inserted = insertNodes(document, layer, [...anchors])
 
@@ -183,7 +250,7 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Wayfind
             const key  = Wayfinder.key(node.object)
 
             placed[key] = node
-            expansion[id] = {
+            expansion[getCanvasRid(node)] = {
                 from: { ...document.nodes[parents[key]].position },
                 hop,
             }
@@ -221,53 +288,105 @@ function insertNodes(
     if (!additions.size)
         return [...selected]
 
-    const placed = Object.values(document.nodes)
-    const origin = document.nodes[anchors[0]]?.position ?? {
+    const groupRids = createGroupRids(additions.values())
+    const nodes     = Array.from(additions.values(), object => ({
+        rid:      Constellation.Node.createRid(),
+        groupRid: groupRids[object.objectTypeRid],
+        object,
+    }))
+
+    const canvasRids = new Set(nodes.map(node => node.groupRid ?? node.rid))
+    const positions  = getPositions(document, [...canvasRids], anchors)
+
+    for (const node of nodes) {
+        document.reducers.node.add(document, {
+            ...node,
+            position: { ...positions[node.groupRid ?? node.rid] },
+        })
+
+        selected.add(node.rid)
+    }
+
+    return [...selected]
+}
+
+
+
+function createGroupRids(objects: Iterable<Ontology.Object.Reference>) {
+
+    const counts: Record<Ontology.ObjectType.Rid, number> = {}
+
+    for (const { objectTypeRid } of objects)
+        counts[objectTypeRid] = (counts[objectTypeRid] ?? 0) + 1
+
+    const groupRids: Record<Ontology.ObjectType.Rid, Constellation.Group.Rid> = {}
+
+    for (const objectTypeRid of Foundations.getKeys(counts))
+        if (counts[objectTypeRid] > MAX_UNGROUPED_OBJECTS)
+            groupRids[objectTypeRid] = Constellation.Group.createRid()
+
+    return groupRids
+}
+
+
+
+// Where new canvas nodes go: around the node they came from, or as a block to the right of the graph.
+function getPositions(
+    document: ConstellationSDK.Document,
+    rids:     Graph.Node.Rid[],
+    anchors:  Graph.Node.Rid[],
+): Positions {
+
+    const canvasNodes = getCanvasNodes(document.nodes)
+
+    const placed = Object.values(canvasNodes)
+    const count  = rids.length
+    const origin = canvasNodes[anchors[0]]?.position ?? {
         x: 0,
         y: 0,
     }
 
-    const count = additions.size
-    const left  = placed.reduce((x, node) => Math.max(x, node.position.x + 260), origin.x)
+    const positions: Positions = {}
 
-    // Leave the incoming side free when expanding a node in an existing graph.
-    const radial = count > 4 && anchors.length === 1
-    const span   = placed.length <= 1 ? 2 * Math.PI : 1.5 * Math.PI
-    const radius = Math.max(236, count * 132 / span)
+    if (anchors.length === 2 && count === 1) {
+        const other = canvasNodes[anchors[1]].position
 
-    let index = 0
-
-    for (const object of additions.values()) {
-        const rid = Constellation.Node.createRid()
-
-        let x = left
-        let y = origin.y + (index - (count - 1) / 2) * 128
-
-        if (anchors.length === 2 && count === 1) {
-            const other = document.nodes[anchors[1]].position
-
-            x = (origin.x + other.x) / 2
-            y = Math.min(origin.y, other.y) - 190
+        positions[rids[0]] = {
+            x: (origin.x + other.x) / 2,
+            y: Math.min(origin.y, other.y) - 190,
         }
 
-        if (radial) {
-            const angle = span * ((index + 0.5) / count - 0.5)
-            x = origin.x + radius * 1.35 * Math.cos(angle)
-            y = origin.y + radius * Math.sin(angle)
-        }
-
-        document.reducers.node.add(document, {
-            rid,
-            object,
-            position: {
-                x,
-                y,
-            },
-        })
-
-        selected.add(rid)
-        index++
+        return positions
     }
 
-    return [...selected]
+    if (anchors.length === 1 && count > 4 && count <= MAX_RING_NODES) {
+        // Leave the incoming side free when expanding a node in an existing graph.
+        const span   = placed.length <= 1 ? 2 * Math.PI : 1.5 * Math.PI
+        const radius = Math.max(236, count * 132 / span)
+
+        for (const [index, rid] of rids.entries()) {
+            const angle = span * ((index + 0.5) / count - 0.5)
+
+            positions[rid] = {
+                x: origin.x + radius * 1.35 * Math.cos(angle),
+                y: origin.y + radius * Math.sin(angle),
+            }
+        }
+
+        return positions
+    }
+
+    const left  = placed.reduce((x, node) => Math.max(x, node.position.x + 260), origin.x)
+    const block = getRankBlock(count, NODE_STEP)
+
+    for (const [index, rid] of rids.entries()) {
+        const { x, y } = block.positions[index]
+
+        positions[rid] = {
+            x: left + x,
+            y: origin.y + y - block.size.y / 2,
+        }
+    }
+
+    return positions
 }

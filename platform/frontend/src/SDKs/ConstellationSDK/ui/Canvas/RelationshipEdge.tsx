@@ -1,32 +1,51 @@
-import { BaseEdge, useInternalNode, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, useInternalNode, type Edge, type EdgeProps, type InternalNode } from '@xyflow/react'
+import type { Constellation } from '@quarry/shared/domain'
+import { getEdgePath, getHorizontalSides, getVerticalSides, type Box } from '@/components/Graph/edges'
+import type { NodeDriver } from './ObjectNode'
+
+export type EdgeDriver = Edge<{ type: Constellation['edgeType'] }, 'relationship'>
+
+// The icon is at the top of its node, and an edge stops just short of it.
+const ICON_CENTER = 28
+const ICON_GAP    = 4
+const ICON_RADIUS = ICON_CENTER + ICON_GAP
+
+// How far a group's stacked layers stick out to the right.
+const GROUP_LAYERS = 12
 
 
 
-export function RelationshipEdge({ id, source, target, label, selected, markerEnd }: EdgeProps) {
+export function RelationshipEdge(props: EdgeProps<EdgeDriver>) {
 
-    const a = useInternalNode(source)
-    const b = useInternalNode(target)
+    const { id, source, target, label, selected, markerEnd, data } = props
 
-    if (!a?.measured.width || !b?.measured.width || a.style?.opacity === 0 || b.style?.opacity === 0)
+    const sourceNode = useInternalNode<NodeDriver>(source)
+    const targetNode = useInternalNode<NodeDriver>(target)
+
+    if (!data || !sourceNode?.measured.width || !targetNode?.measured.width)
         return null
 
-    const x = a.internals.positionAbsolute.x + a.measured.width / 2
-    const y = a.internals.positionAbsolute.y + 28
-    const u = b.internals.positionAbsolute.x + b.measured.width / 2
-    const v = b.internals.positionAbsolute.y + 28
-
-    if (source !== target && Math.hypot(u - x, v - y) < 64)
+    if (sourceNode.style?.opacity === 0 || targetNode.style?.opacity === 0)
         return null
 
-    const angle = Math.atan2(v - y, u - x)
-    const dx    = Math.cos(angle) * 32
-    const dy    = Math.sin(angle) * 32
+    const a = getBox(sourceNode)
+    const b = getBox(targetNode)
 
-    let path   = `M${x + dx} ${y + dy} L${u - dx} ${v - dy}`
-    let labelY = (y + v) / 2
+    const dx = Math.abs(b.center.x - a.center.x)
+    const dy = Math.abs(b.center.y - a.center.y)
+
+    if (source !== target && Math.hypot(dx, dy) < 2 * ICON_RADIUS)
+        return null
+
+    const sides = dx > dy ? getHorizontalSides(a, b) : getVerticalSides(a, b)
+
+    let [path, labelX, labelY] = getEdgePath(data.type, a, b, sides)
 
     if (source === target) {
-        path = `M${x - 26} ${y - 23} c-68 -90 120 -90 52 0`
+        const { x, y } = a.center
+
+        path   = `M${x - 26} ${y - 23} c-68 -90 120 -90 52 0`
+        labelX = x
         labelY = y - 90
     }
 
@@ -36,7 +55,7 @@ export function RelationshipEdge({ id, source, target, label, selected, markerEn
             path={path}
             markerEnd={markerEnd}
             label={label}
-            labelX={(x + u) / 2}
+            labelX={labelX}
             labelY={labelY}
             labelStyle={{
                 fill:     'var(--muted-foreground)',
@@ -49,4 +68,26 @@ export function RelationshipEdge({ id, source, target, label, selected, markerEn
             }}
         />
     )
+}
+
+
+
+function getBox(node: InternalNode<NodeDriver>): Box {
+
+    const { x, y } = node.internals.positionAbsolute
+    const { width = 0, height = 0 } = node.measured
+
+    const center = {
+        x: x + width / 2,
+        y: y + ICON_CENTER,
+    }
+
+    return {
+        center,
+        left:   center.x - ICON_RADIUS,
+        right:  center.x + ICON_RADIUS + (node.data.count ? GROUP_LAYERS : 0),
+        top:    center.y - ICON_RADIUS,
+        // The name is under the icon, and would cover the arrow.
+        bottom: y + height + ICON_GAP,
+    }
 }

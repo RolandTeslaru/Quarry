@@ -97,18 +97,18 @@ describe('explorations', () => {
         const exploration = await create(projectRid, { [a]: { x: 0, y: 0 } });
         const legend = { type: 'resource-type', isVisible: false } as const;
 
-        const saved = await harness.explorations.save(user, exploration.rid, { nodes: { [b]: { x: 10, y: 20 } }, legend, edgeType: 'floating', branch: FEATURE });
+        const saved = await harness.explorations.save(user, exploration.rid, { nodes: { [b]: { x: 10, y: 20 } }, legend, edgeType: 'straight', branch: FEATURE });
 
         expect(saved.nodes).toEqual({ [b]: { x: 10, y: 20 } });
         expect(saved.legend).toEqual(legend);
-        expect(saved.edgeType).toBe('floating');
+        expect(saved.edgeType).toBe('straight');
         expect(saved.branch).toBe(FEATURE);
 
         const opened = await harness.explorations.open(user, exploration.rid, APPLICATION);
 
         expect(opened.exploration.nodes).toEqual({ [b]: { x: 10, y: 20 } });
         expect(opened.exploration.legend).toEqual(legend);
-        expect(opened.exploration.edgeType).toBe('floating');
+        expect(opened.exploration.edgeType).toBe('straight');
         expect(opened.exploration.branch).toBe(FEATURE);
         expect(Object.keys(opened.graph.nodes)).toEqual([b]);
     });

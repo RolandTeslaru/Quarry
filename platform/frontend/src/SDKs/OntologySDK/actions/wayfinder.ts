@@ -12,6 +12,12 @@ export class WayfinderActions extends ActionGroup<OntologySDKImpl> {
 
 
 
+    public getRelationships(): Promise<Wayfinder.Relationships> {
+        return API.getRelationships(api)
+    }
+
+
+
     public hydrateGraph(request: API.HydrateGraph.Request): Promise<Wayfinder.Graph> {
         return API.hydrateGraph(api, request)
     }

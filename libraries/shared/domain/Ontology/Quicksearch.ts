@@ -8,32 +8,45 @@ const Direction = z.enum(["asc", "desc"]).default("asc")
 
 export namespace Quicksearch {
 
-    const PropertyFilter = z.object({
+    const PropertyFilterBase = z.object({
         type:          z.literal("property"),
         objectTypeRid: ObjectType.Rid,
         property:      Property.ApiName,
     })
+
+    export const PropertyFilter = z.union([
+        PropertyFilterBase.extend({
+            operator: z.literal("in"),
+            values:   Property.Value.unwrap().array().min(1),
+        }),
+        PropertyFilterBase.extend({
+            operator: z.literal("contains"),
+            value:    z.string().min(1).max(512),
+        }),
+        PropertyFilterBase.extend({
+            operator: z.literal("range"),
+            from:     z.union([z.number(), z.string()]).optional(),
+            to:       z.union([z.number(), z.string()]).optional(),
+        }).refine(range => range.from !== undefined || range.to !== undefined, "A range needs a bound"),
+        PropertyFilterBase.extend({
+            operator: z.enum(["present", "missing"]),
+        }),
+    ])
+    export type PropertyFilter = z.infer<typeof PropertyFilter>
 
     export const Filter = z.union([
         z.object({
             type: z.literal("objectType"),
             rids: ObjectType.Rid.array().min(1),
         }),
-        PropertyFilter.extend({
-            operator: z.literal("in"),
-            values:   Property.Value.unwrap().array().min(1),
-        }),
-        PropertyFilter.extend({
-            operator: z.literal("contains"),
-            value:    z.string().min(1).max(512),
-        }),
-        PropertyFilter.extend({
-            operator: z.literal("range"),
-            from:     z.union([z.number(), z.string()]).optional(),
-            to:       z.union([z.number(), z.string()]).optional(),
-        }).refine(range => range.from !== undefined || range.to !== undefined, "A range needs a bound"),
-        PropertyFilter.extend({
-            operator: z.enum(["present", "missing"]),
+        PropertyFilter,
+
+        // Objects that another type's matching objects point to with a foreign key.
+        z.object({
+            type:          z.literal("referencedBy"),
+            objectTypeRid: ObjectType.Rid,
+            property:      Property.ApiName,
+            filters:       PropertyFilter.array().min(1),
         }),
     ])
     export type Filter = z.infer<typeof Filter>

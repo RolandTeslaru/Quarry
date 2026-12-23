@@ -1,22 +1,23 @@
 import { BadRequestException } from '@nestjs/common';
 import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
-import { getKeys } from '../../items';
 import { getMatches, type Graph } from './postgres';
 import type { Connection, Relationship } from './relationships';
-import { getConnection, getConnections, getRouteQuery, hasId } from './traversal';
+import { getConnection, getConnections, getRouteQuery } from './traversal';
 
-import Wayfinder = Ontology.Wayfinder;
-import Reference = Ontology.Object.Reference;
+import Quicksearch = Ontology.Quicksearch;
+import Wayfinder   = Ontology.Wayfinder;
+import Reference   = Ontology.Object.Reference;
 
 
 
 export async function getPaths(
     graph:     Graph,
     relations: Relationship[],
-    starts:    Reference[],
-    hops:      Wayfinder.Hop[],
+    path:      Wayfinder.Path,
 ) {
+
+    const { start, hops } = path;
 
     const byDirection = new Map(relations.map(relation => [
         Wayfinder.relationKey(relation.direction),
@@ -32,23 +33,22 @@ export async function getPaths(
         return relation;
     });
 
-    const source = route[0].direction.source;
-    const keys   = getKeys(starts)[source];
-
     const links: Wayfinder.Link[] = [];
     const empty = {
         links,
         partial: false,
     };
 
-    if (!keys)
-        return empty;
+    let type  = start.objectTypeRid;
+    let query = getRouteQuery(route);
 
-    let type  = source;
-    let query = getRouteQuery(route, keys);
+    for (const filter of start.filters) {
+        assertProperty(graph, type, filter);
+        query = query.where(getCondition('n0', filter));
+    }
 
     for (const [index, { direction }] of route.entries()) {
-        const { intersection, filters } = hops[index];
+        const { filters } = hops[index];
 
         if (type !== direction.source)
             return empty;
@@ -58,24 +58,11 @@ export async function getPaths(
         const target = `n${index + 1}`;
         const via    = direction.origin ? `n${index}` : `m${index}`;
 
-        if (intersection.length) {
-            const allowed = getKeys(intersection)[type];
-
-            if (!allowed)
-                return empty;
-
-            query = query.where(hasId(target, allowed));
-        }
-
         for (const filter of filters) {
             const rid      = filter.on === 'link' ? direction.via : type;
             const variable = filter.on === 'link' ? via : target;
 
-            const properties = rid && graph.tables[rid].objectType.properties;
-
-            if (!properties || rid !== filter.objectTypeRid || !Object.hasOwn(properties, filter.property))
-                throw new BadRequestException('Unknown property for this relationship');
-
+            assertProperty(graph, rid, filter);
             query = query.where(getCondition(variable, filter));
         }
     }
@@ -94,19 +81,40 @@ export async function getPaths(
 
 
 
-function getCondition(variable: string, filter: Wayfinder.Condition): GQL.Expression.Predicate {
+function assertProperty(graph: Graph, rid: Ontology.ObjectType.Rid | undefined, filter: Quicksearch.PropertyFilter) {
 
-    const { property, operator, value } = filter;
-    const field = gql.ref(variable, property);
+    const properties = rid && graph.tables[rid]?.objectType.properties;
 
-    switch (operator) {
-        case 'present':  return gql.isNotNull(field);
-        case 'missing':  return gql.isNull(field);
-        case 'contains': return gql.contains(gql.fn.lower(field), gql.fn.lower(gql.value(value)));
-        case 'equals':   return gql.compare(field, '=', value);
-        case 'excludes': return gql.compare(field, '<>', value);
-        case 'atLeast':  return gql.compare(field, '>=', value);
-        case 'below':    return gql.compare(field, '<', value);
+    if (!properties || rid !== filter.objectTypeRid || !Object.hasOwn(properties, filter.property))
+        throw new BadRequestException('Unknown property for this relationship');
+}
+
+
+
+function getCondition(variable: string, filter: Quicksearch.PropertyFilter): GQL.Expression.Predicate {
+
+    const field = gql.ref(variable, filter.property);
+
+    switch (filter.operator) {
+        case 'present':
+            return gql.isNotNull(field);
+        case 'missing':
+            return gql.isNull(field);
+        case 'in':
+            return gql.inList(field, filter.values);
+        case 'contains':
+            return gql.contains(gql.fn.lower(field), gql.fn.lower(gql.value(filter.value)));
+        case 'range': {
+            const bounds: GQL.Expression.Predicate[] = [];
+
+            if (filter.from !== undefined)
+                bounds.push(gql.compare(field, '>=', filter.from));
+
+            if (filter.to !== undefined)
+                bounds.push(gql.compare(field, '<', filter.to));
+
+            return gql.and(...bounds);
+        }
     }
 }
 

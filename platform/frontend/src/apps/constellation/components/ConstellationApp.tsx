@@ -4,19 +4,21 @@ import { type Constellation, type Graph, Ontology } from '@quarry/shared/domain'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Drawer } from '@quarry/standard-ui/foundations/drawer'
-import { Popover } from '@quarry/standard-ui/foundations/popover'
-import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { App } from '@/AppKit'
 import { ConstellationSDK } from '@/SDKs/ConstellationSDK/sdk'
-import { getEdges } from '@/SDKs/ConstellationSDK/selectors'
+import { getCanvasEdges, getCanvasRid, getEdges } from '@/SDKs/ConstellationSDK/selectors'
 import { ConstellationCanvas } from '@/SDKs/ConstellationSDK/ui/Canvas'
 import { CanvasActions, type Traversal } from '@/SDKs/ConstellationSDK/ui/Canvas/actions'
-import { ExploreAround } from '@/SDKs/ConstellationSDK/ui/ExploreAround'
+import { useHistory } from '@/SDKs/ConstellationSDK/ui/Canvas/useHistory'
 import { Selection } from '@/SDKs/ConstellationSDK/ui/Selection'
+import { type OpenSearch, WayfinderPanel } from '@/SDKs/ConstellationSDK/ui/Wayfinder'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { EdgeTypeMenu } from '@/components/Graph/EdgeTypeMenu'
+import { LayoutMenu } from '@/components/Graph/LayoutMenu'
+import type { Layout } from '@/components/Graph/layouts'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
-import { ResourceDetails } from '@/components/ResourceDetails'
+import { Overlay } from '@/components/overlay'
 import { useTask } from '@/hooks/useTask'
 
 import Wayfinder = Ontology.Wayfinder
@@ -69,17 +71,27 @@ function Workspace({ rid }: Props) {
     const actions  = ConstellationSDK.actions.graph
     const document = ConstellationSDK.useStore(state => state.documents[rid])
 
-    const { nodes, edges, selection, constellation, isDirty } = document
+    const { nodes, edges, edgeType, selection, isDirty } = document
 
     const [layout, setLayout]   = useState(0)
     const [sidebar, setSidebar] = useState(true)
     const [details, setDetails] = useState<Graph.Edge.Id | 'selection' | null>(null)
 
+    const [open, setOpen] = useState<OpenSearch>(() => ({
+        id:     0,
+        search: Wayfinder.createSearch(),
+    }))
+
     const [traversal, withTraversal] = useTask()
+
+    const { canUndo, canRedo } = useHistory()
 
     const objects = useMemo(() => Object.values(nodes).map(node => node.object), [nodes])
     const links   = useMemo(() => ConstellationSDK.selectors.getLinks(edges), [edges])
     const starts  = selection.map(id => nodes[id].object)
+
+    const selected = new Set(selection.map(id => getCanvasRid(nodes[id])))
+    const types    = new Set(starts.map(object => object.objectTypeRid))
 
     const [, [inspection]] = OntologySDK.useWith(
         () => null,
@@ -91,6 +103,7 @@ function Workspace({ rid }: Props) {
 
     const graph = inspection.data
     const live  = useMemo(() => getEdges(nodes, graph?.links ?? []), [nodes, graph])
+    const drawn = useMemo(() => getCanvasEdges(nodes, live), [nodes, live])
     const edge  = details === 'selection' ? null : details
 
     function inspect() {
@@ -121,15 +134,36 @@ function Workspace({ rid }: Props) {
         actions.remove(rid, selection)
     }
 
-    function arrange() {
-        actions.arrange(rid)
+    function arrange(layout: Layout) {
+        actions.arrange(rid, layout)
         setLayout(version => version + 1)
     }
 
-    function explore() {
-        setDetails(null)
+    function openSearch(search = Wayfinder.createSearch()) {
+        setOpen(({ id }) => ({
+            id: id + 1,
+            search,
+        }))
         setSidebar(true)
     }
+
+    // The selected objects become the start of a new search.
+    const searchFrom = withTraversal(async () => {
+        const [{ objectTypeRid }] = starts
+
+        const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(objectTypeRid))
+        const keys       = starts.map(object => object.primaryKey)
+        const filter     = Wayfinder.createKeyFilter(objectType, objectType.primaryKey, keys)
+
+        setDetails(null)
+        openSearch(Wayfinder.createSearch({
+            types:   [objectTypeRid],
+            filters: [{
+                ...filter,
+                on: 'object',
+            }],
+        }))
+    })
 
     const follow = withTraversal(async (mode: Traversal) => {
         const { wayfinder } = OntologySDK.query
@@ -195,7 +229,7 @@ function Workspace({ rid }: Props) {
                         inspect,
                         linked,
                         remove,
-                        explore,
+                        search: searchFrom,
                         follow,
                         rid,
                         starts,
@@ -203,7 +237,7 @@ function Workspace({ rid }: Props) {
                 >
                     <ConstellationCanvas
                         rid={rid}
-                        connections={live}
+                        connections={drawn}
                         graph={graph}
                         loading={inspection.isLoading}
                         viewport={viewport}
@@ -215,23 +249,20 @@ function Workspace({ rid }: Props) {
             </App.Background>
 
             <App.Float.Overlay className="pr-0! [grid-template-areas:'nav_nav_right'_'left_content_right']">
-                <App.Float.Nav className='mr-surface-gap'>
-                    <App.Float.Nav.Start>
-                        <App.Float.Nav.Icon glyph={app.glyph} />
-                        <App.Float.Nav.Rows>
-                            <ResourceBreadcrumbs rid={rid} />
-                        </App.Float.Nav.Rows>
-                        {isDirty && <span className='type-secondary'>Unsaved</span>}
-                    </App.Float.Nav.Start>
-                    <App.Float.Nav.End>
-                        <Popover.Root>
-                            <Popover.Trigger asChild>
-                                <Button variant='minimal' icon='info-sign' aria-label='Constellation details' />
-                            </Popover.Trigger>
-                            <Popover.Content className='w-80 p-0' align='end'>
-                                <ResourceDetails resource={constellation} />
-                            </Popover.Content>
-                        </Popover.Root>
+                <App.Float.Header className='mr-surface-gap'>
+                    <App.Float.Nav>
+                        <App.Float.Nav.Start className='pr-3'>
+                            <App.Float.Nav.Icon glyph={app.glyph} />
+                            <App.Float.Nav.Rows>
+                                <ResourceBreadcrumbs rid={rid} />
+                            </App.Float.Nav.Rows>
+                        </App.Float.Nav.Start>
+                    </App.Float.Nav>
+
+                    {/* Outside the bar, which would otherwise change width with every edit. */}
+                    {isDirty && <span className='mt-surface-gap type-secondary'>Unsaved</span>}
+
+                    <Overlay.Panel className='mt-surface-gap ml-auto grid size-(--app-nav-height) shrink-0 place-items-center'>
                         <Button
                             variant='minimal'
                             icon='panel-stats'
@@ -239,23 +270,42 @@ function Workspace({ rid }: Props) {
                             aria-pressed={sidebar}
                             onClick={() => setSidebar(open => !open)}
                         />
-                    </App.Float.Nav.End>
-                </App.Float.Nav>
+                    </Overlay.Panel>
+                </App.Float.Header>
 
                 <div className='flex min-w-0 flex-col [grid-area:content] pointer-events-none!'>
                     <App.Float.Toolbar.Root aria-label='Canvas tools' className='pointer-events-auto'>
                         <App.Float.Toolbar.Item icon='plus' label='Add' onClick={add} />
-                        <App.Float.Toolbar.Item
-                            icon='layout-auto'
-                            label='Layout'
+                        <LayoutMenu disabled={!objects.length} onSelect={arrange} />
+                        <App.Float.Toolbar.Group label='Undo/redo'>
+                            <App.Float.Toolbar.Button
+                                icon='undo'
+                                label='Undo'
+                                disabled={!canUndo}
+                                onClick={() => ConstellationSDK.actions.history.undo(rid)}
+                            />
+                            <App.Float.Toolbar.Button
+                                icon='redo'
+                                label='Redo'
+                                disabled={!canRedo}
+                                onClick={() => ConstellationSDK.actions.history.redo(rid)}
+                            />
+                        </App.Float.Toolbar.Group>
+                        <EdgeTypeMenu
+                            value={edgeType}
                             disabled={!objects.length}
-                            onClick={arrange}
+                            onSelect={type => actions.setEdgeType(rid, type)}
                         />
                         <App.Float.Toolbar.Item
-                            icon='graph'
-                            label='Explore Around'
-                            disabled={!selection.length}
-                            onClick={explore}
+                            icon='path-search'
+                            label='Wayfinder'
+                            onClick={() => setSidebar(true)}
+                        />
+                        <App.Float.Toolbar.Item
+                            icon='group-objects'
+                            label='Group'
+                            disabled={selected.size < 2 || types.size > 1}
+                            onClick={() => actions.group(rid, selection)}
                         />
                         <App.Float.Toolbar.Item
                             icon='trash'
@@ -272,6 +322,19 @@ function Workspace({ rid }: Props) {
                         </div>
                     )}
 
+                    {inspection.isError && (
+                        <div className='pointer-events-auto self-center'>
+                            <ErrorNotice error={inspection.error} />
+                            <Button size='xs' icon='refresh' onClick={() => void inspection.refetch()}>Retry</Button>
+                        </div>
+                    )}
+
+                    {graph && (graph.partial || links.length > graph.links.length) && (
+                        <p role='status' className='surface self-center rounded-md border px-3 py-2 type-secondary'>
+                            Some saved links are unavailable in the current index.
+                        </p>
+                    )}
+
                     <div ref={viewport} className='min-h-0 flex-1' hidden={!objects.length} />
 
                     {!objects.length && (
@@ -279,7 +342,7 @@ function Workspace({ rid }: Props) {
                             <App.Glyph glyph={app.glyph} size={64} />
                             <h2 className='type-page-title'>Start with an object</h2>
                             <p className='text-sm text-muted-foreground'>
-                                Add a starting point, then follow its relationships or find a path between two objects.
+                                Add objects you know, or describe what you’re looking for in the Wayfinder.
                             </p>
                             <Button
                                 className='pointer-events-auto'
@@ -293,35 +356,9 @@ function Workspace({ rid }: Props) {
                 </div>
 
                 <App.RightSidebar className={sidebar ? 'flex w-88 flex-col overflow-hidden' : 'hidden'}>
-                    <h2 className='flex h-10 shrink-0 items-center border-b px-4 text-sm font-medium'>
-                        Explore Around
-                    </h2>
-
-                    {graph && (graph.partial || links.length > graph.links.length) && (
-                        <p role='status' className='border-b p-3 type-secondary'>
-                            Some saved links are unavailable in the current index.
-                        </p>
-                    )}
-                    {inspection.isPending && <Skeleton className='m-4 h-40' />}
-                    {inspection.isError && (
-                        <div className='px-4'>
-                            <ErrorNotice error={inspection.error} />
-                            <Button icon='refresh' onClick={() => void inspection.refetch()}>Retry</Button>
-                        </div>
-                    )}
-
-                    {graph && (
-                        <Activity mode={sidebar ? 'visible' : 'hidden'}>
-                            <ExploreAround
-                                key={JSON.stringify(starts)}
-                                rid={rid}
-                                graph={graph}
-                                starts={starts}
-                                follow={follow}
-                                pending={traversal.pending}
-                            />
-                        </Activity>
-                    )}
+                    <Activity mode={sidebar ? 'visible' : 'hidden'}>
+                        <WayfinderPanel rid={rid} open={open} onOpen={openSearch} />
+                    </Activity>
                 </App.RightSidebar>
             </App.Float.Overlay>
 
@@ -339,8 +376,8 @@ function Workspace({ rid }: Props) {
                             rid={rid}
                             graph={graph}
                             starts={starts}
-                            edge={edge ? live[edge] : undefined}
-                            onExplore={explore}
+                            edge={edge ? drawn[edge] : undefined}
+                            onSearch={searchFrom}
                             onLinked={linked}
                         />
                     )}

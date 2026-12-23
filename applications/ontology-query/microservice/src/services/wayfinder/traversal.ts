@@ -10,7 +10,7 @@ import Reference = Ontology.Object.Reference;
 
 
 // The objects along a route are n0, n1, …; the intermediary between n0 and n1 is m0.
-export function getRouteQuery(route: Relationship[], keys: Set<Ontology.Object.PK>): GQL.Query {
+export function getRouteQuery(route: Relationship[]): GQL.Query {
 
     const names = ['n0'];
     const paths: GQL.Path[] = [];
@@ -40,14 +40,12 @@ export function getRouteQuery(route: Relationship[], keys: Set<Ontology.Object.P
 
     const ids = names.map(name => gql.as(gql.fn.elementId(name), name));
 
-    return gql.match(path, ...paths)
-        .where(hasId('n0', keys))
-        .return(ids);
+    return gql.match(path, ...paths).return(ids);
 }
 
 
 
-export function hasId(variable: string, keys: Set<Ontology.Object.PK>): GQL.Expression.Predicate {
+function hasId(variable: string, keys: Set<Ontology.Object.PK>): GQL.Expression.Predicate {
     return gql.inList(gql.fn.elementId(variable), [...keys]);
 }
 
@@ -109,7 +107,7 @@ export async function getConnections(
         if (!keys || (targets && !targets[direction.target]))
             continue;
 
-        let query = getRouteQuery([relation], keys);
+        let query = getRouteQuery([relation]).where(hasId('n0', keys));
 
         if (targets)
             query = query.where(hasId('n1', targets[direction.target]));

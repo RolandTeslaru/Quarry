@@ -113,6 +113,17 @@ export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
         return sizes
     }
 
+    // The canvas owns its selection, so it's read from there.
+    public getSelection(): Set<Graph.Node.Rid> {
+        const selection = new Set<Graph.Node.Rid>()
+
+        for (const node of this.runtime.reactFlow?.getNodes() ?? [])
+            if (node.selected)
+                selection.add(node.id as Graph.Node.Rid)
+
+        return selection
+    }
+
     public override cleanup(): void {
         this.setState({
             document: null,

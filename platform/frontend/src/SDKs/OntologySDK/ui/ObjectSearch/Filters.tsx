@@ -30,13 +30,14 @@ export interface FilterProps {
 
 interface Props extends FilterProps {
     lockedCount?:         number
+    readOnly?:            boolean
     backgroundClassName?: string
     children?:            ReactNode
 }
 
 
 
-export function Filters({ lockedCount = 0, backgroundClassName, children, ...props }: Props) {
+export function Filters({ lockedCount = 0, readOnly, backgroundClassName, children, ...props }: Props) {
 
     const { request, types, objectType, loading, onChange } = props
 
@@ -103,7 +104,7 @@ export function Filters({ lockedCount = 0, backgroundClassName, children, ...pro
 
             {children}
 
-            {(!lockedCount || objectType) && (
+            {!readOnly && (!lockedCount || objectType) && (
                 <div className='flex shrink-0 items-center gap-2 border-t p-2'>
                     {props.side === 'left' && filters.length > lockedCount && (
                         <Button
@@ -144,21 +145,32 @@ function FilterStep({ position, locked, filter, counts, counting, onRemove, ...p
 
     const { types, objectType } = props
 
-    const name = filter.type === 'objectType'
-        ? 'Object type'
-        : objectType?.properties[filter.property]?.displayName ?? filter.property
+    let name = 'Object type'
+    let text = 'Keeping objects of type '
+    let value: ReactNode
+
+    switch (filter.type) {
+        case 'objectType':
+            value = filter.rids.map(rid => types?.[rid]?.name ?? '…').join(' or ')
+            break
+        case 'property':
+            name  = objectType?.properties[filter.property]?.displayName ?? filter.property
+            text  = `Keeping objects where ${name} `
+            value = describeCondition(filter)
+            break
+        case 'referencedBy':
+            name  = 'Linked objects'
+            text  = 'Keeping objects linked from '
+            value = <ReferencedBy filter={filter} />
+    }
 
     const label = (
         <>
             <Icon name={locked ? 'lock' : 'filter-keep'} className='mt-0.5 text-muted-foreground' />
             <span className='wrap-anywhere'>
-                {filter.type === 'objectType'
-                    ? 'Keeping objects of type '
-                    : `Keeping objects where ${name} `}
+                {text}
                 <span className={cn('font-medium', !locked && 'underline decoration-dotted underline-offset-4')}>
-                    {filter.type === 'objectType'
-                        ? filter.rids.map(rid => types?.[rid]?.name ?? '…').join(' or ')
-                        : describeCondition(filter)}
+                    {value}
                 </span>
             </span>
         </>
@@ -227,23 +239,56 @@ function FilterStep({ position, locked, filter, counts, counting, onRemove, ...p
     )
 }
 
-interface EditorProps extends FilterProps {
-    position: number
-    children: ReactElement
+interface ReferencedByProps {
+    filter: Extract<Quicksearch.Filter, { type: 'referencedBy' }>
 }
 
 
 
-function FilterEditor(props: EditorProps) {
+function ReferencedBy({ filter }: ReferencedByProps) {
 
-    const { request, types, objectType, position, onChange, children } = props
+    const [, [source]] = OntologySDK.useWith(
+        () => null,
+        query => [query.objectType(filter.objectTypeRid)],
+    )
+
+    return (
+        <>
+            {source.data?.name ?? '…'}
+            <span className='font-normal'> where</span>
+            {filter.filters.map((condition, index) => (
+                <span key={index} className='block'>
+                    {source.data?.properties[condition.property]?.displayName ?? condition.property}
+                    {' '}
+                    {describeCondition(condition)}
+                </span>
+            ))}
+        </>
+    )
+}
+
+interface EditorProps extends Pick<FilterProps, 'side' | 'request' | 'types' | 'objectType' | 'onChange'> {
+    position:   number
+    children:   ReactElement
+    placement?: 'left' | 'right'
+
+    // Properties holding an object's key, which are picked as objects instead of values.
+    references?:        Record<Ontology.Property.ApiName, ObjectType.Rid>
+    onSelectReference?: (property: Ontology.Property.ApiName) => void
+}
+
+
+
+export function FilterEditor(props: EditorProps) {
+
+    const { request, types, objectType, position, placement, references, onChange, onSelectReference, children } = props
 
     const current         = request.filters[position]
     const [open, setOpen] = useState(false)
 
-    let side: 'top' | 'left' | 'right' = 'top'
+    let side: 'top' | 'left' | 'right' = placement ?? 'top'
 
-    if (current)
+    if (current && !placement)
         side = props.side === 'left' ? 'right' : 'left'
 
     function filterTypes(rids: ObjectType.Rid[]) {
@@ -305,12 +350,17 @@ function FilterEditor(props: EditorProps) {
             return getPropertyPanel(objectType, current.property)
 
         return {
-            renderPanel: ({ openPanel }) => (
-                <PropertyOptions
-                    objectType={objectType}
-                    onSelect={property => openPanel(getPropertyPanel(objectType, property))}
-                />
-            ),
+            renderPanel: ({ openPanel }) => {
+                function select(property: Ontology.Property.ApiName) {
+                    if (!references?.[property])
+                        return openPanel(getPropertyPanel(objectType, property))
+
+                    setOpen(false)
+                    onSelectReference?.(property)
+                }
+
+                return <PropertyOptions objectType={objectType} onSelect={select} />
+            },
         }
     }
 
@@ -319,7 +369,7 @@ function FilterEditor(props: EditorProps) {
             <Popover.Trigger asChild>{children}</Popover.Trigger>
             <Popover.Content
                 side={side}
-                sideOffset={current ? 10 : 1}
+                sideOffset={side === 'top' ? 1 : 10}
                 collisionPadding={12}
                 className='w-80 px-0'
             >
@@ -366,7 +416,7 @@ function PropertyOptions({ objectType, onSelect }: PropertyOptionsProps) {
 
 
 
-function describeCondition(filter: Extract<Quicksearch.Filter, { type: 'property' }>): string {
+export function describeCondition(filter: Quicksearch.PropertyFilter): string {
     switch (filter.operator) {
         case 'missing':
             return 'is missing'

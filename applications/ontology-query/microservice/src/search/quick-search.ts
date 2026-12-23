@@ -25,7 +25,7 @@ export async function quickSearch(
     const { text, filters, sort, page, facet } = request;
 
     const { live, matches, tier } = getMatches(Object.values(sources), text);
-    const conditions = getConditions(filters);
+    const conditions = getConditions(filters, sources);
     const order      = getOrder(sort, text, filters, tier);
 
     // Only a single selected type can have property conditions, a property sort or a facet.

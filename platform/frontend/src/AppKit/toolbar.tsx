@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Button as ButtonPrimitive } from '@quarry/standard-ui/foundations/button'
 import { ButtonGroup } from '@quarry/standard-ui/foundations/button-group'
+import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Select as SelectPrimitive } from '@quarry/standard-ui/foundations/select'
 import type { IconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
@@ -76,6 +77,30 @@ function Item(props: ButtonProps) {
     )
 }
 
+interface MenuProps {
+    icon:      IconName
+    label:     string
+    disabled?: boolean
+    /** The menu's `DropdownMenu.Item`s. */
+    children:  ReactNode
+}
+
+/** One tool with several ways to use it: its button opens a menu of them. */
+function Menu({ icon, label, disabled, children }: MenuProps) {
+    return (
+        <Group label={label}>
+            <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                    <ButtonPrimitive variant='solid' size='icon' icon={icon} aria-label={label} disabled={disabled} />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content align='start'>
+                    {children}
+                </DropdownMenu.Content>
+            </DropdownMenu.Root>
+        </Group>
+    )
+}
+
 interface SelectOption {
     value: string
     label: string
@@ -112,5 +137,6 @@ export const Toolbar = {
     Group,
     Item,
     Button,
+    Menu,
     Select,
 }

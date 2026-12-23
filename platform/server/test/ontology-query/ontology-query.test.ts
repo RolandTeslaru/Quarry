@@ -384,6 +384,48 @@ describe('Ontology Query reads on the tabular index', () => {
 
 
 
+    it('keeps the objects another type links to, unless the caller cannot read that type', async () => {
+        const request = Ontology.Quicksearch.Request.parse({
+            filters: [
+                {
+                    type: 'objectType',
+                    rids: [person.rid],
+                },
+                {
+                    type:          'referencedBy',
+                    objectTypeRid: pilot.rid,
+                    property:      'id',
+                    filters:       [{
+                        type:          'property',
+                        objectTypeRid: pilot.rid,
+                        property:      'city',
+                        operator:      'in',
+                        values:        ['Paris'],
+                    }],
+                },
+            ],
+        });
+
+        const result = await queries.quickSearch(principal, request);
+        const counts = await queries.getFilterCounts(principal, {
+            text:    '',
+            filters: request.filters,
+        });
+
+        expect(result.items.map(item => item.object.primaryKey)).toEqual(['P-2']);
+        expect(counts.steps[1]).toEqual({
+            before: 2,
+            after:  1,
+        });
+
+        const semantic = harness.get(OntologySemanticService);
+        vi.mocked(semantic.objectTypes.list).mockResolvedValueOnce({ objectTypes: [person] });
+
+        await expect(queries.quickSearch(principal, request)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+
+
     it('lists distinct property values only for a single readable live type', async () => {
         const request: Ontology.Quicksearch.FilterValues.Request = {
             text:     '',

@@ -30,6 +30,25 @@ export class WayfinderService {
 
 
     @Transactional()
+    public async getRelationships(principal: Principal): Promise<Wayfinder.Relationships> {
+
+        const { linkTypes } = await this.semantic.linkTypes.list(principal);
+        const { live }      = await getTypes(principal, this.semantic, this.storage);
+
+        const everywhere = live.map(({ objectType }) => ({ objectTypeRid: objectType.rid }));
+
+        const { types, relations, unavailable } = getGraph(live, linkTypes, everywhere);
+
+        return {
+            types,
+            directions: relations.map(relation => relation.direction),
+            unavailable,
+        };
+    }
+
+
+
+    @Transactional()
     public async hydrateGraph(
         principal: Principal,
         request:   API.HydrateGraph.Request,
@@ -153,16 +172,14 @@ export class WayfinderService {
         request:   API.GetPaths.Request,
     ): Promise<Wayfinder.Traversal> {
 
-        const { starts, hops } = request;
-
-        return this.traverse(principal, starts, (graph, relations) => getPaths(graph, relations, starts, hops));
+        return this.traverse(principal, [request.start], (graph, relations) => getPaths(graph, relations, request));
     }
 
 
 
     private async traverse(
         principal: Principal,
-        starts:    Reference[],
+        starts:    Pick<Reference, 'objectTypeRid'>[],
         work:      (graph: Graph, relations: Relationship[]) => Promise<Wayfinder.Traversal>,
     ): Promise<Wayfinder.Traversal> {
 
@@ -178,7 +195,11 @@ export class WayfinderService {
 
 
 
-    private async read<T>(principal: Principal, starts: Reference[], work: Read<T>): Promise<T> {
+    private async read<T>(
+        principal: Principal,
+        starts:    Pick<Reference, 'objectTypeRid'>[],
+        work:      Read<T>,
+    ): Promise<T> {
 
         const { linkTypes } = await this.semantic.linkTypes.list(principal);
         const reachable     = getReachableTypes(starts, linkTypes);

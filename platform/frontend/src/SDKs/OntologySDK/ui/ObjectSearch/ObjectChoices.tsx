@@ -18,6 +18,7 @@ const GRID: Record<ViewSize, string> = {
 
 interface Props {
     multiple:  boolean
+    readOnly?: boolean
     items:     Instance[]
     types:     Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta> | undefined
     chosen:    ReadonlyMap<string, Instance>
@@ -33,7 +34,7 @@ interface Props {
 
 export function ObjectChoices(props: Props) {
 
-    const { multiple, items, types, chosen, active, showAs, size, onInspect, disabled, onChange } = props
+    const { multiple, readOnly, items, types, chosen, active, showAs, size, onInspect, disabled, onChange } = props
 
     if (!items.length)
         return <p className='p-4 text-center type-secondary'>No matching objects. Try another search or filter.</p>
@@ -46,7 +47,7 @@ export function ObjectChoices(props: Props) {
         const key        = Ontology.Object.Reference.getKey(object)
         const type       = types?.[object.objectTypeRid]
 
-        const control = multiple ? (
+        const control = !readOnly && (multiple ? (
             <Checkbox
                 aria-label={`Select ${title}`}
                 disabled={disabled}
@@ -59,7 +60,7 @@ export function ObjectChoices(props: Props) {
                 aria-label={`Select ${title}`}
                 onClick={() => onChange([item], true)}
             />
-        )
+        ))
 
         if (showAs === 'icons')
             return (
@@ -117,7 +118,7 @@ export function ObjectChoices(props: Props) {
         </ListView.Root>
     )
 
-    if (multiple)
+    if (multiple || readOnly)
         return content
 
     return (

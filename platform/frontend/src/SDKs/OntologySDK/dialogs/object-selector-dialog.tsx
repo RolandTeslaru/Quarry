@@ -5,9 +5,11 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { Dialog } from '@quarry/standard-ui/foundations/dialog'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
+import { Select } from '@quarry/standard-ui/foundations/select'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { FIRST_PAGE } from '@/SDKs/OntologySDK/queries'
+import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { Empty } from '@/components/Empty'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Pagination } from '@/components/Pagination'
@@ -35,19 +37,50 @@ const INITIAL_SEARCH: Quicksearch.Request = {
     page:    FIRST_PAGE,
 }
 
+const CONDITIONS = {
+    in:       'Is any of',
+    contains: 'ID contains',
+    present:  'Is present',
+    missing:  'Is missing',
+}
+
+type Operator = keyof typeof CONDITIONS
+
+export type ObjectCondition =
+    | {
+        operator: 'in'
+        objects:  Instance[]
+    }
+    | {
+        operator: 'contains'
+        value:    string
+    }
+    | { operator: 'present' | 'missing' }
+
 interface SingleSelection {
     multiple:          false
+    conditions?:       undefined
     initialSelection?: Instance | null
     onSelect:          (object: Instance) => void
 }
 
 interface MultipleSelection {
     multiple?:         true
+    conditions?:       undefined
     initialSelection?: readonly Instance[]
     onSelect:          (objects: Instance[]) => void
 }
 
-type Options = (SingleSelection | MultipleSelection) & {
+// Returns a condition on the objects' key instead of the objects themselves.
+interface ConditionSelection {
+    multiple?:         undefined
+    conditions:        readonly Operator[]
+    property:          string
+    initialCondition?: ObjectCondition
+    onSelect:          (condition: ObjectCondition) => void
+}
+
+type Options = (SingleSelection | MultipleSelection | ConditionSelection) & {
     actionLabel?: string
     filters?:     Quicksearch.Filter[]
 }
@@ -69,14 +102,19 @@ export function openObjectSelectorDialog(options: Options) {
 
 function ObjectSelectorDialog({ dialog, options }: Props) {
 
-    const multiple    = options.multiple !== false
+    const byCondition = options.conditions !== undefined
+    const condition   = options.conditions && options.initialCondition
+    const multiple    = byCondition || options.multiple !== false
     const title       = multiple ? 'Select objects' : 'Select object'
-    const actionLabel = options.actionLabel ?? title
+    const actionLabel = options.actionLabel ?? (byCondition ? 'Apply' : title)
     const locked      = options.filters ?? []
 
     let initial: readonly Instance[] = []
 
-    if (options.multiple === false) {
+    if (options.conditions) {
+        if (condition?.operator === 'in')
+            initial = condition.objects
+    } else if (options.multiple === false) {
         if (options.initialSelection)
             initial = [options.initialSelection]
     } else {
@@ -88,6 +126,10 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
         filters: locked,
     })
 
+    const [operator, setOperator] = useState<Operator>(condition?.operator ?? 'in')
+    const [value, setValue]       = useState(condition?.operator === 'contains' ? condition.value : '')
+    const [matching, setMatching] = useState(FIRST_PAGE)
+
     const [tab, setTab]                   = useState('all')
     const [review, setReview]             = useState(INITIAL_SEARCH)
     const [detailsOpen, setDetailsOpen]   = useState(false)
@@ -96,11 +138,39 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
     const view    = useViewOptions('quarry.ontology.object-selector', 'list')
     const objects = useObjectSelection(searchAll, initial, multiple)
 
-    const { results, types, selection, selected } = useObjectSearch(searchAll, locked[0])
+    const [scope] = locked
+    const typeRid = byCondition && scope?.type === 'objectType' ? scope.rids[0] : null
+
+    const [, [keyedType]] = OntologySDK.useWith(
+        () => null,
+        query => [query.objectType(typeRid)],
+    )
+
+    const picking = operator === 'in'
+    const matches = [...locked]
+    const keyed   = keyedType.data
+
+    if (operator === 'contains' && value && keyed)
+        matches.push({
+            type:          'property',
+            objectTypeRid: keyed.rid,
+            property:      keyed.primaryKey,
+            operator,
+            value,
+        })
+
+    // A condition other than a selection lists what it matches.
+    const listed: Quicksearch.Request = picking ? searchAll : {
+        ...INITIAL_SEARCH,
+        filters: matches,
+        page:    matching,
+    }
+
+    const { results, types, selection, selected } = useObjectSearch(listed, scope)
 
     const reviewing      = tab === 'selected'
-    const showingFilters = !reviewing && searchAll.filters.length > 0
-    const request        = reviewing ? review : searchAll
+    const showingFilters = !reviewing && listed.filters.length > 0
+    const request        = reviewing ? review : listed
     const setRequest     = reviewing ? setReview : setSearchAll
 
     const loadingTypes = results.isPending || types.isLoading || selection.isLoading
@@ -117,7 +187,18 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
         for (const item of page.items)
             byKey[Reference.getKey(item.object)] = item
 
+    let searchLabel = reviewing ? 'Search selected' : 'Search objects'
+
+    if (!picking)
+        searchLabel = 'Text in the ID'
+
     const inspected = inspectedKey ? byKey[inspectedKey] : null
+
+    function changeOperator(next: string) {
+        setOperator(next as Operator)
+        setMatching(FIRST_PAGE)
+        setTab('all')
+    }
 
     function changeTab(value: string) {
         setTab(value)
@@ -133,6 +214,12 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
     }
 
     function search(text: string) {
+        if (!picking) {
+            setValue(text)
+            setMatching(FIRST_PAGE)
+            return
+        }
+
         setRequest(previous => ({
             ...previous,
             text,
@@ -149,6 +236,12 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
     }
 
     function paginate(offset: number) {
+        if (!picking)
+            return setMatching({
+                ...FIRST_PAGE,
+                offset,
+            })
+
         setRequest(previous => ({
             ...previous,
             page: {
@@ -172,7 +265,9 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
     function confirm() {
         const items = [...objects.chosen.values()]
 
-        if (options.multiple === false)
+        if (options.conditions)
+            options.onSelect(getCondition(operator, items, value))
+        else if (options.multiple === false)
             options.onSelect(items[0])
         else
             options.onSelect(items)
@@ -180,7 +275,14 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
         DialogSDK.actions.pop(dialog.entry.dialogId)
     }
 
-    const canConfirm = objects.chosen.size > 0 || (multiple && initial.length > 0)
+    let canConfirm = objects.chosen.size > 0 || (multiple && initial.length > 0)
+
+    if (operator === 'contains')
+        canConfirm = value.length > 0
+    else if (!picking)
+        canConfirm = true
+
+    const listing = picking || operator === 'contains'
 
     return (
         <DialogSDK.TripleSplitTemplate
@@ -201,8 +303,9 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
                     <div className={cn('flex min-h-0 flex-1 flex-col', reviewing && 'hidden')}>
                         <Filters
                             side='left'
-                            request={searchAll}
-                            lockedCount={locked.length}
+                            request={listed}
+                            lockedCount={picking ? locked.length : listed.filters.length}
+                            readOnly={!picking}
                             types={types.data}
                             objectType={selection.data}
                             loading={loadingTypes}
@@ -230,7 +333,24 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
                 <Dialog.Title className='sr-only'>{title}</Dialog.Title>
                 <div className='flex items-center gap-3
                     @max-[32rem]:flex-col @max-[32rem]:items-stretch @max-[32rem]:gap-0'>
-                    {multiple ? (
+                    {options.conditions && (
+                        <Select.Root value={operator} onValueChange={changeOperator}>
+                            <Select.Trigger
+                                size='sm'
+                                aria-label={`${options.property} condition`}
+                                className='w-auto shrink-0'
+                            >
+                                <Select.Value />
+                            </Select.Trigger>
+                            <Select.Content>
+                                {options.conditions.map(key => (
+                                    <Select.Item key={key} value={key}>{CONDITIONS[key]}</Select.Item>
+                                ))}
+                            </Select.Content>
+                        </Select.Root>
+                    )}
+
+                    {multiple && picking && (
                         <Tabs.Root value={tab} onValueChange={changeTab} className='shrink-0'>
                             <Tabs.List variant='underline' aria-label='Objects' className='px-1'>
                                 <Tabs.Trigger value='all' className='h-11'>All</Tabs.Trigger>
@@ -239,27 +359,31 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
                                 </Tabs.Trigger>
                             </Tabs.List>
                         </Tabs.Root>
-                    ) : (
+                    )}
+
+                    {!multiple && (
                         <h3 className='flex h-11 shrink-0 items-center px-1 text-sm font-medium'>{title}</h3>
                     )}
 
-                    <div className='flex min-w-0 flex-1 items-center justify-end gap-2 @max-[32rem]:py-2'>
-                        {multiple && (
+                    <div className='flex min-h-11 min-w-0 flex-1 items-center justify-end gap-2 @max-[32rem]:py-2'>
+                        {multiple && picking && (
                             <SelectionMenu objects={objects} data={data} reviewing={reviewing} />
                         )}
                         <ViewOptions {...view} />
-                        <SearchInput
-                            key={tab}
-                            autoFocus={!reviewing}
-                            defaultValue={request.text}
-                            shape='input'
-                            size='sm'
-                            wrapperClassName='w-48 min-w-0 @max-[32rem]:flex-1'
-                            aria-label={reviewing ? 'Search selected objects' : 'Search objects'}
-                            placeholder={reviewing ? 'Search selected…' : 'Search objects…'}
-                            maxLength={512}
-                            onSearch={search}
-                        />
+                        {listing && (
+                            <SearchInput
+                                key={tab + operator}
+                                autoFocus={!reviewing}
+                                defaultValue={picking ? request.text : value}
+                                shape='input'
+                                size='sm'
+                                wrapperClassName={cn('w-48 min-w-0 @max-[32rem]:flex-1', !picking && 'flex-1')}
+                                aria-label={searchLabel}
+                                placeholder={`${searchLabel}…`}
+                                maxLength={512}
+                                onSearch={search}
+                            />
+                        )}
                         <Button
                             variant='minimal'
                             active={detailsOpen}
@@ -287,7 +411,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
                 )}
 
                 <ErrorNotice error={objects.error} />
-                {!reviewing && loading && !error && (
+                {listing && !reviewing && loading && !error && (
                     <ObjectChoicesSkeleton
                         count={request.page.limit}
                         showAs={view.showAs}
@@ -295,15 +419,28 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
                     />
                 )}
 
-                {reviewing && !objects.chosen.size ? (
+                {!listing && (
+                    <Empty
+                        icon={operator === 'present' ? 'tick-circle' : 'disable'}
+                        title={CONDITIONS[operator]}
+                        description={operator === 'present'
+                            ? 'Matches whenever this property has a value.'
+                            : 'Matches whenever this property is empty.'}
+                    />
+                )}
+
+                {listing && reviewing && !objects.chosen.size && (
                     <Empty
                         icon='select'
                         title='No objects selected'
                         description='Select objects in the All tab to see them here.'
                     />
-                ) : page && (
+                )}
+
+                {listing && page && !(reviewing && !objects.chosen.size) && (
                     <ObjectChoices
                         multiple={multiple}
+                        readOnly={!picking}
                         showAs={view.showAs}
                         size={view.viewSize}
                         items={page.items}
@@ -328,7 +465,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
                     </div>
                 )}
 
-                {(page || results.isPlaceholderData) && !objects.pending && (
+                {listing && (page || results.isPlaceholderData) && !objects.pending && (
                     <Pagination
                         className='col-start-2 gap-1 border-0 py-0 @max-[32rem]:col-start-1 @max-[32rem]:justify-start'
                         limit={request.page.limit}
@@ -349,6 +486,24 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
     )
 }
 
+
+
+function getCondition(operator: Operator, objects: Instance[], value: string): ObjectCondition {
+    switch (operator) {
+        case 'in':
+            return {
+                operator,
+                objects,
+            }
+        case 'contains':
+            return {
+                operator,
+                value,
+            }
+        default:
+            return { operator }
+    }
+}
 
 interface SelectionMenuProps {
     objects:   ReturnType<typeof useObjectSelection>

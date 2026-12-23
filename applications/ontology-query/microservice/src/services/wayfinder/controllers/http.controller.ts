@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -12,6 +12,13 @@ import Wayfinder = Ontology.Wayfinder;
 export class WayfinderController {
 
     public constructor(private readonly wayfinder: WayfinderService) {}
+
+
+
+    @Get('relationships')
+    public getRelationships(@CurrentPrincipal() principal: Principal.User): Promise<Wayfinder.Relationships> {
+        return this.wayfinder.getRelationships(principal);
+    }
 
 
 

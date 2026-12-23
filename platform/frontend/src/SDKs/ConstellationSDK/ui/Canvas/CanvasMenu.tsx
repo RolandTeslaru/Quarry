@@ -1,18 +1,22 @@
 import { useEffect, type ReactElement } from 'react'
-import { Foundations, Graph } from '@quarry/shared/domain'
+import { Foundations, Graph, Ontology } from '@quarry/shared/domain'
 import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
+import { number } from '@/utils/format'
 import { ConstellationSDK } from '../../sdk'
+import { getCanvasRid, getNodesByObject } from '../../selectors'
 import { useCanvasActions } from './actions'
+import { useHistory } from './useHistory'
 import { Relationships } from './Relationships'
 
 export type MenuTarget = 'canvas' | 'selection' | Graph.Edge.Id
 
 interface Props {
-    target:   MenuTarget
-    fit:      () => void
-    inspect:  (id: Graph.Edge.Id) => void
-    children: ReactElement
+    target:      MenuTarget
+    connections: ConstellationSDK.Document['edges']
+    fit:         () => void
+    inspect:     (id: Graph.Edge.Id) => void
+    children:    ReactElement
 }
 
 interface Command {
@@ -25,20 +29,37 @@ interface Command {
 
 const MOD = /Mac|iPad|iPhone/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
+const ALIASES: Record<string, string> = {
+    'Mod+Shift+S': 'E',
+    'Mod+Y':       'Mod+Shift+Z',
+}
 
 
-export function CanvasMenu({ target, fit, inspect, children }: Props) {
+
+export function CanvasMenu({ target, connections, fit, inspect, children }: Props) {
 
     const actions = useCanvasActions()
     const { rid, starts, pending } = actions
 
-    const { nodes, edges } = ConstellationSDK.useStore(state => state.documents[rid])
+    const { nodes, selection } = ConstellationSDK.useStore(state => state.documents[rid])
+
+    const { canUndo, canRedo } = useHistory()
 
     const empty = !Object.keys(nodes).length
-    const edge  = target === 'canvas' || target === 'selection' ? undefined : edges[target]
+    const types = new Set(starts.map(object => object.objectTypeRid))
+    const edge  = target === 'canvas' || target === 'selection' ? undefined : connections[target]
+
+    const grouped  = selection.filter(id => nodes[id].groupRid)
+    const selected = new Set(selection.map(id => getCanvasRid(nodes[id])))
 
     function selectEndpoints(connection: ConstellationSDK.Edge) {
-        const endpoints = new Set([connection.sourceRid, connection.targetRid])
+        const byObject  = getNodesByObject(nodes)
+        const endpoints = new Set<Graph.Node.Rid>()
+
+        for (const link of connection.links) {
+            endpoints.add(byObject[Ontology.Wayfinder.key(link.a)].rid)
+            endpoints.add(byObject[Ontology.Wayfinder.key(link.b)].rid)
+        }
 
         ConstellationSDK.actions.graph.select(rid, endpoints)
     }
@@ -73,7 +94,21 @@ export function CanvasMenu({ target, fit, inspect, children }: Props) {
             label:    'Layout',
             shortcut: 'Shift+F',
             disabled: empty,
-            run:      actions.arrange,
+            run:      () => actions.arrange('left-to-right'),
+        },
+        undo: {
+            icon:     'undo',
+            label:    'Undo',
+            shortcut: 'Mod+Z',
+            disabled: !canUndo,
+            run:      () => ConstellationSDK.actions.history.undo(rid),
+        },
+        redo: {
+            icon:     'redo',
+            label:    'Redo',
+            shortcut: 'Mod+Shift+Z',
+            disabled: !canRedo,
+            run:      () => ConstellationSDK.actions.history.redo(rid),
         },
         all: {
             icon:     'graph',
@@ -141,10 +176,10 @@ export function CanvasMenu({ target, fit, inspect, children }: Props) {
 
             keys.push(event.code.replace(/^Key/, ''))
 
-            const shortcut = keys.join('+')
-            const command: Command | undefined = shortcut === 'Mod+Shift+S'
-                ? commands.all
-                : Object.values(commands).find(item => item.shortcut === shortcut)
+            const pressed  = keys.join('+')
+            const shortcut = ALIASES[pressed] ?? pressed
+
+            const command: Command | undefined = Object.values(commands).find(item => item.shortcut === shortcut)
 
             if (!command)
                 return
@@ -167,7 +202,7 @@ export function CanvasMenu({ target, fit, inspect, children }: Props) {
                     <>
                         <ContextMenu.Sub>
                             <ContextMenu.SubTrigger icon={<Icon name='graph' />}>
-                                Explore Around
+                                Explore around
                             </ContextMenu.SubTrigger>
                             <ContextMenu.SubContent className='w-80 max-h-(--radix-context-menu-content-available-height) overflow-y-auto'>
                                 <CommandItem command={commands.all} />
@@ -181,17 +216,33 @@ export function CanvasMenu({ target, fit, inspect, children }: Props) {
                                 <CommandItem command={commands.canvas} />
                                 <ContextMenu.Separator />
                                 <Relationships />
-                                <ContextMenu.Item onSelect={actions.explore}>
-                                    <Icon name='path-search' />
-                                    Browse relationships…
-                                </ContextMenu.Item>
                             </ContextMenu.SubContent>
                         </ContextMenu.Sub>
+                        <ContextMenu.Item disabled={types.size > 1} onSelect={actions.search}>
+                            <Icon name='path-search' />
+                            Search from here…
+                        </ContextMenu.Item>
                         <ContextMenu.Separator />
                         <CommandItem command={commands.inspect} />
                         <CommandItem command={commands.linked} />
                         <CommandItem command={commands.extend} />
                         <ContextMenu.Separator />
+                        {selected.size > 1 && (
+                            <ContextMenu.Item
+                                disabled={types.size > 1}
+                                onSelect={() => ConstellationSDK.actions.graph.group(rid, selection)}
+                            >
+                                <Icon name='group-objects' />
+                                Group
+                            </ContextMenu.Item>
+                        )}
+                        {grouped.length > 0 && (
+                            <ContextMenu.Item onSelect={() => ConstellationSDK.actions.graph.ungroup(rid, grouped)}>
+                                <Icon name='ungroup-objects' />
+                                Ungroup
+                                <span className='ml-auto pl-2 type-secondary tabular-nums'>{number(grouped.length)}</span>
+                            </ContextMenu.Item>
+                        )}
                         <ContextMenu.Item onSelect={actions.remove}>
                             <Icon name='trash' />
                             Remove from canvas
@@ -224,6 +275,9 @@ export function CanvasMenu({ target, fit, inspect, children }: Props) {
                         <CommandItem command={commands.selectAll} />
                         <CommandItem command={commands.fit} />
                         <CommandItem command={commands.arrange} />
+                        <ContextMenu.Separator />
+                        <CommandItem command={commands.undo} />
+                        <CommandItem command={commands.redo} />
                     </>
                 )}
             </ContextMenu.Content>

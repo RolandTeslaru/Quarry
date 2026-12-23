@@ -1,13 +1,14 @@
 import { createContext, useContext } from 'react'
 import type { Constellation, Ontology } from '@quarry/shared/domain'
+import type { Layout } from '@/components/Graph/layouts'
 
 export type Traversal = 'all' | 'canvas' | 'shortest' | 'shared'
 
 interface Actions {
     add:     () => void
-    arrange: () => void
+    arrange: (layout: Layout) => void
     pending: boolean
-    explore: () => void
+    search:  () => void
     follow:  (mode: Traversal) => void
     rid:     Constellation.Rid
     starts:  Ontology.Object.Reference[]

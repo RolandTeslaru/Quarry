@@ -56,7 +56,7 @@ export class OntologyQueryService {
             if (!selected || !Object.hasOwn(selected.properties, request.property))
                 throw new BadRequestException('Select one object type and a valid filter property');
 
-            return getFilterValues(trx, tables[selected.rid], request);
+            return getFilterValues(trx, tables, tables[selected.rid], request);
         });
     }
 
@@ -117,31 +117,24 @@ function assertSearch(
             continue;
         }
 
-        if (!selected || selected.rid !== filter.objectTypeRid)
+        if (!selected)
             throw new BadRequestException('Select one object type before filtering its properties');
 
-        if (!Object.hasOwn(selected.properties, filter.property))
-            throw new BadRequestException('Unknown or unavailable filter property');
-
-        const property = selected.properties[filter.property];
-
-        if (filter.operator === 'contains' && property.type !== 'string')
-            throw new BadRequestException('Contains requires a text property');
-
-        if (filter.operator === 'range') {
-            if (property.type === 'boolean' || property.type === 'string')
-                throw new BadRequestException('Ranges require a numeric or date property');
-
-            if (filter.from !== undefined)
-                assertValue(property.type, filter.from);
-
-            if (filter.to !== undefined)
-                assertValue(property.type, filter.to);
+        if (filter.type === 'property') {
+            assertPropertyFilter(selected, filter);
+            continue;
         }
 
-        if (filter.operator === 'in')
-            for (const value of filter.values)
-                assertValue(property.type, value);
+        const source = tables[filter.objectTypeRid]?.objectType;
+
+        if (!source)
+            throw new NotFoundException('Object type not found');
+
+        if (!Object.hasOwn(source.properties, filter.property))
+            throw new BadRequestException('Unknown or unavailable filter property');
+
+        for (const condition of filter.filters)
+            assertPropertyFilter(source, condition);
     }
 
     if (sort?.by === 'property' && (!selected || !Object.hasOwn(selected.properties, sort.property)))
@@ -164,6 +157,37 @@ function assertSearch(
     }
 
     return selected;
+}
+
+
+
+function assertPropertyFilter(objectType: ObjectType, filter: Quicksearch.PropertyFilter): void {
+
+    if (objectType.rid !== filter.objectTypeRid)
+        throw new BadRequestException('Select one object type before filtering its properties');
+
+    if (!Object.hasOwn(objectType.properties, filter.property))
+        throw new BadRequestException('Unknown or unavailable filter property');
+
+    const { type } = objectType.properties[filter.property];
+
+    if (filter.operator === 'contains' && type !== 'string')
+        throw new BadRequestException('Contains requires a text property');
+
+    if (filter.operator === 'range') {
+        if (type === 'boolean' || type === 'string')
+            throw new BadRequestException('Ranges require a numeric or date property');
+
+        if (filter.from !== undefined)
+            assertValue(type, filter.from);
+
+        if (filter.to !== undefined)
+            assertValue(type, filter.to);
+    }
+
+    if (filter.operator === 'in')
+        for (const value of filter.values)
+            assertValue(type, value);
 }
 
 

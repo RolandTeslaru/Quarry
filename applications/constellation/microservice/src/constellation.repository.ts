@@ -35,7 +35,7 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
         const row = await this.trx
             .insertInto('constellation.constellation')
             .values({ rid: values.rid })
-            .returning(['nodes', 'links', 'searches'])
+            .returning(['nodes', 'links', 'searches', 'edge_type'])
             .executeTakeFirstOrThrow();
 
         return ConstellationDB.toDomain(this.resource, row);
@@ -68,7 +68,7 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
             .selectFrom('constellation.constellation as constellation')
             .innerJoin('library.resource as resource', 'resource.rid', 'constellation.rid')
             .selectAll('resource')
-            .select(['constellation.nodes', 'constellation.links', 'constellation.searches'])
+            .select(['constellation.nodes', 'constellation.links', 'constellation.searches', 'constellation.edge_type'])
             .where('constellation.rid', '=', rid)
             .executeTakeFirst();
 
@@ -106,14 +106,15 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
     @Transactional()
     @Repository.Operation()
     public async save(principal: Principal, rid: Constellation.Rid, request: API.Save.Request): Promise<void> {
-        const { nodes, links, searches } = request;
+        const { nodes, links, searches, edgeType } = request;
 
         const result = await this.trx
             .updateTable('constellation.constellation')
             .set({
-                nodes:    json(nodes),
-                links:    json(links),
-                searches: json(searches),
+                nodes:     json(nodes),
+                links:     json(links),
+                searches:  json(searches),
+                edge_type: edgeType,
             })
             .where('rid', '=', rid)
             .executeTakeFirst();

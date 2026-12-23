@@ -16,6 +16,8 @@ export interface Relationship {
     };
 }
 
+type Origin = Pick<Reference, 'objectTypeRid'>;
+
 export interface Connection {
     start: Reference;
     end:   Reference;
@@ -24,7 +26,7 @@ export interface Connection {
 
 
 
-export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[], starts: Reference[]) {
+export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[], starts: Origin[]) {
 
     const objectTypes: Record<ObjectType.Rid, ObjectType> = {};
 
@@ -152,7 +154,7 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
 
 
 
-export function getReachableTypes(starts: Reference[], links: LinkType[]) {
+export function getReachableTypes(starts: Origin[], links: LinkType[]) {
 
     const groups = links
         .filter(link => link.backing.kind !== 'dataset')

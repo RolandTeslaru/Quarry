@@ -34,7 +34,7 @@ export function SavedSearches({ rid, onOpen }: Props) {
     }
 
     return (
-        <section className='mt-2 border-t px-2 pt-3'>
+        <section className='p-2'>
             <div className='flex items-center justify-between gap-2'>
                 <h3 className='type-column-header'>Saved searches</h3>
                 <DropdownMenu.Root>

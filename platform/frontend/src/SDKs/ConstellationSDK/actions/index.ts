@@ -8,6 +8,7 @@ import type { LibrarySDKImpl } from '@/SDKs/LibrarySDK/sdk'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
 import { getEdges } from '../selectors'
 import { GraphActions } from './graph'
+import { HistoryActions } from './history'
 
 import API = Constellation.API
 
@@ -20,6 +21,10 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
     public readonly graph = new GraphActions(this.sdk)
+
+
+
+    public readonly history = new HistoryActions(this.sdk)
 
 
 
@@ -57,6 +62,9 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
                 state.documents[rid] = document
             })
         }
+
+        // Opening isn't a step: nothing to undo yet.
+        this.sdk.history.getState().clear()
 
         const audit = SDK.get<AuditSDKImpl>('Audit')
 
@@ -103,6 +111,13 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
         if (sameContent(previous, this.sdk.state.documents[rid]))
             return
+
+        this.scheduleSave(rid)
+    }
+
+
+
+    public scheduleSave(rid: Constellation.Rid): void {
 
         clearTimeout(this.timers.get(rid))
 
@@ -155,7 +170,7 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
     private async save(rid: Constellation.Rid, document: ConstellationSDK.Document): Promise<void> {
 
-        const { nodes, edges, searches } = document
+        const { nodes, edges, searches, edgeType } = document
 
         const placements = this.sdk.selectors.getPlacements(nodes)
         const links      = this.sdk.selectors.getLinks(edges)
@@ -165,6 +180,7 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
                 nodes: placements,
                 links,
                 searches,
+                edgeType,
             })
 
             const current = this.sdk.state.documents[rid]
@@ -194,14 +210,17 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 function sameContent(a: ConstellationSDK.Document, b: ConstellationSDK.Document): boolean {
-    return a.nodes === b.nodes && a.edges === b.edges && a.searches === b.searches
+    return a.nodes === b.nodes
+        && a.edges === b.edges
+        && a.searches === b.searches
+        && a.edgeType === b.edgeType
 }
 
 
 
 function createDocument(resource: Constellation): ConstellationSDK.Document {
 
-    const { nodes: placements, links, searches, ...constellation } = resource
+    const { nodes: placements, links, searches, edgeType, ...constellation } = resource
 
     const nodes: ConstellationSDK.Document['nodes'] = {}
 
@@ -218,6 +237,7 @@ function createDocument(resource: Constellation): ConstellationSDK.Document {
         constellation,
         nodes,
         searches,
+        edgeType,
         selection: [],
         edges:     getEdges(nodes, links),
         isDirty:   false,

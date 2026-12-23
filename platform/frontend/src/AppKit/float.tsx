@@ -29,6 +29,21 @@ function Overlay({ className, ...props }: ComponentProps<'div'>) {
     )
 }
 
+/** The top row, when the nav is only as wide as what it holds. Clicks beside it reach the background. */
+function Header({ className, ...props }: ComponentProps<'div'>) {
+    return (
+        <div
+            data-slot='app-header'
+            className={cn(
+                `pointer-events-none! flex items-center gap-3 [grid-area:nav]
+                *:pointer-events-auto *:data-[slot=app-nav]:min-w-0`,
+                className,
+            )}
+            {...props}
+        />
+    )
+}
+
 /** The top bar, one panel floating over the background: `Start` at the left, `End` at the right. */
 function NavRoot({ className, ...props }: ComponentProps<'div'>) {
     return (
@@ -54,6 +69,7 @@ function RightSidebar({ className, ...props }: ComponentProps<'div'>) {
 /** `App.Float`: an app's parts floating over its background, as Lineage Explorer's over its graph. */
 export const Float = {
     Overlay,
+    Header,
     Nav: Object.assign(NavRoot, NAV_PARTS),
     RightSidebar,
     Toolbar,

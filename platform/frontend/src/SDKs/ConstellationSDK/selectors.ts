@@ -45,7 +45,7 @@ export function getEdges(nodes: Nodes, links: Iterable<Wayfinder.Link>): Edges {
         const edge: ConstellationSDK.Edge = {
             sourceRid,
             targetRid,
-            type: 'floating',
+            type: 'straight',
             links: [],
         }
 
@@ -56,6 +56,62 @@ export function getEdges(nodes: Nodes, links: Iterable<Wayfinder.Link>): Edges {
     }
 
     return edges
+}
+
+
+
+export function getCanvasRid(node: Constellation.Node): Graph.Node.Rid {
+    return node.groupRid ?? node.rid
+}
+
+
+
+export function getCanvasNodes(nodes: Nodes): Record<Graph.Node.Rid, ConstellationSDK.CanvasNode> {
+
+    const canvasNodes: Record<Graph.Node.Rid, ConstellationSDK.CanvasNode> = {}
+
+    for (const node of Object.values(nodes)) {
+        const rid = getCanvasRid(node)
+
+        canvasNodes[rid] ??= {
+            rid,
+            position: node.position,
+            members:  [],
+        }
+        canvasNodes[rid].members.push(node)
+    }
+
+    return canvasNodes
+}
+
+
+
+export function getCanvasEdges(nodes: Nodes, edges: Edges): Edges {
+
+    const canvasEdges: Edges = {}
+
+    for (const { links, ...edge } of Object.values(edges)) {
+        const source = nodes[edge.sourceRid]
+        const target = nodes[edge.targetRid]
+
+        // A link inside a group has nothing to run between.
+        if (source.groupRid && source.groupRid === target.groupRid)
+            continue
+
+        const canvasEdge: ConstellationSDK.Edge = {
+            ...edge,
+            sourceRid: getCanvasRid(source),
+            targetRid: getCanvasRid(target),
+            links:     [],
+        }
+
+        const id = Graph.Edge.getId(canvasEdge)
+
+        canvasEdges[id] ??= canvasEdge
+        canvasEdges[id].links.push(...links)
+    }
+
+    return canvasEdges
 }
 
 
@@ -78,6 +134,7 @@ export const _constellationSelectors_ = {
         return Object.values(nodes).map(node => ({
             object:   node.object,
             position: node.position,
+            groupRid: node.groupRid,
         }))
     },
 }

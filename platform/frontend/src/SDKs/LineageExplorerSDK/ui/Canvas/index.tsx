@@ -13,6 +13,7 @@ import {
     createNodeDrivers,
     reconcileEdgeDrivers,
     reconcileNodeDrivers,
+    type EdgeDriver,
     type NodeDriver,
 } from './drivers'
 import { canvasProps, createCanvasCallbacks } from './props'
@@ -65,7 +66,7 @@ export function LineageCanvas() {
 
     return (
         <>
-            <ReactFlow<NodeDriver>
+            <ReactFlow<NodeDriver, EdgeDriver>
                 nodes={nodeDrivers}
                 edges={edgeDrivers}
                 onNodeDoubleClick={openResource}

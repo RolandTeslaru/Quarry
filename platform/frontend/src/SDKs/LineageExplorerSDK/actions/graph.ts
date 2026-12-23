@@ -1,15 +1,22 @@
-import dagre from '@dagrejs/dagre'
-import { Graph, LineageExplorer, type Library } from '@quarry/shared/domain'
+import type { FitViewOptions } from '@xyflow/react'
+import { LineageExplorer, type Library } from '@quarry/shared/domain'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { describeError, errorMessage } from '@/SDKs/api'
+import { arrange, type Layout } from '@/components/Graph/layouts'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import type { LineageExplorerSDKImpl } from '../sdk'
 
+// The canvas runs under the shell's sidebar (left) and the nav and toolbar (top): fit inside them.
 const FIT_VIEW_OPTIONS = {
-    padding:  0.2,
+    padding: {
+        top:    '120px',
+        right:  '40px',
+        bottom: '40px',
+        left:   '272px',
+    },
     duration: 200,
-}
+} satisfies FitViewOptions
 
 /** `LineageExplorerSDK.actions.graph`: edits to the open exploration's canvas. Nothing is saved until Save. */
 export class GraphActions extends ActionGroup<LineageExplorerSDKImpl> {
@@ -82,51 +89,17 @@ export class GraphActions extends ActionGroup<LineageExplorerSDKImpl> {
         })
     }
 
-    /**
-     * Dagre, left to right: sources on the left, each node at its size. Dagre centres a column's nodes on one x;
-     * they're then aligned on their left edges instead, as Foundry's hierarchy is.
-     */
-    public arrange(): void {
+    public arrange(layout: Layout): void {
         const document = this.sdk.document
         const sizes = this.sdk.getNodeSizes()
-        const graph = new dagre.graphlib.Graph()
 
-        graph.setGraph({
-            rankdir: 'LR',
-            ranksep: Graph.Document.COLUMN_GAP,
-            nodesep: Graph.Document.ROW_GAP,
-        })
-        graph.setDefaultEdgeLabel(() => ({}))
+        const nodes = Object.values(document.nodes).map(node => ({
+            ...node,
+            size: this.sdk.selectors.layout.getSize(sizes, node.rid),
+            type: node.libraryResource.type,
+        }))
 
-        const rids = Object.keys(document.nodes) as LineageExplorer.Graph.Node.Rid[]
-
-        for (const rid of rids)
-            graph.setNode(rid, this.sdk.selectors.layout.getSize(sizes, rid))
-
-        for (const edge of Object.values(document.edges))
-            graph.setEdge(edge.sourceRid, edge.targetRid)
-
-        dagre.layout(graph)
-
-        // A column is every node Dagre put on the same centre x; its left edge is set by its widest node.
-        const columnWidths: Record<number, number> = {}
-
-        for (const rid of rids) {
-            const { x } = graph.node(rid)
-
-            columnWidths[x] = Math.max(columnWidths[x] ?? 0, this.sdk.selectors.layout.getSize(sizes, rid).width)
-        }
-
-        const positions: Record<LineageExplorer.Graph.Node.Rid, LineageExplorer.Graph.Node['position']> = {}
-
-        for (const rid of rids) {
-            const { x, y } = graph.node(rid)
-
-            positions[rid] = {
-                x: x - columnWidths[x] / 2,
-                y: y - this.sdk.selectors.layout.getSize(sizes, rid).height / 2,
-            }
-        }
+        const positions = arrange(layout, nodes, Object.values(document.edges), this.sdk.getSelection())
 
         this.sdk.setDocument(d => {
             d.reducers.layout.node.setPositions(d, positions)

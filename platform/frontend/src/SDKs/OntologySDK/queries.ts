@@ -40,6 +40,12 @@ export function getObjectQueries(actions: OntologyActions) {
         }),
 
         wayfinder: {
+            relationships: {
+                queryKey:  ['ontology', 'wayfinder', 'relationships'] as const,
+                queryFn:   () => actions.wayfinder.getRelationships(),
+                staleTime: 0,
+            },
+
             graph: (request: API.HydrateGraph.Request) => ({
                 queryKey:  ['ontology', 'wayfinder', 'graph', request] as const,
                 queryFn:   () => actions.wayfinder.hydrateGraph(request),

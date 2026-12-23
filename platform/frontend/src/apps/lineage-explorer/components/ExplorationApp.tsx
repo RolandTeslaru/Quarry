@@ -39,23 +39,25 @@ function Exploration({ rid }: Props) {
                 <LineageCanvas />
             </App.Background>
 
-            <App.Float.Overlay>
-                <App.Float.Nav>
-                    <App.Float.Nav.Start>
-                        <App.Float.Nav.Icon glyph={lineageExplorerApp.glyph} />
-                        <App.Float.Nav.Rows>
-                            <ResourceBreadcrumbs rid={rid} />
-                        </App.Float.Nav.Rows>
-                    </App.Float.Nav.Start>
+            <App.Float.Overlay className="[grid-template-areas:'nav_nav_right'_'left_content_right']">
+                <App.Float.Header>
+                    <App.Float.Nav>
+                        <App.Float.Nav.Start>
+                            <App.Float.Nav.Icon glyph={lineageExplorerApp.glyph} />
+                            <App.Float.Nav.Rows>
+                                <ResourceBreadcrumbs rid={rid} />
+                            </App.Float.Nav.Rows>
+                        </App.Float.Nav.Start>
 
-                    <App.Float.Nav.End>
-                        <LineageBranchSelect />
+                        <App.Float.Nav.End>
+                            <LineageBranchSelect />
 
-                        <Button intent='primary' icon='floppy-disk' loading={saveTask.pending} disabled={!isDirty} onClick={save}>
-                            Save
-                        </Button>
-                    </App.Float.Nav.End>
-                </App.Float.Nav>
+                            <Button intent='primary' icon='floppy-disk' loading={saveTask.pending} disabled={!isDirty} onClick={save}>
+                                Save
+                            </Button>
+                        </App.Float.Nav.End>
+                    </App.Float.Nav>
+                </App.Float.Header>
 
                 <LineageToolbar />
 

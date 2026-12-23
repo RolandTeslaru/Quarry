@@ -143,45 +143,65 @@ export function containsText(column: RawBuilder<unknown>, value: string) {
 
 
 
-export function getConditions(filters: Quicksearch.Filter[]): RawBuilder<unknown>[] {
+export function getConditions(
+    filters: Quicksearch.Filter[],
+    sources: OntologyStorageService.Tables,
+): RawBuilder<unknown>[] {
 
     const conditions: RawBuilder<unknown>[] = [];
 
+    let primaryKey = '';
+
     for (const filter of filters) {
-        if (filter.type === 'objectType') {
-            conditions.push(sql`s.rid = any(${filter.rids}::text[])`);
-            continue;
-        }
-
-        const column = sql.id('t', filter.property);
-
-        switch (filter.operator) {
-            case 'present':
-                conditions.push(sql`${column} is not null`);
+        switch (filter.type) {
+            case 'objectType':
+                primaryKey = sources[filter.rids[0]]?.objectType.primaryKey;
+                conditions.push(sql`s.rid = any(${filter.rids}::text[])`);
                 break;
-            case 'missing':
-                conditions.push(sql`${column} is null`);
+            case 'property':
+                conditions.push(getPropertyCondition(filter, 't'));
                 break;
-            case 'in':
-                conditions.push(sql`${column} = any(${filter.values})`);
-                break;
-            case 'contains':
-                conditions.push(containsText(column, filter.value));
-                break;
-            case 'range': {
-                const bounds: RawBuilder<unknown>[] = [];
+            case 'referencedBy': {
+                const { table }  = sources[filter.objectTypeRid];
+                const references = filter.filters.map(condition => getPropertyCondition(condition, 'r'));
 
-                if (filter.from !== undefined)
-                    bounds.push(sql`${column} >= ${filter.from}`);
-
-                if (filter.to !== undefined)
-                    bounds.push(sql`${column} < ${filter.to}`);
-
-                conditions.push(sql.join(bounds, sql` and `));
+                conditions.push(sql`${sql.id('t', primaryKey)} in (
+                    select ${sql.id('r', filter.property)} from ${table} r
+                    where ${sql.join(references, sql` and `)}
+                )`);
                 break;
             }
         }
     }
 
     return conditions;
+}
+
+
+
+function getPropertyCondition(filter: Quicksearch.PropertyFilter, alias: string): RawBuilder<unknown> {
+
+    const column = sql.id(alias, filter.property);
+
+    switch (filter.operator) {
+        case 'present':
+            return sql`${column} is not null`;
+        case 'missing':
+            return sql`${column} is null`;
+        case 'in':
+            return sql`${column} = any(${filter.values})`;
+        case 'contains':
+            return containsText(column, filter.value);
+        case 'range': {
+            const bounds: RawBuilder<unknown>[] = [];
+
+            if (filter.from !== undefined)
+                bounds.push(sql`${column} >= ${filter.from}`);
+
+            if (filter.to !== undefined)
+                bounds.push(sql`${column} < ${filter.to}`);
+
+            return sql.join(bounds, sql` and `);
+        }
+    }
 }

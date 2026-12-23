@@ -23,7 +23,7 @@ export async function getFilterCounts(
     const counts = [sql`count(*)::int`];
 
     let from       = sql`(${matches}) s`;
-    let conditions = getConditions(filters);
+    let conditions = getConditions(filters, sources);
 
     if (first?.type === 'objectType' && filters.length > 1) {
         const source = sources[first.rids[0]];
@@ -62,6 +62,7 @@ export async function getFilterCounts(
 
 export async function getFilterValues(
     trx:     QueryExecutorProvider,
+    sources: OntologyStorageService.Tables,
     source:  OntologyStorageService.Table,
     request: Quicksearch.FilterValues.Request,
 ): Promise<Quicksearch.FilterValues.Response> {
@@ -73,7 +74,7 @@ export async function getFilterValues(
     const value  = type === 'long' || type === 'decimal' ? sql`value::text` : sql`value`;
 
     // The live table already scopes the first, object-type filter.
-    const conditions = getConditions(filters.slice(1));
+    const conditions = getConditions(filters, sources).slice(1);
     conditions.push(sql`${column} is not null`);
 
     if (text) {

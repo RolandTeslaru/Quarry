@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import {
     Background,
     Controls,
@@ -9,7 +9,6 @@ import {
     useNodesInitialized,
     useNodesState,
     useReactFlow,
-    type Edge,
     type NodeChange,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -17,11 +16,11 @@ import { type Constellation, type Graph, Ontology } from '@quarry/shared/domain'
 import { useDocumentTheme } from '@quarry/standard-ui/foundations/theme'
 import { Icon } from '@quarry/standard-ui/icons'
 import { ConstellationSDK } from '../../sdk'
-import { getItemsByObject } from '../../selectors'
+import { getCanvasNodes, getItemsByObject } from '../../selectors'
 import { CanvasMenu, type MenuTarget } from './CanvasMenu'
 import { useExpansion } from './useExpansion'
 import { ObjectNode, type NodeDriver } from './ObjectNode'
-import { RelationshipEdge } from './RelationshipEdge'
+import { RelationshipEdge, type EdgeDriver } from './RelationshipEdge'
 
 import Wayfinder = Ontology.Wayfinder
 
@@ -44,10 +43,12 @@ interface Props {
 
 export function ConstellationCanvas({ rid, graph, connections, loading, viewport, layout, edge, onEdge }: Props) {
 
-    const { nodes, selection, expansion } = ConstellationSDK.useStore(state => state.documents[rid])
+    const { nodes, selection, expansion, edgeType } = ConstellationSDK.useStore(state => state.documents[rid])
+
+    const canvasNodes = useMemo(() => getCanvasNodes(nodes), [nodes])
 
     const [drivers, setDrivers, applyChanges] = useNodesState<NodeDriver>([])
-    const [edges, setEdges]                   = useState<Edge[]>([])
+    const [edges, setEdges]                   = useState<EdgeDriver[]>([])
     const [target, setTarget]                 = useState<MenuTarget>('canvas')
 
     const visible     = useExpansion(drivers, expansion, !loading)
@@ -62,6 +63,7 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
         // Fit to the destinations, even when React Flow is still drawing the nodes at their origins.
         const area = viewport.current
         const { nodes, expansion } = ConstellationSDK.state.documents[rid]
+        const canvasNodes = getCanvasNodes(nodes)
 
         const destinations = flow.getNodes().map(node => {
             const id = node.id as Graph.Node.Rid
@@ -70,7 +72,7 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
                 return node
 
             const internal = flow.getInternalNode(id)
-            const position = nodes[id]?.position
+            const position = canvasNodes[id]?.position
 
             if (!internal || !position)
                 return node
@@ -110,20 +112,25 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
             for (const driver of previous)
                 byId[driver.id] = driver
 
-            return Object.values(nodes).map(node => ({
-                ...byId[node.rid],
-                id:       node.rid,
-                type:     'object',
-                position: { ...node.position },
-                selected: selected.has(node.rid),
-                data: {
-                    object: node.object,
-                    type:   graph?.types[node.object.objectTypeRid],
-                    title:  items[Wayfinder.key(node.object)]?.title,
-                },
-            }))
+            return Object.values(canvasNodes).map(({ rid, position, members }) => {
+                const [{ object, groupRid }] = members
+
+                return {
+                    ...byId[rid],
+                    id:       rid,
+                    type:     'object',
+                    position: { ...position },
+                    selected: members.some(member => selected.has(member.rid)),
+                    data: {
+                        object,
+                        type:  graph?.types[object.objectTypeRid],
+                        title: items[Wayfinder.key(object)]?.title,
+                        count: groupRid && members.length,
+                    },
+                }
+            })
         })
-    }, [nodes, selection, graph, loading, setDrivers])
+    }, [canvasNodes, selection, graph, loading, setDrivers])
 
     useLayoutEffect(() => {
         if (loading)
@@ -148,7 +155,7 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
             return [...labels].join(' · ')
         }
 
-        setEdges(Object.entries(connections).map(([id, connection]): Edge => ({
+        setEdges(Object.entries(connections).map(([id, connection]): EdgeDriver => ({
             id,
             source:    connection.sourceRid,
             target:    connection.targetRid,
@@ -156,12 +163,13 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
             selected:  id === edge,
             deletable: false,
             label:     getLabel(connection),
+            data:      { type: edgeType },
             markerEnd: {
                 type:  MarkerType.ArrowClosed,
                 color: 'var(--muted-foreground)',
             },
         })))
-    }, [graph, connections, edge, loading])
+    }, [graph, connections, edge, edgeType, loading])
 
     useEffect(() => {
         if (!viewport.current || !drivers.length)
@@ -183,6 +191,11 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
         }
     }, [drivers.length, fit, layout, viewport])
 
+    // A group stands for every object in it.
+    function getMemberRids(driverIds: string[]) {
+        return driverIds.flatMap(id => canvasNodes[id as Graph.Node.Rid].members.map(member => member.rid))
+    }
+
     function changeNodes(changes: NodeChange<NodeDriver>[]) {
 
         applyChanges(changes)
@@ -198,10 +211,12 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
             if (change.type === 'select') {
                 changed = true
 
-                if (change.selected)
-                    selected.add(change.id as Graph.Node.Rid)
-                else
-                    selected.delete(change.id as Graph.Node.Rid)
+                for (const id of getMemberRids([change.id])) {
+                    if (change.selected)
+                        selected.add(id)
+                    else
+                        selected.delete(id)
+                }
             }
         }
 
@@ -213,22 +228,20 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
     }
 
     function removeNodes(removed: NodeDriver[]) {
-        const ids = removed.map(node => node.id as Graph.Node.Rid)
-
-        ConstellationSDK.actions.graph.remove(rid, ids)
+        ConstellationSDK.actions.graph.remove(rid, getMemberRids(removed.map(node => node.id)))
     }
 
     function targetNode(_event: unknown, node: NodeDriver) {
         if (!node.selected)
-            ConstellationSDK.actions.graph.select(rid, [node.id as Graph.Node.Rid])
+            ConstellationSDK.actions.graph.select(rid, getMemberRids([node.id]))
 
         setTarget('selection')
     }
 
     return (
-        <CanvasMenu target={target} fit={fit} inspect={onEdge}>
+        <CanvasMenu target={target} connections={connections} fit={fit} inspect={onEdge}>
             <div className='h-full'>
-                <ReactFlow<NodeDriver>
+                <ReactFlow<NodeDriver, EdgeDriver>
                     nodes={visible}
                     edges={edges}
                     nodeTypes={NODE_TYPES}

@@ -7,6 +7,15 @@ const References = OntologyObject.Reference.Schema.array()
 
 export namespace Wayfinder {
 
+    export async function getRelationships(api: AxiosInstance): Promise<WayfinderD.Relationships> {
+
+        const { data } = await api.get("/api/ontology/objects/wayfinder/relationships")
+
+        return WayfinderD.Relationships.parse(data)
+    }
+
+
+
     export namespace HydrateGraph {
 
         export const Request = z.strictObject({
@@ -130,10 +139,7 @@ export namespace Wayfinder {
 
     export namespace GetPaths {
 
-        export const Request = z.strictObject({
-            starts: References.min(1),
-            hops:   WayfinderD.Hop.array().min(1).max(WayfinderD.MAX_DEPTH),
-        })
+        export const Request = WayfinderD.Path
         export type Request = z.infer<typeof Request>
     }
 

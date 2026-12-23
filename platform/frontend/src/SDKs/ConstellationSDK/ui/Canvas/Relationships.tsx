@@ -23,7 +23,7 @@ export function Relationships() {
         return <ContextMenu.Label>Couldn’t load relationships</ContextMenu.Label>
 
     if (neighbors.data.partial)
-        return <ContextMenu.Label>Partial results · Open the builder</ContextMenu.Label>
+        return <ContextMenu.Label>Too many to list · Search from here instead</ContextMenu.Label>
 
     return (
         <>

@@ -43,6 +43,7 @@ export namespace API {
             nodes:    true,
             links:    true,
             searches: true,
+            edgeType: true,
         }).refine(({ nodes, links }) => {
             const objects = new Set(nodes.map(node => Wayfinder.key(node.object)))
 
