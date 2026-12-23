@@ -1,4 +1,4 @@
-import { type Constellation, Graph, Ontology } from '@quarry/shared/domain'
+import { Constellation, Graph, Ontology } from '@quarry/shared/domain'
 import type { ConstellationSDK } from './sdk'
 
 import Wayfinder = Ontology.Wayfinder
@@ -16,6 +16,25 @@ export function getItemsByObject<T extends Ontology.Object.Meta>(items: Iterable
         byObject[Wayfinder.key(item.object)] = item
 
     return byObject
+}
+
+
+
+// A node's RID belongs to the open graph: a saved placement gets one here.
+export function getNodes(placements: Constellation.Node.Placement[]): Nodes {
+
+    const nodes: Nodes = {}
+
+    for (const placement of placements) {
+        const rid = Constellation.Node.createRid()
+
+        nodes[rid] = {
+            rid,
+            ...placement,
+        }
+    }
+
+    return nodes
 }
 
 

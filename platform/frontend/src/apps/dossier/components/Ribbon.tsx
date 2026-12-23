@@ -1,6 +1,6 @@
 import { type Editor, useEditorState } from '@tiptap/react'
 import type { ReactNode } from 'react'
-import { Mediaset, type Dossier } from '@quarry/shared/domain'
+import { Constellation, Mediaset, type Dossier } from '@quarry/shared/domain'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
@@ -8,6 +8,7 @@ import { Select } from '@quarry/standard-ui/foundations/select'
 import { FolderFrontIllustration } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { Glyph } from '@/AppKit/glyph/Glyph'
+import { constellationApp } from '@/apps/constellation/definition'
 import { mediasetsApp } from '@/apps/mediasets/definition'
 import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
 import { Overlay } from '@/components/overlay'
@@ -188,7 +189,7 @@ export function Ribbon({ editor }: { editor: Editor }) {
     }
 
     // From another figure's caption, where a new one leaves the cursor, it goes after that figure.
-    function insertFigure(figure: Dossier.Document.Figure.Media) {
+    function insertFigure(figure: Dossier.Document.Figure) {
 
         const { from, to, $from } = editor.state.selection
 
@@ -216,6 +217,20 @@ export function Ribbon({ editor }: { editor: Editor }) {
             onSelect: ({ rid }) => insert({
                 type:  'resourceMention',
                 attrs: { rid },
+            }),
+        })
+    }
+
+    function insertConstellation() {
+        LibrarySDK.dialogs.resource.openSelector({
+            accept:   'constellation',
+            onSelect: ({ rid, name }) => insertFigure({
+                type:    'constellationFigure',
+                attrs:   { rid: Constellation.Rid.parse(rid) },
+                content: [{
+                    type:    'caption',
+                    content: [{ type: 'text', text: name }],
+                }],
             }),
         })
     }
@@ -422,6 +437,15 @@ export function Ribbon({ editor }: { editor: Editor }) {
                     onClick={insertMedia}
                 >
                     <Glyph glyph={mediasetsApp.glyph} size={24} bare />
+                </Insertion>
+                <Insertion
+                    name='Constellation'
+                    title='Show a saved graph'
+                    className='border-blue-500/30 bg-blue-500/15 hover:bg-blue-500/25'
+                    disabled={state.code}
+                    onClick={insertConstellation}
+                >
+                    <Glyph glyph={constellationApp.glyph} size={24} bare />
                 </Insertion>
             </Group>
         </Overlay.Panel>

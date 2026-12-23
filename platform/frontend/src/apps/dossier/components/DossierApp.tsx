@@ -10,12 +10,14 @@ import { App } from '@/AppKit'
 import { DossierSDK } from '@/SDKs/DossierSDK/sdk'
 import { DossierNav } from './DossierNav'
 import { Caption } from './figures/Caption'
+import { ConstellationFigure } from './figures/ConstellationFigure'
 import { MediaFigure } from './figures/MediaFigure'
 import { MediaMention } from './mentions/MediaMention'
 import { MentionsProvider } from './mentions/MentionsProvider'
 import { ObjectMention } from './mentions/ObjectMention'
 import { ResourceMention } from './mentions/ResourceMention'
 import { Outline } from './Outline'
+import { SaveConflict } from './SaveConflict'
 import { Ribbon } from './Ribbon'
 
 const extensions = [
@@ -30,6 +32,7 @@ const extensions = [
     ResourceMention,
     MediaMention,
     MediaFigure,
+    ConstellationFigure,
     Caption,
 ]
 
@@ -163,6 +166,8 @@ export function DossierApp({ rid }: Props) {
                         </div>
                     </div>
                 )}
+
+                <SaveConflict rid={rid} editor={editor} />
 
                 <MentionsProvider editor={editor}>
                     <EditorContent editor={editor} />

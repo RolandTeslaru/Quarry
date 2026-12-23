@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { Constellation as ConstellationResource } from "../Constellation/Constellation"
 import { Resource as LibraryResource } from "../Library/Resource"
 import { Item as MediaItem } from "../Mediaset/Item"
 import { Object as OntologyObject } from "../Ontology/Object"
@@ -112,7 +113,19 @@ export namespace Document {
             })
         }
         export type Media = z.infer<typeof Media.Schema>
+
+        // The graph as it is when it's read, not as it was when it was inserted.
+        export namespace Constellation {
+            export const Schema = Base.extend({
+                type:  z.literal("constellationFigure"),
+                attrs: z.object({ rid: ConstellationResource.Rid }),
+            })
+        }
+        export type Constellation = z.infer<typeof Constellation.Schema>
+
+        export const Schema = z.discriminatedUnion("type", [Media.Schema, Constellation.Schema])
     }
+    export type Figure = z.infer<typeof Figure.Schema>
 
     const ListItem = z.object({
         type: z.literal("listItem"),
@@ -125,7 +138,7 @@ export namespace Document {
         Paragraph,
         Heading,
         CodeBlock,
-        Figure.Media.Schema,
+        Figure.Schema,
         z.object({ type: z.literal("horizontalRule") }),
         z.object({
             type: z.literal("blockquote"),

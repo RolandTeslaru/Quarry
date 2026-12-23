@@ -235,6 +235,10 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Wayfind
             }
         }
 
+        // The links left join objects already on the canvas, or an object to itself.
+        if (!layer.length && !next.length)
+            break
+
         // Nothing on the canvas leads to these links, so one of their own objects does.
         if (!layer.length) {
             const [id] = insertNodes(document, [next[0].a])

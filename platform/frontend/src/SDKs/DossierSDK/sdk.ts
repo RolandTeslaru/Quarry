@@ -59,8 +59,11 @@ export namespace DossierSDK {
 
     export interface Draft {
         content:  JSONContent
+        // The save it was edited from.
+        revision: number
         canWrite: boolean
-        status:   'saved' | 'edited' | 'saving' | 'failed'
+        // Conflict: a newer one was saved somewhere else, and nothing is saved until the writer picks one.
+        status:   'saved' | 'edited' | 'saving' | 'failed' | 'conflict'
     }
 
     export interface State {

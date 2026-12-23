@@ -13,6 +13,7 @@ import { useHistory } from '@/SDKs/ConstellationSDK/ui/Canvas/useHistory'
 import { Selection } from '@/SDKs/ConstellationSDK/ui/Selection'
 import { type OpenSearch, WayfinderPanel } from '@/SDKs/ConstellationSDK/ui/Wayfinder'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
+import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { EdgeTypeMenu } from '@/components/Graph/EdgeTypeMenu'
 import { LayoutMenu } from '@/components/Graph/LayoutMenu'
@@ -149,64 +150,78 @@ function Workspace({ rid }: Props) {
 
     // The selected objects become the start of a new search.
     const searchFrom = withTraversal(async () => {
-        const [{ objectTypeRid }] = starts
+        try {
+            const [{ objectTypeRid }] = starts
 
-        const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(objectTypeRid))
-        const keys       = starts.map(object => object.primaryKey)
-        const filter     = Wayfinder.createKeyFilter(objectType, objectType.primaryKey, keys)
+            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(objectTypeRid))
+            const keys       = starts.map(object => object.primaryKey)
+            const filter     = Wayfinder.createKeyFilter(objectType, objectType.primaryKey, keys)
 
-        setDetails(null)
-        openSearch(Wayfinder.createSearch({
-            types:   [objectTypeRid],
-            filters: [{
-                ...filter,
-                on: 'object',
-            }],
-        }))
+            setDetails(null)
+            openSearch(Wayfinder.createSearch({
+                types:   [objectTypeRid],
+                filters: [{
+                    ...filter,
+                    on: 'object',
+                }],
+            }))
+        }
+        catch (error) {
+            NotificationSDK.toast.error("Couldn't start the search", {
+                description: errorMessage(error),
+            })
+        }
     })
 
     const follow = withTraversal(async (mode: Traversal) => {
-        const { wayfinder } = OntologySDK.query
+        try {
+            const { wayfinder } = OntologySDK.query
 
-        let result: Wayfinder.Traversal
+            let result: Wayfinder.Traversal
 
-        switch (mode) {
-            case 'shortest':
-                result = await OntologySDK.fetch(wayfinder.shortestPaths({ starts }))
-                break
+            switch (mode) {
+                case 'shortest':
+                    result = await OntologySDK.fetch(wayfinder.shortestPaths({ starts }))
+                    break
 
-            case 'shared':
-                result = await OntologySDK.fetch(wayfinder.sharedNeighbors({ starts }))
-                break
+                case 'shared':
+                    result = await OntologySDK.fetch(wayfinder.sharedNeighbors({ starts }))
+                    break
 
-            case 'canvas':
-                result = await OntologySDK.fetch(wayfinder.links({
-                    starts,
-                    within: objects,
-                }))
-                break
+                case 'canvas':
+                    result = await OntologySDK.fetch(wayfinder.links({
+                        starts,
+                        within: objects,
+                    }))
+                    break
 
-            case 'all':
-                result = await OntologySDK.fetch(wayfinder.neighbors({ starts }))
-                break
+                case 'all':
+                    result = await OntologySDK.fetch(wayfinder.neighbors({ starts }))
+                    break
+            }
+
+            const current = ConstellationSDK.state.documents[rid]
+
+            if (selection.some(id => !current.nodes[id]))
+                return
+
+            if (result.partial) {
+                NotificationSDK.toast.warning('Search limit reached. Try a more specific route.')
+                return
+            }
+
+            if (!result.links.length) {
+                NotificationSDK.toast.info(mode === 'shortest' ? 'No path found' : 'No links found')
+                return
+            }
+
+            actions.connect(rid, result.links)
         }
-
-        const current = ConstellationSDK.state.documents[rid]
-
-        if (selection.some(id => !current.nodes[id]))
-            return
-
-        if (result.partial) {
-            NotificationSDK.toast.warning('Search limit reached. Try a more specific route.')
-            return
+        catch (error) {
+            NotificationSDK.toast.error("Couldn't follow the links", {
+                description: errorMessage(error),
+            })
         }
-
-        if (!result.links.length) {
-            NotificationSDK.toast.info(mode === 'shortest' ? 'No path found' : 'No links found')
-            return
-        }
-
-        actions.connect(rid, result.links)
     })
 
     function add() {
@@ -314,13 +329,6 @@ function Workspace({ rid }: Props) {
                             onClick={remove}
                         />
                     </App.Float.Toolbar.Root>
-
-                    {traversal.error && (
-                        <div className='pointer-events-auto self-center'>
-                            <ErrorNotice error={traversal.error} />
-                            <Button size='xs' onClick={traversal.reset}>Dismiss</Button>
-                        </div>
-                    )}
 
                     {inspection.isError && (
                         <div className='pointer-events-auto self-center'>

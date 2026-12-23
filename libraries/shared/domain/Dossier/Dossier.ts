@@ -14,10 +14,14 @@ export namespace Dossier {
         type:      z.literal("dossier"),
         parentRid: Resource.Rid,
         content:   Document.Schema,
+        revision:  z.number().int().positive(),        // one more with every save
     })
 
     export namespace Meta {
-        export const Schema = Dossier.Schema.omit({ content: true })
+        export const Schema = Dossier.Schema.omit({
+            content:  true,
+            revision: true,
+        })
     }
     export type Meta = z.infer<typeof Meta.Schema>
 }

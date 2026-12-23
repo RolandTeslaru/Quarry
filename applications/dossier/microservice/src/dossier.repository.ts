@@ -34,10 +34,10 @@ export class DossierRepository extends Repository<DossierDB.Tables> {
         const row = await this.trx
             .insertInto('dossier.dossier')
             .values({ rid: values.rid })
-            .returning('content')
+            .returning(['content', 'revision'])
             .executeTakeFirstOrThrow();
 
-        return DossierDB.toDomain(this.resource, row.content);
+        return DossierDB.toDomain(this.resource, row);
     }
 
 
@@ -67,14 +67,14 @@ export class DossierRepository extends Repository<DossierDB.Tables> {
             .selectFrom('dossier.dossier as dossier')
             .innerJoin('library.resource as resource', 'resource.rid', 'dossier.rid')
             .selectAll('resource')
-            .select('dossier.content')
+            .select(['dossier.content', 'dossier.revision'])
             .where('dossier.rid', '=', rid)
             .executeTakeFirst();
 
         if (!row)
             return null;
 
-        return DossierDB.toDomain(row, row.content);
+        return DossierDB.toDomain(row, row);
     }
 
 
@@ -102,17 +102,29 @@ export class DossierRepository extends Repository<DossierDB.Tables> {
 
 
 
+    // Null: it was saved again since the request's revision.
     @Transactional()
     @Repository.Operation()
-    public async save(principal: Principal, rid: Dossier.Rid, request: API.Save.Request): Promise<API.Save.Response> {
-        const { content } = request;
+    public async save(
+        principal: Principal,
+        rid:       Dossier.Rid,
+        request:   API.Save.Request,
+    ): Promise<API.Save.Response | null> {
 
-        return this.trx
+        const { content, revision } = request;
+
+        const row = await this.trx
             .updateTable('dossier.dossier')
-            .set({ content: json(content) })
+            .set({
+                content:  json(content),
+                revision: revision + 1,
+            })
             .where('rid', '=', rid)
-            .returning('rid')
-            .executeTakeFirstOrThrow();
+            .where('revision', '=', revision)
+            .returning(['rid', 'revision'])
+            .executeTakeFirst();
+
+        return row ?? null;
     }
 
 

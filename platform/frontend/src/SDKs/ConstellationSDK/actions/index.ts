@@ -6,7 +6,7 @@ import { api, describeError, errorMessage } from '@/SDKs/api'
 import type { AuditSDKImpl } from '@/SDKs/AuditSDK/sdk'
 import type { LibrarySDKImpl } from '@/SDKs/LibrarySDK/sdk'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
-import { getEdges } from '../selectors'
+import { getEdges, getNodes } from '../selectors'
 import { GraphActions } from './graph'
 import { HistoryActions } from './history'
 
@@ -222,16 +222,7 @@ function createDocument(resource: Constellation): ConstellationSDK.Document {
 
     const { nodes: placements, links, searches, edgeType, ...constellation } = resource
 
-    const nodes: ConstellationSDK.Document['nodes'] = {}
-
-    for (const placement of placements) {
-        const rid = Constellation.Node.createRid()
-
-        nodes[rid] = {
-            rid,
-            ...placement,
-        }
-    }
+    const nodes = getNodes(placements)
 
     return {
         constellation,

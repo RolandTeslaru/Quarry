@@ -4,7 +4,6 @@ import {
     Controls,
     ControlButton,
     getViewportForBounds,
-    MarkerType,
     ReactFlow,
     useNodesInitialized,
     useNodesState,
@@ -16,16 +15,17 @@ import { type Constellation, type Graph, Ontology } from '@quarry/shared/domain'
 import { useDocumentTheme } from '@quarry/standard-ui/foundations/theme'
 import { Icon } from '@quarry/standard-ui/icons'
 import { ConstellationSDK } from '../../sdk'
-import { getCanvasNodes, getItemsByObject } from '../../selectors'
+import { getCanvasNodes } from '../../selectors'
 import { CanvasMenu, type MenuTarget } from './CanvasMenu'
+import { getEdgeDrivers, getNodeDrivers } from './drivers'
 import { useExpansion } from './useExpansion'
 import { ObjectNode, type NodeDriver } from './ObjectNode'
 import { RelationshipEdge, type EdgeDriver } from './RelationshipEdge'
 
 import Wayfinder = Ontology.Wayfinder
 
-const NODE_TYPES = { object: ObjectNode }
-const EDGE_TYPES = { relationship: RelationshipEdge }
+export const NODE_TYPES = { object: ObjectNode }
+export const EDGE_TYPES = { relationship: RelationshipEdge }
 const FIT_DURATION_MS = 300
 
 interface Props {
@@ -104,7 +104,6 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
             return
 
         const selected = new Set(selection)
-        const items    = getItemsByObject(graph?.items ?? [])
 
         setDrivers(previous => {
             const byId: Record<string, NodeDriver> = {}
@@ -112,23 +111,11 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
             for (const driver of previous)
                 byId[driver.id] = driver
 
-            return Object.values(canvasNodes).map(({ rid, position, members }) => {
-                const [{ object, groupRid }] = members
-
-                return {
-                    ...byId[rid],
-                    id:       rid,
-                    type:     'object',
-                    position: { ...position },
-                    selected: members.some(member => selected.has(member.rid)),
-                    data: {
-                        object,
-                        type:  graph?.types[object.objectTypeRid],
-                        title: items[Wayfinder.key(object)]?.title,
-                        count: groupRid && members.length,
-                    },
-                }
-            })
+            return getNodeDrivers(canvasNodes, graph).map(driver => ({
+                ...byId[driver.id],
+                ...driver,
+                selected: canvasNodes[driver.id as Graph.Node.Rid].members.some(member => selected.has(member.rid)),
+            }))
         })
     }, [canvasNodes, selection, graph, loading, setDrivers])
 
@@ -141,33 +128,9 @@ export function ConstellationCanvas({ rid, graph, connections, loading, viewport
             return
         }
 
-        const names: Record<string, string> = {}
-
-        for (const direction of graph.directions)
-            names[Wayfinder.relationKey(direction)] = direction.name
-
-        function getLabel(connection: ConstellationSDK.Edge) {
-            const labels = new Set<string>()
-
-            for (const link of connection.links)
-                labels.add(names[Wayfinder.relationKey(Wayfinder.getDirection(link))])
-
-            return [...labels].join(' · ')
-        }
-
-        setEdges(Object.entries(connections).map(([id, connection]): EdgeDriver => ({
-            id,
-            source:    connection.sourceRid,
-            target:    connection.targetRid,
-            type:      'relationship',
-            selected:  id === edge,
-            deletable: false,
-            label:     getLabel(connection),
-            data:      { type: edgeType },
-            markerEnd: {
-                type:  MarkerType.ArrowClosed,
-                color: 'var(--muted-foreground)',
-            },
+        setEdges(getEdgeDrivers(connections, graph, edgeType).map(driver => ({
+            ...driver,
+            selected: driver.id === edge,
         })))
     }, [graph, connections, edge, edgeType, loading])
 

@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { Dossier, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { RequireUserPrincipal } from '@quarry/platform-kernel/auth/require-user-principal';
 import { GatekeeperService } from '@quarry/platform-kernel/services/Gatekeeper/gatekeeper.service';
+import { SecurityGate } from '@quarry/platform-kernel/services/Gatekeeper/security-gate';
 import { Purges } from '@quarry/platform-kernel/services/Library/services/trash/purges.decorator';
 import { DossierRepository } from './dossier.repository';
 
@@ -78,9 +79,17 @@ export class DossierService {
 
 
 
+    // Gated, so an update that matches nothing can only mean a newer revision.
+    @SecurityGate('write')
     @Transactional()
     public async save(principal: Principal, rid: Dossier.Rid, request: API.Save.Request): Promise<API.Save.Response> {
-        return this.repository.save(principal, rid, request);
+
+        const saved = await this.repository.save(principal, rid, request);
+
+        if (!saved)
+            throw new ConflictException('This dossier was changed somewhere else');
+
+        return saved;
     }
 
 

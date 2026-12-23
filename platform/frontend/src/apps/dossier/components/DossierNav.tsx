@@ -22,10 +22,11 @@ interface Props {
 }
 
 const saveLabels = {
-    saved:  'Saved',
-    edited: 'Unsaved changes',
-    saving: 'Saving…',
-    failed: 'Save failed',
+    saved:    'Saved',
+    edited:   'Unsaved changes',
+    saving:   'Saving…',
+    failed:   'Save failed',
+    conflict: 'Not saved',
 }
 
 
@@ -62,7 +63,7 @@ export function DossierNav(props: Props) {
                                     New dossier…
                                 </Menubar.Item>
                                 <Menubar.Item
-                                    disabled={!canWrite || status === 'saved' || status === 'saving'}
+                                    disabled={!canWrite || status === 'saved' || status === 'saving' || status === 'conflict'}
                                     onSelect={() => void DossierSDK.actions.flush(rid)}
                                 >
                                     <Icon name='floppy-disk' />

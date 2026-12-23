@@ -1,15 +1,15 @@
 import { mergeAttributes, Node } from '@tiptap/core'
-import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
+import { ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import type { Dossier, Mediaset } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
-import { cn } from '@quarry/standard-ui/utils/cn'
 import { MediasetsSDK } from '@/SDKs/MediasetsSDK/sdk'
 import { MediaFileIcon } from '@/SDKs/MediasetsSDK/ui/MediaThumbnail'
 import { useObjectUrl } from '@/SDKs/MediasetsSDK/ui/useObjectUrl'
 import { useMentions } from '../mentions/MentionsProvider'
+import { Figure, MissingFigure } from './Figure'
 
-type Figure = Dossier.Document.Figure.Media
+type Media = Dossier.Document.Figure.Media
 
 interface PictureProps {
     item: Mediaset.Item
@@ -53,7 +53,7 @@ export const MediaFigure = Node.create({
 
 
 // Captioned with its file's name, for the author to change: `Filings/Annual filing.pdf` → "Annual filing, p. 3".
-export function createMediaFigure(item: Mediaset.Item, page: Mediaset.Item.Page | null): Figure {
+export function createMediaFigure(item: Mediaset.Item, page: Mediaset.Item.Page | null): Media {
 
     const filename = item.logicalPath.split('/').at(-1)!
     const name     = filename.replace(/\.[^.]+$/, '') || filename
@@ -80,7 +80,7 @@ function MediaFigureView({ node, editor, getPos, selected }: NodeViewProps) {
 
     const { media } = useMentions()
 
-    const { itemRid, page } = node.attrs as Figure['attrs']
+    const { itemRid, page } = node.attrs as Media['attrs']
 
     const item    = media.data?.[itemRid]
     const loading = media.isPending || media.isPlaceholderData
@@ -106,43 +106,28 @@ function MediaFigureView({ node, editor, getPos, selected }: NodeViewProps) {
     }
 
     return (
-        <NodeViewWrapper as='figure' className='my-4 flex flex-col items-center gap-2'>
-            <div
-                contentEditable={false}
-                data-drag-handle
-                className={cn('group relative flex w-full justify-center rounded', selected && 'ring-2 ring-primary/50')}
-                onClick={click}
-            >
-                {item && (
-                    <>
-                        <Picture item={item} page={page} />
-                        <Button
-                            size='icon-sm'
-                            icon='zoom-in'
-                            className='absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-                            aria-label={`Open ${item.logicalPath}`}
-                            onClick={event => {
-                                event.stopPropagation()
-                                open()
-                            }}
-                        />
-                    </>
-                )}
+        <Figure draggable selected={selected} onClick={click}>
+            {item && (
+                <>
+                    <Picture item={item} page={page} />
+                    <Button
+                        size='icon-sm'
+                        icon='zoom-in'
+                        className='absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                        aria-label={`Open ${item.logicalPath}`}
+                        onClick={event => {
+                            event.stopPropagation()
+                            open()
+                        }}
+                    />
+                </>
+            )}
 
-                {!item && loading && <Skeleton className='h-80 w-full' aria-label='Loading figure' />}
-
-                {!item && !loading && (
-                    <p className='type-secondary w-full rounded bg-muted p-6 text-center'>
-                        {media.isError ? 'Couldn’t load this figure' : 'Unavailable. It was deleted, or you don’t have access to it.'}
-                    </p>
-                )}
-            </div>
-
-            <NodeViewContent className='w-full text-center text-sm text-muted-foreground' />
-        </NodeViewWrapper>
+            {!item && loading && <Skeleton className='h-80 w-full' aria-label='Loading figure' />}
+            {!item && !loading && <MissingFigure failed={media.isError} />}
+        </Figure>
     )
 }
-
 
 
 function Picture({ item, page }: PictureProps) {

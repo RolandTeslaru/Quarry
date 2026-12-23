@@ -18,10 +18,9 @@ export const Route = createFileRoute('/_shell/constellation/$rid')({
         },
     },
     loader: async ({ params, cause }) => {
-        if (cause === 'enter')
+        // Going from one constellation straight to another is a 'stay'.
+        if (cause === 'enter' || !ConstellationSDK.state.documents[params.rid])
             await orNotFound(ConstellationSDK.actions.open(params.rid, constellationApp.id))
-        else if (cause === 'preload')
-            await ConstellationSDK.prefetch(ConstellationSDK.query.constellation(params.rid))
     },
     onLeave: async match => {
         const { ConstellationSDK } = await import('@/SDKs/ConstellationSDK/sdk')
@@ -30,7 +29,9 @@ export const Route = createFileRoute('/_shell/constellation/$rid')({
     },
     pendingComponent: App.Pending,
     pendingMs:        0,
-    preloadStaleTime: 0,
+    // The page renders what the loader opened, so neither a hover nor an earlier visit can stand in for it.
+    preload:          false,
+    gcTime:           0,
     component:        ConstellationRoute,
 })
 

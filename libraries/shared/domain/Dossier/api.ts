@@ -38,10 +38,17 @@ export namespace API {
 
     export namespace Save {
 
-        export const Request = Dossier.Schema.pick({ content: true })
+        // The revision it was edited from. If it isn't the latest, the save is refused (409).
+        export const Request = Dossier.Schema.pick({
+            content:  true,
+            revision: true,
+        })
         export type  Request = z.infer<typeof Request>
 
-        export const Response = Dossier.Schema.pick({ rid: true })
+        export const Response = Dossier.Schema.pick({
+            rid:      true,
+            revision: true,
+        })
         export type  Response = z.infer<typeof Response>
     }
 

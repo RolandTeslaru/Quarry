@@ -18,10 +18,9 @@ export const Route = createFileRoute('/_shell/dossier/$rid')({
         },
     },
     loader: async ({ params, cause }) => {
-        if (cause === 'enter')
+        // Going from one dossier straight to another is a 'stay'.
+        if (cause === 'enter' || !DossierSDK.state.documents[params.rid])
             await orNotFound(DossierSDK.actions.open(params.rid, dossierApp.id))
-        else if (cause === 'preload')
-            await DossierSDK.prefetch(DossierSDK.query.dossier(params.rid))
     },
     onLeave: async match => {
         const { DossierSDK } = await import('@/SDKs/DossierSDK/sdk')
@@ -30,7 +29,9 @@ export const Route = createFileRoute('/_shell/dossier/$rid')({
     },
     pendingComponent: App.Pending,
     pendingMs:        0,
-    preloadStaleTime: 0,
+    // The page renders what the loader opened, so neither a hover nor an earlier visit can stand in for it.
+    preload:          false,
+    gcTime:           0,
     component:        DossierRoute,
 })
 

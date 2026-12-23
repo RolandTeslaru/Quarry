@@ -1,20 +1,12 @@
 import { mergeAttributes, Node } from '@tiptap/core'
 import { ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { Ontology } from '@quarry/shared/domain'
-import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
-import { ErrorNotice } from '@/components/ErrorNotice'
-import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
-import { InspectorProperties } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectInspector'
+import { ObjectCard } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectCard'
 import { DEFAULT_OBJECT_TYPE_UI, ObjectInstanceIcon, TYPE_ACCENTS } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { Mention, MissingMention } from './Mention'
 import { useMentions } from './MentionsProvider'
 
 import Reference = Ontology.Object.Reference
-
-interface CardProps {
-    item: Ontology.Object.Instance
-    type: Ontology.ObjectType.Meta
-}
 
 export const ObjectMention = Node.create({
     name:   'objectMention',
@@ -82,31 +74,5 @@ function ObjectMentionView({ node, selected }: NodeViewProps) {
         >
             <ObjectCard item={item} type={type} />
         </Mention>
-    )
-}
-
-
-
-function ObjectCard({ item, type }: CardProps) {
-
-    const [, [request]] = OntologySDK.useWith(
-        () => null,
-        query => [query.objectType(type.rid)],
-    )
-
-    return (
-        <div className='flex max-h-96 flex-col gap-3 overflow-y-auto'>
-            <div className='flex items-center gap-2'>
-                <ObjectInstanceIcon ui={type.ui} size={28} />
-                <div className='min-w-0'>
-                    <p className='type-label wrap-anywhere'>{item.title}</p>
-                    <p className='type-secondary'>{type.name}</p>
-                </div>
-            </div>
-
-            {request.isPending && <Skeleton className='h-32' />}
-            {request.isError && <ErrorNotice error={request.error} />}
-            {request.data && <InspectorProperties item={item} type={request.data} />}
-        </div>
     )
 }

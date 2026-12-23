@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core'
+import { isAxiosError } from 'axios'
 import { Dossier, type Platform } from '@quarry/shared/domain'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
@@ -45,11 +46,14 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
         const data = await API.open(api, rid, { application })
 
         this.sdk.setState(state => {
-            if (data.canWrite && state.documents[rid]?.status === 'failed')
+            const status = state.documents[rid]?.status
+
+            if (data.canWrite && (status === 'failed' || status === 'conflict'))
                 return
 
             state.documents[rid] = {
                 content:  data.dossier.content,
+                revision: data.dossier.revision,
                 canWrite: data.canWrite,
                 status:   'saved',
             }
@@ -94,7 +98,9 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
 
         this.sdk.setState(state => {
             state.documents[rid].content = content
-            state.documents[rid].status = 'edited'
+
+            if (state.documents[rid].status !== 'conflict')
+                state.documents[rid].status = 'edited'
         })
 
         clearTimeout(this.timers.get(rid))
@@ -117,7 +123,7 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
 
         const document = this.sdk.state.documents[rid]
 
-        if (!document || document.status === 'saved')
+        if (!document || document.status === 'saved' || document.status === 'conflict')
             return
 
         const saving = this.save(rid, document)
@@ -131,6 +137,37 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
             if (this.saves.get(rid) === saving)
                 this.saves.delete(rid)
         }
+    }
+
+
+
+    /** Settles a conflict with what was saved somewhere else. The editor still has to show it. */
+    public async takeSaved(rid: Dossier.Rid): Promise<JSONContent> {
+
+        const { dossier } = await this.get(rid)
+
+        this.sdk.setState(state => {
+            state.documents[rid].content = dossier.content
+            state.documents[rid].revision = dossier.revision
+            state.documents[rid].status = 'saved'
+        })
+
+        return dossier.content
+    }
+
+
+
+    /** Settles a conflict with what's in this window, replacing what was saved somewhere else. */
+    public async keepDraft(rid: Dossier.Rid): Promise<void> {
+
+        const { dossier } = await this.get(rid)
+
+        this.sdk.setState(state => {
+            state.documents[rid].revision = dossier.revision
+            state.documents[rid].status = 'edited'
+        })
+
+        await this.flush(rid)
     }
 
 
@@ -157,12 +194,29 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
         try {
             const content = Dossier.Document.Schema.parse(document.content)
 
-            await API.save(api, rid, { content })
+            const saved = await API.save(api, rid, {
+                content,
+                revision: document.revision,
+            })
+
+            this.sdk.setState(state => {
+                state.documents[rid].revision = saved.revision
+            })
 
             status = 'saved'
             void this.sdk.invalidate(this.sdk.query.dossier(rid))
         }
         catch (error) {
+
+            // The page asks which one to keep.
+            if (isAxiosError(error) && error.response?.status === 409) {
+                this.sdk.setState(state => {
+                    state.documents[rid].status = 'conflict'
+                })
+
+                return
+            }
+
             status = 'failed'
 
             this.log.error('save failed', describeError(error))
