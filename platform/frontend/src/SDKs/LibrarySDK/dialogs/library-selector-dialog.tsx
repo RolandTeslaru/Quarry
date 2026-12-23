@@ -34,6 +34,7 @@ const NOUNS: Record<Library.Resource.Type, string> = {
     'lineage-exploration': 'a lineage exploration',
     'object-exploration':  'an object exploration',
     'constellation':       'a constellation',
+    'dossier':             'a dossier',
     'object-type':         'an object type',
     'link-type':           'a link type',
     'action-type':         'an action type',

@@ -15,6 +15,7 @@ const RESOURCE_ICONS: Record<Library.Resource.Type, IconName> = {
     'lineage-exploration': 'data-lineage',
     'object-exploration':  'th-filtered',
     'constellation':       'graph',
+    'dossier':             'git-repo',
     'object-type':         'cube',
     'link-type':           'link',
     'action-type':         'take-action',

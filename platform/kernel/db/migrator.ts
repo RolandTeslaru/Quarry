@@ -55,6 +55,7 @@ export const SCHEMAS = [
     'lineage_explorer',
     'object_explorer',
     'constellation',
+    'dossier',
     'ontology',
     'holocron',
     'ontology_storage',

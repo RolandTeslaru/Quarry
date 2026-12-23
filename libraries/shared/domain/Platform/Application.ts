@@ -19,6 +19,7 @@ export namespace Application {
         "ontology-studio",
         "object-explorer",
         "constellation",
+        "dossier",
         "directory",
         "architecture",
         "layout-demo",                                   // test apps: the shell's layouts

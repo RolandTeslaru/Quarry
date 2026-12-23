@@ -31,6 +31,9 @@
             "@quarry/constellation-microservice": [
                 "../../applications/constellation/microservice/src/index.ts"
             ],
+            "@quarry/dossier-microservice": [
+                "../../applications/dossier/microservice/src/index.ts"
+            ],
             "@quarry/architecture-microservice": [
                 "../../applications/architecture/microservice/src/index.ts"
             ],

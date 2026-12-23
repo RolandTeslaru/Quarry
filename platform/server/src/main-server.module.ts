@@ -10,6 +10,7 @@ import { KubesModule } from '@quarry/kubes-microservice';
 import { ExplorationModule } from '@quarry/lineage-explorer-microservice';
 import { ObjectExplorerModule } from '@quarry/object-explorer-microservice';
 import { ConstellationModule } from '@quarry/constellation-microservice';
+import { DossierModule } from '@quarry/dossier-microservice';
 import { HolocronModule } from '@quarry/holocron-microservice';
 import { OntologySemanticModule } from '@quarry/ontology-semantic-microservice';
 import { OntologyKineticModule } from '@quarry/ontology-kinetic-microservice';
@@ -56,6 +57,7 @@ import { SkillService } from '@/services/Skills/skill.service';
         ExplorationModule,
         ObjectExplorerModule,
         ConstellationModule,
+        DossierModule,
         SchemaMapModule,
         OntologySemanticModule,
         OntologyKineticModule,

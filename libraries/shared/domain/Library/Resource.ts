@@ -18,6 +18,7 @@ export namespace Resource {
         "lineage-exploration",
         "object-exploration",
         "constellation",
+        "dossier",
         "object-type",
         "link-type",
         "action-type",

@@ -26,6 +26,10 @@ export default defineConfig({
                 find:        /^@quarry\/constellation-microservice$/,
                 replacement: path.resolve(__dirname, '../../applications/constellation/microservice/src/index.ts'),
             },
+            {
+                find:        /^@quarry\/dossier-microservice$/,
+                replacement: path.resolve(__dirname, '../../applications/dossier/microservice/src/index.ts'),
+            },
             { find: /^@quarry\/architecture-microservice$/, replacement: path.resolve(__dirname, '../../applications/architecture/microservice/src/index.ts') },
             { find: /^@quarry\/holocron-microservice$/, replacement: path.resolve(__dirname, '../../applications/holocron/microservice/src/index.ts') },
             {
