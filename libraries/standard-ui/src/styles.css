@@ -187,7 +187,7 @@ code {
     --radius-3xl: calc(var(--radius) + 12px);
     --radius-4xl: calc(var(--radius) + 16px);
 
-    /* The space between surfaces: the shell's sidebar, an app's nav, its sidebars, the window's edge. */
+    /* The space between surfaces: the Dock, an app's nav, its sidebars, the window's edge. */
     --surface-gap: 4px;
 
     /* Font families */

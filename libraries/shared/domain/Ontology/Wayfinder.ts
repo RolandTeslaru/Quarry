@@ -322,7 +322,8 @@ export namespace Wayfinder {
                     return filter.objectTypeRid === hop.target
                 })
 
-                if (step.filters.some(filter => filter.on === 'link') && !hop.intermediary)
+                // Among any link types, a filter on links leaves out those with nothing to filter. A chosen one stays.
+                if (!chosen.size && !hop.intermediary && step.filters.some(filter => filter.on === 'link'))
                     continue
 
                 const taken: Path["hops"][number] = {

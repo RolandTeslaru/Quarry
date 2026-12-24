@@ -1,15 +1,15 @@
 import type { App } from '@/AppKit'
 
 export const mediasetsApp: App.Definition = {
-    id:           'mediasets',
-    label:        'Mediaset Viewer',
-    description:  'Versioned collections of images, documents, audio and video with metadata for each file.',
+    id:          'mediasets',
+    label:       'Mediaset Viewer',
+    description: 'Versioned collections of images, documents, audio and video with metadata for each file.',
     glyph: {
         illustration: 'mediasetFlat',
         tile:         'bg-violet-500/15',
     },
-    to:           '/mediasets',
-    inNavigation: false,
+    to:          '/mediasets',
+    group:       'Data',
     home: {
         tint: '--color-violet-600',
     },

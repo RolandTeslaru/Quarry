@@ -2,9 +2,9 @@ import type { App } from '@/AppKit'
 
 /** Test app: every AppKit part, no backend. */
 export const layoutDemoApp: App.Definition = {
-    id:           'layout-demo',
-    label:        'Layout demo',
-    description:  'Test app: every AppKit part, with no backend.',
+    id:          'layout-demo',
+    label:       'Layout demo',
+    description: 'Test app: every AppKit part, with no backend.',
     glyph: {
         icon:  'page-layout',
         tile:  'bg-indigo-500/15',
@@ -15,7 +15,7 @@ export const layoutDemoApp: App.Definition = {
             3: 'fill-indigo-400',                            // header
         },
     },
-    to:           '/layout-demo',
-    inNavigation: false,
-    opens:        {},
+    to:          '/layout-demo',
+    group:       'Development',
+    opens:       {},
 }

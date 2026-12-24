@@ -13,6 +13,9 @@ import { _createOntologyDialogs_, type _OntologySDKDialogs } from './dialogs'
 const TYPES_STALE_TIME        = 0
 const INITIALIZATION_POLL_MS = 2_000
 
+// Reopening a scrolled list would otherwise fetch each of its pages again.
+const LINK_TYPE_SEARCH_STALE_TIME = 5 * 60_000
+
 type MetaPages = InfiniteData<Ontology.API.ObjectType.Meta.List.Response>
 
 @SDK('Ontology')
@@ -91,6 +94,16 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
             queryFn:   () => this.actions.linkType.list(),
             staleTime: TYPES_STALE_TIME,
         },
+        // A picker's list, a page at a time as it scrolls; under linkTypes' key, so a create refreshes it.
+        linkTypeSearch: (search: string, objectTypeRids: Ontology.ObjectType.Rid[]) => ({
+            queryKey:         ['ontology', 'linkTypes', 'search', search, objectTypeRids] as const,
+            queryFn:          ({ pageParam }: { pageParam: number }) => {
+                return this.actions.linkType.search(search, objectTypeRids, pageParam)
+            },
+            initialPageParam: 0,
+            getNextPageParam: (page: Ontology.API.LinkType.Search.Response) => page.nextOffset,
+            staleTime:        LINK_TYPE_SEARCH_STALE_TIME,
+        }),
         /** One link type. */
         linkType: (rid: Ontology.LinkType.Rid) => ({
             queryKey:  ['ontology', 'linkTypes', 'one', rid] as const,

@@ -10,6 +10,7 @@ import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { OntologyDB } from '../../ontology-semantic.db';
+import { escapeLike } from '../object-type/object-type.repository';
 
 import Lineage    = Library.Lineage;
 import LinkType   = Ontology.LinkType;
@@ -121,6 +122,49 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
             linkTypes.push(OntologyDB.LinkType.fromJoined(row));
 
         return linkTypes;
+    }
+
+
+
+    // One more than the page asks for, when there are more.
+    @Transactional()
+    @Repository.Operation()
+    public async search(
+        principal: Principal,
+        request:   Ontology.API.LinkType.Search.Request,
+    ): Promise<LinkType[]> {
+
+        const { query, objectTypeRids, offset, limit } = request;
+
+        const pattern = `%${escapeLike(query)}%`;
+
+        let matches = this.trx
+            .selectFrom('ontology.link_type as l')
+            .innerJoin('library.resource as r', 'r.rid', 'l.rid')
+            .selectAll('r')
+            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
+            .where(isLive('r.rid'))
+            .where(eb => eb.or([
+                eb('r.name', 'ilike', pattern),
+                sql<boolean>`l.sides -> 'from' ->> 'displayName' ilike ${pattern}`,
+                sql<boolean>`l.sides -> 'to' ->> 'displayName' ilike ${pattern}`,
+            ]));
+
+        if (objectTypeRids.length > 0)
+            matches = matches.where(eb => eb.or([
+                eb('l.from_object_type_rid', 'in', objectTypeRids),
+                eb('l.to_object_type_rid', 'in', objectTypeRids),
+                sql<boolean>`l.backing ->> 'objectTypeRid' = any(${objectTypeRids}::text[])`,
+            ]));
+
+        const rows = await matches
+            .orderBy(eb => eb.fn('lower', ['r.name']))
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
+            .execute();
+
+        return rows.map(OntologyDB.LinkType.fromJoined);
     }
 
 

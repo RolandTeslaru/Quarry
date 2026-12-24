@@ -6,9 +6,9 @@ import { libraryApp } from '@/apps/library/definition'
 // Both layouts open resources as Library, so they share the same audit history.
 export const libraryNextApp: App.Definition = {
     ...libraryApp,
-    label:        'Library Explorer Next',
-    to:           '/library-next',
-    inNavigation: false,
+    label: 'Library Explorer Next',
+    to:    '/library-next',
+    group: 'Development',
     opens: {
         project: getFolderRoute,
         folder:  getFolderRoute,

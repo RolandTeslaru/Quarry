@@ -10,7 +10,7 @@ export const dossierApp: App.Definition = {
         base: 'fill-indigo-500',
     },
     to:           '/dossier',
-    inNavigation: true,
+    group:        'Workspace',
     home: {
         tint: '--color-indigo-600',
     },

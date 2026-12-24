@@ -98,7 +98,7 @@ export function ConstellationCanvas() {
                     <Background />
                     <Controls
                         position='bottom-left'
-                        className='ml-[calc(var(--shell-sidebar-width)+1rem)]!'
+                        className='ml-[calc(var(--dock-width)+1rem)]!'
                         showInteractive={false}
                         showFitView={false}
                     >

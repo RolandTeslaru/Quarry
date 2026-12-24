@@ -9,7 +9,7 @@ export const constellationApp: App.Definition = {
         tile:         'bg-blue-500/15',
     },
     to:           '/constellation',
-    inNavigation: true,
+    group:        'Ontology',
     home: {
         tint: '--color-cyan-600',
     },

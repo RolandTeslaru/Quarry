@@ -94,9 +94,10 @@ export function getTypeNames(rids: Ontology.ObjectType.Rid[], types: Wayfinder.R
 export function getSummary({ types: rids, filters }: Wayfinder.Start, types: Wayfinder.Relationships['types']): string[] {
 
     const parts = [getTypeNames(rids, types) || 'Any object type']
+    const count = filters.filter(filter => filter.on === 'object').length
 
-    if (filters.length)
-        parts.push(filters.length === 1 ? '1 filter' : `${filters.length} filters`)
+    if (count)
+        parts.push(count === 1 ? '1 filter' : `${count} filters`)
 
     return parts
 }

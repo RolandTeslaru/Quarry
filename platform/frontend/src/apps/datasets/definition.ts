@@ -2,15 +2,15 @@ import type { App } from '@/AppKit'
 
 /** Dataset Viewer: a home listing datasets, and one dataset's rows, schema and files. */
 export const datasetsApp: App.Definition = {
-    id:           'datasets',
-    label:        'Dataset Viewer',
-    description:  'A versioned record of each dataset’s contents, schema and transaction history.',
+    id:          'datasets',
+    label:       'Dataset Viewer',
+    description: 'A versioned record of each dataset’s contents, schema and transaction history.',
     glyph: {
         illustration: 'datasetFlat',
         tile:         'bg-sky-500/15',
     },
-    to:           '/datasets',
-    inNavigation: false,
+    to:          '/datasets',
+    group:       'Data',
     home: {
         tint: '--color-sky-600',
     },

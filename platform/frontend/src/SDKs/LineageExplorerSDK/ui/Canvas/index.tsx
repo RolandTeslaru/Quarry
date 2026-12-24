@@ -78,7 +78,7 @@ export function LineageCanvas() {
                 {...callbacks}
             >
                 <Background />
-                {/* Bottom right: the bottom left is under the shell's sidebar. */}
+                {/* Bottom right: the bottom left is under the Dock. */}
                 <Controls position='bottom-right' showInteractive={false} />
             </ReactFlow>
 

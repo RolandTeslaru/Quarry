@@ -1,11 +1,9 @@
 import { Ontology } from '@quarry/shared/domain'
-import { Button } from '@quarry/standard-ui/foundations/button'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
-import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Select } from '@quarry/standard-ui/foundations/select'
+import { LinkTypeSelector, type Links } from './LinkTypeSelector'
 import { Node } from './Node'
 import { getSummary, ObjectFilters } from './ObjectFilters'
-import { StepFilters } from './StepFilters'
 
 import Wayfinder = Ontology.Wayfinder
 import Hop       = Ontology.Wayfinder.Hop
@@ -28,24 +26,10 @@ export function StepCard(props: Props) {
 
     const { types, hops, index, length, minimized, value, onChange, onRemove, onToggle } = props
 
-    const last           = index === length - 1
-    const selected       = new Set(value.hops.map(Hop.getKey))
-    const options        = hops.filter(hop => !selected.size || selected.has(Hop.getKey(hop)))
-    const targets        = new Set(options.map(option => option.target))
-    const intermediaries = new Set<Ontology.ObjectType.Rid>()
-
-    for (const hop of options)
-        if (hop.intermediary)
-            intermediaries.add(hop.intermediary)
-
-    const [through, ...others] = intermediaries
-
-    let label = 'Any relationship'
-
-    if (selected.size === 1)
-        label = options[0]?.name ?? 'Unavailable relationship'
-    else if (selected.size > 1)
-        label = `${selected.size} relationships`
+    const last     = index === length - 1
+    const selected = new Set(value.hops.map(Hop.getKey))
+    const options  = hops.filter(hop => !selected.size || selected.has(Hop.getKey(hop)))
+    const targets  = new Set(options.map(option => option.target))
 
     function update(changes: Partial<Wayfinder.Step>) {
         onChange({
@@ -54,21 +38,20 @@ export function StepCard(props: Props) {
         })
     }
 
-    function toggleHop(hop: Hop.Details) {
-        const key = Hop.getKey(hop)
+    function changeLinks({ hops, filters }: Links) {
 
-        if (selected.has(key))
-            selected.delete(key)
-        else
-            selected.add(key)
+        const keys    = new Set(hops.map(Hop.getKey))
+        const reached = new Set(hops.map(hop => hop.target))
+        const objects = value.filters.filter(filter => filter.on === 'object')
 
-        const chosen  = hops.filter(item => selected.has(Hop.getKey(item)))
-        const reached = new Set(chosen.map(item => item.target))
+        if (keys.size === selected.size && [...keys].every(key => selected.has(key)))
+            return update({ filters: [...objects, ...filters] })
 
+        // Other link types can lead to other objects, so the filters on those go.
         update({
-            hops:    chosen,
-            types:   reached.size === 1 ? [...reached] : [],
-            filters: [],
+            hops,
+            filters,
+            types: reached.size === 1 ? [...reached] : [],
         })
     }
 
@@ -84,31 +67,7 @@ export function StepCard(props: Props) {
         <>
             <div className='relative flex justify-center py-4'>
                 <span className='absolute inset-y-0 left-1/2 border-l-2' />
-                <DropdownMenu.Root>
-                    <DropdownMenu.Trigger asChild>
-                        <Button icon='link' size='sm' endIcon='caret-down' className='max-w-full rounded-full'>
-                            <span className='truncate'>{label}</span>
-                        </Button>
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Content side='left' align='start' sideOffset={10} collisionPadding={12}>
-                        <DropdownMenu.Label>Follow from → to</DropdownMenu.Label>
-                        {hops.map(hop => (
-                            <DropdownMenu.CheckboxItem
-                                key={Hop.getKey(hop)}
-                                checked={selected.has(Hop.getKey(hop))}
-                                onSelect={event => event.preventDefault()}
-                                onCheckedChange={() => toggleHop(hop)}
-                            >
-                                <span className='flex flex-col'>
-                                    {hop.name}
-                                    <span className='type-secondary'>
-                                        {types[hop.source].name} → {types[hop.target].name}
-                                    </span>
-                                </span>
-                            </DropdownMenu.CheckboxItem>
-                        ))}
-                    </DropdownMenu.Content>
-                </DropdownMenu.Root>
+                <LinkTypeSelector types={types} hops={hops} value={value} onChange={changeLinks} />
             </div>
 
             <Node
@@ -128,18 +87,6 @@ export function StepCard(props: Props) {
                         filters,
                     })}
                 />
-
-                {selected.size > 0 && through && !others.length && (
-                    <div className='border-t'>
-                        <h5 className='px-2.5 py-1.5 type-column-header'>Via {types[through]?.name}</h5>
-                        <StepFilters
-                            rid={through}
-                            on='link'
-                            filters={value.filters}
-                            onChange={filters => update({ filters })}
-                        />
-                    </div>
-                )}
 
                 <div className='flex items-center gap-2 border-t py-1 pr-1 pl-2.5 type-secondary'>
                     <label className='mr-auto flex items-center gap-1.5'>

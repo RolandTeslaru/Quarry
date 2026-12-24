@@ -28,6 +28,21 @@ export function getTable(tables: Tables, rid: Ontology.ObjectType.Rid): Table {
 
 export function getMatches(tables: readonly Table[], text: string) {
 
+    const match  = getMatch(text);
+    const source = match.predicate ? getSearched(tables, match.predicate, match.score) : getUnsearched(tables);
+
+    const matches = sql`select * from (${source}) s where ${match.matches}`;
+
+    return {
+        matches,
+        tier: match.tier,
+    };
+}
+
+
+
+function getSearched(tables: readonly Table[], predicate: RawBuilder<unknown>, score: RawBuilder<unknown>) {
+
     const live = tables.map(({ objectType, generation }) => ({
         rid:       objectType.rid,
         name:      objectType.name,
@@ -35,26 +50,39 @@ export function getMatches(tables: readonly Table[], text: string) {
         generation,
     }));
 
-    const match = getMatch(text);
-    const title = getTitle(tables);
-
-    const matches = sql`
-        select * from (
-            select s.object_type_rid as rid, s.primary_key, l.name, ${title} as title,
-                   s.search_text, ${match.score} as score
-            from objects.search s
-            join jsonb_to_recordset(${JSON.stringify(live)}::jsonb)
-                as l(rid text, name text, title_key text, generation bigint)
-                on s.object_type_rid = l.rid and s.generation = l.generation
-            where ${match.predicate}
-        ) s where ${match.matches}
+    return sql`
+        select s.object_type_rid as rid, s.primary_key, l.name, ${getTitle(tables)} as title,
+               s.search_text, ${score} as score
+        from objects.search s
+        join jsonb_to_recordset(${JSON.stringify(live)}::jsonb)
+            as l(rid text, name text, title_key text, generation bigint)
+            on s.object_type_rid = l.rid and s.generation = l.generation
+        where ${predicate}
     `;
+}
 
-    return {
-        live,
-        matches,
-        tier: match.tier,
-    };
+
+
+// Without words to match, the search index can't help: reading all of objects.search is far slower than the typed tables.
+function getUnsearched(tables: readonly Table[]) {
+
+    // Keeps the union valid when no type is indexed.
+    const selects = [sql`
+        select null::text as rid, null::text as primary_key, null::text as name, null::text as title, 0 as score
+        where false
+    `];
+
+    for (const { objectType, table } of tables) {
+        const key   = sql`${sql.id(objectType.primaryKey)}::text`;
+        const title = sql`${sql.id(objectType.titleProperty)}::text`;
+
+        selects.push(sql`
+            select ${objectType.rid}::text, ${key}, ${objectType.name}::text, coalesce(nullif(${title}, ''), ${key}), 0
+            from ${table}
+        `);
+    }
+
+    return sql.join(selects, sql` union all `);
 }
 
 
@@ -114,7 +142,7 @@ function getMatch(text: string) {
 
     if (!tokens.length)
         return {
-            predicate: sql`true`,
+            predicate: null,
             matches:   text ? exact : sql`true`,
             tier:      sql`0::int`,
             score:     sql`0`,

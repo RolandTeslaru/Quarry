@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -26,6 +26,15 @@ export class LinkTypeController {
     @Get('link-types')
     async list(@CurrentPrincipal() principal: Principal.User): Promise<API.LinkType.List.Response> {
         return this.linkTypes.list(principal);
+    }
+
+    @Post('link-types/search')
+    @HttpCode(200)
+    async search(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.LinkType.Search.Request)) body: API.LinkType.Search.Request,
+    ): Promise<API.LinkType.Search.Response> {
+        return this.linkTypes.search(principal, body);
     }
 
     @Get('link-types/:rid')

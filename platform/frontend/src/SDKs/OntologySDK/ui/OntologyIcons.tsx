@@ -12,20 +12,21 @@ export const OBJECT_TYPE_ICONS: readonly IconName[] = [
     'cog', 'database', 'lab-test', 'heart', 'star', 'tree', 'bug', 'link',
 ]
 
-export const TYPE_ACCENTS: Record<string, { tile: string; fill: string; text: string }> = {
-    blue:    { tile: 'bg-blue-500/15', fill: 'fill-blue-600', text: 'text-blue-600' },
-    sky:     { tile: 'bg-sky-500/15', fill: 'fill-sky-600', text: 'text-sky-600' },
-    cyan:    { tile: 'bg-cyan-500/15', fill: 'fill-cyan-600', text: 'text-cyan-600' },
-    teal:    { tile: 'bg-teal-500/15', fill: 'fill-teal-600', text: 'text-teal-600' },
-    emerald: { tile: 'bg-emerald-500/15', fill: 'fill-emerald-600', text: 'text-emerald-600' },
-    lime:    { tile: 'bg-lime-500/15', fill: 'fill-lime-600', text: 'text-lime-600' },
-    amber:   { tile: 'bg-amber-500/15', fill: 'fill-amber-600', text: 'text-amber-600' },
-    orange:  { tile: 'bg-orange-500/15', fill: 'fill-orange-600', text: 'text-orange-600' },
-    red:     { tile: 'bg-red-500/15', fill: 'fill-red-600', text: 'text-red-600' },
-    rose:    { tile: 'bg-rose-500/15', fill: 'fill-rose-600', text: 'text-rose-600' },
-    violet:  { tile: 'bg-violet-500/15', fill: 'fill-violet-600', text: 'text-violet-600' },
-    indigo:  { tile: 'bg-indigo-500/15', fill: 'fill-indigo-600', text: 'text-indigo-600' },
-    slate:   { tile: 'bg-slate-500/15', fill: 'fill-slate-600', text: 'text-slate-600' },
+// `text` is lighter on dark, where 600 is too dim on its tint; `solid` stays 600 in both, under a white icon.
+export const TYPE_ACCENTS: Record<string, { tile: string; solid: string; text: string }> = {
+    blue:    { tile: 'bg-blue-500/15', solid: 'bg-blue-600', text: 'text-blue-600 dark:text-blue-400' },
+    sky:     { tile: 'bg-sky-500/15', solid: 'bg-sky-600', text: 'text-sky-600 dark:text-sky-400' },
+    cyan:    { tile: 'bg-cyan-500/15', solid: 'bg-cyan-600', text: 'text-cyan-600 dark:text-cyan-400' },
+    teal:    { tile: 'bg-teal-500/15', solid: 'bg-teal-600', text: 'text-teal-600 dark:text-teal-400' },
+    emerald: { tile: 'bg-emerald-500/15', solid: 'bg-emerald-600', text: 'text-emerald-600 dark:text-emerald-400' },
+    lime:    { tile: 'bg-lime-500/15', solid: 'bg-lime-600', text: 'text-lime-600 dark:text-lime-400' },
+    amber:   { tile: 'bg-amber-500/15', solid: 'bg-amber-600', text: 'text-amber-600 dark:text-amber-400' },
+    orange:  { tile: 'bg-orange-500/15', solid: 'bg-orange-600', text: 'text-orange-600 dark:text-orange-400' },
+    red:     { tile: 'bg-red-500/15', solid: 'bg-red-600', text: 'text-red-600 dark:text-red-400' },
+    rose:    { tile: 'bg-rose-500/15', solid: 'bg-rose-600', text: 'text-rose-600 dark:text-rose-400' },
+    violet:  { tile: 'bg-violet-500/15', solid: 'bg-violet-600', text: 'text-violet-600 dark:text-violet-400' },
+    indigo:  { tile: 'bg-indigo-500/15', solid: 'bg-indigo-600', text: 'text-indigo-600 dark:text-indigo-400' },
+    slate:   { tile: 'bg-slate-500/15', solid: 'bg-slate-600', text: 'text-slate-600 dark:text-slate-400' },
 }
 
 export const DEFAULT_OBJECT_TYPE_UI: Ontology.ObjectType.Ui = {
@@ -48,8 +49,8 @@ export function ObjectTypeIcon({ className, ...props }: Props) {
 
 
 
-export function ObjectInstanceIcon({ className, ...props }: Props) {
-    return <TypeGlyph {...props} className={cn('bg-current', className)} fill='fill-white' />
+export function ObjectInstanceIcon(props: Props) {
+    return <TypeGlyph {...props} solid />
 }
 
 
@@ -60,7 +61,7 @@ export function ActionTypeIcon(props: Props) {
 
 
 
-function TypeGlyph({ ui, size = 20, className, fill }: Props & { fill?: string }) {
+function TypeGlyph({ ui, size = 20, className, solid = false }: Props & { solid?: boolean }) {
 
     const icon: PathIconName = isIconName(ui.icon) ? ui.icon : 'cube'
     const accent             = TYPE_ACCENTS[ui.color] ?? TYPE_ACCENTS[DEFAULT_OBJECT_TYPE_UI.color]
@@ -69,8 +70,8 @@ function TypeGlyph({ ui, size = 20, className, fill }: Props & { fill?: string }
         <App.Glyph
             glyph={{
                 icon,
-                tile: accent.tile,
-                base: fill ?? accent.fill,
+                tile: solid ? accent.solid : accent.tile,
+                base: solid ? 'fill-white' : 'fill-current',
             }}
             size={size}
             className={cn(accent.text, className)}

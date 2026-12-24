@@ -3,15 +3,15 @@ import type { App } from '@/AppKit'
 
 /** Forge: the builds of datasets — who started them, what they build, how they went. */
 export const forgeApp: App.Definition = {
-    id:           'forge',
-    label:        'Forge',
-    description:  'A distributed resource builder that organizes jobs into a DAG and runs independent jobs in parallel.',
+    id:          'forge',
+    label:       'Forge',
+    description: 'A distributed resource builder that organizes jobs into a DAG and runs independent jobs in parallel.',
     glyph: {
         illustration: 'anvilFlat',
         tile:         'bg-red-500/15',
     },
-    to:           '/forge',
-    inNavigation: true,
+    to:          '/forge',
+    group:       'Workspace',
     home: {
         tint: '--color-red-600',
     },

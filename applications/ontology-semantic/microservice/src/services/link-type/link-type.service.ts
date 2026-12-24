@@ -134,6 +134,23 @@ export class LinkTypeService {
 
 
 
+    @Transactional()
+    public async search(principal: Principal, request: API.Search.Request): Promise<API.Search.Response> {
+
+        const { offset, limit } = request;
+
+        const rows      = await this.repository.search(principal, request);
+        const linkTypes = rows.slice(0, limit);
+        const hasMore   = rows.length > limit;
+
+        return {
+            linkTypes,
+            nextOffset: hasMore ? offset + linkTypes.length : null,
+        };
+    }
+
+
+
     // Every live link type the principal can read, by name.
     @Transactional()
     public async list(principal: Principal): Promise<API.List.Response> {

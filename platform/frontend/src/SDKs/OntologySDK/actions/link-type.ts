@@ -5,6 +5,9 @@ import { api, describeError, errorMessage } from '@/SDKs/api'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import type { OntologySDKImpl } from '../sdk'
 
+// Each link type is up to four rows of a picker, so a page fills its list and starts scrolling.
+const SEARCH_PAGE_SIZE = 10
+
 /** `OntologySDK.actions.linkType` */
 export class LinkTypeActions extends ActionGroup<OntologySDKImpl> {
 
@@ -14,6 +17,20 @@ export class LinkTypeActions extends ActionGroup<OntologySDKImpl> {
         const { linkTypes } = await Ontology.API.LinkType.list(api)
 
         return linkTypes
+    }
+
+    /** A page of link types matching `query`, by name, that use one of these object types: a picker's list. */
+    public search(
+        query:          string,
+        objectTypeRids: Ontology.ObjectType.Rid[],
+        offset:         number,
+    ): Promise<Ontology.API.LinkType.Search.Response> {
+        return Ontology.API.LinkType.search(api, {
+            query,
+            objectTypeRids,
+            offset,
+            limit: SEARCH_PAGE_SIZE,
+        })
     }
 
     public async get(rid: Ontology.LinkType.Rid): Promise<Ontology.LinkType> {

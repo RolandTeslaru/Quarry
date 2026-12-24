@@ -7,7 +7,7 @@ import { arrange, type Layout } from '@/components/Graph/layouts'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import type { LineageExplorerSDKImpl } from '../sdk'
 
-// The canvas runs under the shell's sidebar (left) and the nav and toolbar (top): fit inside them.
+// The canvas runs under the Dock (left) and the nav and toolbar (top): fit inside them.
 const FIT_VIEW_OPTIONS = {
     padding: {
         top:    '120px',

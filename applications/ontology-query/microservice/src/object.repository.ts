@@ -175,7 +175,14 @@ export class ObjectRepository extends Repository<unknown> {
 
         const { text, filters, sort, page, facet } = request;
 
-        const { live, matches, tier } = getMatches(Object.values(tables), text);
+        const live  = Object.values(tables);
+        const first = filters[0];
+
+        const selected = first?.type === 'objectType'
+            ? live.filter(({ objectType }) => first.rids.includes(objectType.rid))
+            : live;
+
+        const { matches, tier } = getMatches(selected, text);
 
         const conditions = getConditions(filters, tables);
         const where      = conditions.length ? sql`where ${sql.join(conditions, sql` and `)}` : sql``;
@@ -183,8 +190,6 @@ export class ObjectRepository extends Repository<unknown> {
         // Only a single selected type can have property conditions, a property sort or a facet.
         let join         = sql``;
         let distribution = sql`null`;
-
-        const first = filters[0];
 
         if (first?.type === 'objectType' && (filters.length > 1 || sort?.by === 'property' || facet)) {
             const source = getTable(tables, first.rids[0]);
@@ -196,7 +201,7 @@ export class ObjectRepository extends Repository<unknown> {
         }
 
         const [{ hits, facet: buckets }] = await this.run(sql<SearchRow>`
-            with matches as (${matches}), hits as (
+            with matches as not materialized (${matches}), hits as (
                 select s.rid as "objectTypeRid", s.primary_key as "primaryKey", s.title
                 from matches s ${join} ${where}
                 order by ${getOrder(sort, text, filters, tier)}
@@ -208,7 +213,7 @@ export class ObjectRepository extends Repository<unknown> {
 
         return {
             items:          hits.slice(0, page.limit).map(toMeta),
-            objectTypeRids: live.map(type => type.rid),
+            objectTypeRids: live.map(({ objectType }) => objectType.rid),
             nextOffset:     hits.length > page.limit ? page.offset + page.limit : null,
             facet:          buckets ?? undefined,
         };
