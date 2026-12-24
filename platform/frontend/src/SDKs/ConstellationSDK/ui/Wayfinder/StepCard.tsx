@@ -8,34 +8,35 @@ import { getSummary, ObjectFilters } from './ObjectFilters'
 import { StepFilters } from './StepFilters'
 
 import Wayfinder = Ontology.Wayfinder
+import Hop       = Ontology.Wayfinder.Hop
 
 interface Props {
-    types:      Wayfinder.Relationships['types']
-    directions: Wayfinder.Direction[]
-    index:      number
-    length:     number
-    minimized:  boolean
-    value:      Wayfinder.Step
-    onChange:   (step: Wayfinder.Step) => void
-    onRemove:   () => void
-    onToggle:   () => void
+    types:     Wayfinder.Relationships['types']
+    hops:      Hop.Details[]
+    index:     number
+    length:    number
+    minimized: boolean
+    value:     Wayfinder.Step
+    onChange:  (step: Wayfinder.Step) => void
+    onRemove:  () => void
+    onToggle:  () => void
 }
 
 
 
 export function StepCard(props: Props) {
 
-    const { types, directions, index, length, minimized, value, onChange, onRemove, onToggle } = props
+    const { types, hops, index, length, minimized, value, onChange, onRemove, onToggle } = props
 
     const last     = index === length - 1
-    const selected = new Set(value.relations.map(Wayfinder.relationKey))
-    const options  = directions.filter(direction => !selected.size || selected.has(Wayfinder.relationKey(direction)))
+    const selected = new Set(value.hops.map(Hop.getKey))
+    const options  = hops.filter(hop => !selected.size || selected.has(Hop.getKey(hop)))
     const targets  = new Set(options.map(option => option.target))
     const via      = new Set<Ontology.ObjectType.Rid>()
 
-    for (const relation of options)
-        if (relation.via)
-            via.add(relation.via)
+    for (const hop of options)
+        if (hop.via)
+            via.add(hop.via)
 
     const [through, ...otherVia] = via
 
@@ -53,19 +54,19 @@ export function StepCard(props: Props) {
         })
     }
 
-    function toggleRelation(direction: Wayfinder.Direction) {
-        const key = Wayfinder.relationKey(direction)
+    function toggleHop(hop: Hop.Details) {
+        const key = Hop.getKey(hop)
 
         if (selected.has(key))
             selected.delete(key)
         else
             selected.add(key)
 
-        const relations = directions.filter(item => selected.has(Wayfinder.relationKey(item)))
-        const reached   = new Set(relations.map(relation => relation.target))
+        const chosen  = hops.filter(item => selected.has(Hop.getKey(item)))
+        const reached = new Set(chosen.map(item => item.target))
 
         update({
-            relations,
+            hops:    chosen,
             types:   reached.size === 1 ? [...reached] : [],
             filters: [],
         })
@@ -91,17 +92,17 @@ export function StepCard(props: Props) {
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Content side='left' align='start' sideOffset={10} collisionPadding={12}>
                         <DropdownMenu.Label>Follow from → to</DropdownMenu.Label>
-                        {directions.map(direction => (
+                        {hops.map(hop => (
                             <DropdownMenu.CheckboxItem
-                                key={Wayfinder.relationKey(direction)}
-                                checked={selected.has(Wayfinder.relationKey(direction))}
+                                key={Hop.getKey(hop)}
+                                checked={selected.has(Hop.getKey(hop))}
                                 onSelect={event => event.preventDefault()}
-                                onCheckedChange={() => toggleRelation(direction)}
+                                onCheckedChange={() => toggleHop(hop)}
                             >
                                 <span className='flex flex-col'>
-                                    {direction.name}
+                                    {hop.name}
                                     <span className='type-secondary'>
-                                        {types[direction.source].name} → {types[direction.target].name}
+                                        {types[hop.source].name} → {types[hop.target].name}
                                     </span>
                                 </span>
                             </DropdownMenu.CheckboxItem>

@@ -134,13 +134,13 @@ describe('Ontology Query reads on the tabular index', () => {
             type: 'link-type',
             rid:  Ontology.LinkType.createRid(),
             sides: {
-                a: {
+                from: {
                     objectTypeRid: pilot.rid,
                     displayName:   'Person',
                     apiName:       'person',
                     cardinality:   'one',
                 },
-                b: {
+                to: {
                     objectTypeRid: person.rid,
                     displayName:   'Pilot',
                     apiName:       'pilot',
@@ -150,7 +150,7 @@ describe('Ontology Query reads on the tabular index', () => {
             backing: {
                 kind: 'foreign-key',
                 foreignKey: {
-                    side:     'a',
+                    side:     'from',
                     property: 'id',
                 },
             },
@@ -176,8 +176,8 @@ describe('Ontology Query reads on the tabular index', () => {
 
             expect(neighbors.links).toEqual([{
                 linkTypeRid: link.rid,
-                a:           start,
-                b:           target,
+                from:        start,
+                to:          target,
             }]);
             expect(reverse.links).toEqual(neighbors.links);
             expect(neighbors).not.toHaveProperty('items');
@@ -203,7 +203,7 @@ describe('Ontology Query reads on the tabular index', () => {
             });
 
             expect(empty.types).toEqual({});
-            expect(empty.directions).toEqual([]);
+            expect(empty.hops).toEqual([]);
 
             const details = await queries.wayfinder.getObjects(principal, { starts: [target] });
 
@@ -217,7 +217,7 @@ describe('Ontology Query reads on the tabular index', () => {
 
             expect(restricted.links).toEqual([]);
             expect(restricted.types).toEqual({});
-            expect(restricted.directions).toEqual([]);
+            expect(restricted.hops).toEqual([]);
         }
         finally {
             links.mockRestore();

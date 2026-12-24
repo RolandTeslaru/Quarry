@@ -5,6 +5,7 @@ import type { OntologySDKImpl } from '../sdk'
 
 import API       = Ontology.API.Wayfinder
 import Wayfinder = Ontology.Wayfinder
+import Reference = Ontology.Object.Reference
 
 export class WayfinderActions extends ActionGroup<OntologySDKImpl> {
 
@@ -71,24 +72,24 @@ type Neighbors = Wayfinder.Neighbors & {
 
 
 
-function getRelationships(starts: Ontology.Object.Reference[], data: Wayfinder.Neighbors) {
+function getRelationships(starts: Reference[], data: Wayfinder.Neighbors) {
 
-    const selected = new Set(starts.map(Wayfinder.key))
+    const selected = new Set(starts.map(Reference.getKey))
 
-    return data.directions
-        .map(direction => {
-            const other = Ontology.LinkType.getOtherSide(direction.side)
+    return data.hops
+        .map(hop => {
+            const other = Ontology.LinkType.getOtherSide(hop.side)
             const links = data.links.filter(link =>
-                link.linkTypeRid === direction.linkTypeRid &&
-                link.fromVia === (direction.origin ? direction.side : undefined) &&
-                selected.has(Wayfinder.key(link[direction.side])),
+                link.linkTypeRid === hop.linkTypeRid &&
+                link.viaSide === (hop.origin ? hop.side : undefined) &&
+                selected.has(Reference.getKey(link[hop.side])),
             )
-            const matches = new Set(links.map(link => Wayfinder.key(link[other])))
+            const matches = new Set(links.map(link => Reference.getKey(link[other])))
 
             return {
-                direction,
+                hop,
                 links,
-                target: data.types[direction.target],
+                target: data.types[hop.target],
                 count:  matches.size,
             }
         })

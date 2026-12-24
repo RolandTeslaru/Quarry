@@ -4,7 +4,9 @@ import { arrange, getRankBlock, type Layout } from '@/components/Graph/layouts'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
 import { getCanvasEdges, getCanvasNodes, getCanvasRid, getEdges, getNodesByObject } from '../selectors'
 
+import Link      = Ontology.Link
 import Wayfinder = Ontology.Wayfinder
+import Reference = Ontology.Object.Reference
 
 type Positions = Record<Graph.Node.Rid, Graph.Node['position']>
 
@@ -30,13 +32,13 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public add(rid: Constellation.Rid, object: Ontology.Object.Reference): void {
+    public add(rid: Constellation.Rid, object: Reference): void {
         this.addMany(rid, [object])
     }
 
 
 
-    public addMany(rid: Constellation.Rid, objects: Iterable<Ontology.Object.Reference>): void {
+    public addMany(rid: Constellation.Rid, objects: Iterable<Reference>): void {
 
         this.sdk.actions.edit(rid, document => {
             document.selection = insertNodes(document, objects)
@@ -45,20 +47,20 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public connect(rid: Constellation.Rid, links: Iterable<Wayfinder.Link>): number {
+    public connect(rid: Constellation.Rid, links: Iterable<Link>): number {
 
-        const all = new Map<string, Wayfinder.Link>()
+        const all = new Map<string, Link>()
 
         for (const link of this.sdk.selectors.getLinks(this.sdk.state.documents[rid].edges))
-            all.set(Wayfinder.linkKey(link), link)
+            all.set(Link.getKey(link), link)
 
-        const additions: Wayfinder.Link[] = []
+        const additions: Link[] = []
 
         for (const link of links) {
-            if (all.has(Wayfinder.linkKey(link)))
+            if (all.has(Link.getKey(link)))
                 continue
 
-            all.set(Wayfinder.linkKey(link), link)
+            all.set(Link.getKey(link), link)
             additions.push(link)
         }
 
@@ -202,7 +204,7 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 // Lay out a path one hop at a time, keeping existing positions intact.
-function insertLinkedObjects(document: ConstellationSDK.Document, links: Wayfinder.Link[]) {
+function insertLinkedObjects(document: ConstellationSDK.Document, links: Link[]) {
 
     const placed = getNodesByObject(document.nodes)
     const expansion: ConstellationSDK.Expansion = {}
@@ -211,27 +213,27 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Wayfind
     let hop     = 0
 
     while (pending.length) {
-        const next:    Wayfinder.Link[]                 = []
+        const next:    Link[]                         = []
         const parents: Record<string, Graph.Node.Rid> = {}
 
-        const layer: Ontology.Object.Reference[] = []
+        const layer: Reference[] = []
         const anchors = new Set<Graph.Node.Rid>()
 
         for (const link of pending) {
-            const a = Wayfinder.key(link.a)
-            const b = Wayfinder.key(link.b)
+            const from = Reference.getKey(link.from)
+            const to   = Reference.getKey(link.to)
 
-            if (!placed[a] && !placed[b])
+            if (!placed[from] && !placed[to])
                 next.push(link)
-            else if (!placed[a]) {
-                layer.push(link.a)
-                parents[a] ??= placed[b].rid
-                anchors.add(getCanvasRid(placed[b]))
+            else if (!placed[from]) {
+                layer.push(link.from)
+                parents[from] ??= placed[to].rid
+                anchors.add(getCanvasRid(placed[to]))
             }
-            else if (!placed[b]) {
-                layer.push(link.b)
-                parents[b] ??= placed[a].rid
-                anchors.add(getCanvasRid(placed[a]))
+            else if (!placed[to]) {
+                layer.push(link.to)
+                parents[to] ??= placed[from].rid
+                anchors.add(getCanvasRid(placed[from]))
             }
         }
 
@@ -241,9 +243,9 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Wayfind
 
         // Nothing on the canvas leads to these links, so one of their own objects does.
         if (!layer.length) {
-            const [id] = insertNodes(document, [next[0].a])
+            const [id] = insertNodes(document, [next[0].from])
 
-            placed[Wayfinder.key(next[0].a)] = document.nodes[id]
+            placed[Reference.getKey(next[0].from)] = document.nodes[id]
             continue
         }
 
@@ -251,7 +253,7 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Wayfind
 
         for (const id of inserted) {
             const node = document.nodes[id]
-            const key  = Wayfinder.key(node.object)
+            const key  = Reference.getKey(node.object)
 
             placed[key] = node
             expansion[getCanvasRid(node)] = {
@@ -271,16 +273,16 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Wayfind
 
 function insertNodes(
     document: ConstellationSDK.Document,
-    objects:  Iterable<Ontology.Object.Reference>,
+    objects:  Iterable<Reference>,
     anchors:  Graph.Node.Rid[] = [],
 ) {
 
     const existing  = getNodesByObject(document.nodes)
     const selected  = new Set<Graph.Node.Rid>()
-    const additions = new Map<string, Ontology.Object.Reference>()
+    const additions = new Map<string, Reference>()
 
     for (const object of objects) {
-        const key  = Wayfinder.key(object)
+        const key  = Reference.getKey(object)
         const node = existing[key]
 
         if (node)
@@ -316,7 +318,7 @@ function insertNodes(
 
 
 
-function createGroupRids(objects: Iterable<Ontology.Object.Reference>) {
+function createGroupRids(objects: Iterable<Reference>) {
 
     const counts: Record<Ontology.ObjectType.Rid, number> = {}
 

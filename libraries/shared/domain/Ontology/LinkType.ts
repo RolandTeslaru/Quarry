@@ -21,11 +21,11 @@ export namespace LinkType {
     export const ApiName = Foundations.ApiName.generateSchema("LinkType", "A link", "camelCase")
     export type  ApiName = z.infer<typeof ApiName>
 
-    /** `a` and `b`, not object types: a self-link has the same object type on both. */
-    export const SideKey = z.enum(["a", "b"])
+    /** Its links run from one side to the other. Not object types: a self-link has the same object type on both. */
+    export const SideKey = z.enum(["from", "to"])
     export type  SideKey = z.infer<typeof SideKey>
 
-    export const getOtherSide = (side: SideKey): SideKey => side === "a" ? "b" : "a"
+    export const getOtherSide = (side: SideKey): SideKey => side === "from" ? "to" : "from"
 
     /** The link seen from one of its object types: what you get going from it — one object, or many. */
     export namespace Side {
@@ -56,7 +56,7 @@ export namespace LinkType {
         export const JoinDataset = z.object({
             kind:       z.literal("dataset"),
             datasetRid: Dataset.Rid,
-            columns:    z.object({ a: z.string().min(1), b: z.string().min(1) }),
+            columns:    z.object({ from: z.string().min(1), to: z.string().min(1) }),
         })
 
         /**
@@ -66,7 +66,7 @@ export namespace LinkType {
         export const IntermediaryObject = z.object({
             kind:          z.literal("object"),
             objectTypeRid: ObjectType.Rid,
-            foreignKeys:   z.object({ a: Property.ApiName, b: Property.ApiName }),
+            foreignKeys:   z.object({ from: Property.ApiName, to: Property.ApiName }),
         })
 
         export const Schema = z.discriminatedUnion("kind", [ForeignKey, JoinDataset, IntermediaryObject])
@@ -79,13 +79,13 @@ export namespace LinkType {
         type:        z.literal("link-type"),
         parentRid:   Resource.Rid,
         ontologyRid: Ontology.Rid,
-        sides:       z.object({ a: Side.Schema, b: Side.Schema }),
+        sides:       z.object({ from: Side.Schema, to: Side.Schema }),
         backing:     Backing.Schema,
     })
 
     /** The object types a definition names: its sides', and its intermediary's. */
     export function getObjectTypeRids(definition: Pick<LinkType, "sides" | "backing">): ObjectType.Rid[] {
-        const rids = new Set<ObjectType.Rid>([definition.sides.a.objectTypeRid, definition.sides.b.objectTypeRid])
+        const rids = new Set<ObjectType.Rid>([definition.sides.from.objectTypeRid, definition.sides.to.objectTypeRid])
 
         if (definition.backing.kind === "object")
             rids.add(definition.backing.objectTypeRid)

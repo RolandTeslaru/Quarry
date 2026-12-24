@@ -46,15 +46,15 @@ const Backing = z.discriminatedUnion('kind', [
     Ontology.LinkType.Backing.JoinDataset.extend({
         datasetRid: z.string().min(1, 'Choose the join dataset').pipe(Dataset.Rid),
         columns:    z.object({
-            a: z.string().min(1, 'Choose a column'),
-            b: z.string().min(1, 'Choose a column'),
+            from: z.string().min(1, 'Choose a column'),
+            to:   z.string().min(1, 'Choose a column'),
         }),
     }),
     Ontology.LinkType.Backing.IntermediaryObject.extend({
         objectTypeRid: z.string().min(1, 'Choose the object type').pipe(Ontology.ObjectType.Rid),
         foreignKeys:   z.object({
-            a: z.string().min(1, 'Choose a property').pipe(Ontology.Property.ApiName),
-            b: z.string().min(1, 'Choose a property').pipe(Ontology.Property.ApiName),
+            from: z.string().min(1, 'Choose a property').pipe(Ontology.Property.ApiName),
+            to:   z.string().min(1, 'Choose a property').pipe(Ontology.Property.ApiName),
         }),
     }),
 ])
@@ -63,8 +63,8 @@ const Backing = z.discriminatedUnion('kind', [
 const Schema = Ontology.API.LinkType.Create.Request.extend({
     parentRid: z.string({ error: 'Choose a project or folder' }).pipe(Library.Resource.Rid),
     sides:     z.object({
-        a: Side,
-        b: Side,
+        from: Side,
+        to:   Side,
     }),
     backing:   Backing,
 })
@@ -74,21 +74,21 @@ type FormOutput = z.output<typeof Schema>
 
 type LinkTypeForm = UseFormReturn<FormInput, unknown, FormOutput>
 
-/** Each backing as it starts, nothing chosen: the foreign key on side a. */
+/** Each backing as it starts, nothing chosen: the foreign key on the from side. */
 const EMPTY_BACKINGS: Record<Kind, FormInput['backing']> = {
     'foreign-key': {
         kind:       'foreign-key',
-        foreignKey: { side: 'a', property: '' },
+        foreignKey: { side: 'from', property: '' },
     },
     'dataset': {
         kind:       'dataset',
         datasetRid: '',
-        columns:    { a: '', b: '' },
+        columns:    { from: '', to: '' },
     },
     'object': {
         kind:          'object',
         objectTypeRid: '',
-        foreignKeys:   { a: '', b: '' },
+        foreignKeys:   { from: '', to: '' },
     },
 }
 
@@ -128,7 +128,7 @@ const FIELDS: Record<Exclude<StepId, 'resources'>, FieldPath<FormInput>[]> = {
 
 // The resources step's fields that can be filled now: a key isn't asked for before what it's chosen from.
 function getResourceFields(sides: FormInput['sides'], backing: FormInput['backing']): FieldPath<FormInput>[] {
-    const fields: FieldPath<FormInput>[] = ['sides.a.objectTypeRid', 'sides.b.objectTypeRid']
+    const fields: FieldPath<FormInput>[] = ['sides.from.objectTypeRid', 'sides.to.objectTypeRid']
 
     switch (backing.kind) {
         case 'foreign-key':
@@ -171,8 +171,8 @@ export function openCreateLinkTypeDialog(args: { parentRid?: Library.Resource.Ri
 }
 
 // What each side of the resources step is, for a newcomer.
-const SIDE_A_HELP = 'The object type on one side of the link. With a foreign key, it’s the side whose objects hold the other’s key.'
-const SIDE_B_HELP = 'The object type on the other side of the link.'
+const FROM_HELP = 'The object type the link starts at: the officer in “an officer runs a company”. It can still be followed both ways.'
+const TO_HELP   = 'The object type the link points to: the company in “an officer runs a company”.'
 
 /** The object types chosen so far: both sides', and the intermediary's when one backs the link. */
 function getChosenRids(sides: FormInput['sides'], backing: FormInput['backing']): Ontology.ObjectType.Rid[] {
@@ -197,8 +197,8 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
         defaultValues: {
             parentRid,
             sides: {
-                a: { displayName: '', apiName: '', cardinality: 'one' },
-                b: { displayName: '', apiName: '', cardinality: 'many' },
+                from: { displayName: '', apiName: '', cardinality: 'one' },
+                to:   { displayName: '', apiName: '', cardinality: 'many' },
             },
             backing: EMPTY_BACKINGS['foreign-key'],
         },
@@ -231,8 +231,8 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
             return
         }
 
-        form.setValue('sides.a.cardinality', 'many')
-        form.setValue('sides.b.cardinality', 'many')
+        form.setValue('sides.from.cardinality', 'many')
+        form.setValue('sides.to.cardinality', 'many')
     }
 
     // A backing starts over: what it asks for is checked as it's filled in, or on Next.
@@ -421,7 +421,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
             <div className='flex min-w-0 flex-col gap-2'>
                 <Form.Field control={form.control} name={`sides.${side}.objectTypeRid`} render={({ field }) => (
                     <Form.Item>
-                        <Form.Label help={side === 'a' ? SIDE_A_HELP : SIDE_B_HELP}>{side === 'a' ? 'Object type' : 'Linked to'}</Form.Label>
+                        <Form.Label help={side === 'from' ? FROM_HELP : TO_HELP}>{side === 'from' ? 'From' : 'To'}</Form.Label>
                         <Form.Control>
                             <ObjectTypePicker
                                 value={field.value ?? ''}
@@ -521,7 +521,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                         <Form.Control>
                             <ResourceInput
                                 value={(field.value as Library.Resource.Rid) || null}
-                                onChange={dataset => onSelectBacking({ kind: 'dataset', datasetRid: dataset.rid, columns: { a: '', b: '' } })}
+                                onChange={dataset => onSelectBacking({ kind: 'dataset', datasetRid: dataset.rid, columns: { from: '', to: '' } })}
                                 accept='dataset'
                                 placeholder='Choose a dataset…'
                             />
@@ -543,8 +543,8 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                                     kind:          'object',
                                     objectTypeRid: rid,
                                     foreignKeys: {
-                                        a: '',
-                                        b: '',
+                                        from: '',
+                                        to:   '',
                                     },
                                 })}
                             />
@@ -555,12 +555,12 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
             )}
 
             <div className='grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3'>
-                {renderSide('a')}
+                {renderSide('from')}
 
                 <div className='flex h-full items-start pt-6'>
                     {backing.kind === 'foreign-key'
                         ? (
-                            <LazyTooltip content='Swap sides: the other object type holds the key'>
+                            <LazyTooltip content='Move the foreign key to the other object type'>
                                 <Button
                                     type='button'
                                     variant='outlined'
@@ -576,7 +576,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                         : <Icon name='arrows-horizontal' size={16} className='mt-2 text-muted-foreground' />}
                 </div>
 
-                {renderSide('b')}
+                {renderSide('to')}
             </div>
         </>
     )

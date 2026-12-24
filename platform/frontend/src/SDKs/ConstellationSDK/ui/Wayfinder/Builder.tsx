@@ -30,7 +30,7 @@ const START = 'start'
 
 export function Builder({ rid, relationships, search, children }: Props) {
 
-    const { types, directions } = relationships
+    const { types, hops } = relationships
 
     const form = useForm<z.input<typeof Wayfinder.Search>, unknown, Wayfinder.Search>({
         resolver:      zodResolver(Wayfinder.Search),
@@ -50,7 +50,7 @@ export function Builder({ rid, relationships, search, children }: Props) {
     // Kept here so that a step stays minimized after staging and coming back.
     const [minimized, setMinimized] = useState<ReadonlySet<string>>(new Set())
 
-    const choices = Wayfinder.getStepDirections(directions, form.watch() as Wayfinder.Search)
+    const choices = Wayfinder.getStepHops(hops, form.watch() as Wayfinder.Search)
 
     function toggleMinimized(id: string) {
         const next = new Set(minimized)
@@ -64,7 +64,7 @@ export function Builder({ rid, relationships, search, children }: Props) {
     }
 
     function removeStep(index: number) {
-        const remaining = Wayfinder.removeStep(directions, form.getValues() as Wayfinder.Search, index)
+        const remaining = Wayfinder.removeStep(hops, form.getValues() as Wayfinder.Search, index)
 
         steps.remove(index)
 
@@ -79,7 +79,7 @@ export function Builder({ rid, relationships, search, children }: Props) {
             return
         }
 
-        setPlan(Wayfinder.planPaths(directions, values.start, values.steps))
+        setPlan(Wayfinder.planPaths(hops, values.start, values.steps))
         setStaged(true)
     }
 
@@ -170,7 +170,7 @@ export function Builder({ rid, relationships, search, children }: Props) {
                                     <Form.Item className='block'>
                                         <StepCard
                                             types={types}
-                                            directions={choices[index]}
+                                            hops={choices[index]}
                                             index={index}
                                             length={steps.fields.length}
                                             minimized={minimized.has(step.id)}

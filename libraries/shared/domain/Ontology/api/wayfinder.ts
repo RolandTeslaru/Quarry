@@ -1,5 +1,6 @@
 import type { AxiosInstance } from "axios"
 import { z } from "zod"
+import { Link } from "../Link"
 import { Object as OntologyObject } from "../Object"
 import { Wayfinder as WayfinderD } from "../Wayfinder"
 
@@ -20,7 +21,7 @@ export namespace Wayfinder {
 
         export const Request = z.strictObject({
             starts: References,
-            links:  WayfinderD.Link.array(),
+            links:  Link.Schema.array(),
         })
         export type Request = z.infer<typeof Request>
     }

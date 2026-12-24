@@ -9,11 +9,12 @@ import { number } from '@/utils/format'
 import { getItemsByObject } from '../selectors'
 
 import Wayfinder = Ontology.Wayfinder
+import Reference = Ontology.Object.Reference
 
 interface Props {
-    starts:   Ontology.Object.Reference[]
+    starts:   Reference[]
     types:    Wayfinder.Graph['types']
-    onSelect: (objects: Ontology.Object.Reference[]) => void
+    onSelect: (objects: Reference[]) => void
 }
 
 
@@ -44,10 +45,10 @@ export function Histogram({ starts, types, onSelect }: Props) {
     const type  = definition.data
     const items = getItemsByObject(valuesRequest.data?.items ?? [])
 
-    const groups = new Map<Ontology.Property.Value | undefined, Ontology.Object.Reference[]>()
+    const groups = new Map<Ontology.Property.Value | undefined, Reference[]>()
 
     for (const object of starts) {
-        const item = items[Wayfinder.key(object)]
+        const item = items[Reference.getKey(object)]
         let value: Ontology.Property.Value | undefined = object.objectTypeRid
 
         if (property !== 'objectType')

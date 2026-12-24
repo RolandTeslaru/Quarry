@@ -1,7 +1,8 @@
 import { Constellation, Graph, Ontology } from '@quarry/shared/domain'
 import type { ConstellationSDK } from './sdk'
 
-import Wayfinder = Ontology.Wayfinder
+import Link      = Ontology.Link
+import Reference = Ontology.Object.Reference
 
 type Nodes = ConstellationSDK.Document['nodes']
 type Edges = ConstellationSDK.Document['edges']
@@ -13,7 +14,7 @@ export function getItemsByObject<T extends Ontology.Object.Meta>(items: Iterable
     const byObject: Record<string, T> = {}
 
     for (const item of items)
-        byObject[Wayfinder.key(item.object)] = item
+        byObject[Reference.getKey(item.object)] = item
 
     return byObject
 }
@@ -44,7 +45,7 @@ export function getNodesByObject(nodes: Nodes) {
     const byObject: Record<string, Constellation.Node> = {}
 
     for (const node of Object.values(nodes))
-        byObject[Wayfinder.key(node.object)] = node
+        byObject[Reference.getKey(node.object)] = node
 
     return byObject
 }
@@ -52,14 +53,14 @@ export function getNodesByObject(nodes: Nodes) {
 
 
 // Several relationships can share a pair of endpoints on the canvas.
-export function getEdges(nodes: Nodes, links: Iterable<Wayfinder.Link>): Edges {
+export function getEdges(nodes: Nodes, links: Iterable<Link>): Edges {
 
     const byObject = getNodesByObject(nodes)
     const edges: Edges = {}
 
     for (const link of links) {
-        const sourceRid = byObject[Wayfinder.key(link.a)].rid
-        const targetRid = byObject[Wayfinder.key(link.b)].rid
+        const sourceRid = byObject[Reference.getKey(link.from)].rid
+        const targetRid = byObject[Reference.getKey(link.to)].rid
 
         const edge: ConstellationSDK.Edge = {
             sourceRid,
@@ -137,13 +138,13 @@ export function getCanvasEdges(nodes: Nodes, edges: Edges): Edges {
 
 export const _constellationSelectors_ = {
 
-    hasObject(nodes: Nodes, object: Ontology.Object.Reference): boolean {
-        return Object.values(nodes).some(node => Wayfinder.key(node.object) === Wayfinder.key(object))
+    hasObject(nodes: Nodes, object: Reference): boolean {
+        return Object.values(nodes).some(node => Reference.getKey(node.object) === Reference.getKey(object))
     },
 
 
 
-    getLinks(edges: Edges): Wayfinder.Link[] {
+    getLinks(edges: Edges): Link[] {
         return Object.values(edges).flatMap(edge => edge.links)
     },
 

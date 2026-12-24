@@ -6,6 +6,8 @@ import type { NodeDriver } from './ObjectNode'
 import type { EdgeDriver } from './RelationshipEdge'
 
 import Wayfinder = Ontology.Wayfinder
+import Hop       = Ontology.Wayfinder.Hop
+import Reference = Ontology.Object.Reference
 
 
 
@@ -27,7 +29,7 @@ export function getNodeDrivers(
             data: {
                 object,
                 type:  graph?.types[object.objectTypeRid],
-                title: items[Wayfinder.key(object)]?.title,
+                title: items[Reference.getKey(object)]?.title,
                 count: groupRid && members.length,
             },
         }
@@ -44,14 +46,14 @@ export function getEdgeDrivers(
 
     const names: Record<string, string> = {}
 
-    for (const direction of graph.directions)
-        names[Wayfinder.relationKey(direction)] = direction.name
+    for (const hop of graph.hops)
+        names[Hop.getKey(hop)] = hop.name
 
     function getLabel(connection: ConstellationSDK.Edge) {
         const labels = new Set<string>()
 
         for (const link of connection.links)
-            labels.add(names[Wayfinder.relationKey(Wayfinder.getDirection(link))])
+            labels.add(names[Hop.getKey(Hop.getForLink(link))])
 
         return [...labels].join(' · ')
     }

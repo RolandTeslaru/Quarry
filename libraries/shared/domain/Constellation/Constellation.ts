@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
+import { Link } from "../Ontology/Link"
 import { Wayfinder } from "../Ontology/Wayfinder"
 import { Graph } from "../Graph/Graph"
 import { Resource } from "../Library/Resource"
@@ -44,7 +45,7 @@ export namespace Constellation {
         type:      z.literal("constellation"),
         parentRid: Resource.Rid,
         nodes:     Node.Placement.array(),
-        links:     Wayfinder.Link.array(),
+        links:     Link.Schema.array(),
         searches:  Wayfinder.Search.array(),
         edgeType:  Graph.Edge.Type,
     })

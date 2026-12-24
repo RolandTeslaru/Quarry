@@ -86,7 +86,7 @@ export class LinkTypeTools {
     @Tool({
         name:         MCP.Tool.Name.parse('quarry_ontology_create_link_type'),
         description:  'Define a link backed by a foreign key, join dataset or intermediary object type. '
-                    + 'If Order (a) stores customerId for Customer (b), use foreignKey.side="a" and a.cardinality="one".',
+                    + 'If Order (from) stores customerId for Customer (to), use foreignKey.side="from" and from.cardinality="one".',
         inputSchema:  Tools.Create,
         outputSchema: Tools.Saved,
         annotations:  { destructiveHint: false },

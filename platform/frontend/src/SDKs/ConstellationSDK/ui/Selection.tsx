@@ -13,12 +13,15 @@ import { ConstellationSDK } from '../sdk'
 import { getItemsByObject, getNodesByObject } from '../selectors'
 import { Histogram } from './Histogram'
 
+import Link      = Ontology.Link
 import Wayfinder = Ontology.Wayfinder
+import Hop       = Ontology.Wayfinder.Hop
+import Reference = Ontology.Object.Reference
 
 interface Props {
     rid:       Constellation.Rid
     graph:     Wayfinder.Graph
-    starts:    Ontology.Object.Reference[]
+    starts:    Reference[]
     edge?:     ConstellationSDK.Edge
     onSearch: () => void
     onLinked:  (extend: boolean) => void
@@ -30,7 +33,7 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
 
     const nodes = ConstellationSDK.useStore(state => state.documents[rid].nodes)
 
-    const requested: Ontology.Object.Reference[] = []
+    const requested: Reference[] = []
 
     if (edge) {
         for (const link of edge.links)
@@ -56,22 +59,22 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
 
     const names: Record<string, string> = {}
 
-    for (const direction of graph.directions)
-        names[Wayfinder.relationKey(direction)] = direction.name
+    for (const hop of graph.hops)
+        names[Hop.getKey(hop)] = hop.name
 
     if (edge)
         return (
             <div className='overflow-y-auto p-4'>
                 {edge.links.map(link => (
-                    <section key={Wayfinder.linkKey(link)} className='mb-4 flex flex-col gap-3'>
+                    <section key={Link.getKey(link)} className='mb-4 flex flex-col gap-3'>
                         <h3 className='type-section-title'>
-                            {names[Wayfinder.relationKey(Wayfinder.getDirection(link))]}
+                            {names[Hop.getKey(Hop.getForLink(link))]}
                         </h3>
                         <Details>
-                            <Detail label='From'>{items[Wayfinder.key(link.a)]?.title ?? link.a.primaryKey}</Detail>
-                            <Detail label='To'>{items[Wayfinder.key(link.b)]?.title ?? link.b.primaryKey}</Detail>
+                            <Detail label='From'>{items[Reference.getKey(link.from)]?.title ?? link.from.primaryKey}</Detail>
+                            <Detail label='To'>{items[Reference.getKey(link.to)]?.title ?? link.to.primaryKey}</Detail>
                         </Details>
-                        {link.via && <Properties item={instances[Wayfinder.key(link.via)]} />}
+                        {link.via && <Properties item={instances[Reference.getKey(link.via)]} />}
                     </section>
                 ))}
             </div>
@@ -88,7 +91,7 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
     const types    = new Set(starts.map(object => object.objectTypeRid))
 
     const grouped = starts
-        .map(object => selected[Wayfinder.key(object)])
+        .map(object => selected[Reference.getKey(object)])
         .filter(node => node.groupRid)
 
     return (
@@ -101,12 +104,12 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
                         types={graph.types}
                         onSelect={objects => ConstellationSDK.actions.graph.select(
                             rid,
-                            objects.map(object => selected[Wayfinder.key(object)].rid),
+                            objects.map(object => selected[Reference.getKey(object)].rid),
                         )}
                     />
                 )}
                 {starts.map(object => {
-                    const key  = Wayfinder.key(object)
+                    const key  = Reference.getKey(object)
                     const type = graph.types[object.objectTypeRid]
                     const item = items[key]
 

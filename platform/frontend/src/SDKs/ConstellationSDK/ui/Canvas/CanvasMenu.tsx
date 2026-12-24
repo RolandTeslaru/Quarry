@@ -57,8 +57,8 @@ export function CanvasMenu({ target, connections, fit, inspect, children }: Prop
         const endpoints = new Set<Graph.Node.Rid>()
 
         for (const link of connection.links) {
-            endpoints.add(byObject[Ontology.Wayfinder.key(link.a)].rid)
-            endpoints.add(byObject[Ontology.Wayfinder.key(link.b)].rid)
+            endpoints.add(byObject[Ontology.Object.Reference.getKey(link.from)].rid)
+            endpoints.add(byObject[Ontology.Object.Reference.getKey(link.to)].rid)
         }
 
         ConstellationSDK.actions.graph.select(rid, endpoints)

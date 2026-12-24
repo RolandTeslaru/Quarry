@@ -92,9 +92,9 @@ export namespace Validation {
 
         /**
          * The health of what backs it: the foreign key (`foreignKey`), or the join dataset's columns or the
-         * intermediary type's foreign keys (`a`, `b`).
+         * intermediary type's foreign keys (`from`, `to`).
          */
-        export const MappingHealth = z.partialRecord(z.enum(["a", "b", "foreignKey"]), Validation.MappingHealth)
+        export const MappingHealth = z.partialRecord(z.enum(["from", "to", "foreignKey"]), Validation.MappingHealth)
         export type  MappingHealth = z.infer<typeof MappingHealth>
 
         /** What a link type is checked against: the object types it names that the reader can see, and its join dataset's schema. */
@@ -172,11 +172,11 @@ export namespace Validation {
             if (backing.kind === "foreign-key" && sides[backing.foreignKey.side].cardinality !== "one")
                 problems.push(`Side ${backing.foreignKey.side} holds the foreign key, so it leads to one object`)
 
-            if (backing.kind !== "foreign-key" && (sides.a.cardinality !== "many" || sides.b.cardinality !== "many"))
+            if (backing.kind !== "foreign-key" && (sides.from.cardinality !== "many" || sides.to.cardinality !== "many"))
                 problems.push("A link backed by a join dataset or an intermediary object type leads to many objects on both sides")
 
-            if (sides.a.objectTypeRid === sides.b.objectTypeRid && sides.a.apiName === sides.b.apiName)
-                problems.push(`Both sides of a link from an object type to itself are named ${sides.a.apiName}`)
+            if (sides.from.objectTypeRid === sides.to.objectTypeRid && sides.from.apiName === sides.to.apiName)
+                problems.push(`Both sides of a link from an object type to itself are named ${sides.from.apiName}`)
 
             // A side's name sits beside its object type's properties and other links: `officer.entities` means one thing.
             for (const side of LinkTypeD.SideKey.options) {

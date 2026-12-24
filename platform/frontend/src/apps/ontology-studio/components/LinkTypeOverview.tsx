@@ -52,17 +52,17 @@ export function LinkTypeOverview({ linkType, objectTypes }: Props) {
 
 /** The object types it joins, and how many of each: `Many-to-one link type`. */
 function Header({ linkType, objectTypes }: Props) {
-    const { a, b } = linkType.sides
+    const { from, to } = linkType.sides
 
-    // Many a's to one b: what b gets, then what a gets.
-    const cardinality = `${capitalize(b.cardinality)}-to-${a.cardinality}`
+    // Many from's to one to: what the to side gets, then what the from side gets.
+    const cardinality = `${capitalize(to.cardinality)}-to-${from.cardinality}`
 
     return (
         <header className='flex flex-col gap-0.5 pt-2'>
             <h1 className='flex min-w-0 items-center gap-2 type-page-title'>
-                <ObjectTypeTitle objectType={objectTypes[a.objectTypeRid]} />
+                <ObjectTypeTitle objectType={objectTypes[from.objectTypeRid]} />
                 <Icon name='link' size={14} className='shrink-0 text-muted-foreground' />
-                <ObjectTypeTitle objectType={objectTypes[b.objectTypeRid]} />
+                <ObjectTypeTitle objectType={objectTypes[to.objectTypeRid]} />
             </h1>
             <span className='type-secondary'>
                 {cardinality} link type · {BACKING_LABELS[linkType.backing.kind]}
@@ -127,20 +127,20 @@ function ConfigurationCard({ linkType, objectTypes }: Props) {
 /** The boxes holding the keys, joined by arrows: a foreign key points at the other side's primary key; a join sits between the sides. */
 function Join({ linkType, objectTypes }: Props) {
     const { sides, backing } = linkType
-    const a = objectTypes[sides.a.objectTypeRid]
-    const b = objectTypes[sides.b.objectTypeRid]
+    const from = objectTypes[sides.from.objectTypeRid]
+    const to   = objectTypes[sides.to.objectTypeRid]
 
     switch (backing.kind) {
         case 'foreign-key': {
             const keySide = backing.foreignKey.side
-            const from = objectTypes[sides[keySide].objectTypeRid]
-            const to = objectTypes[sides[LinkType.getOtherSide(keySide)].objectTypeRid]
+            const holder = objectTypes[sides[keySide].objectTypeRid]
+            const target = objectTypes[sides[LinkType.getOtherSide(keySide)].objectTypeRid]
 
             return (
                 <>
-                    <ObjectTypeBox objectType={from} apiNames={[backing.foreignKey.property]} />
+                    <ObjectTypeBox objectType={holder} apiNames={[backing.foreignKey.property]} />
                     <Icon name='arrow-right' className='shrink-0 text-muted-foreground' />
-                    <ObjectTypeBox objectType={to} apiNames={to ? [to.primaryKey] : []} />
+                    <ObjectTypeBox objectType={target} apiNames={target ? [target.primaryKey] : []} />
                 </>
             )
         }
@@ -148,25 +148,25 @@ function Join({ linkType, objectTypes }: Props) {
         case 'dataset':
             return (
                 <>
-                    <ObjectTypeBox objectType={a} apiNames={a ? [a.primaryKey] : []} />
+                    <ObjectTypeBox objectType={from} apiNames={from ? [from.primaryKey] : []} />
                     <Icon name='arrows-horizontal' className='shrink-0 text-muted-foreground' />
-                    <DatasetBox datasetRid={backing.datasetRid} columns={[backing.columns.a, backing.columns.b]} />
+                    <DatasetBox datasetRid={backing.datasetRid} columns={[backing.columns.from, backing.columns.to]} />
                     <Icon name='arrows-horizontal' className='shrink-0 text-muted-foreground' />
-                    <ObjectTypeBox objectType={b} apiNames={b ? [b.primaryKey] : []} />
+                    <ObjectTypeBox objectType={to} apiNames={to ? [to.primaryKey] : []} />
                 </>
             )
 
         case 'object':
             return (
                 <>
-                    <ObjectTypeBox objectType={a} apiNames={a ? [a.primaryKey] : []} />
+                    <ObjectTypeBox objectType={from} apiNames={from ? [from.primaryKey] : []} />
                     <Icon name='arrows-horizontal' className='shrink-0 text-muted-foreground' />
                     <ObjectTypeBox
                         objectType={objectTypes[backing.objectTypeRid]}
-                        apiNames={[backing.foreignKeys.a, backing.foreignKeys.b]}
+                        apiNames={[backing.foreignKeys.from, backing.foreignKeys.to]}
                     />
                     <Icon name='arrows-horizontal' className='shrink-0 text-muted-foreground' />
-                    <ObjectTypeBox objectType={b} apiNames={b ? [b.primaryKey] : []} />
+                    <ObjectTypeBox objectType={to} apiNames={to ? [to.primaryKey] : []} />
                 </>
             )
     }

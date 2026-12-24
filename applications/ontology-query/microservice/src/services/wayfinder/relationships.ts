@@ -2,12 +2,14 @@ import type { GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
 
 import Wayfinder  = Ontology.Wayfinder;
+import Hop        = Ontology.Wayfinder.Hop;
 import ObjectType = Ontology.ObjectType;
 import LinkType   = Ontology.LinkType;
+import Link       = Ontology.Link;
 import Reference  = Ontology.Object.Reference;
 
 export interface Relationship {
-    direction: Wayfinder.Direction;
+    hop:       Hop.Details;
     incoming?: string;
     outgoing?: string;
     opposite?: {
@@ -21,7 +23,7 @@ type Origin = Pick<Reference, 'objectTypeRid'>;
 export interface Connection {
     start: Reference;
     end:   Reference;
-    link:  Wayfinder.Link;
+    link:  Link;
 }
 
 
@@ -68,7 +70,7 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
             const source = sides[side].objectTypeRid;
             const target = sides[other].objectTypeRid;
 
-            const direction: Wayfinder.Direction = {
+            const hop: Hop.Details = {
                 linkTypeRid: link.rid,
                 side,
                 name: sides[side].displayName,
@@ -82,12 +84,12 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
 
                 if (holder === side)
                     relations.push({
-                        direction,
+                        hop,
                         outgoing: label,
                     });
                 else
                     relations.push({
-                        direction,
+                        hop,
                         incoming: label,
                     });
 
@@ -99,8 +101,8 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
             const outgoing = edge(link, other, backing.foreignKeys[other]);
 
             relations.push({
-                direction: {
-                    ...direction,
+                hop: {
+                    ...hop,
                     via,
                 },
                 incoming,
@@ -108,8 +110,8 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
             });
 
             relations.push({
-                direction: {
-                    ...direction,
+                hop: {
+                    ...hop,
                     via,
                     source: via,
                     origin: 'intermediary',
@@ -141,11 +143,11 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
     return {
         links,
         types,
-        relations: relations.filter(({ direction }) => reachable.has(direction.source)),
+        relations: relations.filter(({ hop }) => reachable.has(hop.source)),
         unavailable: unavailable
             .filter(({ sides, backing }) =>
-                reachable.has(sides.a.objectTypeRid) ||
-                reachable.has(sides.b.objectTypeRid) ||
+                reachable.has(sides.from.objectTypeRid) ||
+                reachable.has(sides.to.objectTypeRid) ||
                 (backing.kind === 'object' && reachable.has(backing.objectTypeRid)),
             )
             .map(link => link.name),

@@ -3,14 +3,15 @@ import type { Graph } from './postgres';
 import type { Relationship } from './relationships';
 import { getConnections } from './traversal';
 
-import Wayfinder = Ontology.Wayfinder;
+import Link      = Ontology.Link;
+import Reference = Ontology.Object.Reference;
 
 
 
 export async function getSharedNeighbors(
     graph:     Graph,
     relations: Relationship[],
-    starts:    Ontology.Object.Reference[],
+    starts:    Reference[],
 ) {
 
     const { connections, partial } = await getConnections(graph, relations, starts);
@@ -18,17 +19,17 @@ export async function getSharedNeighbors(
     const origins: Record<string, Set<string>> = {};
 
     for (const { start, end } of connections) {
-        const key = Wayfinder.key(end);
+        const key = Reference.getKey(end);
 
         origins[key] ??= new Set<string>();
-        origins[key].add(Wayfinder.key(start));
+        origins[key].add(Reference.getKey(start));
     }
 
-    const links:    Wayfinder.Link[] = [];
-    const selected                   = new Set(starts.map(Wayfinder.key));
+    const links: Link[] = [];
+    const selected      = new Set(starts.map(Reference.getKey));
 
     for (const { link, end } of connections)
-        if (origins[Wayfinder.key(end)].size === selected.size)
+        if (origins[Reference.getKey(end)].size === selected.size)
             links.push(link);
 
     return {

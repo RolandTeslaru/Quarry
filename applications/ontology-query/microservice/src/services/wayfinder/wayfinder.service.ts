@@ -13,7 +13,9 @@ import { getConnections } from './traversal';
 import { getSharedNeighbors } from './shared-neighbors';
 
 import API       = Ontology.API.Wayfinder;
+import Link      = Ontology.Link;
 import Wayfinder = Ontology.Wayfinder;
+import Hop       = Ontology.Wayfinder.Hop;
 import Reference = Ontology.Object.Reference;
 
 type Definition = ReturnType<typeof getGraph>;
@@ -41,7 +43,7 @@ export class WayfinderService {
 
         return {
             types,
-            directions: relations.map(relation => relation.direction),
+            hops: relations.map(relation => relation.hop),
             unavailable,
         };
     }
@@ -61,20 +63,18 @@ export class WayfinderService {
             const objects = await getItems(graph.trx, graph.tables, starts);
             const items   = objects.map(({ object, title }) => ({ object, title }));
 
-            const saved      = new Set(links.map(Wayfinder.linkKey));
-            const directions = links.map(Wayfinder.getDirection);
-            const requested  = new Set(directions.map(Wayfinder.relationKey));
+            const saved     = new Set(links.map(Link.getKey));
+            const hops      = links.map(Hop.getForLink);
+            const requested = new Set(hops.map(Hop.getKey));
 
-            const requestedRelations = relations.filter(({ direction }) =>
-                requested.has(Wayfinder.relationKey(direction)),
-            );
+            const requestedRelations = relations.filter(({ hop }) => requested.has(Hop.getKey(hop)));
 
             const result = await getLinks(graph, requestedRelations, starts, starts);
 
             return {
                 items,
-                links: result.links.filter(link => saved.has(Wayfinder.linkKey(link))),
-                directions: relations.map(relation => relation.direction),
+                links: result.links.filter(link => saved.has(Link.getKey(link))),
+                hops: relations.map(relation => relation.hop),
                 types,
                 unavailable,
                 partial: result.partial,
@@ -109,17 +109,17 @@ export class WayfinderService {
 
         return this.read(principal, starts, async (graph, definition) => {
             const sources   = new Set(starts.map(object => object.objectTypeRid));
-            const relations = definition.relations.filter(({ direction }) => sources.has(direction.source));
+            const relations = definition.relations.filter(({ hop }) => sources.has(hop.source));
             const types: Wayfinder.Neighbors['types'] = {};
 
-            for (const { direction } of relations)
-                types[direction.target] = definition.types[direction.target];
+            for (const { hop } of relations)
+                types[hop.target] = definition.types[hop.target];
 
             const result = await getLinks(graph, relations, starts);
 
             return {
                 ...result,
-                directions: relations.map(relation => relation.direction),
+                hops: relations.map(relation => relation.hop),
                 types,
             };
         });
@@ -220,12 +220,12 @@ export class WayfinderService {
 
 
 
-function uniqueLinks(links: Wayfinder.Link[]) {
+function uniqueLinks(links: Link[]) {
 
-    const unique = new Map<string, Wayfinder.Link>();
+    const unique = new Map<string, Link>();
 
     for (const link of links)
-        unique.set(Wayfinder.linkKey(link), link);
+        unique.set(Link.getKey(link), link);
 
     return [...unique.values()];
 }

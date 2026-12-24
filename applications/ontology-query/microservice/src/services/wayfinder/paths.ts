@@ -6,7 +6,9 @@ import type { Connection, Relationship } from './relationships';
 import { getConnection, getConnections, getRouteQuery } from './traversal';
 
 import Quicksearch = Ontology.Quicksearch;
+import Link        = Ontology.Link;
 import Wayfinder   = Ontology.Wayfinder;
+import Hop         = Ontology.Wayfinder.Hop;
 import Reference   = Ontology.Object.Reference;
 
 
@@ -19,13 +21,13 @@ export async function getPaths(
 
     const { start, hops } = path;
 
-    const byDirection = new Map(relations.map(relation => [
-        Wayfinder.relationKey(relation.direction),
+    const byHop = new Map(relations.map(relation => [
+        Hop.getKey(relation.hop),
         relation,
     ]));
 
     const route = hops.map(hop => {
-        const relation = byDirection.get(Wayfinder.relationKey(hop));
+        const relation = byHop.get(Hop.getKey(hop));
 
         if (!relation)
             throw new BadRequestException('This relationship is unavailable');
@@ -33,7 +35,7 @@ export async function getPaths(
         return relation;
     });
 
-    const links: Wayfinder.Link[] = [];
+    const links: Link[] = [];
     const empty = {
         links,
         partial: false,
@@ -47,19 +49,19 @@ export async function getPaths(
         query = query.where(getCondition('n0', filter));
     }
 
-    for (const [index, { direction }] of route.entries()) {
+    for (const [index, { hop }] of route.entries()) {
         const { filters } = hops[index];
 
-        if (type !== direction.source)
+        if (type !== hop.source)
             return empty;
 
-        type = direction.target;
+        type = hop.target;
 
         const target = `n${index + 1}`;
-        const via    = direction.origin ? `n${index}` : `m${index}`;
+        const via    = hop.origin ? `n${index}` : `m${index}`;
 
         for (const filter of filters) {
-            const rid      = filter.on === 'link' ? direction.via : type;
+            const rid      = filter.on === 'link' ? hop.via : type;
             const variable = filter.on === 'link' ? via : target;
 
             assertProperty(graph, rid, filter);
@@ -70,8 +72,8 @@ export async function getPaths(
     const { rows, partial } = await getMatches(graph, [query]);
 
     for (const { row } of rows)
-        for (const [index, { direction }] of route.entries())
-            links.push(getConnection(row, direction, index).link);
+        for (const [index, { hop }] of route.entries())
+            links.push(getConnection(row, hop, index).link);
 
     return {
         links,
@@ -125,14 +127,14 @@ export async function getShortestPaths(graph: Graph, relations: Relationship[], 
 
     const [source, target] = starts;
 
-    const goal    = Wayfinder.key(target);
-    const visited = new Set([Wayfinder.key(source)]);
+    const goal    = Reference.getKey(target);
+    const visited = new Set([Reference.getKey(source)]);
     const parents = new Map<string, Connection>();
 
     let frontier = [source];
     let partial  = false;
 
-    const links: Wayfinder.Link[] = [];
+    const links: Link[] = [];
 
     for (let depth = 0; depth < Wayfinder.MAX_DEPTH && frontier.length; depth++) {
         const result = await getConnections(graph, relations, frontier);
@@ -141,7 +143,7 @@ export async function getShortestPaths(graph: Graph, relations: Relationship[], 
         frontier = [];
 
         for (const connection of result.connections) {
-            const key = Wayfinder.key(connection.end);
+            const key = Reference.getKey(connection.end);
 
             if (visited.has(key))
                 continue;
@@ -156,7 +158,7 @@ export async function getShortestPaths(graph: Graph, relations: Relationship[], 
 
             while (current) {
                 links.unshift(current.link);
-                current = parents.get(Wayfinder.key(current.start));
+                current = parents.get(Reference.getKey(current.start));
             }
 
             return {

@@ -27,14 +27,14 @@ export function Relationships() {
 
     return (
         <>
-            {neighbors.data.relationships.map(({ direction, target, links, count }) => (
+            {neighbors.data.relationships.map(({ hop, target, links, count }) => (
                 <ContextMenu.Item
-                    key={Ontology.Wayfinder.relationKey(direction)}
+                    key={Ontology.Wayfinder.Hop.getKey(hop)}
                     disabled={!count}
                     onSelect={() => ConstellationSDK.actions.graph.connect(rid, links)}
                 >
                     <ObjectTypeIcon ui={target.ui} size={18} />
-                    {direction.name}
+                    {hop.name}
                     <span className='ml-auto pl-2 type-secondary tabular-nums'>{count}</span>
                 </ContextMenu.Item>
             ))}

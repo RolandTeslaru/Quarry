@@ -6,7 +6,9 @@ import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { errorMessage } from '@/SDKs/api'
 import { ConstellationSDK } from '../../sdk'
 
+import Link      = Ontology.Link
 import Wayfinder = Ontology.Wayfinder
+import Hop       = Ontology.Wayfinder.Hop
 
 interface Props {
     rid:           Constellation.Rid
@@ -16,7 +18,7 @@ interface Props {
 }
 
 interface Result {
-    links:    Wayfinder.Link[]
+    links:    Link[]
     partial?: boolean
     error?:   string
 }
@@ -25,14 +27,14 @@ interface Result {
 
 export function Run({ rid, relationships, plan, onEdit }: Props) {
 
-    const { types, directions } = relationships
+    const { types, hops } = relationships
 
     const edges = ConstellationSDK.useStore(state => state.documents[rid].edges)
 
     const names: Record<string, string> = {}
 
-    for (const direction of directions)
-        names[Wayfinder.relationKey(direction)] = direction.name
+    for (const hop of hops)
+        names[Hop.getKey(hop)] = hop.name
 
     const [included, setIncluded]         = useState(() => new Set(plan.paths.keys()))
     const [results, setResults]           = useState<Record<number, Result>>({})
@@ -45,12 +47,12 @@ export function Run({ rid, relationships, plan, onEdit }: Props) {
         pause.current = true
     }, [])
 
-    const existing = new Set(ConstellationSDK.selectors.getLinks(edges).map(Wayfinder.linkKey))
-    const links    = new Map<string, Wayfinder.Link>()
+    const existing = new Set(ConstellationSDK.selectors.getLinks(edges).map(Link.getKey))
+    const links    = new Map<string, Link>()
 
     for (const result of Object.values(results))
         for (const link of result.links) {
-            const key = Wayfinder.linkKey(link)
+            const key = Link.getKey(link)
 
             if (!existing.has(key))
                 links.set(key, link)
@@ -131,7 +133,7 @@ export function Run({ rid, relationships, plan, onEdit }: Props) {
                 )}
                 {plan.paths.map((path, index) => {
                     const result = results[index]
-                    const labels = path.hops.map(hop => names[Wayfinder.relationKey(hop)])
+                    const labels = path.hops.map(hop => names[Hop.getKey(hop)])
 
                     return (
                         <label key={index} className='surface flex items-start gap-2 rounded-md border p-3 text-sm'>

@@ -3,6 +3,8 @@ import * as ObjectTypeMod   from "./ObjectType"
 import * as ObjectMod       from "./Object"
 import * as PropertyMod     from "./Property"
 import * as LinkTypeMod     from "./LinkType"
+import * as LinkMod         from "./Link"
+import * as ChainMod        from "./Chain"
 import * as ActionTypeMod   from "./ActionType"
 import * as EditMod         from "./Edit"
 import * as GenerationMod   from "./Generation"
@@ -26,6 +28,8 @@ export namespace Ontology {
     export import Object     = ObjectMod.Object
     export import Property   = PropertyMod.Property
     export import LinkType   = LinkTypeMod.LinkType
+    export import Link       = LinkMod.Link
+    export import Chain      = ChainMod.Chain
     export import ActionType = ActionTypeMod.ActionType
     export import Edit       = EditMod.Edit
     export import Generation = GenerationMod.Generation

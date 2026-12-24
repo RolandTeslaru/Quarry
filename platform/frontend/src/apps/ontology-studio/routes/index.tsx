@@ -162,8 +162,8 @@ function LinkTypesView() {
     const rids = new Set<Ontology.ObjectType.Rid>()
 
     for (const linkType of linkTypesRequest.data ?? []) {
-        rids.add(linkType.sides.a.objectTypeRid)
-        rids.add(linkType.sides.b.objectTypeRid)
+        rids.add(linkType.sides.from.objectTypeRid)
+        rids.add(linkType.sides.to.objectTypeRid)
     }
 
     const [, [objectTypesRequest]] = OntologySDK.useWith(
@@ -279,9 +279,9 @@ function LinkTypesTable({ linkTypes, objectTypes }: LinkTypesTableProps) {
                     >
                         <ListView.Cell>
                             <span className='flex min-w-0 items-center gap-2'>
-                                <ObjectTypeName objectType={objectTypes[linkType.sides.a.objectTypeRid]} />
+                                <ObjectTypeName objectType={objectTypes[linkType.sides.from.objectTypeRid]} />
                                 <span className='text-muted-foreground'>↔</span>
-                                <ObjectTypeName objectType={objectTypes[linkType.sides.b.objectTypeRid]} />
+                                <ObjectTypeName objectType={objectTypes[linkType.sides.to.objectTypeRid]} />
                             </span>
                         </ListView.Cell>
                         <ListView.Cell secondary>{BACKING_LABELS[linkType.backing.kind]}</ListView.Cell>

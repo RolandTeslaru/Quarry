@@ -1,57 +1,56 @@
 import { z } from "zod"
+import { Link } from "./Link"
 import { LinkType } from "./LinkType"
 import { Object as OntologyObject } from "./Object"
 import { ObjectType } from "./ObjectType"
 import { Property } from "./Property"
 import { Quicksearch } from "./Quicksearch"
 
-import Reference = OntologyObject.Reference
-
 export namespace Wayfinder {
 
     export const MAX_DEPTH = 12
     export const MAX_PATHS = 100
 
-    export const key = Reference.getKey
+    // One way to traverse a link type. It names no objects: following it finds the links.
+    export namespace Hop {
 
-    export const Link = z.object({
-        linkTypeRid: LinkType.Rid,
-        a:           Reference.Schema,
-        b:           Reference.Schema,
-        via:         Reference.Schema.optional(),
-        fromVia:     LinkType.SideKey.optional(),
-    })
-    export type Link = z.infer<typeof Link>
+        export const Schema = z.object({
+            linkTypeRid: LinkType.Rid,
+            side:        LinkType.SideKey,                          // the side it leaves from
+            origin:      z.literal("intermediary").optional(),      // it leaves from the relationship object instead
+        })
 
-    export function linkKey(link: Link): string {
-        return JSON.stringify([link.linkTypeRid, key(link.a), key(link.b), link.via && key(link.via), link.fromVia])
-    }
+        // With its name, and the object types it runs between.
+        export namespace Details {
 
-    export const Relation = z.object({
-        linkTypeRid: LinkType.Rid,
-        side:        LinkType.SideKey,
-        origin:      z.literal("intermediary").optional(),
-    })
-    export type Relation = z.infer<typeof Relation>
+            export const Schema = Hop.Schema.extend({
+                source: ObjectType.Rid,
+                target: ObjectType.Rid,
+                name:   z.string(),
+                via:    ObjectType.Rid.optional(),
+            })
+        }
+        export type Details = z.infer<typeof Details.Schema>
 
-    export const Direction = Relation.extend({
-        source: ObjectType.Rid,
-        target: ObjectType.Rid,
-        name:   z.string(),
-        via:    ObjectType.Rid.optional(),
-    })
-    export type Direction = z.infer<typeof Direction>
 
-    export const relationKey = (relation: Relation) =>
-        `${relation.linkTypeRid}:${relation.side}:${relation.origin ?? "endpoint"}`
 
-    export function getDirection(link: Link): Relation {
-        return {
-            linkTypeRid: link.linkTypeRid,
-            side:        link.fromVia ?? "a",
-            origin:      link.fromVia && "intermediary",
+        export const getKey = (hop: Hop) =>
+            `${hop.linkTypeRid}:${hop.side}:${hop.origin ?? "endpoint"}`
+
+
+
+        /** The hop that takes a link the way it points. */
+        export function getForLink(link: Link): Hop {
+            return {
+                linkTypeRid: link.linkTypeRid,
+                side:        link.viaSide ?? "from",
+                origin:      link.viaSide && "intermediary",
+            }
         }
     }
+    export type Hop = z.infer<typeof Hop.Schema>
+
+
 
     // On the object a step reaches, or on the link's intermediary.
     export const Condition = Quicksearch.PropertyFilter.and(z.object({
@@ -60,7 +59,7 @@ export namespace Wayfinder {
     export type Condition = z.infer<typeof Condition>
 
     export const Step = z.object({
-        relations:   Relation.array(),
+        hops:        Hop.Schema.array(),
         types:       ObjectType.Rid.array(),
         filters:     Condition.array(),
         repeat:      z.number().int().min(1).max(MAX_DEPTH),
@@ -87,11 +86,6 @@ export namespace Wayfinder {
     })
     export type Search = z.infer<typeof Search>
 
-    export const Hop = Relation.extend({
-        filters: Step.shape.filters,
-    })
-    export type Hop = z.infer<typeof Hop>
-
     export const Type = ObjectType.Meta.Schema.pick({
         rid:  true,
         name: true,
@@ -102,20 +96,20 @@ export namespace Wayfinder {
     // Every relationship between the caller's live object types.
     export const Relationships = z.object({
         types:       z.record(ObjectType.Rid, Type),
-        directions:  Direction.array(),
+        hops:        Hop.Details.Schema.array(),
         unavailable: z.string().array(),
     })
     export type Relationships = z.infer<typeof Relationships>
 
     export const Traversal = z.object({
-        links:   Link.array(),
+        links:   Link.Schema.array(),
         partial: z.boolean(),
     })
     export type Traversal = z.infer<typeof Traversal>
 
     export const Neighbors = Traversal.extend({
-        types:      z.record(ObjectType.Rid, Type),
-        directions: Direction.array(),
+        types: z.record(ObjectType.Rid, Type),
+        hops:  Hop.Details.Schema.array(),
     })
     export type Neighbors = z.infer<typeof Neighbors>
 
@@ -132,7 +126,7 @@ export namespace Wayfinder {
             objectTypeRid: ObjectType.Rid,
             filters:       Quicksearch.PropertyFilter.array(),
         }),
-        hops: Hop.array().min(1).max(MAX_DEPTH),
+        hops: Hop.Schema.extend({ filters: Step.shape.filters }).array().min(1).max(MAX_DEPTH),
     })
     export type Path = z.infer<typeof Path>
 
@@ -175,22 +169,22 @@ export namespace Wayfinder {
 
 
 
-    // The directions each step can follow, given where the start and the steps before it can lead.
-    export function getStepDirections(directions: Direction[], { start, steps }: Pick<Search, "start" | "steps">): Direction[][] {
+    // The hops each step can take, given where the start and the steps before it can lead.
+    export function getStepHops(hops: Hop.Details[], { start, steps }: Pick<Search, "start" | "steps">): Hop.Details[][] {
 
-        const choices: Direction[][] = []
+        const choices: Hop.Details[][] = []
 
         let sources = new Set(start.types)
 
         for (const step of steps) {
-            const chosen    = new Set(step.relations.map(relationKey))
-            const available = directions.filter(direction => !sources.size || sources.has(direction.source))
-            const followed  = available.filter(direction => !chosen.size || chosen.has(relationKey(direction)))
-            const targets   = new Set(step.types.length ? step.types : followed.map(direction => direction.target))
+            const chosen    = new Set(step.hops.map(Hop.getKey))
+            const available = hops.filter(hop => !sources.size || sources.has(hop.source))
+            const followed  = available.filter(hop => !chosen.size || chosen.has(Hop.getKey(hop)))
+            const targets   = new Set(step.types.length ? step.types : followed.map(hop => hop.target))
 
             // A repeated step also sets out from the objects it reached.
             if (step.repeat > 1)
-                choices.push(directions.filter(({ source }) => !sources.size || sources.has(source) || targets.has(source)))
+                choices.push(hops.filter(({ source }) => !sources.size || sources.has(source) || targets.has(source)))
             else
                 choices.push(available)
 
@@ -207,7 +201,7 @@ export namespace Wayfinder {
 
 
     // The steps left once one is removed, still pointing at the same neighbours.
-    export function removeStep(directions: Direction[], { start, steps }: Pick<Search, "start" | "steps">, index: number): Step[] {
+    export function removeStep(hops: Hop.Details[], { start, steps }: Pick<Search, "start" | "steps">, index: number): Step[] {
 
         const remaining = steps.filter((_, position) => position !== index).map(step => {
             const { skipThrough, repeatFrom } = step
@@ -224,19 +218,19 @@ export namespace Wayfinder {
         if (!next)
             return remaining
 
-        const choices = getStepDirections(directions, {
+        const choices = getStepHops(hops, {
             start,
             steps: remaining,
         })
 
-        const available = new Set(choices[index].map(relationKey))
-        const relations = next.relations.filter(relation => available.has(relationKey(relation)))
+        const available = new Set(choices[index].map(Hop.getKey))
+        const kept      = next.hops.filter(hop => available.has(Hop.getKey(hop)))
 
         // The step after the gap keeps its objects, but only a relationship that can still reach them.
-        if (relations.length !== next.relations.length)
+        if (kept.length !== next.hops.length)
             remaining[index] = {
                 ...next,
-                relations,
+                hops:    kept,
                 filters: next.filters.filter(filter => filter.on === "object"),
             }
 
@@ -247,11 +241,11 @@ export namespace Wayfinder {
 
     export function createStep(): Step {
         return {
-            relations: [],
-            types:     [],
-            filters:   [],
-            repeat:    1,
-            optional:  false,
+            hops:     [],
+            types:    [],
+            filters:  [],
+            repeat:   1,
+            optional: false,
         }
     }
 
@@ -259,9 +253,9 @@ export namespace Wayfinder {
 
     // Plan against the schema only. A shorter route gets a place before a longer alternative.
     export function planPaths(
-        directions: Direction[],
-        origin:     Start,
-        steps:      Step[],
+        available: Hop.Details[],
+        origin:    Start,
+        steps:     Step[],
     ) {
 
         const queue: Branch[] = []
@@ -306,14 +300,14 @@ export namespace Wayfinder {
                     index: Math.max(index, step.skipThrough ?? index) + 1,
                 })
 
-            const relations = new Set(step.relations.map(relationKey))
-            const targets   = new Set(step.types)
+            const chosen  = new Set(step.hops.map(Hop.getKey))
+            const targets = new Set(step.types)
 
-            for (const direction of directions) {
-                if (direction.source !== type || (targets.size && !targets.has(direction.target)))
+            for (const hop of available) {
+                if (hop.source !== type || (targets.size && !targets.has(hop.target)))
                     continue
 
-                if (relations.size && !relations.has(relationKey(direction)))
+                if (chosen.size && !chosen.has(Hop.getKey(hop)))
                     continue
 
                 if (hops.length === MAX_DEPTH) {
@@ -323,26 +317,26 @@ export namespace Wayfinder {
 
                 const filters = step.filters.filter(filter => {
                     if (filter.on === 'link')
-                        return filter.objectTypeRid === direction.via
+                        return filter.objectTypeRid === hop.via
 
-                    return filter.objectTypeRid === direction.target
+                    return filter.objectTypeRid === hop.target
                 })
 
-                if (step.filters.some(filter => filter.on === 'link') && !direction.via)
+                if (step.filters.some(filter => filter.on === 'link') && !hop.via)
                     continue
 
-                const hop: Hop = {
-                    linkTypeRid: direction.linkTypeRid,
-                    side:        direction.side,
-                    origin:      direction.origin,
+                const taken: Path["hops"][number] = {
+                    linkTypeRid: hop.linkTypeRid,
+                    side:        hop.side,
+                    origin:      hop.origin,
                     filters,
                 }
 
                 const next: Branch = {
                     start,
-                    type:   direction.target,
+                    type:   hop.target,
                     index:  index + 1,
-                    hops:   [...hops, hop],
+                    hops:   [...hops, taken],
                     visits,
                 }
                 queue.push(next)

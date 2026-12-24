@@ -151,8 +151,8 @@ function LinkTypesCard({ objectType }: Props) {
     const rids = new Set<Ontology.ObjectType.Rid>()
 
     for (const linkType of linkTypesRequest.data ?? []) {
-        rids.add(linkType.sides.a.objectTypeRid)
-        rids.add(linkType.sides.b.objectTypeRid)
+        rids.add(linkType.sides.from.objectTypeRid)
+        rids.add(linkType.sides.to.objectTypeRid)
     }
 
     const [, [objectTypesRequest]] = OntologySDK.useWith(
