@@ -24,8 +24,7 @@ import { TypeOptions } from '../ui/ObjectSearch/TypeOptions'
 import { useObjectSearch } from '../ui/ObjectSearch/useObjectSearch'
 import { getSelectionPage, useObjectSelection } from '../ui/ObjectSearch/useObjectSelection'
 
-import Instance    = Ontology.Object.Instance
-import Reference   = Ontology.Object.Reference
+import OObject     = Ontology.Object
 import Quicksearch = Ontology.Quicksearch
 
 const SIDEBAR = `min-w-0 shrink-0 overflow-hidden p-0
@@ -49,7 +48,7 @@ type Operator = keyof typeof CONDITIONS
 export type ObjectCondition =
     | {
         operator: 'in'
-        objects:  Instance[]
+        objects:  OObject.Meta[]
     }
     | {
         operator: 'contains'
@@ -60,15 +59,15 @@ export type ObjectCondition =
 interface SingleSelection {
     multiple:          false
     conditions?:       undefined
-    initialSelection?: Instance | null
-    onSelect:          (object: Instance) => void
+    initialSelection?: OObject.Meta | null
+    onSelect:          (object: OObject.Meta) => void
 }
 
 interface MultipleSelection {
     multiple?:         true
     conditions?:       undefined
-    initialSelection?: readonly Instance[]
-    onSelect:          (objects: Instance[]) => void
+    initialSelection?: readonly OObject.Meta[]
+    onSelect:          (objects: OObject.Meta[]) => void
 }
 
 // Returns a condition on the objects' key instead of the objects themselves.
@@ -109,7 +108,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
     const actionLabel = options.actionLabel ?? (byCondition ? 'Apply' : title)
     const locked      = options.filters ?? []
 
-    let initial: readonly Instance[] = []
+    let initial: readonly OObject.Meta[] = []
 
     if (options.conditions) {
         if (condition?.operator === 'in')
@@ -133,7 +132,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
     const [tab, setTab]                   = useState('all')
     const [review, setReview]             = useState(INITIAL_SEARCH)
     const [detailsOpen, setDetailsOpen]   = useState(false)
-    const [inspectedKey, setInspectedKey] = useState<string | null>(null)
+    const [inspectedRid, setInspectedRid] = useState<OObject.Rid | null>(null)
 
     const view    = useViewOptions('quarry.ontology.object-selector', 'list')
     const objects = useObjectSelection(searchAll, initial, multiple)
@@ -181,18 +180,18 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
     const selectionPage = reviewing ? getSelectionPage(objects.chosen, review) : undefined
     const page          = selectionPage ?? data
 
-    const byKey: Record<string, Instance> = {}
+    const byRid: Record<OObject.Rid, OObject.Meta> = {}
 
     if (page)
         for (const item of page.items)
-            byKey[Reference.getKey(item.object)] = item
+            byRid[item.rid] = item
 
     let searchLabel = reviewing ? 'Search selected' : 'Search objects'
 
     if (!picking)
         searchLabel = 'Text in the ID'
 
-    const inspected = inspectedKey ? byKey[inspectedKey] : null
+    const inspected = inspectedRid ? byRid[inspectedRid] : null
 
     function changeOperator(next: string) {
         setOperator(next as Operator)
@@ -205,11 +204,11 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
         setReview(INITIAL_SEARCH)
     }
 
-    function inspect(item: Instance) {
+    function inspect(item: OObject.Meta) {
         if (!multiple)
             objects.choose([item], true)
 
-        setInspectedKey(Reference.getKey(item.object))
+        setInspectedRid(item.rid)
         setDetailsOpen(true)
     }
 
@@ -446,7 +445,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
                         items={page.items}
                         types={types.data}
                         chosen={objects.chosen}
-                        active={inspectedKey}
+                        active={inspectedRid}
                         onInspect={inspect}
                         disabled={objects.pending}
                         onChange={objects.choose}
@@ -488,7 +487,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
 
 
 
-function getCondition(operator: Operator, objects: Instance[], value: string): ObjectCondition {
+function getCondition(operator: Operator, objects: OObject.Meta[], value: string): ObjectCondition {
     switch (operator) {
         case 'in':
             return {
@@ -522,7 +521,7 @@ function SelectionMenu({ objects, data, reviewing }: SelectionMenuProps) {
             </Button>
         )
 
-    const selectedOnPage = data?.items.filter(item => objects.chosen.has(Reference.getKey(item.object))).length
+    const selectedOnPage = data?.items.filter(item => objects.chosen.has(item.rid)).length
 
     return (
         <DropdownMenu.Root>

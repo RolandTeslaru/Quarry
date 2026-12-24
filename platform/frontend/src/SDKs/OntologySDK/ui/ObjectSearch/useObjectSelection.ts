@@ -4,21 +4,20 @@ import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { matchesSearch } from '@/hooks/useSearch'
 import { useTask } from '@/hooks/useTask'
 
-import Instance    = Ontology.Object.Instance
-import Reference   = Ontology.Object.Reference
+import OObject     = Ontology.Object
 import Quicksearch = Ontology.Quicksearch
 
 const PAGE_SIZE = 100
 
 
 
-export function useObjectSelection(request: Quicksearch.Request, initial: readonly Instance[], multiple: boolean) {
+export function useObjectSelection(request: Quicksearch.Request, initial: readonly OObject.Meta[], multiple: boolean) {
 
     const [chosen, setChosen] = useState(() => {
-        const objects = new Map<string, Instance>()
+        const objects = new Map<OObject.Rid, OObject.Meta>()
 
         for (const item of initial)
-            objects.set(Reference.getKey(item.object), item)
+            objects.set(item.rid, item)
 
         return objects
     })
@@ -37,16 +36,14 @@ export function useObjectSelection(request: Quicksearch.Request, initial: readon
         return cancel
     }, [request])
 
-    function choose(items: Iterable<Instance>, checked: boolean) {
-        const next = multiple ? new Map(chosen) : new Map<string, Instance>()
+    function choose(items: Iterable<OObject.Meta>, checked: boolean) {
+        const next = multiple ? new Map(chosen) : new Map<OObject.Rid, OObject.Meta>()
 
         for (const item of items) {
-            const key = Reference.getKey(item.object)
-
             if (checked)
-                next.set(key, item)
+                next.set(item.rid, item)
             else
-                next.delete(key)
+                next.delete(item.rid)
         }
 
         setChosen(next)
@@ -78,7 +75,7 @@ export function useObjectSelection(request: Quicksearch.Request, initial: readon
                 return
 
             for (const item of result.items)
-                next.set(Reference.getKey(item.object), item)
+                next.set(item.rid, item)
 
             setLoaded(offset + result.items.length)
             offset = result.nextOffset
@@ -101,21 +98,21 @@ export function useObjectSelection(request: Quicksearch.Request, initial: readon
 
 
 
-export function getSelectionPage(chosen: ReadonlyMap<string, Instance>, request: Quicksearch.Request) {
+export function getSelectionPage(chosen: ReadonlyMap<OObject.Rid, OObject.Meta>, request: Quicksearch.Request) {
 
     const { filters, text, page } = request
 
     const first   = filters[0]
     const types   = new Set(first?.type === 'objectType' ? first.rids : [])
-    const matches: Instance[] = []
+    const matches: OObject.Meta[] = []
 
     for (const item of chosen.values()) {
-        const { object, title } = item
+        const { rid, title } = item
 
-        if (types.size && !types.has(object.objectTypeRid))
+        if (types.size && !types.has(OObject.getTypeRid(rid)))
             continue
 
-        if (text && !matchesSearch(title, text) && !matchesSearch(object.primaryKey, text))
+        if (text && !matchesSearch(title, text) && !matchesSearch(OObject.getPrimaryKey(rid), text))
             continue
 
         matches.push(item)

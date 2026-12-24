@@ -1,14 +1,12 @@
 import { z } from "zod"
 import { Link } from "./Link"
-import { Object as OntologyObject } from "./Object"
-
-import Reference = OntologyObject.Reference
+import { Object as OObject } from "./Object"
 
 // One route from object to linked object, without branches: Person A → Company B → Company C.
 export namespace Chain {
 
     const Route = z.object({
-        start: Reference.Schema,            // a link can be followed from either end
+        start: OObject.Rid,                 // a link can be followed from either end
         links: Link.Schema.array().min(1),
     })
     type Route = z.infer<typeof Route>
@@ -18,7 +16,7 @@ export namespace Chain {
 
 
     /** The objects it goes through, the start first. */
-    export function getObjects({ start, links }: Route): Reference[] {
+    export function getObjects({ start, links }: Route): OObject.Rid[] {
 
         const objects = [start]
 
@@ -39,7 +37,7 @@ export namespace Chain {
         let end = start
 
         for (const link of links) {
-            if (!isSame(link.from, end) && !isSame(link.to, end))
+            if (link.from !== end && link.to !== end)
                 return false
 
             end = getOtherEnd(link, end)
@@ -50,14 +48,8 @@ export namespace Chain {
 
 
 
-    function getOtherEnd(link: Link, object: Reference): Reference {
-        return isSame(link.from, object) ? link.to : link.from
-    }
-
-
-
-    function isSame(a: Reference, b: Reference): boolean {
-        return Reference.getKey(a) === Reference.getKey(b)
+    function getOtherEnd(link: Link, object: OObject.Rid): OObject.Rid {
+        return link.from === object ? link.to : link.from
     }
 }
 export type Chain = z.infer<typeof Chain.Schema>

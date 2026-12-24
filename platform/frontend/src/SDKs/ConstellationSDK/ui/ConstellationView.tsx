@@ -11,7 +11,7 @@ import { ErrorNotice } from '@/components/ErrorNotice'
 import { Overlay } from '@/components/overlay'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ObjectCard } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectCard'
-import { getCanvasEdges, getCanvasNodes, getEdges, getNodes } from '../selectors'
+import { getCanvasEdges, getCanvasNodes, getEdges, getItemsByObject, getNodes } from '../selectors'
 import { EDGE_TYPES, NODE_TYPES } from './Canvas'
 import { getEdgeDrivers, getNodeDrivers } from './Canvas/drivers'
 
@@ -30,7 +30,7 @@ export default function ConstellationView({ constellation, className }: Props) {
     const [, [request]] = OntologySDK.useWith(
         () => null,
         query => [query.wayfinder.graph({
-            starts: constellation.nodes.map(node => node.object),
+            starts: constellation.nodes.map(node => node.objectRid),
             links:  constellation.links,
         })],
     )
@@ -85,14 +85,8 @@ function Board({ constellation, graph }: BoardProps) {
 
     // A group stands for many objects, so it has no card.
     const selected  = drivers.find(driver => driver.selected && !driver.data.count)
-    const inspected = selected?.data.object
-
-    const [, [details]] = OntologySDK.useWith(
-        () => null,
-        query => [query.wayfinder.objects({ starts: inspected ? [inspected] : [] })],
-    )
-
-    const [item] = details.data?.items ?? []
+    const inspected = selected?.data.objectRid
+    const item      = inspected && getItemsByObject(graph.items)[inspected]
 
     function close() {
         setDrivers(drivers => drivers.map(driver => ({
@@ -138,8 +132,6 @@ function Board({ constellation, graph }: BoardProps) {
                         aria-label='Close'
                         onClick={close}
                     />
-                    {details.isPending && <Skeleton className='h-32' />}
-                    <ErrorNotice error={details.error} />
                     {item && selected.data.type && <ObjectCard item={item} type={selected.data.type} />}
                 </Overlay.Panel>
             )}

@@ -9,7 +9,7 @@ import { Input } from '@quarry/standard-ui/foundations/input'
 import { ObjectTypePicker } from '@/SDKs/OntologySDK/ui/ObjectTypePicker'
 import { ConstellationSDK } from '../sdk'
 
-const Schema = Ontology.Object.Reference.Schema.extend({
+const Schema = z.object({
     objectTypeRid: z.string().min(1, 'Choose an object type').pipe(Ontology.ObjectType.Rid),
     primaryKey:    z.string().min(1, 'Enter a primary key').pipe(Ontology.Object.PK),
 })
@@ -39,16 +39,17 @@ function AddObjectDialog({ rid, dialog }: Props) {
         },
     })
 
-    function submit(object: Ontology.Object.Reference) {
+    function submit({ objectTypeRid, primaryKey }: z.output<typeof Schema>) {
 
-        const nodes = ConstellationSDK.state.documents[rid].nodes
+        const objectRid = Ontology.Object.createRid(objectTypeRid, primaryKey)
+        const nodes     = ConstellationSDK.state.documents[rid].nodes
 
-        if (ConstellationSDK.selectors.hasObject(nodes, object)) {
+        if (ConstellationSDK.selectors.hasObject(nodes, objectRid)) {
             form.setError('primaryKey', { message: 'This object is already on the canvas.' })
             return
         }
 
-        ConstellationSDK.actions.graph.add(rid, object)
+        ConstellationSDK.actions.graph.add(rid, objectRid)
 
         DialogSDK.actions.pop(dialog.entry.dialogId)
     }

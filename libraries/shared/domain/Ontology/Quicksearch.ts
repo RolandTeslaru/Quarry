@@ -82,7 +82,7 @@ export namespace Quicksearch {
     export type Request = z.infer<typeof Request>
 
     export const Response = z.object({
-        items:          OntologyObject.Instance.Schema.array(),
+        items:          OntologyObject.Meta.Schema.array(),
         objectTypeRids: ObjectType.Rid.array(),
         nextOffset:     Count.nullable(),
         facet:          z.array(z.object({

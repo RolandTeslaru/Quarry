@@ -26,8 +26,8 @@ export namespace Constellation {
         export const Schema = Graph.Node
             .generateSchema(Foundations.Rid.generateSchema("constellation", "node"))
             .extend({
-                object:   OntologyObject.Reference.Schema,
-                groupRid: Group.Rid.optional(),
+                objectRid: OntologyObject.Rid,
+                groupRid:  Group.Rid.optional(),
             })
 
         export type Rid = Node["rid"]

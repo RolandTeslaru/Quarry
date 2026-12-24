@@ -10,10 +10,9 @@ import { ErrorNotice } from '@/components/ErrorNotice'
 import { FilterButton, FilterList, FilterRow, FilterRowSkeleton } from './FilterList'
 
 import Condition   = Ontology.Wayfinder.Condition
-import Instance    = Ontology.Object.Instance
 import LinkType    = Ontology.LinkType
 import Quicksearch = Ontology.Quicksearch
-import Reference   = Ontology.Object.Reference
+import OObject     = Ontology.Object
 import Wayfinder   = Ontology.Wayfinder
 
 type References = Record<Ontology.Property.ApiName, Ontology.ObjectType.Rid>
@@ -74,13 +73,13 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
 
     const [, [selection]] = OntologySDK.useWith(
         () => null,
-        query => [query.wayfinder.objects({ starts })],
+        query => [query.objectMetas(starts)],
     )
 
-    const objects: Record<string, Instance> = {}
+    const objects: Record<OObject.Rid, OObject.Meta> = {}
 
-    for (const item of selection.data?.items ?? [])
-        objects[Reference.getKey(item.object)] = item
+    for (const item of selection.data ?? [])
+        objects[item.rid] = item
 
     const type: Quicksearch.Filter = {
         type: 'objectType',
@@ -230,17 +229,14 @@ function getReferences(objectType: Ontology.ObjectType, linkTypes: LinkType[]): 
 
 
 
-function getObjects(filter: Condition, references: References): Reference[] {
+function getObjects(filter: Condition, references: References): OObject.Rid[] {
 
     const objectTypeRid = references[filter.property]
 
     if (!objectTypeRid || filter.operator !== 'in')
         return []
 
-    return filter.values.map(value => ({
-        objectTypeRid,
-        primaryKey: Ontology.Object.PK.parse(String(value)),
-    }))
+    return filter.values.map(value => OObject.createRid(objectTypeRid, OObject.PK.parse(String(value))))
 }
 
 
@@ -263,13 +259,13 @@ function getConditions({ primaryKey, properties }: Ontology.ObjectType, property
 function getCondition(
     filter:     Condition,
     references: References,
-    objects:    Record<string, Instance>,
+    objects:    Record<OObject.Rid, OObject.Meta>,
 ): ObjectCondition | undefined {
     switch (filter.operator) {
         case 'in':
             return {
                 operator: 'in',
-                objects:  getObjects(filter, references).flatMap(object => objects[Reference.getKey(object)] ?? []),
+                objects:  getObjects(filter, references).flatMap(rid => objects[rid] ?? []),
             }
         case 'contains':
             return {
@@ -305,13 +301,13 @@ function getFilter(
     return Wayfinder.createKeyFilter(
         objectType,
         property,
-        condition.objects.map(({ object }) => object.primaryKey),
+        condition.objects.map(({ rid }) => OObject.getPrimaryKey(rid)),
     )
 }
 
 
 
-function describeReference(filter: Condition, references: References, objects: Record<string, Instance>): string {
+function describeReference(filter: Condition, references: References, objects: Record<OObject.Rid, OObject.Meta>): string {
 
     if (filter.operator !== 'in')
         return describeCondition(filter)
@@ -320,7 +316,7 @@ function describeReference(filter: Condition, references: References, objects: R
 
     const titles = selected
         .slice(0, MAX_TITLES)
-        .map(object => objects[Reference.getKey(object)]?.title ?? object.primaryKey)
+        .map(rid => objects[rid]?.title ?? OObject.getPrimaryKey(rid))
 
     if (selected.length > MAX_TITLES)
         titles.push(`${selected.length - MAX_TITLES} more`)

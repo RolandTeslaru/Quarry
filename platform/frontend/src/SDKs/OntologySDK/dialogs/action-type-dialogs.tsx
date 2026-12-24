@@ -19,7 +19,7 @@ import ActionType = Ontology.ActionType
 import Parameter  = Ontology.ActionType.Parameter
 import Property   = Ontology.Property
 
-type FormValues = Record<string, string | Ontology.Object.Instance | null>
+type FormValues = Record<string, string | Ontology.Object.Meta | null>
 
 // Each field as its type's value: undefined for one left empty, which executing leaves out.
 type FormOutput = Record<string, Property.Value | undefined>
@@ -209,7 +209,7 @@ function getSchema(actionType: ActionType) {
 function getFieldSchema(parameter: ActionType.Parameter) {
 
     const input = Parameter.getObjectTypeRid(parameter)
-        ? z.transform((instance: Ontology.Object.Instance | null) => instance?.object.primaryKey ?? '')
+        ? z.transform((instance: Ontology.Object.Meta | null) => instance ? Ontology.Object.getPrimaryKey(instance.rid) : '')
         : z.string().trim()
 
     return input.transform((text, context) => {

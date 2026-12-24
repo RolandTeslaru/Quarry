@@ -5,7 +5,7 @@ import type { OntologySDKImpl } from '../sdk'
 
 import API       = Ontology.API.Wayfinder
 import Wayfinder = Ontology.Wayfinder
-import Reference = Ontology.Object.Reference
+import OObject   = Ontology.Object
 
 export class WayfinderActions extends ActionGroup<OntologySDKImpl> {
 
@@ -21,12 +21,6 @@ export class WayfinderActions extends ActionGroup<OntologySDKImpl> {
 
     public hydrateGraph(request: API.HydrateGraph.Request): Promise<Wayfinder.Graph> {
         return API.hydrateGraph(api, request)
-    }
-
-
-
-    public getObjects(request: API.GetObjects.Request): Promise<API.GetObjects.Response> {
-        return API.getObjects(api, request)
     }
 
 
@@ -72,19 +66,19 @@ type Neighbors = Wayfinder.Neighbors & {
 
 
 
-function getRelationships(starts: Reference[], data: Wayfinder.Neighbors) {
+function getRelationships(starts: OObject.Rid[], data: Wayfinder.Neighbors) {
 
-    const selected = new Set(starts.map(Reference.getKey))
+    const selected = new Set(starts)
 
     return data.hops
         .map(hop => {
             const other = Ontology.LinkType.getOtherSide(hop.side)
             const links = data.links.filter(link =>
                 link.linkTypeRid === hop.linkTypeRid &&
-                link.viaSide === (hop.origin ? hop.side : undefined) &&
-                selected.has(Reference.getKey(link[hop.side])),
+                link.intermediary?.side === (hop.origin ? hop.side : undefined) &&
+                selected.has(link[hop.side]),
             )
-            const matches = new Set(links.map(link => Reference.getKey(link[other])))
+            const matches = new Set(links.map(link => link[other]))
 
             return {
                 hop,

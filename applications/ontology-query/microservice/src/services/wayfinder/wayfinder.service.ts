@@ -4,42 +4,40 @@ import { Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OntologySemanticService } from '@quarry/ontology-semantic-microservice';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
-import { getItems } from '../../items';
-import { getTypes, rethrowQueryError } from '../../read';
+import { ObjectDatabase } from '../../object.database';
+import { ObjectRepository } from '../../object.repository';
 import { getPaths, getShortestPaths } from './paths';
-import { getSchema, type Graph } from './postgres';
-import { getGraph, getReachableTypes, type Relationship } from './relationships';
-import { getConnections } from './traversal';
+import { getLinkMap, getReachableTypes, type Relationship } from './relationships';
 import { getSharedNeighbors } from './shared-neighbors';
+import { getConnections, uniqueLinks, type Graph } from './traversal';
 
-import API       = Ontology.API.Wayfinder;
-import Link      = Ontology.Link;
-import Wayfinder = Ontology.Wayfinder;
-import Hop       = Ontology.Wayfinder.Hop;
-import Reference = Ontology.Object.Reference;
-
-type Definition = ReturnType<typeof getGraph>;
-type Read<T>    = (graph: Graph, definition: Definition) => Promise<T>;
+import API        = Ontology.API.Wayfinder;
+import Link       = Ontology.Link;
+import Wayfinder  = Ontology.Wayfinder;
+import Hop        = Ontology.Wayfinder.Hop;
+import OObject    = Ontology.Object;
+import ObjectType = Ontology.ObjectType;
 
 @Injectable()
 export class WayfinderService {
 
     public constructor(
-        private readonly semantic: OntologySemanticService,
-        private readonly storage:  OntologyStorageService,
+        private readonly semantic:   OntologySemanticService,
+        private readonly storage:    OntologyStorageService,
+        private readonly repository: ObjectRepository,
     ) {}
 
 
 
-    @Transactional()
     public async getRelationships(principal: Principal): Promise<Wayfinder.Relationships> {
 
-        const { linkTypes } = await this.semantic.linkTypes.list(principal);
-        const { live }      = await getTypes(principal, this.semantic, this.storage);
+        const { linkTypes }   = await this.semantic.linkTypes.list(principal);
+        const { objectTypes } = await this.semantic.objectTypes.list(principal);
 
-        const everywhere = live.map(({ objectType }) => ({ objectTypeRid: objectType.rid }));
+        const tables     = await this.storage.getLiveTables(objectTypes);
+        const everywhere = Object.keys(tables) as ObjectType.Rid[];
 
-        const { types, relations, unavailable } = getGraph(live, linkTypes, everywhere);
+        const { types, relations, unavailable } = getLinkMap(tables, linkTypes, everywhere);
 
         return {
             types,
@@ -50,7 +48,8 @@ export class WayfinderService {
 
 
 
-    @Transactional()
+    // One transaction on the index for all of a method's queries, so they see the same objects.
+    @Transactional(ObjectDatabase.connectionName)
     public async hydrateGraph(
         principal: Principal,
         request:   API.HydrateGraph.Request,
@@ -58,48 +57,29 @@ export class WayfinderService {
 
         const { starts, links } = request;
 
-        return this.read(principal, starts, async (graph, definition) => {
-            const { types, relations, unavailable } = definition;
-            const objects = await getItems(graph.trx, graph.tables, starts);
-            const items   = objects.map(({ object, title }) => ({ object, title }));
+        const graph = await this.getGraph(principal, getObjectTypeRids(starts));
+        const items = await this.repository.getMetas(principal, graph.tables, starts);
 
-            const saved     = new Set(links.map(Link.getKey));
-            const hops      = links.map(Hop.getForLink);
-            const requested = new Set(hops.map(Hop.getKey));
+        const saved     = new Set(links.map(Link.getId));
+        const hops      = links.map(Hop.getForLink);
+        const requested = new Set(hops.map(Hop.getKey));
+        const relations = graph.relations.filter(({ hop }) => requested.has(Hop.getKey(hop)));
 
-            const requestedRelations = relations.filter(({ hop }) => requested.has(Hop.getKey(hop)));
+        const result = await getLinks(graph, relations, starts, starts);
 
-            const result = await getLinks(graph, requestedRelations, starts, starts);
-
-            return {
-                items,
-                links: result.links.filter(link => saved.has(Link.getKey(link))),
-                hops: relations.map(relation => relation.hop),
-                types,
-                unavailable,
-                partial: result.partial,
-            };
-        });
+        return {
+            items,
+            links:       result.links.filter(link => saved.has(Link.getId(link))),
+            hops:        graph.relations.map(relation => relation.hop),
+            types:       graph.types,
+            unavailable: graph.unavailable,
+            partial:     result.partial,
+        };
     }
 
 
 
-    @Transactional()
-    public async getObjects(
-        principal: Principal,
-        request:   API.GetObjects.Request,
-    ): Promise<API.GetObjects.Response> {
-
-        const { starts } = request;
-
-        return this.read(principal, starts, async graph => ({
-            items: await getItems(graph.trx, graph.tables, starts),
-        }));
-    }
-
-
-
-    @Transactional()
+    @Transactional(ObjectDatabase.connectionName)
     public async getNeighbors(
         principal: Principal,
         request:   API.GetNeighbors.Request,
@@ -107,27 +87,27 @@ export class WayfinderService {
 
         const { starts } = request;
 
-        return this.read(principal, starts, async (graph, definition) => {
-            const sources   = new Set(starts.map(object => object.objectTypeRid));
-            const relations = definition.relations.filter(({ hop }) => sources.has(hop.source));
-            const types: Wayfinder.Neighbors['types'] = {};
+        const sources   = getObjectTypeRids(starts);
+        const graph     = await this.getGraph(principal, sources);
+        const relations = graph.relations.filter(({ hop }) => sources.has(hop.source));
 
-            for (const { hop } of relations)
-                types[hop.target] = definition.types[hop.target];
+        const types: Wayfinder.Neighbors['types'] = {};
 
-            const result = await getLinks(graph, relations, starts);
+        for (const { hop } of relations)
+            types[hop.target] = graph.types[hop.target];
 
-            return {
-                ...result,
-                hops: relations.map(relation => relation.hop),
-                types,
-            };
-        });
+        const result = await getLinks(graph, relations, starts);
+
+        return {
+            ...result,
+            hops: relations.map(relation => relation.hop),
+            types,
+        };
     }
 
 
 
-    @Transactional()
+    @Transactional(ObjectDatabase.connectionName)
     public async getLinks(
         principal: Principal,
         request:   API.GetLinks.Request,
@@ -135,12 +115,14 @@ export class WayfinderService {
 
         const { starts, within } = request;
 
-        return this.read(principal, starts, (graph, { relations }) => getLinks(graph, relations, starts, within));
+        const graph = await this.getGraph(principal, getObjectTypeRids(starts));
+
+        return getLinks(graph, graph.relations, starts, within);
     }
 
 
 
-    @Transactional()
+    @Transactional(ObjectDatabase.connectionName)
     public async getSharedNeighbors(
         principal: Principal,
         request:   API.GetSharedNeighbors.Request,
@@ -148,12 +130,14 @@ export class WayfinderService {
 
         const { starts } = request;
 
-        return this.traverse(principal, starts, (graph, relations) => getSharedNeighbors(graph, relations, starts));
+        const graph = await this.getGraph(principal, getObjectTypeRids(starts));
+
+        return getSharedNeighbors(graph, starts);
     }
 
 
 
-    @Transactional()
+    @Transactional(ObjectDatabase.connectionName)
     public async getShortestPaths(
         principal: Principal,
         request:   API.GetShortestPaths.Request,
@@ -161,73 +145,49 @@ export class WayfinderService {
 
         const { starts } = request;
 
-        return this.traverse(principal, starts, (graph, relations) => getShortestPaths(graph, relations, starts));
+        const graph = await this.getGraph(principal, getObjectTypeRids(starts));
+
+        return getShortestPaths(graph, starts);
     }
 
 
 
-    @Transactional()
+    @Transactional(ObjectDatabase.connectionName)
     public async getPaths(
         principal: Principal,
         request:   API.GetPaths.Request,
     ): Promise<Wayfinder.Traversal> {
 
-        return this.traverse(principal, [request.start], (graph, relations) => getPaths(graph, relations, request));
+        const graph = await this.getGraph(principal, new Set([request.start.objectTypeRid]));
+
+        return getPaths(graph, request);
     }
 
 
 
-    private async traverse(
-        principal: Principal,
-        starts:    Pick<Reference, 'objectTypeRid'>[],
-        work:      (graph: Graph, relations: Relationship[]) => Promise<Wayfinder.Traversal>,
-    ): Promise<Wayfinder.Traversal> {
+    // What can be reached from these types, and a way to query it.
+    private async getGraph(principal: Principal, starts: Set<ObjectType.Rid>): Promise<Graph> {
 
-        return this.read(principal, starts, async (graph, definition) => {
-            const result = await work(graph, definition.relations);
+        const { linkTypes }   = await this.semantic.linkTypes.list(principal);
+        const { objectTypes } = await this.semantic.objectTypes.list(principal);
 
-            return {
-                links:   uniqueLinks(result.links),
-                partial: result.partial,
-            };
-        });
-    }
+        const reachable = getReachableTypes(starts, linkTypes);
+        const tables    = await this.storage.getLiveTables(objectTypes.filter(({ rid }) => reachable.has(rid)));
 
+        const { links, ...map } = getLinkMap(tables, linkTypes, starts);
 
-
-    private async read<T>(
-        principal: Principal,
-        starts:    Pick<Reference, 'objectTypeRid'>[],
-        work:      Read<T>,
-    ): Promise<T> {
-
-        const { linkTypes } = await this.semantic.linkTypes.list(principal);
-        const reachable     = getReachableTypes(starts, linkTypes);
-        const scope         = await getTypes(principal, this.semantic, this.storage, reachable);
-        const definition    = getGraph(scope.live, linkTypes, starts);
-
-        return this.storage.withReadTransaction(principal, scope.live, (trx, tables) => {
-            const graph: Graph = {
-                trx,
-                tables,
-                schema: getSchema(trx, tables, definition.links),
-            };
-
-            return work(graph, definition);
-        }).catch(rethrowQueryError);
+        return {
+            ...map,
+            tables,
+            match: queries => this.repository.match(principal, tables, links, queries),
+        };
     }
 }
 
 
 
-function uniqueLinks(links: Link[]) {
-
-    const unique = new Map<string, Link>();
-
-    for (const link of links)
-        unique.set(Link.getKey(link), link);
-
-    return [...unique.values()];
+function getObjectTypeRids(objects: OObject.Rid[]) {
+    return new Set(objects.map(rid => OObject.getTypeRid(rid)));
 }
 
 
@@ -235,8 +195,8 @@ function uniqueLinks(links: Link[]) {
 async function getLinks(
     graph:     Graph,
     relations: Relationship[],
-    starts:    Reference[],
-    within?:   Reference[],
+    starts:    OObject.Rid[],
+    within?:   OObject.Rid[],
 ) {
 
     const { connections, partial } = await getConnections(graph, relations, starts, within);

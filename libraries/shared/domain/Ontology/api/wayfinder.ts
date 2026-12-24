@@ -1,10 +1,8 @@
 import type { AxiosInstance } from "axios"
 import { z } from "zod"
 import { Link } from "../Link"
-import { Object as OntologyObject } from "../Object"
+import { Object as OObject } from "../Object"
 import { Wayfinder as WayfinderD } from "../Wayfinder"
-
-const References = OntologyObject.Reference.Schema.array()
 
 export namespace Wayfinder {
 
@@ -20,7 +18,7 @@ export namespace Wayfinder {
     export namespace HydrateGraph {
 
         export const Request = z.strictObject({
-            starts: References,
+            starts: OObject.Rid.array(),
             links:  Link.Schema.array(),
         })
         export type Request = z.infer<typeof Request>
@@ -37,34 +35,10 @@ export namespace Wayfinder {
 
 
 
-    export namespace GetObjects {
-
-        export const Request = z.strictObject({
-            starts: References,
-        })
-        export type Request = z.infer<typeof Request>
-
-        export const Response = z.object({
-            items: OntologyObject.Instance.Schema.array(),
-        })
-        export type Response = z.infer<typeof Response>
-    }
-
-
-
-    export async function getObjects(api: AxiosInstance, request: GetObjects.Request): Promise<GetObjects.Response> {
-
-        const { data } = await api.post("/api/ontology/objects/wayfinder/objects", request)
-
-        return GetObjects.Response.parse(data)
-    }
-
-
-
     export namespace GetNeighbors {
 
         export const Request = z.strictObject({
-            starts: References.min(1),
+            starts: OObject.Rid.array().min(1),
         })
         export type Request = z.infer<typeof Request>
     }
@@ -83,8 +57,8 @@ export namespace Wayfinder {
     export namespace GetLinks {
 
         export const Request = z.strictObject({
-            starts: References.min(1),
-            within: References,
+            starts: OObject.Rid.array().min(1),
+            within: OObject.Rid.array(),
         })
         export type Request = z.infer<typeof Request>
     }
@@ -103,7 +77,7 @@ export namespace Wayfinder {
     export namespace GetSharedNeighbors {
 
         export const Request = z.strictObject({
-            starts: References.min(2),
+            starts: OObject.Rid.array().min(2),
         })
         export type Request = z.infer<typeof Request>
     }
@@ -122,7 +96,7 @@ export namespace Wayfinder {
     export namespace GetShortestPaths {
 
         export const Request = z.strictObject({
-            starts: References.length(2),
+            starts: OObject.Rid.array().length(2),
         })
         export type Request = z.infer<typeof Request>
     }

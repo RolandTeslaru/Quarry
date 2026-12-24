@@ -37,7 +37,7 @@ export interface FamilyEdits {
 
 
 @Injectable()
-export class TabularRepository extends Repository<TabularDB.Tables> {
+export class TabularWriteRepository extends Repository<TabularDB.Tables> {
 
     protected override readonly connectionName = TabularDatabase.connectionName;
 
@@ -45,7 +45,7 @@ export class TabularRepository extends Repository<TabularDB.Tables> {
 
     @Transactional(TabularDatabase.connectionName)
     @Repository.Operation({ accepts: ['service'] })
-    public async createGeneration(
+    public async createTable(
         principal:        Principal.Service,
         family:           TableFamily,
         generation:       number,
@@ -143,7 +143,7 @@ export class TabularRepository extends Repository<TabularDB.Tables> {
 
     @Transactional(TabularDatabase.connectionName)
     @Repository.Operation({ accepts: ['service'] })
-    public async prepareGeneration(
+    public async prepareTable(
         principal:        Principal.Service,
         family:           TableFamily,
         generation:       number,

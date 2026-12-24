@@ -1,39 +1,31 @@
 import { Ontology } from '@quarry/shared/domain';
-import type { Graph } from './postgres';
-import type { Relationship } from './relationships';
-import { getConnections } from './traversal';
+import { getConnections, uniqueLinks, type Graph } from './traversal';
 
-import Link      = Ontology.Link;
-import Reference = Ontology.Object.Reference;
+import Link    = Ontology.Link;
+import OObject = Ontology.Object;
 
 
 
-export async function getSharedNeighbors(
-    graph:     Graph,
-    relations: Relationship[],
-    starts:    Reference[],
-) {
+export async function getSharedNeighbors(graph: Graph, starts: OObject.Rid[]) {
 
-    const { connections, partial } = await getConnections(graph, relations, starts);
+    const { connections, partial } = await getConnections(graph, graph.relations, starts);
 
-    const origins: Record<string, Set<string>> = {};
+    const origins: Record<OObject.Rid, Set<OObject.Rid>> = {};
 
     for (const { start, end } of connections) {
-        const key = Reference.getKey(end);
-
-        origins[key] ??= new Set<string>();
-        origins[key].add(Reference.getKey(start));
+        origins[end] ??= new Set();
+        origins[end].add(start);
     }
 
     const links: Link[] = [];
-    const selected      = new Set(starts.map(Reference.getKey));
+    const selected      = new Set(starts);
 
     for (const { link, end } of connections)
-        if (origins[Reference.getKey(end)].size === selected.size)
+        if (origins[end].size === selected.size)
             links.push(link);
 
     return {
-        links,
+        links: uniqueLinks(links),
         partial,
     };
 }

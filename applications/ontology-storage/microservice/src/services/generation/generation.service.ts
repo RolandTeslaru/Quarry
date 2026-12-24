@@ -4,8 +4,7 @@ import { Transactional } from '@nestjs-cls/transactional';
 import { Forge, Foundations, Ontology } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
-import { afterCommit } from '@quarry/platform-kernel/db/transactional';
-import { Sweep, SweepService } from '@quarry/platform-kernel/infra/sweep';
+import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { EditQueueService } from '../edit-queue/edit-queue.service';
 import { TabularService } from '../tabular/tabular.service';
 import { type GenerationFamily, GenerationRepository } from './generation.repository';
@@ -20,6 +19,9 @@ import RetiredGenerations = Ontology.Sweep.RetiredGenerations;
 const GENERATIONS = Principal.SELF('ontology-storage.generations');
 const BRANCH      = Foundations.MAIN_BRANCH;
 
+// Far longer than any read: each of its queries stops after ten seconds.
+const KEEP_RETIRED_MS = 10 * 60 * 1000;
+
 const log = System.log.withContext('OntologyStorage.Generations');
 
 
@@ -31,7 +33,6 @@ export class GenerationService {
         private readonly repository: GenerationRepository,
         private readonly editQueue:  EditQueueService,
         private readonly tabular:    TabularService,
-        private readonly sweeps:     SweepService,
     ) {}
 
 
@@ -107,12 +108,7 @@ export class GenerationService {
                 lookupColumns,
             );
 
-            const retired = await this.repository.goLive(GENERATIONS, family, open.generation, source);
-
-            if (retired !== undefined)
-                afterCommit(GENERATIONS, RetiredGenerations.Definition.name, () => {
-                    this.sweeps.ping(RetiredGenerations.Definition);
-                });
+            await this.repository.goLive(GENERATIONS, family, open.generation, source);
         });
     }
 
@@ -176,21 +172,6 @@ export class GenerationService {
 
 
 
-    // The calling transaction holds these locks until the tabular read finishes.
-    @Transactional()
-    public async getLiveForRead(
-        objectTypeRids: ObjectType.Rid[],
-    ): Promise<Record<ObjectType.Rid, Generation.Meta | null>> {
-
-        const families = objectTypeRids.map(getFamily);
-
-        await this.repository.lockForRead(GENERATIONS, families);
-
-        return this.getLive(objectTypeRids, BRANCH);
-    }
-
-
-
     public async getLive(
         objectTypeRids: ObjectType.Rid[],
         branch:         Foundations.Branch,
@@ -216,12 +197,16 @@ export class GenerationService {
 
     // ── Sweeps ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+    // Reads take no lock. One that looked up a table just before it was replaced still finds it.
     @Sweep(RetiredGenerations.Definition)
     public async sweepRetiredGenerations(): Promise<RetiredGenerations.Result> {
 
-        const live = await this.getLiveMany('all');
+        const since = new Date(Date.now() - KEEP_RETIRED_MS);
 
-        return this.tabular.dropOlderTables(GENERATIONS, live);
+        const live   = await this.getLiveMany('all');
+        const recent = await this.repository.listRetiredSince(GENERATIONS, since);
+
+        return this.tabular.dropOlderTables(GENERATIONS, live, recent);
     }
 
 

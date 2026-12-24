@@ -99,7 +99,7 @@ describe('Holocron, for index jobs', () => {
                 expect(objectType.initializationError).toBeTruthy();
             }, { timeout: INITIALIZATION_TIMEOUT_MS });
 
-            const first = await holocron.objectType.getPipeline(user, type.rid);
+            const first = await holocron.getPipeline(user, type.rid);
 
             expect(first?.latestVersion).toBe(1);
 
@@ -112,7 +112,7 @@ describe('Holocron, for index jobs', () => {
                 expect(objectType.initializationError).toBeNull();
             }, { timeout: INITIALIZATION_TIMEOUT_MS });
 
-            const retried = await holocron.objectType.getPipeline(user, type.rid);
+            const retried = await holocron.getPipeline(user, type.rid);
 
             expect(retried?.latestVersion).toBe(1);
             expect(retried?.mergedDatasetRid).toBe(first?.mergedDatasetRid);
@@ -178,7 +178,7 @@ describe('Holocron, for index jobs', () => {
             { column_name: 'valuation', data_type: 'double precision' },
         ]);
         expect(key).toEqual([{ column_name: 'nodeId' }]);
-        expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
+        expect(await holocron.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
     });
 
 
@@ -250,7 +250,7 @@ describe('Holocron, for index jobs', () => {
         await runner.handle(queued, principal, kubesJob);
 
         const handoff  = Holocron.GenerationJob.Handoff.parse(JSON.parse(messages[0]));
-        const pipeline = await holocron.objectType.getPipeline(user, objectType.rid);
+        const pipeline = await holocron.getPipeline(user, objectType.rid);
 
         expect(handoff.properties[objectType.primaryKey].column).toBe('nodeId');
         expect(pipeline).toMatchObject({
@@ -298,7 +298,7 @@ describe('Holocron, for index jobs', () => {
 
         await storage.generations.abort(objectType.rid, first.lease);
 
-        expect(await holocron.objectType.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
+        expect(await holocron.getLiveGenerations([objectType.rid], MAIN)).toEqual({ [objectType.rid]: null });
         await expect(storage.generations.abort(objectType.rid, first.lease)).rejects.toBeInstanceOf(ConflictException);
 
         const again = await storage.generations.open(objectType, jobRid, vi.fn());

@@ -6,7 +6,7 @@ import { getCanvasEdges, getCanvasNodes, getCanvasRid, getEdges, getNodesByObjec
 
 import Link      = Ontology.Link
 import Wayfinder = Ontology.Wayfinder
-import Reference = Ontology.Object.Reference
+import OObject   = Ontology.Object
 
 type Positions = Record<Graph.Node.Rid, Graph.Node['position']>
 
@@ -32,13 +32,13 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public add(rid: Constellation.Rid, object: Reference): void {
-        this.addMany(rid, [object])
+    public add(rid: Constellation.Rid, objectRid: OObject.Rid): void {
+        this.addMany(rid, [objectRid])
     }
 
 
 
-    public addMany(rid: Constellation.Rid, objects: Iterable<Reference>): void {
+    public addMany(rid: Constellation.Rid, objects: Iterable<OObject.Rid>): void {
 
         this.sdk.actions.edit(rid, document => {
             document.selection = insertNodes(document, objects)
@@ -49,18 +49,18 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
     public connect(rid: Constellation.Rid, links: Iterable<Link>): number {
 
-        const all = new Map<string, Link>()
+        const all = new Map<Link.Id, Link>()
 
         for (const link of this.sdk.selectors.getLinks(this.sdk.state.documents[rid].edges))
-            all.set(Link.getKey(link), link)
+            all.set(Link.getId(link), link)
 
         const additions: Link[] = []
 
         for (const link of links) {
-            if (all.has(Link.getKey(link)))
+            if (all.has(Link.getId(link)))
                 continue
 
-            all.set(Link.getKey(link), link)
+            all.set(Link.getId(link), link)
             additions.push(link)
         }
 
@@ -191,7 +191,7 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
         const layoutNodes = Object.values(getCanvasNodes(nodes)).map(node => ({
             ...node,
             size: NODE_SIZE,
-            type: node.members[0].object.objectTypeRid,
+            type: OObject.getTypeRid(node.members[0].objectRid),
         }))
 
         const canvasEdges = Object.values(getCanvasEdges(nodes, edges))
@@ -213,25 +213,24 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Link[])
     let hop     = 0
 
     while (pending.length) {
-        const next:    Link[]                         = []
-        const parents: Record<string, Graph.Node.Rid> = {}
+        const next:    Link[]                              = []
+        const parents: Record<OObject.Rid, Graph.Node.Rid> = {}
 
-        const layer: Reference[] = []
+        const layer: OObject.Rid[] = []
         const anchors = new Set<Graph.Node.Rid>()
 
         for (const link of pending) {
-            const from = Reference.getKey(link.from)
-            const to   = Reference.getKey(link.to)
+            const { from, to } = link
 
             if (!placed[from] && !placed[to])
                 next.push(link)
             else if (!placed[from]) {
-                layer.push(link.from)
+                layer.push(from)
                 parents[from] ??= placed[to].rid
                 anchors.add(getCanvasRid(placed[to]))
             }
             else if (!placed[to]) {
-                layer.push(link.to)
+                layer.push(to)
                 parents[to] ??= placed[from].rid
                 anchors.add(getCanvasRid(placed[from]))
             }
@@ -243,9 +242,10 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Link[])
 
         // Nothing on the canvas leads to these links, so one of their own objects does.
         if (!layer.length) {
-            const [id] = insertNodes(document, [next[0].from])
+            const { from } = next[0]
+            const [id]     = insertNodes(document, [from])
 
-            placed[Reference.getKey(next[0].from)] = document.nodes[id]
+            placed[from] = document.nodes[id]
             continue
         }
 
@@ -253,11 +253,10 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Link[])
 
         for (const id of inserted) {
             const node = document.nodes[id]
-            const key  = Reference.getKey(node.object)
 
-            placed[key] = node
+            placed[node.objectRid] = node
             expansion[getCanvasRid(node)] = {
-                from: { ...document.nodes[parents[key]].position },
+                from: { ...document.nodes[parents[node.objectRid]].position },
                 hop,
             }
         }
@@ -273,32 +272,31 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Link[])
 
 function insertNodes(
     document: ConstellationSDK.Document,
-    objects:  Iterable<Reference>,
+    objects:  Iterable<OObject.Rid>,
     anchors:  Graph.Node.Rid[] = [],
 ) {
 
     const existing  = getNodesByObject(document.nodes)
     const selected  = new Set<Graph.Node.Rid>()
-    const additions = new Map<string, Reference>()
+    const additions = new Set<OObject.Rid>()
 
-    for (const object of objects) {
-        const key  = Reference.getKey(object)
-        const node = existing[key]
+    for (const objectRid of objects) {
+        const node = existing[objectRid]
 
         if (node)
             selected.add(node.rid)
         else
-            additions.set(key, object)
+            additions.add(objectRid)
     }
 
     if (!additions.size)
         return [...selected]
 
-    const groupRids = createGroupRids(additions.values())
-    const nodes     = Array.from(additions.values(), object => ({
+    const groupRids = createGroupRids(additions)
+    const nodes     = Array.from(additions, objectRid => ({
         rid:      Constellation.Node.createRid(),
-        groupRid: groupRids[object.objectTypeRid],
-        object,
+        groupRid: groupRids[OObject.getTypeRid(objectRid)],
+        objectRid,
     }))
 
     const canvasRids = new Set(nodes.map(node => node.groupRid ?? node.rid))
@@ -318,12 +316,15 @@ function insertNodes(
 
 
 
-function createGroupRids(objects: Iterable<Reference>) {
+function createGroupRids(objects: Iterable<OObject.Rid>) {
 
     const counts: Record<Ontology.ObjectType.Rid, number> = {}
 
-    for (const { objectTypeRid } of objects)
+    for (const objectRid of objects) {
+        const objectTypeRid = OObject.getTypeRid(objectRid)
+
         counts[objectTypeRid] = (counts[objectTypeRid] ?? 0) + 1
+    }
 
     const groupRids: Record<Ontology.ObjectType.Rid, Constellation.Group.Rid> = {}
 

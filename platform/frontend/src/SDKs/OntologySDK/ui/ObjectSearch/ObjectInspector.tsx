@@ -13,61 +13,77 @@ import { ObjectProperties } from './ObjectProperties'
 
 
 
-export function ObjectInspector({ item }: { item: Ontology.Object.Instance | null }) {
+export function ObjectInspector({ item }: { item: Ontology.Object.Meta | null }) {
 
-    const [, [type]] = OntologySDK.useWith(
+    const [, [type, object]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(item?.object.objectTypeRid ?? null)],
+        query => [
+            query.objectType(item && Ontology.Object.getTypeRid(item.rid)),
+            query.object(item && item.rid),
+        ],
     )
+
+    function retry() {
+        if (type.isError)
+            void type.refetch()
+
+        if (object.isError)
+            void object.refetch()
+    }
 
     if (!item)
         return <NonIdealState icon='properties' description='Click an object to inspect its properties.' />
 
-    if (type.isPending)
-        return <Skeleton className='m-4 h-48' />
-
-    if (type.isError)
+    if (type.isError || object.isError)
         return (
             <div className='p-4'>
-                <ErrorNotice error={type.error} />
-                <Button size='sm' icon='refresh' onClick={() => void type.refetch()}>Retry</Button>
+                <ErrorNotice error={type.error ?? object.error} />
+                <Button size='sm' icon='refresh' onClick={retry}>Retry</Button>
             </div>
         )
 
+    if (type.isPending || object.isPending)
+        return <Skeleton className='m-4 h-48' />
+
     return (
-        <ScrollArea.Root key={Ontology.Object.Reference.getKey(item.object)} className='min-h-0 flex-1'>
+        <ScrollArea.Root key={item.rid} className='min-h-0 flex-1'>
             <div className='flex flex-col gap-3 p-4'>
                 <DialogSDK.SplitTemplate.Header>
                     <ObjectInstanceIcon ui={type.data.ui} size={32} />
                     <div className='min-w-0'>
                         <span className='type-secondary'>{type.data.name}</span>
                         <DialogSDK.SplitTemplate.Title>
-                            <span className='wrap-anywhere'>{item.title || item.object.primaryKey}</span>
+                            <span className='wrap-anywhere'>{item.title || Ontology.Object.getPrimaryKey(item.rid)}</span>
                         </DialogSDK.SplitTemplate.Title>
                     </div>
                 </DialogSDK.SplitTemplate.Header>
 
-                <InspectorProperties item={item} type={type.data} />
+                <InspectorProperties object={object.data} type={type.data} />
             </div>
         </ScrollArea.Root>
     )
 }
 
 interface PropertiesProps {
-    item: Ontology.Object.Instance
-    type: Ontology.ObjectType
+    object: Ontology.Object | null
+    type:   Ontology.ObjectType
 }
 
 
 
-export function InspectorProperties({ item, type }: PropertiesProps) {
+export function InspectorProperties({ object, type }: PropertiesProps) {
 
     const [showEmpty, setShowEmpty] = useState(false)
 
-    const properties: Ontology.Object.Instance['properties'] = {}
+    if (!object)
+        return <p className='type-secondary'>Object unavailable</p>
+
+    const primaryKey = Ontology.Object.getPrimaryKey(object.rid)
+
+    const properties: Ontology.Object['properties'] = {}
     let empty = 0
 
-    for (const [name, value] of Object.entries(item.properties)) {
+    for (const [name, value] of Object.entries(object.properties)) {
         if (name === type.primaryKey || name === type.titleProperty)
             continue
 
@@ -82,8 +98,8 @@ export function InspectorProperties({ item, type }: PropertiesProps) {
 
     return (
         <>
-            {item.title && item.title !== item.object.primaryKey && (
-                <Copyable value={item.object.primaryKey} what='Primary key' />
+            {object.title && object.title !== primaryKey && (
+                <Copyable value={primaryKey} what='Primary key' />
             )}
 
             <ObjectProperties

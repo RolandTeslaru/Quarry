@@ -44,21 +44,6 @@ export class GenerationRepository extends Repository<OntologyStorageDB.Tables> {
 
 
 
-    // Take the same family locks as promotion, in the same order. Readers can share them.
-    @Transactional()
-    @Repository.Operation({ accepts: ['service'] })
-    public async lockForRead(principal: Principal.Service, families: GenerationFamily[]): Promise<void> {
-
-        const names = [...families].sort(byResourceRid).map(getLockName);
-
-        await sql`
-            select pg_advisory_xact_lock_shared(hashtext(name))
-            from unnest(${names}::text[]) as locked(name)
-        `.execute(this.trx);
-    }
-
-
-
     @Transactional()
     @Repository.Operation({ accepts: ['service'] })
     public async getLiveMany(
@@ -80,6 +65,22 @@ export class GenerationRepository extends Repository<OntologyStorageDB.Tables> {
             query = query.where('resource_rid', 'in', resourceRids);
 
         const rows = await query.execute();
+
+        return rows.map(OntologyStorageDB.Generation.toDomain);
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
+    public async listRetiredSince(principal: Principal.Service, since: Date): Promise<Generation[]> {
+
+        const rows = await this.trx
+            .selectFrom('ontology_storage.generation')
+            .selectAll()
+            .where('status', '=', 'retired')
+            .where('ended_at', '>', since)
+            .execute();
 
         return rows.map(OntologyStorageDB.Generation.toDomain);
     }
@@ -149,11 +150,11 @@ export class GenerationRepository extends Repository<OntologyStorageDB.Tables> {
         family:     GenerationFamily,
         generation: number,
         source:     Generation.Source,
-    ): Promise<number | undefined> {
+    ): Promise<void> {
 
         const now = new Date();
 
-        const retired = await this.trx
+        await this.trx
             .updateTable('ontology_storage.generation')
             .set({
                 status:   'retired',
@@ -162,8 +163,7 @@ export class GenerationRepository extends Repository<OntologyStorageDB.Tables> {
             .where('resource_rid', '=', family.resourceRid)
             .where('branch', '=', family.branch)
             .where('status', '=', 'live')
-            .returning('generation')
-            .executeTakeFirst();
+            .execute();
 
         await this.trx
             .updateTable('ontology_storage.generation')
@@ -179,8 +179,6 @@ export class GenerationRepository extends Repository<OntologyStorageDB.Tables> {
             .where('generation', '=', generation)
             .where('status', '=', 'open')
             .execute();
-
-        return retired?.generation;
     }
 
 

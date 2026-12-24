@@ -12,7 +12,6 @@ import { OntologySemanticModule } from '@quarry/ontology-semantic-microservice';
 import { OntologyStorageModule } from '@quarry/ontology-storage-microservice';
 import { HolocronService } from './holocron.service';
 import { ForgeJobRunnerService } from './services/forge-job-runner/forge-job-runner.service';
-import { ObjectTypeIndexService } from './services/object-type-index/object-type-index.service';
 import { IndexationTools } from './controllers/indexation.tools';
 import { LinkTypeChangedProcessor } from './listeners/link-type-changed.processor';
 import { ObjectTypeChangedProcessor } from './listeners/object-type-changed.processor';
@@ -60,7 +59,6 @@ import { PipelineService } from './services/pipeline/pipeline.service';
         LinkTypeChangedProcessor,
         PipelineRepository,
         PipelineService,
-        ObjectTypeIndexService,
         HolocronService,
         ForgeJobRunnerService,
         RecipeChangedProcessor,

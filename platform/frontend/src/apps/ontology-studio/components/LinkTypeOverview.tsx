@@ -52,10 +52,10 @@ export function LinkTypeOverview({ linkType, objectTypes }: Props) {
 
 /** The object types it joins, and how many of each: `Many-to-one link type`. */
 function Header({ linkType, objectTypes }: Props) {
-    const { from, to } = linkType.sides
+    const { sides: { from, to }, backing } = linkType
 
     // Many from's to one to: what the to side gets, then what the from side gets.
-    const cardinality = `${capitalize(to.cardinality)}-to-${from.cardinality}`
+    const cardinality = `${capitalize(LinkType.getCardinality(backing, 'to'))}-to-${LinkType.getCardinality(backing, 'from')}`
 
     return (
         <header className='flex flex-col gap-0.5 pt-2'>
@@ -258,6 +258,7 @@ interface DirectionCardProps {
 /** The link read from one side: what each of its objects has, and what that's called in apps and in code. */
 function DirectionCard({ linkType, side, objectTypes }: DirectionCardProps) {
     const end = linkType.sides[side]
+    const cardinality = LinkType.getCardinality(linkType.backing, side)
     const from = objectTypes[end.objectTypeRid]
     const to = objectTypes[linkType.sides[LinkType.getOtherSide(side)].objectTypeRid]
 
@@ -275,7 +276,7 @@ function DirectionCard({ linkType, side, objectTypes }: DirectionCardProps) {
                 Each
                 <ObjectTypeChip objectType={from} bordered />
                 has
-                <span className='font-semibold'>{end.cardinality}</span>
+                <span className='font-semibold'>{cardinality}</span>
                 <ObjectTypeChip objectType={to} label={end.displayName} bordered />
             </p>
 
@@ -284,7 +285,7 @@ function DirectionCard({ linkType, side, objectTypes }: DirectionCardProps) {
                 <Detail label='API name'>
                     {from && <span className='text-muted-foreground'>{Ontology.Naming.getCamelCase(from.apiName)}.</span>}
                     {end.apiName}
-                    <span className='text-muted-foreground'>{end.cardinality === 'one' ? '.get()' : '.all()'}</span>
+                    <span className='text-muted-foreground'>{cardinality === 'one' ? '.get()' : '.all()'}</span>
                 </Detail>
             </Details>
         </TypeCard>

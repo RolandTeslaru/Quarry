@@ -167,13 +167,7 @@ export namespace Validation {
             takenApiNames: Record<ObjectTypeD.Rid, Set<string>>,
         ): string[] {
             const problems: string[] = []
-            const { sides, backing } = definition
-
-            if (backing.kind === "foreign-key" && sides[backing.foreignKey.side].cardinality !== "one")
-                problems.push(`Side ${backing.foreignKey.side} holds the foreign key, so it leads to one object`)
-
-            if (backing.kind !== "foreign-key" && (sides.from.cardinality !== "many" || sides.to.cardinality !== "many"))
-                problems.push("A link backed by a join dataset or an intermediary object type leads to many objects on both sides")
+            const { sides } = definition
 
             if (sides.from.objectTypeRid === sides.to.objectTypeRid && sides.from.apiName === sides.to.apiName)
                 problems.push(`Both sides of a link from an object type to itself are named ${sides.from.apiName}`)

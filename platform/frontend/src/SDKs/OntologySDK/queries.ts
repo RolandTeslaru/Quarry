@@ -2,6 +2,7 @@ import { Ontology } from '@quarry/shared/domain'
 import type { OntologyActions } from './actions'
 
 import API         = Ontology.API.Wayfinder
+import OObject     = Ontology.Object
 import Quicksearch = Ontology.Quicksearch
 
 export const FIRST_PAGE = Quicksearch.Request.shape.page.parse({})
@@ -39,6 +40,26 @@ export function getObjectQueries(actions: OntologyActions) {
             refetchOnReconnect:   false,
         }),
 
+        object: (rid: OObject.Rid | null) => ({
+            queryKey:  ['ontology', 'object', rid] as const,
+            queryFn:   () => actions.query.getObject(rid!),
+            enabled:   rid !== null,
+            staleTime: 0,
+        }),
+
+        objectMetas: (rids: OObject.Rid[]) => ({
+            queryKey:  ['ontology', 'object-metas', rids] as const,
+            queryFn:   () => actions.query.getObjectMetas(rids),
+            enabled:   rids.length > 0,
+            staleTime: 0,
+        }),
+
+        objectGroups: (request: Ontology.API.Query.GroupObjects.Request) => ({
+            queryKey:  ['ontology', 'object-groups', request] as const,
+            queryFn:   () => actions.query.groupObjects(request),
+            staleTime: 0,
+        }),
+
         wayfinder: {
             relationships: {
                 queryKey:  ['ontology', 'wayfinder', 'relationships'] as const,
@@ -49,13 +70,6 @@ export function getObjectQueries(actions: OntologyActions) {
             graph: (request: API.HydrateGraph.Request) => ({
                 queryKey:  ['ontology', 'wayfinder', 'graph', request] as const,
                 queryFn:   () => actions.wayfinder.hydrateGraph(request),
-                staleTime: 0,
-            }),
-
-            objects: (request: API.GetObjects.Request) => ({
-                queryKey:  ['ontology', 'wayfinder', 'objects', request] as const,
-                queryFn:   () => actions.wayfinder.getObjects(request),
-                enabled:   request.starts.length > 0,
                 staleTime: 0,
             }),
 

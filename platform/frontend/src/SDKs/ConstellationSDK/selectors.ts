@@ -1,20 +1,20 @@
 import { Constellation, Graph, Ontology } from '@quarry/shared/domain'
 import type { ConstellationSDK } from './sdk'
 
-import Link      = Ontology.Link
-import Reference = Ontology.Object.Reference
+import Link    = Ontology.Link
+import OObject = Ontology.Object
 
 type Nodes = ConstellationSDK.Document['nodes']
 type Edges = ConstellationSDK.Document['edges']
 
 
 
-export function getItemsByObject<T extends Ontology.Object.Meta>(items: Iterable<T>) {
+export function getItemsByObject<T extends OObject.Meta>(items: Iterable<T>) {
 
-    const byObject: Record<string, T> = {}
+    const byObject: Record<OObject.Rid, T> = {}
 
     for (const item of items)
-        byObject[Reference.getKey(item.object)] = item
+        byObject[item.rid] = item
 
     return byObject
 }
@@ -42,10 +42,10 @@ export function getNodes(placements: Constellation.Node.Placement[]): Nodes {
 
 export function getNodesByObject(nodes: Nodes) {
 
-    const byObject: Record<string, Constellation.Node> = {}
+    const byObject: Record<OObject.Rid, Constellation.Node> = {}
 
     for (const node of Object.values(nodes))
-        byObject[Reference.getKey(node.object)] = node
+        byObject[node.objectRid] = node
 
     return byObject
 }
@@ -59,8 +59,8 @@ export function getEdges(nodes: Nodes, links: Iterable<Link>): Edges {
     const edges: Edges = {}
 
     for (const link of links) {
-        const sourceRid = byObject[Reference.getKey(link.from)].rid
-        const targetRid = byObject[Reference.getKey(link.to)].rid
+        const sourceRid = byObject[link.from].rid
+        const targetRid = byObject[link.to].rid
 
         const edge: ConstellationSDK.Edge = {
             sourceRid,
@@ -138,8 +138,8 @@ export function getCanvasEdges(nodes: Nodes, edges: Edges): Edges {
 
 export const _constellationSelectors_ = {
 
-    hasObject(nodes: Nodes, object: Reference): boolean {
-        return Object.values(nodes).some(node => Reference.getKey(node.object) === Reference.getKey(object))
+    hasObject(nodes: Nodes, objectRid: OObject.Rid): boolean {
+        return Object.values(nodes).some(node => node.objectRid === objectRid)
     },
 
 
@@ -152,9 +152,9 @@ export const _constellationSelectors_ = {
 
     getPlacements(nodes: Nodes): Constellation.Node.Placement[] {
         return Object.values(nodes).map(node => ({
-            object:   node.object,
-            position: node.position,
-            groupRid: node.groupRid,
+            objectRid: node.objectRid,
+            position:  node.position,
+            groupRid:  node.groupRid,
         }))
     },
 }

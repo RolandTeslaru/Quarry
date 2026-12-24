@@ -1,4 +1,5 @@
 import * as RidMod   from "./Rid"
+import * as UuidMod  from "./uuidv7"
 import * as QueueMod from "./Queue"
 import * as SweepMod from "./Sweep"
 import * as BranchMod from "./Branch"
@@ -7,7 +8,7 @@ import * as RecordsMod from "./Records"
 
 /** Types every service depends on. */
 export namespace Foundations {
-    /** `Foundations.Rid<S, T>` (type) and `Foundations.Rid.generateSchema / create / parse` (values). */
+    /** `Foundations.Rid<S, T>` (type) and `Foundations.Rid.generateSchema / create / unpack` (values). */
     export import Rid = RidMod.Rid
 
     /** Queue contracts: `Foundations.Queue.define({ name, job, result, options })`. */
@@ -25,7 +26,7 @@ export namespace Foundations {
 
     export const MAIN_BRANCH = BranchMod.MAIN_BRANCH
 
-    export const uuidv7 = RidMod.uuidv7
+    export const uuidv7 = UuidMod.uuidv7
 
     export const getKeys = RecordsMod.getKeys
 }

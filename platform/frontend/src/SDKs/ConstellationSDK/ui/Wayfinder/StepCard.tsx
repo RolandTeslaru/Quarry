@@ -28,17 +28,17 @@ export function StepCard(props: Props) {
 
     const { types, hops, index, length, minimized, value, onChange, onRemove, onToggle } = props
 
-    const last     = index === length - 1
-    const selected = new Set(value.hops.map(Hop.getKey))
-    const options  = hops.filter(hop => !selected.size || selected.has(Hop.getKey(hop)))
-    const targets  = new Set(options.map(option => option.target))
-    const via      = new Set<Ontology.ObjectType.Rid>()
+    const last           = index === length - 1
+    const selected       = new Set(value.hops.map(Hop.getKey))
+    const options        = hops.filter(hop => !selected.size || selected.has(Hop.getKey(hop)))
+    const targets        = new Set(options.map(option => option.target))
+    const intermediaries = new Set<Ontology.ObjectType.Rid>()
 
     for (const hop of options)
-        if (hop.via)
-            via.add(hop.via)
+        if (hop.intermediary)
+            intermediaries.add(hop.intermediary)
 
-    const [through, ...otherVia] = via
+    const [through, ...others] = intermediaries
 
     let label = 'Any relationship'
 
@@ -129,7 +129,7 @@ export function StepCard(props: Props) {
                     })}
                 />
 
-                {selected.size > 0 && through && !otherVia.length && (
+                {selected.size > 0 && through && !others.length && (
                     <div className='border-t'>
                         <h5 className='px-2.5 py-1.5 type-column-header'>Via {types[through]?.name}</h5>
                         <StepFilters

@@ -7,9 +7,8 @@ import { EditQueueService } from './services/edit-queue/edit-queue.service';
 import { GenerationRepository } from './services/generation/generation.repository';
 import { GenerationService } from './services/generation/generation.service';
 import { TabularDatabase } from './services/tabular/tabular.database';
-import { TabularRepository } from './services/tabular/tabular.repository';
+import { TabularWriteRepository } from './services/tabular/tabular-write.repository';
 import { TabularService } from './services/tabular/tabular.service';
-import { ReadRepository } from './services/tabular/read.repository';
 
 @Module({
     imports: [
@@ -18,9 +17,8 @@ import { ReadRepository } from './services/tabular/read.repository';
     ],
     providers: [
         TabularDatabase,
-        TabularRepository,
+        TabularWriteRepository,
         TabularService,
-        ReadRepository,
         EditQueueRepository,
         EditQueueService,
         GenerationRepository,

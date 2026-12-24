@@ -82,34 +82,33 @@ describe("Validation: link types", () => {
     } as unknown as ObjectType
     const context: Validation.LinkType.Context = { objectTypes: { [officer.rid]: officer, [entity.rid]: entity }, joinDatasetSchema: null }
 
-    const sides = (fromCardinality: LinkType.Side.Cardinality): LinkType["sides"] => ({
-        from: { objectTypeRid: officer.rid, displayName: "Employer", apiName: LinkType.ApiName.parse("employer"), cardinality: fromCardinality },
-        to:   { objectTypeRid: entity.rid, displayName: "Employees", apiName: LinkType.ApiName.parse("employees"), cardinality: "many" },
-    })
+    const sides: LinkType["sides"] = {
+        from: { objectTypeRid: officer.rid, displayName: "Employer", apiName: LinkType.ApiName.parse("employer") },
+        to:   { objectTypeRid: entity.rid, displayName: "Employees", apiName: LinkType.ApiName.parse("employees") },
+    }
 
     const entityId = Property.ApiName.parse("entityId")
     const age      = Property.ApiName.parse("age")
 
     it("checks a foreign key against the primary key it points at", () => {
-        const byEntityId = { sides: sides("one"), backing: { kind: "foreign-key" as const, foreignKey: { side: "from" as const, property: entityId } } }
-        const byAge = { sides: sides("one"), backing: { kind: "foreign-key" as const, foreignKey: { side: "from" as const, property: age } } }
+        const byEntityId = { sides, backing: { kind: "foreign-key" as const, foreignKey: { side: "from" as const, property: entityId }, oneToOne: false } }
+        const byAge = { sides, backing: { kind: "foreign-key" as const, foreignKey: { side: "from" as const, property: age }, oneToOne: false } }
 
         expect(Validation.LinkType.getMappingHealth(byEntityId, context)).toEqual({ foreignKey: "ok" })
         expect(Validation.LinkType.getMappingHealth(byAge, context)).toEqual({ foreignKey: "incompatible-type" })
     })
 
     it("reads a join dataset's columns as missing without its schema", () => {
-        const joined = { sides: sides("many"), backing: { kind: "dataset" as const, datasetRid: "ri.catalog.main.dataset.01a1d100-0000-7000-8000-000000000003" as never, columns: { from: "from_id", to: "to_id" } } }
+        const joined = { sides, backing: { kind: "dataset" as const, datasetRid: "ri.catalog.main.dataset.01a1d100-0000-7000-8000-000000000003" as never, columns: { from: "from_id", to: "to_id" } } }
 
         expect(Validation.LinkType.getMappingHealth(joined, context)).toEqual({ from: "missing-column", to: "missing-column" })
     })
 
-    it("names the cardinality the foreign key's side must have, and a side named after a property or another link", () => {
-        const definition = { sides: sides("many"), backing: { kind: "foreign-key" as const, foreignKey: { side: "from" as const, property: entityId } } }
+    it("refuses a side with the name of another link", () => {
+        const definition = { sides, backing: { kind: "foreign-key" as const, foreignKey: { side: "from" as const, property: entityId }, oneToOne: false } }
         const taken = { [entity.rid]: new Set(["employees"]) }
 
         expect(Validation.LinkType.validate(definition, context, taken)).toEqual([
-            "Side from holds the foreign key, so it leads to one object",
             "Side to: another link of its object type is already named employees",
         ])
     })

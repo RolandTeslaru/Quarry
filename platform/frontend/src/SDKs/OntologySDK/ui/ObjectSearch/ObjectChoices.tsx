@@ -9,7 +9,7 @@ import type { ShowAs, ViewSize } from '@/hooks/useViewOptions'
 import { ObjectInstanceIcon } from '../OntologyIcons'
 import { ObjectPreview } from './ObjectPreview'
 
-import Instance = Ontology.Object.Instance
+import OObject = Ontology.Object
 
 const GRID: Record<ViewSize, string> = {
     sm:      'grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-1',
@@ -19,15 +19,15 @@ const GRID: Record<ViewSize, string> = {
 interface Props {
     multiple:  boolean
     readOnly?: boolean
-    items:     Instance[]
+    items:     OObject.Meta[]
     types:     Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta> | undefined
-    chosen:    ReadonlyMap<string, Instance>
-    active:    string | null
+    chosen:    ReadonlyMap<OObject.Rid, OObject.Meta>
+    active:    OObject.Rid | null
     showAs:    ShowAs
     size:      ViewSize
-    onInspect: (item: Instance) => void
+    onInspect: (item: OObject.Meta) => void
     disabled:  boolean
-    onChange:  (items: Iterable<Instance>, checked: boolean) => void
+    onChange:  (items: Iterable<OObject.Meta>, checked: boolean) => void
 }
 
 
@@ -42,21 +42,20 @@ export function ObjectChoices(props: Props) {
     const small = size === 'sm'
 
     const choices = items.map(item => {
-        const { object } = item
-        const title      = item.title || object.primaryKey
-        const key        = Ontology.Object.Reference.getKey(object)
-        const type       = types?.[object.objectTypeRid]
+        const { rid } = item
+        const title   = item.title || OObject.getPrimaryKey(rid)
+        const type    = types?.[OObject.getTypeRid(rid)]
 
         const control = !readOnly && (multiple ? (
             <Checkbox
                 aria-label={`Select ${title}`}
                 disabled={disabled}
-                checked={chosen.has(key)}
+                checked={chosen.has(rid)}
                 onCheckedChange={checked => onChange([item], checked === true)}
             />
         ) : (
             <RadioGroupItem
-                value={key}
+                value={rid}
                 aria-label={`Select ${title}`}
                 onClick={() => onChange([item], true)}
             />
@@ -65,8 +64,8 @@ export function ObjectChoices(props: Props) {
         if (showAs === 'icons')
             return (
                 <div
-                    key={key}
-                    aria-current={active === key}
+                    key={rid}
+                    aria-current={active === rid}
                     className='relative min-w-0 rounded-md hover:bg-accent aria-[current=true]:bg-highlight'
                 >
                     <div className='absolute top-2 left-2 z-10 flex'>{control}</div>
@@ -85,8 +84,8 @@ export function ObjectChoices(props: Props) {
 
         return (
             <ListView.Row
-                key={key}
-                aria-current={active === key}
+                key={rid}
+                aria-current={active === rid}
                 className='hover:[&>td]:bg-accent! aria-[current=true]:[&>td]:bg-highlight!'
             >
                 <ListView.Cell className='p-0'>

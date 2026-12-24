@@ -24,10 +24,10 @@ export namespace Wayfinder {
         export namespace Details {
 
             export const Schema = Hop.Schema.extend({
-                source: ObjectType.Rid,
-                target: ObjectType.Rid,
-                name:   z.string(),
-                via:    ObjectType.Rid.optional(),
+                source:       ObjectType.Rid,
+                target:       ObjectType.Rid,
+                name:         z.string(),
+                intermediary: ObjectType.Rid.optional(),
             })
         }
         export type Details = z.infer<typeof Details.Schema>
@@ -40,11 +40,11 @@ export namespace Wayfinder {
 
 
         /** The hop that takes a link the way it points. */
-        export function getForLink(link: Link): Hop {
+        export function getForLink({ linkTypeRid, intermediary }: Link): Hop {
             return {
-                linkTypeRid: link.linkTypeRid,
-                side:        link.viaSide ?? "from",
-                origin:      link.viaSide && "intermediary",
+                linkTypeRid,
+                side:   intermediary?.side ?? "from",
+                origin: intermediary?.side && "intermediary",
             }
         }
     }
@@ -317,12 +317,12 @@ export namespace Wayfinder {
 
                 const filters = step.filters.filter(filter => {
                     if (filter.on === 'link')
-                        return filter.objectTypeRid === hop.via
+                        return filter.objectTypeRid === hop.intermediary
 
                     return filter.objectTypeRid === hop.target
                 })
 
-                if (step.filters.some(filter => filter.on === 'link') && !hop.via)
+                if (step.filters.some(filter => filter.on === 'link') && !hop.intermediary)
                     continue
 
                 const taken: Path["hops"][number] = {

@@ -4,7 +4,7 @@ import { type Durable, Holocron } from '@quarry/shared/domain';
 import { JobProcessor } from '@quarry/shared/server/queue';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OutboxRepository } from '@quarry/platform-kernel/infra/durable/outbox/outbox.repository';
-import { ObjectTypeIndexService } from '../services/object-type-index/object-type-index.service';
+import { HolocronService } from '../holocron.service';
 
 const Listener = Holocron.EventListener.ObjectTypeChanged;
 const SERVICE  = Principal.SELF('holocron.object-type-changed');
@@ -17,8 +17,8 @@ export class ObjectTypeChangedProcessor extends JobProcessor<typeof Listener.que
 
 
     public constructor(
-        private readonly objectTypes: ObjectTypeIndexService,
-        private readonly outbox:      OutboxRepository,
+        private readonly holocron: HolocronService,
+        private readonly outbox:   OutboxRepository,
     ) {
         super();
     }
@@ -30,7 +30,7 @@ export class ObjectTypeChangedProcessor extends JobProcessor<typeof Listener.que
         raw:   Job,
     ): Promise<Record<string, never>> {
 
-        await this.objectTypes.updatePipeline(event.objectTypeRid, event.before);
+        await this.holocron.createOrReplacePipeline(event.objectTypeRid, event.before);
 
         await this.outbox.ackAlone(SERVICE, Listener.name, [String(raw.id)]);
 

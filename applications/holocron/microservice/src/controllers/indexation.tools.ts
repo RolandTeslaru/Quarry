@@ -26,7 +26,7 @@ export class IndexationTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.Indexation.Response> {
 
-        const pipeline = await this.holocron.objectType.getPipeline(principal, request.rid);
+        const pipeline = await this.holocron.getPipeline(principal, request.rid);
 
         if (!pipeline)
             return { pipeline: null };
@@ -57,7 +57,7 @@ export class IndexationTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.Indexation.Started> {
 
-        await this.holocron.objectType.startIndexation(principal, request.rid);
+        await this.holocron.startObjectTypeIndexation(principal, request.rid);
 
         const { pipeline } = await this.getIndexation(request, principal);
 

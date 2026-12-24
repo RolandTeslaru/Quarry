@@ -87,12 +87,12 @@ function Workspace({ rid }: Props) {
 
     const { canUndo, canRedo } = useHistory()
 
-    const objects = useMemo(() => Object.values(nodes).map(node => node.object), [nodes])
+    const objects = useMemo(() => Object.values(nodes).map(node => node.objectRid), [nodes])
     const links   = useMemo(() => ConstellationSDK.selectors.getLinks(edges), [edges])
-    const starts  = selection.map(id => nodes[id].object)
+    const starts  = selection.map(id => nodes[id].objectRid)
 
     const selected = new Set(selection.map(id => getCanvasRid(nodes[id])))
-    const types    = new Set(starts.map(object => object.objectTypeRid))
+    const types    = new Set(starts.map(start => Ontology.Object.getTypeRid(start)))
 
     const [, [inspection]] = OntologySDK.useWith(
         () => null,
@@ -151,10 +151,10 @@ function Workspace({ rid }: Props) {
     // The selected objects become the start of a new search.
     const searchFrom = withTraversal(async () => {
         try {
-            const [{ objectTypeRid }] = starts
+            const objectTypeRid = Ontology.Object.getTypeRid(starts[0])
 
             const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(objectTypeRid))
-            const keys       = starts.map(object => object.primaryKey)
+            const keys       = starts.map(start => Ontology.Object.getPrimaryKey(start))
             const filter     = Wayfinder.createKeyFilter(objectType, objectType.primaryKey, keys)
 
             setDetails(null)
@@ -228,7 +228,7 @@ function Workspace({ rid }: Props) {
         OntologySDK.dialogs.object.openSelector({
             actionLabel: 'Add to canvas',
             onSelect: instances => {
-                actions.addMany(rid, instances.map(instance => instance.object))
+                actions.addMany(rid, instances.map(instance => instance.rid))
             },
         })
     }

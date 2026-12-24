@@ -4,13 +4,14 @@ import { Ontology } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { TabularDatabase } from './tabular.database';
+import { TabularDB } from './tabular.db';
 import {
     type FamilyEdits,
     type GenerationTable,
     type JobConnection,
     type TableFamily,
-    TabularRepository,
-} from './tabular.repository';
+    TabularWriteRepository,
+} from './tabular-write.repository';
 
 import Property = Ontology.Property;
 
@@ -20,7 +21,7 @@ const log = System.log.withContext('OntologyStorage.Tabular');
 export class TabularService {
 
     public constructor(
-        private readonly repository: TabularRepository,
+        private readonly repository: TabularWriteRepository,
     ) {}
 
 
@@ -33,7 +34,7 @@ export class TabularService {
         columns:    Record<Property.ApiName, Property.Type>,
     ): Promise<JobConnection> {
 
-        await this.repository.createGeneration(principal, family, generation, primaryKey, columns);
+        await this.repository.createTable(principal, family, generation, primaryKey, columns);
 
         return this.repository.createLoaderRole(principal, family, generation);
     }
@@ -49,7 +50,7 @@ export class TabularService {
         catchUpEdits:  Ontology.Edit[],
         lookupColumns: Property.ApiName[],
     ): Promise<void> {
-        await this.repository.prepareGeneration(
+        await this.repository.prepareTable(
             principal,
             family,
             generation,
@@ -74,14 +75,19 @@ export class TabularService {
     public async dropOlderTables(
         principal: Principal.Service,
         live:      Iterable<GenerationTable>,
+        kept:      GenerationTable[],
     ): Promise<Ontology.Sweep.RetiredGenerations.Result> {
 
-        const older = await this.repository.listOlder(principal, live);
+        const older     = await this.repository.listOlder(principal, live);
+        const keptNames = new Set(kept.map(getTableName));
 
         let dropped = 0;
         let failed  = 0;
 
         for (const table of older) {
+            if (keptNames.has(getTableName(table)))
+                continue;
+
             try {
                 await this.repository.dropTableAndLoginRole(principal, table, table.generation);
 
@@ -122,3 +128,7 @@ export class TabularService {
         await this.repository.syncLookupIndexes(principal, family, generation, columns);
     }
 }
+
+
+
+const getTableName = ({ resourceRid, generation }: GenerationTable) => TabularDB.getTableName(resourceRid, generation);

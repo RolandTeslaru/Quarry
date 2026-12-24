@@ -138,13 +138,11 @@ describe('Ontology Query reads on the tabular index', () => {
                     objectTypeRid: pilot.rid,
                     displayName:   'Person',
                     apiName:       'person',
-                    cardinality:   'one',
                 },
                 to: {
                     objectTypeRid: person.rid,
                     displayName:   'Pilot',
                     apiName:       'pilot',
-                    cardinality:   'one',
                 },
             },
             backing: {
@@ -153,19 +151,14 @@ describe('Ontology Query reads on the tabular index', () => {
                     side:     'from',
                     property: 'id',
                 },
+                oneToOne: true,
             },
         });
 
         const links = vi.spyOn(semantic.linkTypes, 'list').mockResolvedValue({ linkTypes: [link] });
         const primaryKey = Ontology.Object.PK.parse('P-1');
-        const start = {
-            objectTypeRid: pilot.rid,
-            primaryKey,
-        };
-        const target = {
-            objectTypeRid: person.rid,
-            primaryKey,
-        };
+        const start  = Ontology.Object.createRid(pilot.rid, primaryKey);
+        const target = Ontology.Object.createRid(person.rid, primaryKey);
 
         try {
             const neighbors = await queries.wayfinder.getNeighbors(principal, { starts: [start] });
@@ -192,8 +185,8 @@ describe('Ontology Query reads on the tabular index', () => {
             expect(graph.links).toEqual(neighbors.links);
             expect(graph.items).toHaveLength(2);
             expect(graph.items).toContainEqual({
-                object: target,
-                title:  'Elena',
+                rid:   target,
+                title: 'Elena',
             });
             expect(graph.types[person.rid]).not.toHaveProperty('properties');
 
@@ -205,11 +198,33 @@ describe('Ontology Query reads on the tabular index', () => {
             expect(empty.types).toEqual({});
             expect(empty.hops).toEqual([]);
 
-            const details = await queries.wayfinder.getObjects(principal, { starts: [target] });
+            const listed = await queries.getObjectMetas(principal, { rids: [target] });
 
-            expect(details.items).toHaveLength(1);
-            expect(details.items[0].object).toEqual(target);
-            expect(details.items[0].properties).toMatchObject({ city: 'Bucharest' });
+            expect(listed.objects).toEqual([{
+                rid:   target,
+                title: 'Elena',
+            }]);
+
+            const { object } = await queries.getObject(principal, { rid: target });
+
+            expect(object).toMatchObject({
+                rid:        target,
+                properties: { city: 'Bucharest' },
+            });
+
+            const missing = Ontology.Object.createRid(person.rid, Ontology.Object.PK.parse('P-404'));
+
+            expect(await queries.getObject(principal, { rid: missing })).toEqual({ object: null });
+
+            const { groups } = await queries.groupObjects(principal, {
+                rids:     [target, missing],
+                property: Ontology.Property.ApiName.parse('city'),
+            });
+
+            expect(groups).toEqual([{
+                value: 'Bucharest',
+                rids:  [target],
+            }]);
 
             vi.mocked(semantic.objectTypes.list).mockResolvedValueOnce({ objectTypes: [pilot] });
 
@@ -240,7 +255,7 @@ describe('Ontology Query reads on the tabular index', () => {
             const result = await queries.quickSearch(principal, search);
 
             expect(result.objectTypeRids).toEqual([person.rid]);
-            expect(result.items.map(item => item.object.primaryKey)).toEqual(['P-1', 'P-2']);
+            expect(result.items.map(item => Ontology.Object.getPrimaryKey(item.rid))).toEqual(['P-1', 'P-2']);
 
             const statement = Ontology.Query.Request.parse({
                 sql: `SELECT p."lastName" FROM "Person" p WHERE p."lastName" &&& 'Private'`,
@@ -273,7 +288,7 @@ describe('Ontology Query reads on the tabular index', () => {
 
             const mixed = await search([person.rid, aircraft.rid]);
 
-            expect(mixed.items.map(item => item.object.objectTypeRid)).toEqual([person.rid, person.rid]);
+            expect(mixed.items.map(item => Ontology.Object.getTypeRid(item.rid))).toEqual([person.rid, person.rid]);
             expect(mixed.objectTypeRids).toEqual([person.rid, pilot.rid]);
 
             const pending = await search([aircraft.rid]);
@@ -333,13 +348,9 @@ describe('Ontology Query reads on the tabular index', () => {
         expect(b.items).toHaveLength(1);
         expect(a.nextOffset).toBe(1);
         expect(b.nextOffset).toBeNull();
-        expect(a.items[0].object.objectTypeRid).not.toBe(b.items[0].object.objectTypeRid);
-        expect(a.items[0].properties).toEqual({
-            id:        'P-1',
-            firstName: 'Elena',
-            lastName:  'Ionescu',
-            city:      'Bucharest',
-        });
+        expect(Ontology.Object.getTypeRid(a.items[0].rid))
+            .not.toBe(Ontology.Object.getTypeRid(b.items[0].rid));
+        expect(a.items[0]).not.toHaveProperty('properties');
     });
 
     it.each(['', 'Elena'])('counts each applied filter in order for text "%s"', async text => {
@@ -412,7 +423,7 @@ describe('Ontology Query reads on the tabular index', () => {
             filters: request.filters,
         });
 
-        expect(result.items.map(item => item.object.primaryKey)).toEqual(['P-2']);
+        expect(result.items.map(item => Ontology.Object.getPrimaryKey(item.rid))).toEqual(['P-2']);
         expect(counts.steps[1]).toEqual({
             before: 2,
             after:  1,
@@ -477,7 +488,7 @@ describe('Ontology Query reads on the tabular index', () => {
         const result = await queries.quickSearch(principal, request);
         const counts = await queries.getFilterCounts(principal, request);
 
-        expect(result.items.map(item => item.object.primaryKey)).toEqual(keys);
+        expect(result.items.map(item => Ontology.Object.getPrimaryKey(item.rid))).toEqual(keys);
         expect(counts.steps[1]).toEqual({
             before: 2,
             after:  keys.length,

@@ -1,27 +1,22 @@
 import { BadRequestException } from '@nestjs/common';
 import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
-import { getMatches, type Graph } from './postgres';
-import type { Connection, Relationship } from './relationships';
-import { getConnection, getConnections, getRouteQuery } from './traversal';
+import type { Connection } from './relationships';
+import { getConnection, getConnections, getRouteQuery, uniqueLinks, type Graph } from './traversal';
 
 import Quicksearch = Ontology.Quicksearch;
 import Link        = Ontology.Link;
 import Wayfinder   = Ontology.Wayfinder;
 import Hop         = Ontology.Wayfinder.Hop;
-import Reference   = Ontology.Object.Reference;
+import OObject     = Ontology.Object;
 
 
 
-export async function getPaths(
-    graph:     Graph,
-    relations: Relationship[],
-    path:      Wayfinder.Path,
-) {
+export async function getPaths(graph: Graph, path: Wayfinder.Path) {
 
     const { start, hops } = path;
 
-    const byHop = new Map(relations.map(relation => [
+    const byHop = new Map(graph.relations.map(relation => [
         Hop.getKey(relation.hop),
         relation,
     ]));
@@ -57,26 +52,26 @@ export async function getPaths(
 
         type = hop.target;
 
-        const target = `n${index + 1}`;
-        const via    = hop.origin ? `n${index}` : `m${index}`;
+        const target       = `n${index + 1}`;
+        const intermediary = hop.origin ? `n${index}` : `m${index}`;
 
         for (const filter of filters) {
-            const rid      = filter.on === 'link' ? hop.via : type;
-            const variable = filter.on === 'link' ? via : target;
+            const rid      = filter.on === 'link' ? hop.intermediary : type;
+            const variable = filter.on === 'link' ? intermediary : target;
 
             assertProperty(graph, rid, filter);
             query = query.where(getCondition(variable, filter));
         }
     }
 
-    const { rows, partial } = await getMatches(graph, [query]);
+    const { rows, partial } = await graph.match([query]);
 
     for (const { row } of rows)
         for (const [index, { hop }] of route.entries())
             links.push(getConnection(row, hop, index).link);
 
     return {
-        links,
+        links: uniqueLinks(links),
         partial,
     };
 }
@@ -123,13 +118,12 @@ function getCondition(variable: string, filter: Quicksearch.PropertyFilter): GQL
 
 
 // Breadth-first, one logical hop at a time, so an object-backed link counts once.
-export async function getShortestPaths(graph: Graph, relations: Relationship[], starts: Reference[]) {
+export async function getShortestPaths(graph: Graph, starts: OObject.Rid[]) {
 
     const [source, target] = starts;
 
-    const goal    = Reference.getKey(target);
-    const visited = new Set([Reference.getKey(source)]);
-    const parents = new Map<string, Connection>();
+    const visited = new Set([source]);
+    const parents = new Map<OObject.Rid, Connection>();
 
     let frontier = [source];
     let partial  = false;
@@ -137,28 +131,28 @@ export async function getShortestPaths(graph: Graph, relations: Relationship[], 
     const links: Link[] = [];
 
     for (let depth = 0; depth < Wayfinder.MAX_DEPTH && frontier.length; depth++) {
-        const result = await getConnections(graph, relations, frontier);
+        const result = await getConnections(graph, graph.relations, frontier);
 
         partial ||= result.partial;
         frontier = [];
 
         for (const connection of result.connections) {
-            const key = Reference.getKey(connection.end);
+            const { end } = connection;
 
-            if (visited.has(key))
+            if (visited.has(end))
                 continue;
 
-            visited.add(key);
-            parents.set(key, connection);
-            frontier.push(connection.end);
+            visited.add(end);
+            parents.set(end, connection);
+            frontier.push(end);
         }
 
-        if (parents.has(goal)) {
-            let current = parents.get(goal);
+        if (parents.has(target)) {
+            let current = parents.get(target);
 
             while (current) {
                 links.unshift(current.link);
-                current = parents.get(Reference.getKey(current.start));
+                current = parents.get(current.start);
             }
 
             return {

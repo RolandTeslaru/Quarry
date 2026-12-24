@@ -7,11 +7,11 @@ import { MediasetsSDK } from '@/SDKs/MediasetsSDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 
 import ObjectType = Ontology.ObjectType
-import Reference  = Ontology.Object.Reference
+import OObject    = Ontology.Object
 
 interface Mentions {
     resources: UseQueryResult<Record<Library.Resource.Rid, Library.Resource.Base>>
-    objects:   UseQueryResult<Record<string, Ontology.Object.Instance>>
+    objects:   UseQueryResult<Record<OObject.Rid, OObject.Meta>>
     types:     UseQueryResult<Record<ObjectType.Rid, ObjectType.Meta>>
     media:     UseQueryResult<Record<Mediaset.Item.Rid, Mediaset.Item>>
 }
@@ -40,9 +40,9 @@ export function MentionsProvider({ editor, children }: Props) {
     })
 
     const objects = useQuery({
-        ...OntologySDK.query.wayfinder.objects({ starts: mentioned.objects }),
+        ...OntologySDK.query.objectMetas(mentioned.objectRids),
         placeholderData: keepPreviousData,
-        select:          getObjectsByKey,
+        select:          getObjectsByRid,
     })
 
     const types = useQuery({
@@ -77,12 +77,12 @@ export function useMentions(): Mentions {
 
 
 
-function getObjectsByKey({ items }: Ontology.API.Wayfinder.GetObjects.Response) {
+function getObjectsByRid(items: OObject.Meta[]) {
 
-    const objects: Record<string, Ontology.Object.Instance> = {}
+    const objects: Record<OObject.Rid, OObject.Meta> = {}
 
     for (const item of items)
-        objects[Reference.getKey(item.object)] = item
+        objects[item.rid] = item
 
     return objects
 }
@@ -93,9 +93,9 @@ function getObjectsByKey({ items }: Ontology.API.Wayfinder.GetObjects.Response) 
 function getMentioned(editor: Editor) {
 
     const resourceRids   = new Set<Library.Resource.Rid>()
+    const objectRids     = new Set<OObject.Rid>()
     const objectTypeRids = new Set<ObjectType.Rid>()
     const itemRids       = new Set<Mediaset.Item.Rid>()
-    const objects: Record<string, Reference> = {}
 
     editor.state.doc.descendants(node => {
         if (node.type.name === 'resourceMention')
@@ -105,17 +105,17 @@ function getMentioned(editor: Editor) {
             itemRids.add(node.attrs.itemRid)
 
         if (node.type.name === 'objectMention') {
-            const { objectTypeRid, primaryKey } = node.attrs as Reference
+            const rid: OObject.Rid = node.attrs.rid
 
-            objectTypeRids.add(objectTypeRid)
-            objects[Reference.getKey({ objectTypeRid, primaryKey })] = { objectTypeRid, primaryKey }
+            objectRids.add(rid)
+            objectTypeRids.add(OObject.getTypeRid(rid))
         }
     })
 
     return {
         resourceRids:   [...resourceRids].sort(),
+        objectRids:     [...objectRids].sort(),
         objectTypeRids: [...objectTypeRids].sort(),
         itemRids:       [...itemRids].sort(),
-        objects:        Object.keys(objects).sort().map(key => objects[key]),
     }
 }

@@ -6,7 +6,7 @@ import { ObjectInstanceIcon } from '../OntologyIcons'
 import { InspectorProperties } from './ObjectInspector'
 
 interface Props {
-    item: Ontology.Object.Instance
+    item: Ontology.Object.Meta
     type: Ontology.Wayfinder.Type
 }
 
@@ -14,10 +14,16 @@ interface Props {
 
 export function ObjectCard({ item, type }: Props) {
 
-    const [, [request]] = OntologySDK.useWith(
+    const [, [definition, object]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(type.rid)],
+        query => [
+            query.objectType(type.rid),
+            query.object(item.rid),
+        ],
     )
+
+    const error   = definition.error ?? object.error
+    const pending = definition.isPending || object.isPending
 
     return (
         <div className='flex max-h-96 flex-col gap-3 overflow-y-auto'>
@@ -29,9 +35,9 @@ export function ObjectCard({ item, type }: Props) {
                 </div>
             </div>
 
-            {request.isPending && <Skeleton className='h-32' />}
-            {request.isError && <ErrorNotice error={request.error} />}
-            {request.data && <InspectorProperties item={item} type={request.data} />}
+            <ErrorNotice error={error} />
+            {pending && !error && <Skeleton className='h-32' />}
+            {definition.data && object.data !== undefined && <InspectorProperties object={object.data} type={definition.data} />}
         </div>
     )
 }

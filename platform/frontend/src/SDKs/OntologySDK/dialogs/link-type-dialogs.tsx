@@ -79,6 +79,7 @@ const EMPTY_BACKINGS: Record<Kind, FormInput['backing']> = {
     'foreign-key': {
         kind:       'foreign-key',
         foreignKey: { side: 'from', property: '' },
+        oneToOne:   false,
     },
     'dataset': {
         kind:       'dataset',
@@ -197,8 +198,8 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
         defaultValues: {
             parentRid,
             sides: {
-                from: { displayName: '', apiName: '', cardinality: 'one' },
-                to:   { displayName: '', apiName: '', cardinality: 'many' },
+                from: { displayName: '', apiName: '' },
+                to:   { displayName: '', apiName: '' },
             },
             backing: EMPTY_BACKINGS['foreign-key'],
         },
@@ -222,33 +223,20 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
         if (request.data)
             objectTypes[request.data.rid] = request.data
 
-    // A foreign key's side leads to one object; the other to many, unless it's made one-to-one. Both many otherwise.
-    function setCardinalities(backing: FormInput['backing']) {
-        if (backing.kind === 'foreign-key') {
-            form.setValue(`sides.${backing.foreignKey.side}.cardinality`, 'one')
-            form.setValue(`sides.${Ontology.LinkType.getOtherSide(backing.foreignKey.side)}.cardinality`, 'many')
-
-            return
-        }
-
-        form.setValue('sides.from.cardinality', 'many')
-        form.setValue('sides.to.cardinality', 'many')
-    }
-
     // A backing starts over: what it asks for is checked as it's filled in, or on Next.
     function selectBacking(backing: FormInput['backing']) {
         form.setValue('backing', backing)
         form.clearErrors('backing')
-        setCardinalities(backing)
     }
 
     // Each side's names after the other side's object type — singular or plural by what it leads to — unless typed.
     function suggestNames(objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>) {
-        const sides = form.getValues('sides')
+        const { sides, backing } = form.getValues()
 
         for (const side of SIDE_KEYS) {
             const other = objectTypes[sides[Ontology.LinkType.getOtherSide(side)].objectTypeRid as Ontology.ObjectType.Rid]
-            const displayName = sides[side].cardinality === 'one' ? other.name : other.pluralDisplayName
+            const cardinality = Ontology.LinkType.getCardinality(backing, side)
+            const displayName = cardinality === 'one' ? other.name : other.pluralDisplayName
 
             if (!dirtyFields.sides?.[side]?.displayName)
                 form.setValue(`sides.${side}.displayName`, displayName)
@@ -569,6 +557,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                                     onClick={() => onSelectBacking({
                                         kind:       'foreign-key',
                                         foreignKey: { side: Ontology.LinkType.getOtherSide(backing.foreignKey.side), property: '' },
+                                        oneToOne:   false,
                                     })}
                                 />
                             </LazyTooltip>
@@ -598,8 +587,8 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
         return backing.kind !== 'foreign-key' || backing.foreignKey.side === side
     }
 
-    function changeCardinality(side: SideKey, cardinality: Ontology.LinkType.Side.Cardinality) {
-        form.setValue(`sides.${side}.cardinality`, cardinality)
+    function changeOneToOne(oneToOne: boolean) {
+        form.setValue('backing.oneToOne', oneToOne)
         onCardinality()
     }
 
@@ -608,7 +597,7 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
             {SIDE_KEYS.map(side => {
                 const from = objectTypes[sides[side].objectTypeRid as Ontology.ObjectType.Rid]
                 const to = objectTypes[sides[Ontology.LinkType.getOtherSide(side)].objectTypeRid as Ontology.ObjectType.Rid]
-                const cardinality = sides[side].cardinality
+                const cardinality = Ontology.LinkType.getCardinality(backing, side)
 
                 return (
                     <section key={side} className='flex flex-col gap-3 rounded-lg border p-3'>
@@ -619,7 +608,7 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
                             {isCardinalityFixed(side)
                                 ? <span className='font-semibold'>{cardinality}</span>
                                 : (
-                                    <Select.Root value={cardinality} onValueChange={value => changeCardinality(side, value as Ontology.LinkType.Side.Cardinality)}>
+                                    <Select.Root value={cardinality} onValueChange={value => changeOneToOne(value === 'one')}>
                                         <Select.Trigger size='sm' className='w-auto'>
                                             <Select.Value />
                                         </Select.Trigger>

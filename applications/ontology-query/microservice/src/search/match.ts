@@ -1,14 +1,28 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { sql, type RawBuilder } from 'kysely';
 import { Ontology } from '@quarry/shared/domain';
 import type { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 
 import Quicksearch = Ontology.Quicksearch;
 
-type Table = OntologyStorageService.Table;
+type Table  = OntologyStorageService.Table;
+type Tables = OntologyStorageService.Tables;
 
 const MIN_FUZZY_LENGTH = 4;
 const MAX_TOKENS       = 24;
+
+
+
+// One the caller can't read isn't there either.
+export function getTable(tables: Tables, rid: Ontology.ObjectType.Rid): Table {
+
+    const table = tables[rid];
+
+    if (!table)
+        throw new NotFoundException('Object type not found');
+
+    return table;
+}
 
 
 
@@ -143,10 +157,7 @@ export function containsText(column: RawBuilder<unknown>, value: string) {
 
 
 
-export function getConditions(
-    filters: Quicksearch.Filter[],
-    sources: OntologyStorageService.Tables,
-): RawBuilder<unknown>[] {
+export function getConditions(filters: Quicksearch.Filter[], tables: Tables): RawBuilder<unknown>[] {
 
     const conditions: RawBuilder<unknown>[] = [];
 
@@ -155,14 +166,14 @@ export function getConditions(
     for (const filter of filters) {
         switch (filter.type) {
             case 'objectType':
-                primaryKey = sources[filter.rids[0]]?.objectType.primaryKey;
+                primaryKey = tables[filter.rids[0]]?.objectType.primaryKey;
                 conditions.push(sql`s.rid = any(${filter.rids}::text[])`);
                 break;
             case 'property':
                 conditions.push(getPropertyCondition(filter, 't'));
                 break;
             case 'referencedBy': {
-                const { table }  = sources[filter.objectTypeRid];
+                const { table }  = getTable(tables, filter.objectTypeRid);
                 const references = filter.filters.map(condition => getPropertyCondition(condition, 'r'));
 
                 conditions.push(sql`${sql.id('t', primaryKey)} in (

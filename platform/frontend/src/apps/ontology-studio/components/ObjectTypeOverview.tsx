@@ -219,6 +219,7 @@ interface LinkTypeRowProps {
 /** A link from one of its sides: its name from there, and the object types it leads to — one, or many. */
 function LinkTypeRow({ linkType, side, to }: LinkTypeRowProps) {
     const from = linkType.sides[side]
+    const cardinality = Ontology.LinkType.getCardinality(linkType.backing, side)
 
     return (
         <Table.Row>
@@ -229,7 +230,7 @@ function LinkTypeRow({ linkType, side, to }: LinkTypeRowProps) {
             </Table.Cell>
             <Table.Cell>
                 <span className='flex items-center gap-1.5'>
-                    <span className='type-secondary'>{from.cardinality === 'one' ? 'One' : 'Many'}</span>
+                    <span className='type-secondary'>{cardinality === 'one' ? 'One' : 'Many'}</span>
                     <LinkedObjectType objectType={to} />
                 </span>
             </Table.Cell>

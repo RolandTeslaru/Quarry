@@ -15,7 +15,7 @@ export namespace Sweep {
             service: "ontology-storage",
             name:    "retired-generations",
             result:  Result,
-            every:   12 * 60 * 60_000,
+            every:   10 * 60_000,
         })
     }
 }

@@ -1,35 +1,36 @@
 import { Injectable } from '@nestjs/common';
-import { Transactional } from '@nestjs-cls/transactional';
-import { sql, type QueryExecutorProvider, type RawBuilder } from 'kysely';
-import type { Ontology } from '@quarry/shared/domain';
-import type { Principal } from '@quarry/platform-kernel/auth/principal';
+import { sql, type RawBuilder } from 'kysely';
+import { Foundations, Ontology } from '@quarry/shared/domain';
 import { EditQueueService } from './services/edit-queue/edit-queue.service';
 import { GenerationService } from './services/generation/generation.service';
-import { ReadRepository } from './services/tabular/read.repository';
-import { TabularDatabase } from './services/tabular/tabular.database';
 import { TabularDB } from './services/tabular/tabular.db';
+
+import ObjectType = Ontology.ObjectType;
 
 @Injectable()
 export class OntologyStorageService {
 
     public constructor(
-        private readonly repository: ReadRepository,
         public readonly editQueue:   EditQueueService,
         public readonly generations: GenerationService,
     ) {}
 
 
 
-    @Transactional(TabularDatabase.connectionName)
-    public async withReadTransaction<T>(
-        principal: Principal,
-        live:      Iterable<Ontology.Generation.Live>,
-        work:      OntologyStorageService.Read<T>,
-    ): Promise<T> {
+    // The table each type is read from now. Look them all up before reading: a table that went live after the read
+    // began would look empty to it.
+    public async getLiveTables(objectTypes: ObjectType[]): Promise<OntologyStorageService.Tables> {
+
+        const live = await this.generations.getLive(objectTypes.map(objectType => objectType.rid), Foundations.MAIN_BRANCH);
 
         const tables: OntologyStorageService.Tables = {};
 
-        for (const { objectType, generation } of live) {
+        for (const objectType of objectTypes) {
+            const generation = live[objectType.rid]?.generation;
+
+            if (generation === undefined)
+                continue;
+
             const name = TabularDB.getTableName(objectType.rid, generation);
 
             tables[objectType.rid] = {
@@ -39,7 +40,7 @@ export class OntologyStorageService {
             };
         }
 
-        return this.repository.withReadTransaction(principal, trx => work(trx, tables));
+        return tables;
     }
 }
 
@@ -51,7 +52,5 @@ export namespace OntologyStorageService {
         table: RawBuilder<unknown>;
     }
 
-    export type Tables = Record<Ontology.ObjectType.Rid, Table>;
-
-    export type Read<T> = (trx: QueryExecutorProvider, tables: Tables) => Promise<T>;
+    export type Tables = Record<ObjectType.Rid, Table>;
 }

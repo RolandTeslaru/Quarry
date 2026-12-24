@@ -6,7 +6,7 @@ import { DEFAULT_OBJECT_TYPE_UI, ObjectInstanceIcon, TYPE_ACCENTS } from '@/SDKs
 import { Mention, MissingMention } from './Mention'
 import { useMentions } from './MentionsProvider'
 
-import Reference = Ontology.Object.Reference
+import OObject = Ontology.Object
 
 export const ObjectMention = Node.create({
     name:   'objectMention',
@@ -14,16 +14,11 @@ export const ObjectMention = Node.create({
     inline: true,
     atom:   true,
 
-    // Tiptap's own parser would turn a key made of digits into a number.
     addAttributes() {
         return {
-            objectTypeRid: {
-                parseHTML:  element => element.getAttribute('data-object-type-rid'),
-                renderHTML: ({ objectTypeRid }) => ({ 'data-object-type-rid': objectTypeRid }),
-            },
-            primaryKey: {
-                parseHTML:  element => element.getAttribute('data-primary-key'),
-                renderHTML: ({ primaryKey }) => ({ 'data-primary-key': primaryKey }),
+            rid: {
+                parseHTML:  element => element.getAttribute('data-rid'),
+                renderHTML: ({ rid }) => ({ 'data-rid': rid }),
             },
         }
     },
@@ -47,9 +42,10 @@ function ObjectMentionView({ node, selected }: NodeViewProps) {
 
     const { objects, types } = useMentions()
 
-    const reference = node.attrs as Reference
-    const item      = objects.data?.[Reference.getKey(reference)]
-    const type      = types.data?.[reference.objectTypeRid]
+    const rid: OObject.Rid = node.attrs.rid
+
+    const item = objects.data?.[rid]
+    const type = types.data?.[OObject.getTypeRid(rid)]
 
     if (!item || !type) {
         const loading = objects.isPending || objects.isPlaceholderData || types.isPending || types.isPlaceholderData

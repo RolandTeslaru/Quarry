@@ -6,15 +6,20 @@ import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { number } from '@/utils/format'
-import { getItemsByObject } from '../selectors'
 
 import Wayfinder = Ontology.Wayfinder
-import Reference = Ontology.Object.Reference
+import OObject   = Ontology.Object
+
+interface Group {
+    // Undefined: the server has no value for them, because they're gone or can't be read.
+    value: Ontology.Property.Value | undefined
+    rids:  OObject.Rid[]
+}
 
 interface Props {
-    starts:   Reference[]
+    starts:   OObject.Rid[]
     types:    Wayfinder.Graph['types']
-    onSelect: (objects: Reference[]) => void
+    onSelect: (objects: OObject.Rid[]) => void
 }
 
 
@@ -22,43 +27,33 @@ interface Props {
 export function Histogram({ starts, types, onSelect }: Props) {
 
     const [property, setProperty] = useState('objectType')
-    const selected = new Set(starts.map(object => object.objectTypeRid))
-    const rid      = selected.size === 1 ? starts[0].objectTypeRid : null
+    const selected = new Set(starts.map(start => OObject.getTypeRid(start)))
+    const rid      = selected.size === 1 ? [...selected][0] : null
 
-    const [, [definition, valuesRequest]] = OntologySDK.useWith(
+    const [, [definition, histogram]] = OntologySDK.useWith(
         () => null,
         query => [
             query.objectType(rid),
             {
-                ...query.wayfinder.objects({ starts }),
+                ...query.objectGroups({
+                    rids:     starts,
+                    property: property as Ontology.Property.ApiName,
+                }),
                 enabled: property !== 'objectType',
             },
         ],
     )
 
-    if (definition.isLoading || valuesRequest.isLoading)
+    if (definition.isLoading || histogram.isLoading)
         return <Skeleton className='mb-3 h-28' />
 
-    if (definition.isError || valuesRequest.isError)
-        return <ErrorNotice error={definition.error ?? valuesRequest.error} />
+    if (definition.isError || histogram.isError)
+        return <ErrorNotice error={definition.error ?? histogram.error} />
 
-    const type  = definition.data
-    const items = getItemsByObject(valuesRequest.data?.items ?? [])
-
-    const groups = new Map<Ontology.Property.Value | undefined, Reference[]>()
-
-    for (const object of starts) {
-        const item = items[Reference.getKey(object)]
-        let value: Ontology.Property.Value | undefined = object.objectTypeRid
-
-        if (property !== 'objectType')
-            value = item?.properties[property as Ontology.Property.ApiName]
-
-        const group = groups.get(value) ?? []
-
-        group.push(object)
-        groups.set(value, group)
-    }
+    const type   = definition.data
+    const groups = property === 'objectType'
+        ? getTypeGroups(starts)
+        : getPropertyGroups(starts, histogram.data ?? [])
 
     function getLabel(value: Ontology.Property.Value | undefined) {
         if (property === 'objectType')
@@ -76,8 +71,6 @@ export function Histogram({ starts, types, onSelect }: Props) {
         return String(value)
     }
 
-    const values = [...groups].sort((a, b) => b[1].length - a[1].length)
-
     return (
         <section className='mb-3 flex flex-col gap-2 border-b pb-3'>
             <h3 className='type-section-title'>{number(starts.length)} objects</h3>
@@ -92,19 +85,19 @@ export function Histogram({ starts, types, onSelect }: Props) {
             </Select.Root>
 
             <div className='max-h-44 overflow-y-auto'>
-                {values.map(([value, objects]) => (
+                {groups.map(({ value, rids }) => (
                     <Button
                         key={JSON.stringify(value) ?? 'unavailable'}
                         variant='minimal'
                         className='w-full justify-start gap-2 px-2'
-                        onClick={() => onSelect(objects)}
+                        onClick={() => onSelect(rids)}
                     >
                         <span className='min-w-0 flex-1 truncate text-left'>{getLabel(value)}</span>
-                        <span className='type-secondary tabular-nums'>{number(objects.length)}</span>
+                        <span className='type-secondary tabular-nums'>{number(rids.length)}</span>
                         <span className='h-2 w-24 overflow-hidden rounded-sm bg-secondary'>
                             <span
                                 className='block h-full bg-primary/70'
-                                style={{ width: `${100 * objects.length / starts.length}%` }}
+                                style={{ width: `${100 * rids.length / starts.length}%` }}
                             />
                         </span>
                     </Button>
@@ -112,4 +105,41 @@ export function Histogram({ starts, types, onSelect }: Props) {
             </div>
         </section>
     )
+}
+
+
+
+function getTypeGroups(starts: OObject.Rid[]): Group[] {
+
+    const byType: Record<Ontology.ObjectType.Rid, OObject.Rid[]> = {}
+
+    for (const start of starts) {
+        const typeRid = OObject.getTypeRid(start)
+
+        byType[typeRid] ??= []
+        byType[typeRid].push(start)
+    }
+
+    return Object.entries(byType)
+        .map(([value, rids]) => ({ value, rids }))
+        .sort((a, b) => b.rids.length - a.rids.length)
+}
+
+
+
+function getPropertyGroups(starts: OObject.Rid[], groups: Group[]): Group[] {
+
+    const found   = new Set(groups.flatMap(group => group.rids))
+    const missing = starts.filter(start => !found.has(start))
+
+    if (!missing.length)
+        return groups
+
+    return [
+        ...groups,
+        {
+            value: undefined,
+            rids:  missing,
+        },
+    ]
 }

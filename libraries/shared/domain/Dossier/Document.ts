@@ -40,7 +40,7 @@ export namespace Document {
         export namespace Object {
             export const Schema = Base.extend({
                 type:  z.literal("objectMention"),
-                attrs: OntologyObject.Reference.Schema,
+                attrs: z.object({ rid: OntologyObject.Rid }),
             })
         }
         export type Object = z.infer<typeof Object.Schema>

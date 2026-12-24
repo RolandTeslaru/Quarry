@@ -1,12 +1,13 @@
 import type { GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
+import type { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 
 import Wayfinder  = Ontology.Wayfinder;
 import Hop        = Ontology.Wayfinder.Hop;
 import ObjectType = Ontology.ObjectType;
 import LinkType   = Ontology.LinkType;
 import Link       = Ontology.Link;
-import Reference  = Ontology.Object.Reference;
+import OObject    = Ontology.Object;
 
 export interface Relationship {
     hop:       Hop.Details;
@@ -18,21 +19,20 @@ export interface Relationship {
     };
 }
 
-type Origin = Pick<Reference, 'objectTypeRid'>;
-
 export interface Connection {
-    start: Reference;
-    end:   Reference;
+    start: OObject.Rid;
+    end:   OObject.Rid;
     link:  Link;
 }
 
 
 
-export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[], starts: Origin[]) {
+// Where each link leads, as foreign keys between the tables that can be reached from these types.
+export function getLinkMap(tables: OntologyStorageService.Tables, linkTypes: LinkType[], starts: Iterable<ObjectType.Rid>) {
 
     const objectTypes: Record<ObjectType.Rid, ObjectType> = {};
 
-    for (const { objectType } of live)
+    for (const { objectType } of Object.values(tables))
         objectTypes[objectType.rid] = objectType;
 
     const links: GQL.Schema['links'] = {};
@@ -96,14 +96,15 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
                 continue;
             }
 
-            const via      = backing.objectTypeRid;
+            const intermediary = backing.objectTypeRid;
+
             const incoming = edge(link, side, backing.foreignKeys[side]);
             const outgoing = edge(link, other, backing.foreignKeys[other]);
 
             relations.push({
                 hop: {
                     ...hop,
-                    via,
+                    intermediary,
                 },
                 incoming,
                 outgoing,
@@ -112,8 +113,8 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
             relations.push({
                 hop: {
                     ...hop,
-                    via,
-                    source: via,
+                    intermediary,
+                    source: intermediary,
                     origin: 'intermediary',
                     name:   objectTypes[target].name,
                 },
@@ -156,7 +157,7 @@ export function getGraph(live: Ontology.Generation.Live[], linkTypes: LinkType[]
 
 
 
-export function getReachableTypes(starts: Origin[], links: LinkType[]) {
+export function getReachableTypes(starts: Iterable<ObjectType.Rid>, links: LinkType[]) {
 
     const groups = links
         .filter(link => link.backing.kind !== 'dataset')
@@ -166,7 +167,7 @@ export function getReachableTypes(starts: Origin[], links: LinkType[]) {
             return new Set(members);
         });
 
-    const reachable = new Set(starts.map(start => start.objectTypeRid));
+    const reachable = new Set(starts);
 
     for (const rid of reachable) {
         for (const group of groups) {

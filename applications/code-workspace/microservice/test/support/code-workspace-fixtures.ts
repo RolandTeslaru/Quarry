@@ -68,7 +68,7 @@ export class CodeWorkspaceHarness {
     public async getToken(principal: Principal.User): Promise<string> {
         return new SignJWT({})
             .setProtectedHeader({ alg: 'HS256' })
-            .setSubject(Foundations.Rid.parse(principal.userRid).locator)
+            .setSubject(Foundations.Rid.unpack(principal.userRid).locator)
             .setAudience('authenticated')
             .setExpirationTime('1h')
             .sign(new TextEncoder().encode(requireEnv('GOTRUE_JWT_SECRET')));

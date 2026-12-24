@@ -11,7 +11,7 @@ interface Actions {
     search:  () => void
     follow:  (mode: Traversal) => void
     rid:     Constellation.Rid
-    starts:  Ontology.Object.Reference[]
+    starts:  Ontology.Object.Rid[]
     inspect: () => void
     linked:  (extend: boolean) => void
     remove:  () => void

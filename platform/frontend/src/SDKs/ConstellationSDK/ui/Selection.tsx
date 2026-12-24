@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { type Constellation, Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
@@ -16,12 +17,12 @@ import { Histogram } from './Histogram'
 import Link      = Ontology.Link
 import Wayfinder = Ontology.Wayfinder
 import Hop       = Ontology.Wayfinder.Hop
-import Reference = Ontology.Object.Reference
+import OObject   = Ontology.Object
 
 interface Props {
     rid:       Constellation.Rid
     graph:     Wayfinder.Graph
-    starts:    Reference[]
+    starts:    OObject.Rid[]
     edge?:     ConstellationSDK.Edge
     onSearch: () => void
     onLinked:  (extend: boolean) => void
@@ -33,29 +34,7 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
 
     const nodes = ConstellationSDK.useStore(state => state.documents[rid].nodes)
 
-    const requested: Reference[] = []
-
-    if (edge) {
-        for (const link of edge.links)
-            if (link.via)
-                requested.push(link.via)
-    } else if (starts.length === 1) {
-        requested.push(starts[0])
-    }
-
-    const [, [details]] = OntologySDK.useWith(
-        () => null,
-        query => [query.wayfinder.objects({ starts: requested })],
-    )
-
-    if (details.isLoading)
-        return <Skeleton className='m-4 h-40' />
-
-    if (details.isError)
-        return <ErrorNotice error={details.error} />
-
-    const items     = getItemsByObject(graph.items)
-    const instances = getItemsByObject(details.data?.items ?? [])
+    const items = getItemsByObject(graph.items)
 
     const names: Record<string, string> = {}
 
@@ -66,15 +45,17 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
         return (
             <div className='overflow-y-auto p-4'>
                 {edge.links.map(link => (
-                    <section key={Link.getKey(link)} className='mb-4 flex flex-col gap-3'>
+                    <section key={Link.getId(link)} className='mb-4 flex flex-col gap-3'>
                         <h3 className='type-section-title'>
                             {names[Hop.getKey(Hop.getForLink(link))]}
                         </h3>
                         <Details>
-                            <Detail label='From'>{items[Reference.getKey(link.from)]?.title ?? link.from.primaryKey}</Detail>
-                            <Detail label='To'>{items[Reference.getKey(link.to)]?.title ?? link.to.primaryKey}</Detail>
+                            <Detail label='From'>{items[link.from]?.title ?? OObject.getPrimaryKey(link.from)}</Detail>
+                            <Detail label='To'>{items[link.to]?.title ?? OObject.getPrimaryKey(link.to)}</Detail>
                         </Details>
-                        {link.via && <Properties item={instances[Reference.getKey(link.via)]} />}
+                        {link.intermediary && (
+                            <Intermediary objectRid={link.intermediary.objectRid} initiallyOpen={edge.links.length === 1} />
+                        )}
                     </section>
                 ))}
             </div>
@@ -88,10 +69,10 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
         )
 
     const selected = getNodesByObject(nodes)
-    const types    = new Set(starts.map(object => object.objectTypeRid))
+    const types    = new Set(starts.map(start => OObject.getTypeRid(start)))
 
     const grouped = starts
-        .map(object => selected[Reference.getKey(object)])
+        .map(start => selected[start])
         .filter(node => node.groupRid)
 
     return (
@@ -104,27 +85,26 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
                         types={graph.types}
                         onSelect={objects => ConstellationSDK.actions.graph.select(
                             rid,
-                            objects.map(object => selected[Reference.getKey(object)].rid),
+                            objects.map(objectRid => selected[objectRid].rid),
                         )}
                     />
                 )}
-                {starts.map(object => {
-                    const key  = Reference.getKey(object)
-                    const type = graph.types[object.objectTypeRid]
-                    const item = items[key]
+                {starts.map(start => {
+                    const type = graph.types[OObject.getTypeRid(start)]
+                    const item = items[start]
 
                     if (starts.length === 1)
-                        return <Properties key={key} item={instances[key]} />
+                        return <Properties key={start} objectRid={start} />
 
                     return (
                         <Button
-                            key={key}
+                            key={start}
                             className='h-auto w-full justify-start gap-2 p-2'
                             variant='minimal'
-                            onClick={() => ConstellationSDK.actions.graph.select(rid, [selected[key].rid])}
+                            onClick={() => ConstellationSDK.actions.graph.select(rid, [selected[start].rid])}
                         >
                             {type && <ObjectInstanceIcon ui={type.ui} size={24} />}
-                            <span className='truncate'>{item?.title ?? object.primaryKey}</span>
+                            <span className='truncate'>{item?.title ?? OObject.getPrimaryKey(start)}</span>
                             {!item && <span className='type-secondary'>Unavailable</span>}
                         </Button>
                     )
@@ -154,30 +134,61 @@ export function Selection({ rid, graph, starts, edge, onSearch, onLinked }: Prop
     )
 }
 
-interface PropertiesProps {
-    item?: Ontology.Object.Instance
+interface IntermediaryProps {
+    objectRid:     OObject.Rid
+    initiallyOpen: boolean
 }
 
 
 
-function Properties({ item }: PropertiesProps) {
+// An edge can stand for hundreds of links, so each one's properties load when it's opened.
+function Intermediary({ objectRid, initiallyOpen }: IntermediaryProps) {
 
-    const [, [definition]] = OntologySDK.useWith(
+    const [open, setOpen] = useState(initiallyOpen)
+
+    if (open)
+        return <Properties objectRid={objectRid} />
+
+    return (
+        <Button
+            size='xs'
+            variant='minimal'
+            icon='chevron-down'
+            className='-ml-1.5 self-start'
+            onClick={() => setOpen(true)}
+        >
+            Show properties
+        </Button>
+    )
+}
+
+interface PropertiesProps {
+    objectRid: OObject.Rid
+}
+
+
+
+function Properties({ objectRid }: PropertiesProps) {
+
+    const [, [definition, object]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(item?.object.objectTypeRid ?? null)],
+        query => [
+            query.objectType(OObject.getTypeRid(objectRid)),
+            query.object(objectRid),
+        ],
     )
 
-    if (!item)
-        return <p className='type-secondary'>Object unavailable</p>
+    if (definition.isError || object.isError)
+        return <ErrorNotice error={definition.error ?? object.error} />
 
-    if (definition.isPending)
+    if (definition.isPending || object.isPending)
         return <Skeleton className='h-40' />
 
-    if (definition.isError)
-        return <ErrorNotice error={definition.error} />
+    if (!object.data)
+        return <p className='type-secondary'>Object unavailable</p>
 
     const type = definition.data
-    const { object, properties, title } = item
+    const { rid, properties, title } = object.data
 
     return (
         <section className='flex flex-col gap-4'>
@@ -185,11 +196,11 @@ function Properties({ item }: PropertiesProps) {
                 <ObjectInstanceIcon ui={type.ui} size={40} />
                 <div className='min-w-0'>
                     <h3 className='type-section-title wrap-anywhere'>{title}</h3>
-                    <span className='type-secondary wrap-anywhere'>{type.name} · {object.primaryKey}</span>
+                    <span className='type-secondary wrap-anywhere'>{type.name} · {OObject.getPrimaryKey(rid)}</span>
                 </div>
             </div>
 
-            <IndexationNotice objectTypeRid={object.objectTypeRid} />
+            <IndexationNotice objectTypeRid={type.rid} />
 
             <h4 className='flex items-center gap-2 border-t pt-4 text-sm font-medium'>
                 <Icon name='properties' />

@@ -1,16 +1,16 @@
 import { memo } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import type { Ontology } from '@quarry/shared/domain'
+import { Ontology } from '@quarry/shared/domain'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { number } from '@/utils/format'
 import { DEFAULT_OBJECT_TYPE_UI, ObjectInstanceIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 
 type Data = {
-    object: Ontology.Object.Reference
-    type?:  Ontology.Wayfinder.Type
-    title?: string
+    objectRid: Ontology.Object.Rid
+    type?:     Ontology.Wayfinder.Type
+    title?:    string
     /** How many objects a group holds. */
-    count?: number
+    count?:    number
 }
 
 export type NodeDriver = Node<Data, 'object'>
@@ -24,10 +24,10 @@ const HANDLE = 'size-0! min-h-0! min-w-0! border-0! opacity-0'
 
 export const ObjectNode = memo(function ObjectNode({ data, selected }: NodeProps<NodeDriver>) {
 
-    const { object, type, title, count } = data
+    const { objectRid, type, title, count } = data
 
     const ui   = type?.ui ?? DEFAULT_OBJECT_TYPE_UI
-    const name = count ? type?.name : title ?? object.primaryKey
+    const name = count ? type?.name : title ?? Ontology.Object.getPrimaryKey(objectRid)
 
     return (
         <div className='flex w-40 flex-col items-center gap-1.5'>

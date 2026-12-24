@@ -9,12 +9,14 @@ const GRAPH_BODY_LIMIT = '5mb';
 export function configureMainServer(app: NestExpressApplication): void {
     app.use(requestLog);
 
-    // Graphs carry every placement and link in one request. Keep the default limit for other APIs.
+    // Graphs carry every placement and link in one request, and lists of objects every RID. Others keep the default.
     const graphs = Router();
     const parse  = json({ limit: GRAPH_BODY_LIMIT });
 
     graphs.put('/api/constellations/:rid', parse);
     graphs.post('/api/ontology/objects/wayfinder/:operation', parse);
+    graphs.post('/api/ontology/objects/get-metas', parse);
+    graphs.post('/api/ontology/objects/group', parse);
     app.use(graphs);
 
     app.setGlobalPrefix('api');

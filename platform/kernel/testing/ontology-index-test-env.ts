@@ -7,9 +7,15 @@ const TEST_DATABASE = process.env.QUARRY_TEST_ONTOLOGY_INDEX_DATABASE ?? 'quarry
 if (!/^quarry_ontology_index_test\w*$/.test(TEST_DATABASE))
     throw new Error(`QUARRY_TEST_ONTOLOGY_INDEX_DATABASE must start with quarry_ontology_index_test (it's dropped every run): ${TEST_DATABASE}`);
 
+const VARIABLES = [
+    'HOLOCRON_TABULAR_INDEX_DATABASE_URL',
+    'HOLOCRON_TABULAR_INDEX_MIGRATION_URL',
+    'HOLOCRON_TABULAR_INDEX_READ_URL',
+];
+
 /** Points this process's tabular index URLs at the test database (after useTestEnv loaded the repo's .env). */
 export function useOntologyIndexTestEnv(): void {
-    for (const variable of ['HOLOCRON_TABULAR_INDEX_DATABASE_URL', 'HOLOCRON_TABULAR_INDEX_MIGRATION_URL']) {
+    for (const variable of VARIABLES) {
         const url = process.env[variable];
 
         if (!url)

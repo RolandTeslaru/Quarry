@@ -46,7 +46,7 @@ export function CanvasMenu({ target, connections, fit, inspect, children }: Prop
     const { canUndo, canRedo } = useHistory()
 
     const empty = !Object.keys(nodes).length
-    const types = new Set(starts.map(object => object.objectTypeRid))
+    const types = new Set(starts.map(start => Ontology.Object.getTypeRid(start)))
     const edge  = target === 'canvas' || target === 'selection' ? undefined : connections[target]
 
     const grouped  = selection.filter(id => nodes[id].groupRid)
@@ -57,8 +57,8 @@ export function CanvasMenu({ target, connections, fit, inspect, children }: Prop
         const endpoints = new Set<Graph.Node.Rid>()
 
         for (const link of connection.links) {
-            endpoints.add(byObject[Ontology.Object.Reference.getKey(link.from)].rid)
-            endpoints.add(byObject[Ontology.Object.Reference.getKey(link.to)].rid)
+            endpoints.add(byObject[link.from].rid)
+            endpoints.add(byObject[link.to].rid)
         }
 
         ConstellationSDK.actions.graph.select(rid, endpoints)

@@ -1,19 +1,22 @@
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Drawer } from '@quarry/standard-ui/foundations/drawer'
+import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Icon } from '@quarry/standard-ui/icons'
+import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { IndexationNotice } from '@/SDKs/OntologySDK/ui/IndexationStatus'
 import { ObjectInstanceIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { ObjectPreview } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectPreview'
 import { ObjectProperties } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectProperties'
 import { Empty } from '@/components/Empty'
+import { ErrorNotice } from '@/components/ErrorNotice'
 import { ListView } from '@/components/ListView'
 
 import ObjectType = Ontology.ObjectType
-import Item       = Ontology.Object.Instance
+import OObject    = Ontology.Object
 
 interface Props {
-    items:      Item[]
+    items:      OObject.Meta[]
     types:      Record<ObjectType.Rid, ObjectType.Meta> | undefined
     objectType: ObjectType | undefined
 }
@@ -36,9 +39,9 @@ export function ObjectResults({ items, types, objectType }: Props) {
             <ListView.Body>
                 {items.map(item => (
                     <ObjectRow
-                        key={`${item.object.objectTypeRid}:${item.object.primaryKey}`}
+                        key={item.rid}
                         item={item}
-                        type={objectType ?? types?.[item.object.objectTypeRid]}
+                        type={objectType ?? types?.[OObject.getTypeRid(item.rid)]}
                     />
                 ))}
             </ListView.Body>
@@ -47,7 +50,7 @@ export function ObjectResults({ items, types, objectType }: Props) {
 }
 
 interface ObjectProps {
-    item: Item
+    item: OObject.Meta
     type: ObjectType.Meta | ObjectType | undefined
 }
 
@@ -82,7 +85,15 @@ function ObjectRow({ item, type }: ObjectProps) {
 
 function ObjectDetails({ item, type }: ObjectProps) {
 
-    const { title, object } = item
+    const { rid, title } = item
+    const objectTypeRid = OObject.getTypeRid(rid)
+    const primaryKey    = OObject.getPrimaryKey(rid)
+
+    const [, [request]] = OntologySDK.useWith(
+        () => null,
+        query => [query.object(rid)],
+    )
+
     const definitions = type && 'properties' in type ? type.properties : undefined
 
     return (
@@ -92,11 +103,11 @@ function ObjectDetails({ item, type }: ObjectProps) {
 
                 <div className='min-w-0 flex-1'>
                     <Drawer.Title className='type-section-title wrap-anywhere'>
-                        {title || object.primaryKey}
+                        {title || primaryKey}
                     </Drawer.Title>
                     <Drawer.Description className='type-secondary wrap-anywhere'>
                         {type?.name}
-                        {title && title !== object.primaryKey && <span> · {object.primaryKey}</span>}
+                        {title && title !== primaryKey && <span> · {primaryKey}</span>}
                     </Drawer.Description>
                 </div>
 
@@ -106,9 +117,12 @@ function ObjectDetails({ item, type }: ObjectProps) {
             </Drawer.Header>
 
             <Drawer.Body data-vaul-no-drag className='min-h-0 overflow-y-auto px-4'>
-                {!definitions && <IndexationNotice objectTypeRid={object.objectTypeRid} />}
+                {!definitions && <IndexationNotice objectTypeRid={objectTypeRid} />}
 
-                <ObjectProperties properties={item.properties} definitions={definitions} />
+                {request.isPending && <Skeleton className='h-48' />}
+                <ErrorNotice error={request.error} />
+                {request.data === null && <p className='type-secondary'>Object unavailable</p>}
+                {request.data && <ObjectProperties properties={request.data.properties} definitions={definitions} />}
             </Drawer.Body>
         </>
     )

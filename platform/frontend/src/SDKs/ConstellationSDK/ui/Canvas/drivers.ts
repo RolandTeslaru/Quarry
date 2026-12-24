@@ -7,7 +7,7 @@ import type { EdgeDriver } from './RelationshipEdge'
 
 import Wayfinder = Ontology.Wayfinder
 import Hop       = Ontology.Wayfinder.Hop
-import Reference = Ontology.Object.Reference
+import OObject   = Ontology.Object
 
 
 
@@ -20,16 +20,16 @@ export function getNodeDrivers(
     const items = getItemsByObject(graph?.items ?? [])
 
     return Object.values(canvasNodes).map(({ rid, position, members }) => {
-        const [{ object, groupRid }] = members
+        const [{ objectRid, groupRid }] = members
 
         return {
             id:       rid,
             type:     'object',
             position: { ...position },
             data: {
-                object,
-                type:  graph?.types[object.objectTypeRid],
-                title: items[Reference.getKey(object)]?.title,
+                objectRid,
+                type:  graph?.types[OObject.getTypeRid(objectRid)],
+                title: items[objectRid]?.title,
                 count: groupRid && members.length,
             },
         }

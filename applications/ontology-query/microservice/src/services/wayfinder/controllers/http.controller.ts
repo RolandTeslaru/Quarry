@@ -33,17 +33,6 @@ export class WayfinderController {
 
 
 
-    @Post('objects')
-    @HttpCode(200)
-    public getObjects(
-        @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.GetObjects.Request)) body: API.GetObjects.Request,
-    ): Promise<API.GetObjects.Response> {
-        return this.wayfinder.getObjects(principal, body);
-    }
-
-
-
     @Post('neighbors')
     @HttpCode(200)
     public getNeighbors(

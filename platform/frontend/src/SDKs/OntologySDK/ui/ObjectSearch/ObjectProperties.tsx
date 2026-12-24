@@ -3,7 +3,7 @@ import { cn } from '@quarry/standard-ui/utils/cn'
 import { Detail, Details } from '@/components/Details'
 
 interface Props {
-    properties:   Ontology.Object.Instance['properties']
+    properties:   Ontology.Object['properties']
     className?:   string
     definitions?: Ontology.ObjectType['properties']
 }

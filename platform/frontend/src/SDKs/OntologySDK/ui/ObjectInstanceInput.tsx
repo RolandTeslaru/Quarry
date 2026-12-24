@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import type { Ontology } from '@quarry/shared/domain'
+import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { selectTriggerClasses } from '@quarry/standard-ui/foundations/select'
 import { Icon } from '@quarry/standard-ui/icons'
@@ -8,18 +8,18 @@ import { number } from '@/utils/format'
 import { OntologySDK } from '../sdk'
 import { ObjectPreview } from './ObjectSearch/ObjectPreview'
 
-type Instance = Ontology.Object.Instance
+import OObject = Ontology.Object
 
 interface Single {
     multiple?: false
-    value:     Instance | null
-    onChange:  (object: Instance | null) => void
+    value:     OObject.Meta | null
+    onChange:  (object: OObject.Meta | null) => void
 }
 
 interface Multiple {
     multiple: true
-    value:    readonly Instance[]
-    onChange: (objects: Instance[]) => void
+    value:    readonly OObject.Meta[]
+    onChange: (objects: OObject.Meta[]) => void
 }
 
 type TriggerProps = Pick<
@@ -41,12 +41,12 @@ export function ObjectInstanceInput(props: Props) {
 
     const { filters, placeholder, className, multiple, value, onChange, ...trigger } = props
 
-    const first = multiple ? value[0] : value
-    const rid   = first?.object.objectTypeRid
+    const first   = multiple ? value[0] : value
+    const typeRid = first && Ontology.Object.getTypeRid(first.rid)
 
     const [, [types]] = OntologySDK.useWith(
         () => null,
-        query => rid ? [query.objectTypeMetasByRid([rid])] : [],
+        query => typeRid ? [query.objectTypeMetasByRid([typeRid])] : [],
     )
 
     function open() {
@@ -85,8 +85,8 @@ export function ObjectInstanceInput(props: Props) {
                 className={cn(selectTriggerClasses(), 'min-w-0 flex-1 text-left font-normal')}
                 onClick={open}
             >
-                {first ? (
-                    <ObjectPreview item={first} type={types?.data?.[first.object.objectTypeRid]} size={18} />
+                {first && typeRid ? (
+                    <ObjectPreview item={first} type={types?.data?.[typeRid]} size={18} />
                 ) : (
                     <>
                         <Icon name='select' />

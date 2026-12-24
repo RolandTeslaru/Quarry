@@ -6,93 +6,98 @@ import { Ontology } from "./Ontology"
 import { ObjectType } from "./ObjectType"
 import { Property } from "./Property"
 
-/**
- * A relationship between two object types (docs/design/ontology.md §5). A library resource. Read in both
- * directions, so it has two sides; its backing says where the pairs come from. A link always points at
- * the other side's primary key.
- */
+// A relationship between two object types: Officer → Company. Ontology.Link is one instance of it, between two
+// objects. It points from `from` to `to`, and can be followed either way.
 export namespace LinkType {
 
     export type  Rid = Foundations.Rid<"ontology", "link-type">
     export const Rid = Foundations.Rid.generateSchema("ontology", "link-type")
     export const createRid = () => Foundations.Rid.create("ontology", "link-type")
 
-    /** camelCase: `operative.loadout`. Unique among its object type's link sides and properties. */
+    // `company` in `officer.company`. No other link or property of that object type can use it.
     export const ApiName = Foundations.ApiName.generateSchema("LinkType", "A link", "camelCase")
     export type  ApiName = z.infer<typeof ApiName>
 
-    /** Its links run from one side to the other. Not object types: a self-link has the same object type on both. */
+    // Which end. The object type can't tell: in Person → Person, both ends have the same one.
     export const SideKey = z.enum(["from", "to"])
     export type  SideKey = z.infer<typeof SideKey>
 
     export const getOtherSide = (side: SideKey): SideKey => side === "from" ? "to" : "from"
 
-    /** The link seen from one of its object types: what you get going from it — one object, or many. */
-    export namespace Side {
 
-        export const Cardinality = z.enum(["one", "many"])
-        export type  Cardinality = z.infer<typeof Cardinality>
+
+    // The object type at one end, and what you call the objects you reach from it. For Officer → Company:
+    //
+    //   from: Officer, "Company",  company
+    //   to:   Company, "Officers", officers
+    export namespace Side {
 
         export const Schema = z.object({
             objectTypeRid: ObjectType.Rid,
             displayName:   z.string().min(1),
             apiName:       ApiName,
-            cardinality:   Cardinality,
         })
     }
-
     export type Side = z.infer<typeof Side.Schema>
 
-    /** Where the pairs come from. Each names only what varies: what it points at is always the other side's primary key. */
+
+
+    // Where the linked pairs are stored.
     export namespace Backing {
 
-        /** A property on one side holds the other side's primary key. That side is `one`; the other is `many`, or `one` for one-to-one. */
+        // The object type on `side` has a property holding the other's primary key: each Officer has a `companyId`.
+        // One-to-many, unless `oneToOne`: a Company with a single Officer.
         export const ForeignKey = z.object({
             kind:       z.literal("foreign-key"),
-            foreignKey: z.object({ side: SideKey, property: Property.ApiName }),
+            foreignKey: z.object({
+                side:     SideKey,
+                property: Property.ApiName,
+            }),
+            oneToOne:   z.boolean(),
         })
 
-        /** A join dataset with a column per side, each holding that side's primary key. Both sides `many`. */
+        // A dataset with a row per pair: `officer_id, board_id`. Many-to-many.
         export const JoinDataset = z.object({
             kind:       z.literal("dataset"),
             datasetRid: Dataset.Rid,
-            columns:    z.object({ from: z.string().min(1), to: z.string().min(1) }),
+            columns:    z.object({
+                from: z.string().min(1),
+                to:   z.string().min(1),
+            }),
         })
 
-        /**
-         * An intermediary object type whose objects join the two sides: `foreignKeys` names its property holding
-         * each side's primary key. Its other properties are the link's own — how a link gets properties. Both sides `many`.
-         */
+        // An object type in between, with a key to each end: a Membership has a `personId`, a `partyId`, and its own
+        // role and dates. Many-to-many.
         export const IntermediaryObject = z.object({
             kind:          z.literal("object"),
             objectTypeRid: ObjectType.Rid,
-            foreignKeys:   z.object({ from: Property.ApiName, to: Property.ApiName }),
+            foreignKeys:   z.object({
+                from: Property.ApiName,
+                to:   Property.ApiName,
+            }),
         })
 
         export const Schema = z.discriminatedUnion("kind", [ForeignKey, JoinDataset, IntermediaryObject])
     }
-
     export type Backing = z.infer<typeof Backing.Schema>
+
+
 
     export const Schema = Resource.Base.extend({
         rid:         Rid,
         type:        z.literal("link-type"),
         parentRid:   Resource.Rid,
         ontologyRid: Ontology.Rid,
-        sides:       z.object({ from: Side.Schema, to: Side.Schema }),
+        sides:       z.object({
+            from: Side.Schema,
+            to:   Side.Schema,
+        }),
         backing:     Backing.Schema,
     })
 
-    /** The object types a definition names: its sides', and its intermediary's. */
-    export function getObjectTypeRids(definition: Pick<LinkType, "sides" | "backing">): ObjectType.Rid[] {
-        const rids = new Set<ObjectType.Rid>([definition.sides.from.objectTypeRid, definition.sides.to.objectTypeRid])
+    type Definition = Pick<LinkType, "sides" | "backing">
 
-        if (definition.backing.kind === "object")
-            rids.add(definition.backing.objectTypeRid)
-
-        return [...rids]
-    }
-
+    // A foreign key as it is between two object types: the holder's property has the target's primary key.
     export interface ForeignKey {
         holderRid: ObjectType.Rid
         property:  Property.ApiName
@@ -101,7 +106,36 @@ export namespace LinkType {
 
 
 
-    export function getForeignKeys({ sides, backing }: Pick<LinkType, "sides" | "backing">): ForeignKey[] {
+    // How many objects a side leads to.
+    export function getCardinality(backing: z.input<typeof Backing.Schema>, side: SideKey): "one" | "many" {
+
+        if (backing.kind !== "foreign-key")
+            return "many"
+
+        if (backing.oneToOne || backing.foreignKey.side === side)
+            return "one"
+
+        return "many"
+    }
+
+
+
+    // Both ends', and the intermediary's if there is one.
+    export function getObjectTypeRids({ sides, backing }: Definition): ObjectType.Rid[] {
+
+        const rids = new Set([sides.from.objectTypeRid, sides.to.objectTypeRid])
+
+        if (backing.kind === "object")
+            rids.add(backing.objectTypeRid)
+
+        return [...rids]
+    }
+
+
+
+    // An intermediary has two. A join dataset has none: its keys are columns, not properties.
+    export function getForeignKeys({ sides, backing }: Definition): ForeignKey[] {
+
         if (backing.kind === "foreign-key") {
             const { side, property } = backing.foreignKey
 
@@ -124,11 +158,9 @@ export namespace LinkType {
 
 
 
-    export function getKeyProperties(
-        linkType:      Pick<LinkType, "sides" | "backing">,
-        objectTypeRid: ObjectType.Rid,
-    ): Property.ApiName[] {
-        return getForeignKeys(linkType)
+    // The properties of one object type that hold this link type's keys.
+    export function getKeyProperties(definition: Definition, objectTypeRid: ObjectType.Rid): Property.ApiName[] {
+        return getForeignKeys(definition)
             .filter(key => key.holderRid === objectTypeRid)
             .map(key => key.property)
     }

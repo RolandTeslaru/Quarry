@@ -204,9 +204,9 @@ export function Ribbon({ editor }: { editor: Editor }) {
         OntologySDK.dialogs.object.openSelector({
             multiple:    false,
             actionLabel: 'Insert',
-            onSelect:    ({ object }) => insert({
+            onSelect:    ({ rid }) => insert({
                 type:  'objectMention',
-                attrs: object,
+                attrs: { rid },
             }),
         })
     }

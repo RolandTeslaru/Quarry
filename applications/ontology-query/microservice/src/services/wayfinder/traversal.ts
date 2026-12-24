@@ -1,12 +1,17 @@
 import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
-import { getKeys } from '../../items';
-import { getMatches, type Graph, type Match } from './postgres';
-import type { Connection, Relationship } from './relationships';
+import type { OntologyStorageService } from '@quarry/ontology-storage-microservice';
+import { getPrimaryKeys, type ObjectRepository } from '../../object.repository';
+import type { Connection, getLinkMap, Relationship } from './relationships';
 
-import Link      = Ontology.Link;
-import Hop       = Ontology.Wayfinder.Hop;
-import Reference = Ontology.Object.Reference;
+import Link    = Ontology.Link;
+import Hop     = Ontology.Wayfinder.Hop;
+import OObject = Ontology.Object;
+
+export interface Graph extends Omit<ReturnType<typeof getLinkMap>, 'links'> {
+    tables: OntologyStorageService.Tables;
+    match:  (queries: GQL.Query[]) => ReturnType<ObjectRepository['match']>;
+}
 
 
 
@@ -25,9 +30,9 @@ export function getRouteQuery(route: Relationship[]): GQL.Query {
         if (opposite)
             paths.push(gql.path().node(`n${index}`).out(undefined, opposite.label).node(`other${index}`, opposite.type));
 
-        if (incoming && hop.via) {
+        if (incoming && hop.intermediary) {
             names.push(`m${index}`);
-            path = path.in(undefined, incoming).node(`m${index}`, hop.via);
+            path = path.in(undefined, incoming).node(`m${index}`, hop.intermediary);
         }
         else if (incoming) {
             path = path.in(undefined, incoming).node(target, hop.target);
@@ -52,16 +57,10 @@ function hasId(variable: string, keys: Set<Ontology.Object.PK>): GQL.Expression.
 
 
 
-export function getConnection(row: Match, hop: Hop.Details, index: number): Connection {
+export function getConnection(row: ObjectRepository.Match, hop: Hop.Details, index: number): Connection {
 
-    const start = {
-        objectTypeRid: hop.source,
-        primaryKey:    row[`n${index}`],
-    };
-    const end = {
-        objectTypeRid: hop.target,
-        primaryKey:    row[`n${index + 1}`],
-    };
+    const start = OObject.createRid(hop.source, row[`n${index}`]);
+    const end   = OObject.createRid(hop.target, row[`n${index + 1}`]);
 
     const link: Link = {
         linkTypeRid: hop.linkTypeRid,
@@ -70,12 +69,13 @@ export function getConnection(row: Match, hop: Hop.Details, index: number): Conn
     };
 
     if (hop.origin) {
-        link.viaSide = hop.side;
-        link.via     = start;
-    } else if (hop.via) {
-        link.via = {
-            objectTypeRid: hop.via,
-            primaryKey:    row[`m${index}`],
+        link.intermediary = {
+            objectRid: start,
+            side:      hop.side,
+        };
+    } else if (hop.intermediary) {
+        link.intermediary = {
+            objectRid: OObject.createRid(hop.intermediary, row[`m${index}`]),
         };
     }
 
@@ -91,12 +91,12 @@ export function getConnection(row: Match, hop: Hop.Details, index: number): Conn
 export async function getConnections(
     graph:     Graph,
     relations: Relationship[],
-    starts:    Iterable<Reference>,
-    within?:   Reference[],
+    starts:    Iterable<OObject.Rid>,
+    within?:   OObject.Rid[],
 ) {
 
-    const sources = getKeys(starts);
-    const targets = within && getKeys(within);
+    const sources = getPrimaryKeys(starts);
+    const targets = within && getPrimaryKeys(within);
 
     const queries: GQL.Query[]   = [];
     const hops:    Hop.Details[] = [];
@@ -117,10 +117,22 @@ export async function getConnections(
         hops.push(hop);
     }
 
-    const { rows, partial } = await getMatches(graph, queries);
+    const { rows, partial } = await graph.match(queries);
 
     return {
         connections: rows.map(({ row, query }) => getConnection(row, hops[query], 0)),
         partial,
     };
+}
+
+
+
+export function uniqueLinks(links: Link[]) {
+
+    const unique = new Map<Link.Id, Link>();
+
+    for (const link of links)
+        unique.set(Link.getId(link), link);
+
+    return [...unique.values()];
 }

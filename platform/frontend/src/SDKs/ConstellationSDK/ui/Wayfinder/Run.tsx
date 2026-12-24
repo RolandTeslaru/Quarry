@@ -47,15 +47,15 @@ export function Run({ rid, relationships, plan, onEdit }: Props) {
         pause.current = true
     }, [])
 
-    const existing = new Set(ConstellationSDK.selectors.getLinks(edges).map(Link.getKey))
-    const links    = new Map<string, Link>()
+    const existing = new Set(ConstellationSDK.selectors.getLinks(edges).map(Link.getId))
+    const links    = new Map<Link.Id, Link>()
 
     for (const result of Object.values(results))
         for (const link of result.links) {
-            const key = Link.getKey(link)
+            const id = Link.getId(link)
 
-            if (!existing.has(key))
-                links.set(key, link)
+            if (!existing.has(id))
+                links.set(id, link)
         }
 
     const matched   = Object.values(results).some(result => result.links.length)

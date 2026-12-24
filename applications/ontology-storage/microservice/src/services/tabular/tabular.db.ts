@@ -21,7 +21,7 @@ export namespace TabularDB {
 
     export function getTablePrefix(resourceRid: Ontology.Generation['resourceRid']): string {
 
-        const { type, locator } = Foundations.Rid.parse(resourceRid);
+        const { type, locator } = Foundations.Rid.unpack(resourceRid);
 
         const prefix = type === 'object-type' ? 'ot' : 'lt';
         const uuid   = locator.replaceAll('-', '');
