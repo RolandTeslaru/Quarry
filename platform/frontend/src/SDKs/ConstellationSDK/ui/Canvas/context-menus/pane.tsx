@@ -40,7 +40,7 @@ export function PaneMenuItems() {
                 <ContextMenu.SubTrigger disabled={isEmpty} icon={<Icon name='layout-auto' />}>
                     Layout
                 </ContextMenu.SubTrigger>
-                <ContextMenu.SubContent className='w-52'>
+                <ContextMenu.SubContent className='w-64'>
                     {Foundations.getKeys(LAYOUTS).map(layout => (
                         <ContextMenu.Item key={layout} onSelect={() => actions.graph.arrange(layout)}>
                             <Icon name={LAYOUTS[layout].icon} />
