@@ -12,12 +12,21 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
     protected readonly log = log.withContext('CodeWorkspace.Actions.Workspace')
 
     /** The workspace's page opening in an app — its route's loader, on enter: it, and the open recorded (audit). */
-    public async open(rid: CodeWorkspace.Rid, application: Platform.Application.Id): Promise<CodeWorkspace.API.Open.Response> {
+    public async open(
+        rid:         CodeWorkspace.Rid,
+        application: Platform.Application.Id,
+        signal:      AbortSignal,
+    ): Promise<CodeWorkspace.API.Open.Response> {
         const data = await CodeWorkspace.API.open(api, rid, { application })
 
-        this.sdk.setState(state => {
-            state.workspaces[rid] = data.workspace
-            state.openWorkspaceRid = rid
+        // The user went elsewhere meanwhile: another workspace may be the open one by now.
+        if (signal.aborted)
+            return data
+
+        this.sdk.setState({
+            workspace:       data.workspace,
+            checkRuns:       {},
+            checkRunHistory: null,
         })
 
         this.sdk.seedQuery(query => query.workspace(rid), { workspace: data.workspace })
@@ -30,20 +39,18 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
     /** This workspace's page closed (the route's onLeave) — only if it's still the open one. */
     public close(rid: CodeWorkspace.Rid): void {
         // Switching workspaces can enter the new one before leaving the old: never close the newer.
-        if (this.sdk.state.openWorkspaceRid !== rid)
+        if (this.sdk.state.workspace?.rid !== rid)
             return
 
-        this.sdk.setState(state => {
-            state.openWorkspaceRid = null
+        this.sdk.setState({
+            workspace:       null,
+            checkRuns:       {},
+            checkRunHistory: null,
         })
     }
 
-    public async getTemplates(): Promise<CodeWorkspace.API.ListTemplates.Response> {
-        const data = await CodeWorkspace.API.listTemplates(api)
-
-        this.sdk.setState({ templates: data.templates })
-
-        return data
+    public getTemplates(): Promise<CodeWorkspace.API.ListTemplates.Response> {
+        return CodeWorkspace.API.listTemplates(api)
     }
 
     public list(): Promise<CodeWorkspace.API.List.Response> {
@@ -54,7 +61,8 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
         const data = await CodeWorkspace.API.get(api, rid)
 
         this.sdk.setState(state => {
-            state.workspaces[rid] = data.workspace
+            if (state.workspace?.rid === rid)
+                state.workspace = data.workspace
         })
 
         return data
@@ -82,8 +90,8 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
         await LibrarySDK.actions.resource.rename(workspace, request)
 
         this.sdk.setState(state => {
-            if (state.workspaces[workspace.rid])
-                state.workspaces[workspace.rid].name = request.name
+            if (state.workspace?.rid === workspace.rid)
+                state.workspace.name = request.name
         })
 
         await this.sdk.invalidate(this.sdk.query.workspaces)

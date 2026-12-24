@@ -7,6 +7,7 @@ import { Card } from '@quarry/standard-ui/foundations/card'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
 import { Icon } from '@quarry/standard-ui/icons'
 import { App } from '@/AppKit'
+import { ObjectExplorerSDK } from '@/SDKs/ObjectExplorerSDK/sdk'
 import { IndexationNotice } from '@/SDKs/OntologySDK/ui/IndexationStatus'
 import { Filters } from '@/SDKs/OntologySDK/ui/ObjectSearch/Filters'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -21,7 +22,6 @@ import ObjectType  = Ontology.ObjectType
 const route = getRouteApi('/_shell/object-explorer/$rid')
 
 interface Props {
-    name:      string
     request:   Quicksearch.Request
     results:   UseQueryResult<Quicksearch.Response>
     types:     UseQueryResult<Record<ObjectType.Rid, ObjectType.Meta>>
@@ -31,11 +31,12 @@ interface Props {
 
 
 
-export function QuickSearch({ name, request, results, types, selection, sidebar }: Props) {
+export function QuickSearch({ request, results, types, selection, sidebar }: Props) {
 
-    const app      = App.useApp()
-    const navigate = route.useNavigate()
-    const content  = useRef<HTMLElement>(null)
+    const app         = App.useApp()
+    const exploration = ObjectExplorerSDK.useStore(state => state.exploration!)
+    const navigate    = route.useNavigate()
+    const content     = useRef<HTMLElement>(null)
 
     const { text, filters, sort, page } = request
 
@@ -183,7 +184,7 @@ export function QuickSearch({ name, request, results, types, selection, sidebar 
                     <div className='flex shrink-0 flex-col gap-2 border-b p-4'>
                         <h2 className='flex items-center gap-2 text-sm font-semibold'>
                             <App.Glyph glyph={app.glyph} size={22} />
-                            <span className='truncate'>{name}</span>
+                            <span className='truncate'>{exploration.name}</span>
                         </h2>
                         <span className='type-secondary'>Source: All objects</span>
                     </div>

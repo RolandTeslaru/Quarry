@@ -32,26 +32,20 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public add(rid: Constellation.Rid, objectRid: OObject.Rid): void {
-        this.addMany(rid, [objectRid])
-    }
+    public addMany(objects: Iterable<OObject.Rid>): void {
 
-
-
-    public addMany(rid: Constellation.Rid, objects: Iterable<OObject.Rid>): void {
-
-        this.sdk.actions.edit(rid, document => {
-            document.selection = insertNodes(document, objects)
+        this.sdk.actions.edit(constellation => {
+            constellation.selection = insertNodes(constellation, objects)
         })
     }
 
 
 
-    public connect(rid: Constellation.Rid, links: Iterable<Link>): number {
+    public connect(links: Iterable<Link>): number {
 
         const all = new Map<Link.Id, Link>()
 
-        for (const link of this.sdk.selectors.getLinks(this.sdk.state.documents[rid].edges))
+        for (const link of this.sdk.selectors.getLinks(this.sdk.state.constellation!.edges))
             all.set(Link.getId(link), link)
 
         const additions: Link[] = []
@@ -67,10 +61,10 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
         if (!additions.length)
             return 0
 
-        this.sdk.actions.edit(rid, document => {
-            document.expansion = insertLinkedObjects(document, additions)
-            document.edges     = getEdges(document.nodes, all.values())
-            document.isDirty   = true
+        this.sdk.actions.edit(constellation => {
+            constellation.expansion = insertLinkedObjects(constellation, additions)
+            constellation.edges     = getEdges(constellation.nodes, all.values())
+            constellation.isDirty   = true
         })
 
         return additions.length
@@ -78,78 +72,123 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public select(rid: Constellation.Rid, nodeRids: Iterable<Graph.Node.Rid>): void {
+    public select(nodeRids: Iterable<Graph.Node.Rid>): void {
         this.sdk.setState(state => {
-            state.documents[rid].selection = [...nodeRids]
+            state.constellation!.selection = [...nodeRids]
         })
     }
 
 
 
-    public remove(rid: Constellation.Rid, nodeRids: Iterable<Graph.Node.Rid>): void {
+    public selectAll(): void {
+        this.select(Foundations.getKeys(this.sdk.state.constellation!.nodes))
+    }
 
-        this.sdk.actions.edit(rid, document => {
+
+
+    public selectLinked({ keepSelection }: { keepSelection: boolean }): void {
+
+        const { edges, selection } = this.sdk.state.constellation!
+
+        const selected = new Set(selection)
+        const linked   = new Set(keepSelection ? selection : [])
+
+        for (const { sourceRid, targetRid } of Object.values(edges)) {
+            if (selected.has(sourceRid))
+                linked.add(targetRid)
+
+            if (selected.has(targetRid))
+                linked.add(sourceRid)
+        }
+
+        this.select(linked)
+        this.sdk.actions.view.setDetails(null)
+    }
+
+
+
+    // Every object a canvas edge joins: a group has several.
+    public selectEndpoints(edgeId: Graph.Edge.Id): void {
+
+        const { nodes, edges } = this.sdk.state.constellation!
+
+        const byObject  = getNodesByObject(nodes)
+        const endpoints = new Set<Graph.Node.Rid>()
+
+        for (const link of getCanvasEdges(nodes, edges)[edgeId].links) {
+            endpoints.add(byObject[link.from].rid)
+            endpoints.add(byObject[link.to].rid)
+        }
+
+        this.select(endpoints)
+    }
+
+
+
+    public remove(nodeRids: Iterable<Graph.Node.Rid>): void {
+
+        this.sdk.actions.edit(constellation => {
             for (const nodeRid of nodeRids)
-                document.reducers.node.remove(document, nodeRid)
+                constellation.reducers.node.remove(constellation, nodeRid)
 
-            document.selection = document.selection.filter(id => id in document.nodes)
+            constellation.selection = constellation.selection.filter(id => id in constellation.nodes)
         })
     }
 
 
 
-    public setSearches(rid: Constellation.Rid, searches: Wayfinder.Search[]): void {
-        this.sdk.actions.edit(rid, document => {
-            document.searches = searches
-            document.isDirty  = true
+    public setSearches(searches: Wayfinder.Search[]): void {
+        this.sdk.actions.edit(constellation => {
+            constellation.searches = searches
+            constellation.isDirty  = true
         })
     }
 
 
 
-    public setEdgeType(rid: Constellation.Rid, edgeType: Constellation['edgeType']): void {
-        this.sdk.actions.edit(rid, document => {
-            document.edgeType = edgeType
-            document.isDirty  = true
+    public setEdgeType(edgeType: Constellation['edgeType']): void {
+        this.sdk.actions.edit(constellation => {
+            constellation.edgeType = edgeType
+            constellation.isDirty  = true
         })
     }
 
 
 
-    public group(rid: Constellation.Rid, nodeRids: Iterable<Graph.Node.Rid>): void {
+    public group(nodeRids: Iterable<Graph.Node.Rid>): void {
 
-        this.sdk.actions.edit(rid, document => {
-            const members  = Array.from(nodeRids, nodeRid => document.nodes[nodeRid])
+        this.sdk.actions.edit(constellation => {
+            const members  = Array.from(nodeRids, nodeRid => constellation.nodes[nodeRid])
             const groupRid = Constellation.Group.createRid()
             const position = { ...members[0].position }
 
             for (const member of members) {
                 member.groupRid = groupRid
-                document.reducers.layout.node.setPosition(document, member.rid, position)
+                constellation.reducers.layout.node.setPosition(constellation, member.rid, position)
             }
 
-            document.isDirty = true
+            constellation.isDirty = true
         })
     }
 
 
 
     // Any of a group's objects can leave it; the rest stay grouped.
-    public ungroup(rid: Constellation.Rid, nodeRids: Iterable<Graph.Node.Rid>): void {
+    public ungroup(nodeRids: Iterable<Graph.Node.Rid>): void {
 
         const leaving = new Set(nodeRids)
 
-        this.sdk.actions.edit(rid, document => {
+        this.sdk.actions.edit(constellation => {
             const expansion: ConstellationSDK.Expansion = {}
 
-            for (const group of Object.values(getCanvasNodes(document.nodes))) {
+            for (const group of Object.values(getCanvasNodes(constellation.nodes))) {
                 const members = group.members.filter(node => node.groupRid && leaving.has(node.rid))
 
                 if (!members.length)
                     continue
 
                 const from      = { ...group.position }
-                const positions = getPositions(document, members.map(node => node.rid), [group.rid])
+                const positions = getPositions(constellation, members.map(node => node.rid), [group.rid])
 
                 for (const member of members) {
                     delete member.groupRid
@@ -162,31 +201,31 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
                 }
             }
 
-            document.expansion = expansion
-            document.isDirty   = true
+            constellation.expansion = expansion
+            constellation.isDirty   = true
         })
     }
 
 
 
     // Positions are the canvas nodes': a group's objects move together.
-    public setPositions(rid: Constellation.Rid, positions: Positions): void {
+    public setPositions(positions: Positions): void {
 
-        this.sdk.actions.edit(rid, document => {
-            for (const node of Object.values(document.nodes)) {
+        this.sdk.actions.edit(constellation => {
+            for (const node of Object.values(constellation.nodes)) {
                 const position = positions[getCanvasRid(node)]
 
                 if (position)
-                    document.reducers.layout.node.setPosition(document, node.rid, position)
+                    constellation.reducers.layout.node.setPosition(constellation, node.rid, position)
             }
         })
     }
 
 
 
-    public arrange(rid: Constellation.Rid, layout: Layout): void {
+    public arrange(layout: Layout): void {
 
-        const { nodes, edges, selection } = this.sdk.state.documents[rid]
+        const { nodes, edges, selection } = this.sdk.state.constellation!
 
         const layoutNodes = Object.values(getCanvasNodes(nodes)).map(node => ({
             ...node,
@@ -197,16 +236,20 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
         const canvasEdges = Object.values(getCanvasEdges(nodes, edges))
         const selected    = new Set(selection.map(id => getCanvasRid(nodes[id])))
 
-        this.setPositions(rid, arrange(layout, layoutNodes, canvasEdges, selected))
+        this.setPositions(arrange(layout, layoutNodes, canvasEdges, selected))
+
+        this.sdk.setState(state => {
+            state.view.arrangements++
+        })
     }
 }
 
 
 
 // Lay out a path one hop at a time, keeping existing positions intact.
-function insertLinkedObjects(document: ConstellationSDK.Document, links: Link[]) {
+function insertLinkedObjects(constellation: ConstellationSDK.OpenConstellation, links: Link[]) {
 
-    const placed = getNodesByObject(document.nodes)
+    const placed = getNodesByObject(constellation.nodes)
     const expansion: ConstellationSDK.Expansion = {}
 
     let pending = links
@@ -243,20 +286,20 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Link[])
         // Nothing on the canvas leads to these links, so one of their own objects does.
         if (!layer.length) {
             const { from } = next[0]
-            const [id]     = insertNodes(document, [from])
+            const [id]     = insertNodes(constellation, [from])
 
-            placed[from] = document.nodes[id]
+            placed[from] = constellation.nodes[id]
             continue
         }
 
-        const inserted = insertNodes(document, layer, [...anchors])
+        const inserted = insertNodes(constellation, layer, [...anchors])
 
         for (const id of inserted) {
-            const node = document.nodes[id]
+            const node = constellation.nodes[id]
 
             placed[node.objectRid] = node
             expansion[getCanvasRid(node)] = {
-                from: { ...document.nodes[parents[node.objectRid]].position },
+                from: { ...constellation.nodes[parents[node.objectRid]].position },
                 hop,
             }
         }
@@ -271,12 +314,12 @@ function insertLinkedObjects(document: ConstellationSDK.Document, links: Link[])
 
 
 function insertNodes(
-    document: ConstellationSDK.Document,
-    objects:  Iterable<OObject.Rid>,
-    anchors:  Graph.Node.Rid[] = [],
+    constellation: ConstellationSDK.OpenConstellation,
+    objects:       Iterable<OObject.Rid>,
+    anchors:       Graph.Node.Rid[] = [],
 ) {
 
-    const existing  = getNodesByObject(document.nodes)
+    const existing  = getNodesByObject(constellation.nodes)
     const selected  = new Set<Graph.Node.Rid>()
     const additions = new Set<OObject.Rid>()
 
@@ -300,10 +343,10 @@ function insertNodes(
     }))
 
     const canvasRids = new Set(nodes.map(node => node.groupRid ?? node.rid))
-    const positions  = getPositions(document, [...canvasRids], anchors)
+    const positions  = getPositions(constellation, [...canvasRids], anchors)
 
     for (const node of nodes) {
-        document.reducers.node.add(document, {
+        constellation.reducers.node.add(constellation, {
             ...node,
             position: { ...positions[node.groupRid ?? node.rid] },
         })
@@ -339,12 +382,12 @@ function createGroupRids(objects: Iterable<OObject.Rid>) {
 
 // Where new canvas nodes go: around the node they came from, or as a block to the right of the graph.
 function getPositions(
-    document: ConstellationSDK.Document,
-    rids:     Graph.Node.Rid[],
-    anchors:  Graph.Node.Rid[],
+    constellation: ConstellationSDK.OpenConstellation,
+    rids:          Graph.Node.Rid[],
+    anchors:       Graph.Node.Rid[],
 ): Positions {
 
-    const canvasNodes = getCanvasNodes(document.nodes)
+    const canvasNodes = getCanvasNodes(constellation.nodes)
 
     const placed = Object.values(canvasNodes)
     const count  = rids.length

@@ -1,23 +1,23 @@
 import { useEffect, useRef } from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import type { CodeWorkspace } from '@quarry/shared/domain'
 import { CodeWorkspaceSDK } from '../sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 
 interface Props {
-    rid:         CodeWorkspace.Rid
     /** The session is being replaced: the editor in it is about to go. */
     restarting?: boolean
 }
 
 /**
- * The user's IDE on the workspace — VS Code in the browser — once their
+ * The user's IDE on the open workspace — VS Code in the browser — once their
  * session is up. Starting one clones and installs the environment: a minute,
  * the first time. Shares the session query with whoever else reads it (the
  * page's Reconnect refetches it, and the editor reloads; its Restart replaces it).
  */
-export function IDESessionFrame({ rid, restarting = false }: Props) {
+export function IDESessionFrame({ restarting = false }: Props) {
+    const rid = CodeWorkspaceSDK.useStore(state => state.workspace!.rid)
+
     const [, [sessionRequest]] = CodeWorkspaceSDK.useWith(
         () => null,
         query => [query.session(rid)],

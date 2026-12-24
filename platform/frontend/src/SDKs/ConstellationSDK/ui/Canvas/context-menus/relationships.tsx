@@ -2,14 +2,13 @@ import { Ontology } from '@quarry/shared/domain'
 import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
-import { ConstellationSDK } from '../../sdk'
-import { useCanvasActions } from './actions'
+import { ConstellationSDK } from '../../../sdk'
 
 
 
 export function Relationships() {
 
-    const { rid, starts } = useCanvasActions()
+    const starts = ConstellationSDK.useStore(state => ConstellationSDK.selectors.getSelectedObjects(state.constellation!))
 
     const [, [neighbors]] = OntologySDK.useWith(
         () => null,
@@ -31,7 +30,7 @@ export function Relationships() {
                 <ContextMenu.Item
                     key={Ontology.Wayfinder.Hop.getKey(hop)}
                     disabled={!count}
-                    onSelect={() => ConstellationSDK.actions.graph.connect(rid, links)}
+                    onSelect={() => ConstellationSDK.actions.graph.connect(links)}
                 >
                     <ObjectTypeIcon ui={target.ui} size={18} />
                     {hop.name}

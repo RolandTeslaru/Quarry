@@ -1,5 +1,5 @@
 import { openCreateConstellationDialog } from './constellation-dialogs'
-import { openAddObjectDialog } from './object-dialogs'
+import { openObjectSelector } from './object-dialogs'
 
 export function _createConstellationDialogs_() {
     return {
@@ -7,7 +7,7 @@ export function _createConstellationDialogs_() {
             openCreate: openCreateConstellationDialog,
         },
         object: {
-            openAdd: openAddObjectDialog,
+            openSelector: openObjectSelector,
         },
     }
 }

@@ -17,15 +17,15 @@ export const Route = createFileRoute('/_shell/constellation/$rid')({
             return { rid: parsed.data }
         },
     },
-    loader: async ({ params, cause }) => {
+    loader: async ({ params, cause, abortController }) => {
         // Going from one constellation straight to another is a 'stay'.
-        if (cause === 'enter' || !ConstellationSDK.state.documents[params.rid])
-            await orNotFound(ConstellationSDK.actions.open(params.rid, constellationApp.id))
+        if (cause === 'enter' || ConstellationSDK.state.constellation?.meta.rid !== params.rid)
+            await orNotFound(ConstellationSDK.actions.open(params.rid, constellationApp.id, abortController.signal))
     },
-    onLeave: async match => {
+    onLeave: async () => {
         const { ConstellationSDK } = await import('@/SDKs/ConstellationSDK/sdk')
 
-        await ConstellationSDK.actions.flush(match.params.rid)
+        await ConstellationSDK.actions.flush()
     },
     pendingComponent: App.Pending,
     pendingMs:        0,
@@ -40,5 +40,5 @@ export const Route = createFileRoute('/_shell/constellation/$rid')({
 function ConstellationRoute() {
     const { rid } = Route.useParams()
 
-    return <ConstellationApp key={rid} rid={rid} />
+    return <ConstellationApp key={rid} />
 }

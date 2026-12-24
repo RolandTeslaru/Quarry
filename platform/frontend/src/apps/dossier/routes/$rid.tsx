@@ -17,15 +17,15 @@ export const Route = createFileRoute('/_shell/dossier/$rid')({
             return { rid: parsed.data }
         },
     },
-    loader: async ({ params, cause }) => {
+    loader: async ({ params, cause, abortController }) => {
         // Going from one dossier straight to another is a 'stay'.
-        if (cause === 'enter' || !DossierSDK.state.documents[params.rid])
-            await orNotFound(DossierSDK.actions.open(params.rid, dossierApp.id))
+        if (cause === 'enter' || DossierSDK.state.dossier?.rid !== params.rid)
+            await orNotFound(DossierSDK.actions.open(params.rid, dossierApp.id, abortController.signal))
     },
-    onLeave: async match => {
+    onLeave: async () => {
         const { DossierSDK } = await import('@/SDKs/DossierSDK/sdk')
 
-        await DossierSDK.actions.flush(match.params.rid)
+        await DossierSDK.actions.flush()
     },
     pendingComponent: App.Pending,
     pendingMs:        0,
@@ -38,7 +38,9 @@ export const Route = createFileRoute('/_shell/dossier/$rid')({
 
 
 function DossierRoute() {
-    const { rid } = Route.useParams()
 
-    return <DossierApp key={rid} rid={rid} />
+    // Not the URL's: the loader can open the next dossier while the previous one's page is still up.
+    const rid = DossierSDK.useStore(state => state.dossier!.rid)
+
+    return <DossierApp key={rid} />
 }

@@ -26,12 +26,14 @@ export const Route = createFileRoute('/_shell/code-workspaces/$rid')({
         },
     },
     // Entering opens the workspace: it and the audit `open` in one request; then its check runs go live
-    // until it closes (CodeWorkspaceSDK decides what open means). A hover (preload) only reads.
-    loader: async ({ params, cause }) => {
-        if (cause === 'enter')
-            await orNotFound(CodeWorkspaceSDK.actions.workspace.open(params.rid, codeWorkspacesApp.id))
-        else if (cause === 'preload')
-            await CodeWorkspaceSDK.prefetch(CodeWorkspaceSDK.query.workspace(params.rid))
+    // until it closes (CodeWorkspaceSDK decides what open means).
+    loader: async ({ params, cause, abortController }) => {
+        // Going from one workspace straight to another is a 'stay'.
+        if (cause === 'enter' || CodeWorkspaceSDK.state.workspace?.rid !== params.rid) {
+            await orNotFound(
+                CodeWorkspaceSDK.actions.workspace.open(params.rid, codeWorkspacesApp.id, abortController.signal),
+            )
+        }
     },
     // Its SDK imported here, not at the top: onLeave stays in the main bundle with the route tree. The loader
     // loaded it already.
@@ -40,23 +42,24 @@ export const Route = createFileRoute('/_shell/code-workspaces/$rid')({
 
         CodeWorkspaceSDK.actions.workspace.close(match.params.rid)
     },
-    // A preload is only a read: a click after a hover must still run the loader, to open.
-    preloadStaleTime: 0,
+    // The page renders what the loader opened, so neither a hover nor an earlier visit can stand in for it.
+    preload: false,
+    gcTime: 0,
     component: WorkspaceRoute,
 })
 
 function WorkspaceRoute() {
-    const { rid } = Route.useParams()
+    const rid = CodeWorkspaceSDK.useStore(state => state.workspace?.rid)
 
-    return <WorkspaceLayout key={rid} rid={rid} />
-}
+    // Leaving closes the workspace while its page may still be mounted; everything under here has one open.
+    if (!rid)
+        return null
 
-interface WorkspaceLayoutProps {
-    rid: CodeWorkspace.Rid
+    return <WorkspaceLayout key={rid} />
 }
 
 /**
- * One Code Workspace — the layout around its tabs. The navbar and its tabs are
+ * The open Code Workspace — the layout around its tabs. The navbar and its tabs are
  * here; so is the user's session — VS Code in the browser — which stays
  * mounted on every tab and is only hidden away from Code, so the editor never
  * reloads (previews run in it — the Quarry extension's ▶ Preview). The other
@@ -64,12 +67,13 @@ interface WorkspaceLayoutProps {
  * it on a fresh container (after a runtime image rebuild). Preview and Build, on
  * the Code tab, are the IDE's own — they open its transform picker in the editor.
  */
-function WorkspaceLayout({ rid }: WorkspaceLayoutProps) {
-    const tab = useWorkspaceTab(rid)
+function WorkspaceLayout() {
+    const rid = CodeWorkspaceSDK.useStore(state => state.workspace!.rid)
+    const tab = useWorkspaceTab()
 
     // The check runs load here too, so the Checks tab can show one running from any tab.
     const [checkRunning, [sessionRequest]] = CodeWorkspaceSDK.useWith(
-        state => Object.values(state.checkRuns).some(run => run.workspaceRid === rid && run.status === 'running'),
+        state => Object.values(state.checkRuns).some(run => run.status === 'running'),
         query => [query.session(rid), query.checkRuns(rid)],
     )
 
@@ -102,7 +106,7 @@ function WorkspaceLayout({ rid }: WorkspaceLayoutProps) {
                                     {/* A fresh container from the current runtime image; the working copy stays. */}
                                     <Menubar.Item
                                         disabled={sessionBusy}
-                                        onSelect={withRestart(() => CodeWorkspaceSDK.actions.session.restart(rid))}
+                                        onSelect={withRestart(() => CodeWorkspaceSDK.actions.session.restart())}
                                     >
                                         <Icon name='power' />
                                         {restart.pending ? 'Restarting…' : 'Restart'}
@@ -155,7 +159,7 @@ function WorkspaceLayout({ rid }: WorkspaceLayoutProps) {
             {/* The IDE doesn't scroll: it fills the content, right under the nav. */}
             <App.Content className='overflow-hidden'>
                 <div className={cn('min-h-0 flex-1', tab !== 'code' && 'hidden')}>
-                    <IDESessionFrame rid={rid} restarting={restart.pending} />
+                    <IDESessionFrame restarting={restart.pending} />
                 </div>
 
                 <Outlet />
@@ -165,9 +169,9 @@ function WorkspaceLayout({ rid }: WorkspaceLayoutProps) {
 }
 
 /** Which tab's route is showing. */
-function useWorkspaceTab(rid: CodeWorkspace.Rid): WorkspaceTab {
+function useWorkspaceTab(): WorkspaceTab {
     const matchRoute = useMatchRoute()
     const tabs = Object.entries(WORKSPACE_TABS)
 
-    return tabs.find(([, { to }]) => matchRoute({ to, params: { rid } }))?.[0] ?? 'code'
+    return tabs.find(([, { to }]) => matchRoute({ to }))?.[0] ?? 'code'
 }

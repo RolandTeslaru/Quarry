@@ -1,4 +1,4 @@
-import type { JSONContent } from '@tiptap/core'
+import type { Editor, JSONContent } from '@tiptap/core'
 import type { Dossier } from '@quarry/shared/domain'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { createWithEqualityFn } from 'zustand/traditional'
@@ -13,10 +13,17 @@ export class DossierSDKImpl extends BaseSDK<DossierSDK.State> {
 
     public readonly useStore: BaseSDK.Store<DossierSDK.State> = createWithEqualityFn(
         immer<DossierSDK.State>(() => ({
-            documents: {},
+            dossier: null,
         })),
         shallow,
     )
+
+
+
+    // Mutable, not reactive: the open dossier's editor, replaced together with it.
+    public readonly runtime = {
+        editor: null as Editor | null,
+    }
 
 
 
@@ -45,8 +52,13 @@ export class DossierSDKImpl extends BaseSDK<DossierSDK.State> {
 
 
     public override cleanup(): void {
+
         this.actions.cleanup()
-        this.setState({ documents: {} })
+
+        this.runtime.editor?.destroy()
+        this.runtime.editor = null
+
+        this.setState({ dossier: null })
     }
 }
 
@@ -57,16 +69,27 @@ export namespace DossierSDK {
     export type Actions = DossierActions
     export type Dialogs = _DossierSDKDialogs
 
-    export interface Draft {
+    export interface OpenDossier {
+        rid:      Dossier.Rid
         content:  JSONContent
         // The save it was edited from.
         revision: number
         canWrite: boolean
         // Conflict: a newer one was saved somewhere else, and nothing is saved until the writer picks one.
         status:   'saved' | 'edited' | 'saving' | 'failed' | 'conflict'
+        view:     View
+    }
+
+    // How the page shows it. Starts over each time the dossier is opened.
+    export interface View {
+        reading:   boolean
+        outline:   boolean
+        ribbon:    boolean
+        exporting: boolean
     }
 
     export interface State {
-        documents: Record<Dossier.Rid, Draft>
+        // Null until the first one opens. The page and its actions run only with one open, so they read `dossier!`.
+        dossier: OpenDossier | null
     }
 }

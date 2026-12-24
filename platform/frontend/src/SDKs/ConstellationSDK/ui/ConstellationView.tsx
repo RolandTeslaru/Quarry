@@ -12,8 +12,8 @@ import { Overlay } from '@/components/overlay'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ObjectCard } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectCard'
 import { getCanvasEdges, getCanvasNodes, getEdges, getItemsByObject, getNodes } from '../selectors'
-import { EDGE_TYPES, NODE_TYPES } from './Canvas'
 import { getEdgeDrivers, getNodeDrivers } from './Canvas/drivers'
+import { canvasProps } from './Canvas/props'
 
 import Wayfinder = Ontology.Wayfinder
 
@@ -100,8 +100,8 @@ function Board({ constellation, graph }: BoardProps) {
             <ReactFlow
                 nodes={drivers}
                 edges={edges}
-                nodeTypes={NODE_TYPES}
-                edgeTypes={EDGE_TYPES}
+                nodeTypes={canvasProps.nodeTypes}
+                edgeTypes={canvasProps.edgeTypes}
                 onNodesChange={applyChanges}
                 nodesDraggable={false}
                 nodesConnectable={false}

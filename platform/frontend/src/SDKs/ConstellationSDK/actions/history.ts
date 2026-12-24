@@ -1,4 +1,3 @@
-import type { Constellation } from '@quarry/shared/domain'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import type { ConstellationSDKImpl } from '../sdk'
 
@@ -8,50 +7,42 @@ export class HistoryActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public undo(rid: Constellation.Rid): void {
+    public undo(): void {
 
         const history = this.sdk.history.getState()
 
         if (history.pastStates.length)
-            this.move(rid, () => history.undo())
+            this.move(() => history.undo())
     }
 
 
 
-    public redo(rid: Constellation.Rid): void {
+    public redo(): void {
 
         const history = this.sdk.history.getState()
 
         if (history.futureStates.length)
-            this.move(rid, () => history.redo())
+            this.move(() => history.redo())
     }
 
 
 
-    // A step holds every document whole. Only this one's canvas goes back: its searches and details stay as they are.
-    private move(rid: Constellation.Rid, step: () => void): void {
+    // A step holds the constellation whole. Only its canvas goes back: its searches and details stay as they are.
+    private move(step: () => void): void {
 
-        const { documents } = this.sdk.state
+        const { meta, searches } = this.sdk.state.constellation!
 
         step()
 
-        const { nodes, edges, edgeType, selection } = this.sdk.state.documents[rid]
+        this.sdk.setState(state => {
+            const constellation = state.constellation!
 
-        this.sdk.setState({
-            documents: {
-                ...documents,
-                [rid]: {
-                    ...documents[rid],
-                    nodes,
-                    edges,
-                    edgeType,
-                    selection,
-                    expansion: undefined,
-                    isDirty:   true,
-                },
-            },
+            constellation.meta      = meta
+            constellation.searches  = searches
+            constellation.expansion = undefined
+            constellation.isDirty   = true
         })
 
-        this.sdk.actions.scheduleSave(rid)
+        this.sdk.actions.scheduleSave()
     }
 }

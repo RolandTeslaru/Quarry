@@ -1,5 +1,4 @@
-import { type Editor, useEditorState } from '@tiptap/react'
-import type { Dossier } from '@quarry/shared/domain'
+import { useEditorState } from '@tiptap/react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Menubar } from '@quarry/standard-ui/foundations/menubar'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
@@ -8,18 +7,6 @@ import { App } from '@/AppKit'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { DossierSDK } from '@/SDKs/DossierSDK/sdk'
 import { clearFormatting, marks } from './formatting'
-
-interface Props {
-    rid:             Dossier.Rid
-    editor:          Editor
-    canWrite:        boolean
-    reading:         boolean
-    outline:         boolean
-    ribbon:          boolean
-    onReadingChange: (reading: boolean) => void
-    toggleOutline:   () => void
-    toggleRibbon:    () => void
-}
 
 const saveLabels = {
     saved:    'Saved',
@@ -31,11 +18,19 @@ const saveLabels = {
 
 
 
-export function DossierNav(props: Props) {
-    const { rid, editor, canWrite, reading, outline, ribbon, onReadingChange, toggleOutline, toggleRibbon } = props
+export function DossierNav() {
 
-    const app    = App.useApp()
-    const status = DossierSDK.useStore(state => state.documents[rid].status)
+    const app = App.useApp()
+
+    const { rid, canWrite, status } = DossierSDK.useStore(state => ({
+        rid:      state.dossier!.rid,
+        canWrite: state.dossier!.canWrite,
+        status:   state.dossier!.status,
+    }))
+
+    const { reading, outline, ribbon, exporting } = DossierSDK.useStore(state => state.dossier!.view)
+
+    const editor = DossierSDK.runtime.editor!
 
     const { canUndo, canRedo } = useEditorState({
         editor,
@@ -64,11 +59,20 @@ export function DossierNav(props: Props) {
                                 </Menubar.Item>
                                 <Menubar.Item
                                     disabled={!canWrite || status === 'saved' || status === 'saving' || status === 'conflict'}
-                                    onSelect={() => void DossierSDK.actions.flush(rid)}
+                                    onSelect={() => void DossierSDK.actions.flush()}
                                 >
                                     <Icon name='floppy-disk' />
                                     Save
                                     <Menubar.Shortcut>⌘S</Menubar.Shortcut>
+                                </Menubar.Item>
+                                <Menubar.Separator />
+                                <Menubar.Item
+                                    disabled={exporting}
+                                    onSelect={() => DossierSDK.actions.view.setExporting(true)}
+                                >
+                                    <Icon name='export' />
+                                    Export as PDF…
+                                    <Menubar.Shortcut>⌘P</Menubar.Shortcut>
                                 </Menubar.Item>
                             </Menubar.Content>
                         </Menubar.Menu>
@@ -119,16 +123,23 @@ export function DossierNav(props: Props) {
                         <Menubar.Menu>
                             <Menubar.Trigger>View</Menubar.Trigger>
                             <Menubar.Content>
-                                <Menubar.CheckboxItem checked={outline} onCheckedChange={toggleOutline}>
+                                <Menubar.CheckboxItem
+                                    checked={outline}
+                                    onCheckedChange={() => DossierSDK.actions.view.toggleOutline()}
+                                >
                                     Document outline
                                 </Menubar.CheckboxItem>
-                                <Menubar.CheckboxItem checked={ribbon} disabled={reading} onCheckedChange={toggleRibbon}>
+                                <Menubar.CheckboxItem
+                                    checked={ribbon}
+                                    disabled={reading}
+                                    onCheckedChange={() => DossierSDK.actions.view.toggleRibbon()}
+                                >
                                     Formatting ribbon
                                 </Menubar.CheckboxItem>
                                 <Menubar.CheckboxItem
                                     checked={reading}
                                     disabled={!canWrite}
-                                    onCheckedChange={onReadingChange}
+                                    onCheckedChange={checked => DossierSDK.actions.view.setReading(checked)}
                                 >
                                     Reading mode
                                 </Menubar.CheckboxItem>
@@ -139,9 +150,9 @@ export function DossierNav(props: Props) {
             </App.Nav.Start>
 
             <App.Nav.End>
-                {canWrite && (
+                {(canWrite || exporting) && (
                     <span role='status' className='type-secondary hidden sm:inline'>
-                        {saveLabels[status]}
+                        {exporting ? 'Preparing PDF…' : saveLabels[status]}
                     </span>
                 )}
 
@@ -155,7 +166,7 @@ export function DossierNav(props: Props) {
                 {canWrite ? (
                     <Tabs.Root
                         value={reading ? 'read' : 'edit'}
-                        onValueChange={mode => onReadingChange(mode === 'read')}
+                        onValueChange={mode => DossierSDK.actions.view.setReading(mode === 'read')}
                     >
                         <Tabs.List variant='accent' size='sm' aria-label='Document mode'>
                             <Tabs.Trigger value='edit' className='gap-1.5'>

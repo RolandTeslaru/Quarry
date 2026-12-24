@@ -1,6 +1,6 @@
 import { Activity, useState } from 'react'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import type { ObjectExplorer, Ontology } from '@quarry/shared/domain'
+import type { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Popover } from '@quarry/standard-ui/foundations/popover'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
@@ -20,16 +20,12 @@ const TABS = {
     advanced: 'Advanced',
 }
 
-interface Props {
-    rid: ObjectExplorer.Exploration.Rid
-}
 
 
-
-export function ExplorationApp({ rid }: Props) {
+export function ExplorationApp() {
 
     const app         = App.useApp()
-    const exploration = ObjectExplorerSDK.useStore(state => state.explorations[rid])
+    const exploration = ObjectExplorerSDK.useStore(state => state.exploration!)
 
     const [sidebar, setSidebar] = useState(true)
 
@@ -54,7 +50,7 @@ export function ExplorationApp({ rid }: Props) {
                 <App.Nav.Start>
                     <App.Nav.Icon glyph={app.glyph} />
                     <App.Nav.Rows>
-                        <ResourceBreadcrumbs rid={rid} />
+                        <ResourceBreadcrumbs rid={exploration.rid} />
                     </App.Nav.Rows>
 
                     <Tabs.Root value={tab} activationMode='manual' className='self-stretch'>
@@ -102,7 +98,6 @@ export function ExplorationApp({ rid }: Props) {
 
             <Activity mode={tab === 'quick' ? 'visible' : 'hidden'}>
                 <QuickSearch
-                    name={exploration.name}
                     request={request}
                     results={results}
                     types={types}

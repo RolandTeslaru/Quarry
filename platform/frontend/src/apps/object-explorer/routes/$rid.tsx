@@ -25,15 +25,20 @@ export const Route = createFileRoute('/_shell/object-explorer/$rid')({
             return { rid: parsed.data }
         },
     },
-    loader: async ({ params, cause }) => {
-        if (cause === 'enter')
-            await orNotFound(ObjectExplorerSDK.actions.exploration.open(params.rid, objectExplorerApp.id))
-        else if (cause === 'preload')
-            await ObjectExplorerSDK.prefetch(ObjectExplorerSDK.query.exploration(params.rid))
+    loader: async ({ params, cause, abortController }) => {
+        const { exploration } = ObjectExplorerSDK.state
+
+        // Going from one exploration straight to another is a 'stay'.
+        if (cause === 'enter' || exploration?.rid !== params.rid)
+            await orNotFound(
+                ObjectExplorerSDK.actions.exploration.open(params.rid, objectExplorerApp.id, abortController.signal),
+            )
     },
     pendingComponent: App.Pending,
     pendingMs:        0,
-    preloadStaleTime: 0,
+    // The page renders the open exploration, so neither a hover nor an earlier visit can stand in for the loader.
+    preload:          false,
+    gcTime:           0,
     component:        ExplorationRoute,
 })
 
@@ -42,5 +47,5 @@ export const Route = createFileRoute('/_shell/object-explorer/$rid')({
 function ExplorationRoute() {
     const { rid } = Route.useParams()
 
-    return <ExplorationApp key={rid} rid={rid} />
+    return <ExplorationApp key={rid} />
 }

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import type { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { type Constellation, Ontology } from '@quarry/shared/domain'
+import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
@@ -16,7 +16,6 @@ import { Run } from './Run'
 import Wayfinder = Ontology.Wayfinder
 
 interface Props {
-    rid:           Constellation.Rid
     relationships: Wayfinder.Relationships
     search:        Wayfinder.Search
 
@@ -28,7 +27,7 @@ const START = 'start'
 
 
 
-export function Builder({ rid, relationships, search, children }: Props) {
+export function Builder({ relationships, search, children }: Props) {
 
     const { types, hops } = relationships
 
@@ -84,10 +83,10 @@ export function Builder({ rid, relationships, search, children }: Props) {
     }
 
     function save(values: Wayfinder.Search) {
-        const { searches } = ConstellationSDK.state.documents[rid]
+        const { searches } = ConstellationSDK.state.constellation!
         const others = searches.filter(item => item.name !== values.name)
 
-        ConstellationSDK.actions.graph.setSearches(rid, [...others, values])
+        ConstellationSDK.actions.graph.setSearches([...others, values])
         form.reset(values)
         setSaved(true)
     }
@@ -97,7 +96,6 @@ export function Builder({ rid, relationships, search, children }: Props) {
         if (index === 1)
             return plan && (
                 <Run
-                    rid={rid}
                     relationships={relationships}
                     plan={plan}
                     onEdit={() => setStaged(false)}

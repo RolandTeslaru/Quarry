@@ -4,8 +4,8 @@ import type { ConstellationSDK } from './sdk'
 import Link    = Ontology.Link
 import OObject = Ontology.Object
 
-type Nodes = ConstellationSDK.Document['nodes']
-type Edges = ConstellationSDK.Document['edges']
+type Nodes = ConstellationSDK.OpenConstellation['nodes']
+type Edges = ConstellationSDK.OpenConstellation['edges']
 
 
 
@@ -80,6 +80,16 @@ export function getEdges(nodes: Nodes, links: Iterable<Link>): Edges {
 
 
 
+// What the server is asked about the open graph: its objects, and which of its links still exist.
+export function getGraphRequest(nodes: Nodes, edges: Edges): Ontology.API.Wayfinder.HydrateGraph.Request {
+    return {
+        starts: Object.values(nodes).map(node => node.objectRid),
+        links:  _constellationSelectors_.getLinks(edges),
+    }
+}
+
+
+
 export function getCanvasRid(node: Constellation.Node): Graph.Node.Rid {
     return node.groupRid ?? node.rid
 }
@@ -138,8 +148,8 @@ export function getCanvasEdges(nodes: Nodes, edges: Edges): Edges {
 
 export const _constellationSelectors_ = {
 
-    hasObject(nodes: Nodes, objectRid: OObject.Rid): boolean {
-        return Object.values(nodes).some(node => node.objectRid === objectRid)
+    getSelectedObjects({ nodes, selection }: ConstellationSDK.OpenConstellation): OObject.Rid[] {
+        return selection.map(id => nodes[id].objectRid)
     },
 
 

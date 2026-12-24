@@ -1,33 +1,20 @@
-import type { Editor } from '@tiptap/react'
-import type { Dossier } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Callout } from '@quarry/standard-ui/foundations/callout'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { DossierSDK } from '@/SDKs/DossierSDK/sdk'
 import { useTask } from '@/hooks/useTask'
 
-interface Props {
-    rid:    Dossier.Rid
-    editor: Editor
-}
-
 
 
 // Shown when the dossier was saved in another window, or by someone else, since this one opened it.
-export function SaveConflict({ rid, editor }: Props) {
+export function SaveConflict() {
 
-    const conflict = DossierSDK.useStore(state => state.documents[rid].status === 'conflict')
+    const conflict = DossierSDK.useStore(state => state.dossier!.status === 'conflict')
 
     const [task, withTask] = useTask()
 
-    // An edit like any other to the editor, so Undo brings back what was here.
-    const takeSaved = withTask(async () => {
-        const content = await DossierSDK.actions.takeSaved(rid)
-
-        editor.commands.setContent(content, { emitUpdate: false })
-    })
-
-    const keepDraft = withTask(() => DossierSDK.actions.keepDraft(rid))
+    const takeSaved = withTask(() => DossierSDK.actions.takeSaved())
+    const keepDraft = withTask(() => DossierSDK.actions.keepDraft())
 
     if (!conflict)
         return null

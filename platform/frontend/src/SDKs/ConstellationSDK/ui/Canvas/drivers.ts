@@ -1,7 +1,8 @@
+import { replaceEqualDeep } from '@tanstack/react-query'
 import { MarkerType } from '@xyflow/react'
 import { type Constellation, type Graph, Ontology } from '@quarry/shared/domain'
 import type { ConstellationSDK } from '../../sdk'
-import { getItemsByObject } from '../../selectors'
+import { getCanvasEdges, getCanvasNodes, getEdges, getItemsByObject } from '../../selectors'
 import type { NodeDriver } from './ObjectNode'
 import type { EdgeDriver } from './RelationshipEdge'
 
@@ -39,7 +40,7 @@ export function getNodeDrivers(
 
 
 export function getEdgeDrivers(
-    connections: ConstellationSDK.Document['edges'],
+    connections: ConstellationSDK.OpenConstellation['edges'],
     graph:       Wayfinder.Graph,
     edgeType:    Constellation['edgeType'],
 ): EdgeDriver[] {
@@ -71,4 +72,68 @@ export function getEdgeDrivers(
             color: 'var(--muted-foreground)',
         },
     }))
+}
+
+
+
+// A driver that didn't change stays the same object, so React Flow doesn't draw it again.
+export function reconcileNodeDrivers(
+    previous:  NodeDriver[],
+    nodes:     ConstellationSDK.OpenConstellation['nodes'],
+    selection: Graph.Node.Rid[],
+    graph:     Wayfinder.Graph | undefined,
+): NodeDriver[] {
+
+    const canvasNodes = getCanvasNodes(nodes)
+    const byId        = getDriversById(previous)
+    const selected    = new Set(selection)
+
+    const drivers = getNodeDrivers(canvasNodes, graph).map(driver => {
+        const existing    = byId[driver.id]
+        const { members } = canvasNodes[driver.id as Graph.Node.Rid]
+
+        return replaceEqualDeep(existing, {
+            ...existing,
+            ...driver,
+            selected: members.some(member => selected.has(member.rid)),
+        })
+    })
+
+    return replaceEqualDeep(previous, drivers)
+}
+
+
+
+export function reconcileEdgeDrivers(
+    previous: EdgeDriver[],
+    nodes:    ConstellationSDK.OpenConstellation['nodes'],
+    details:  ConstellationSDK.View['details'],
+    edgeType: Constellation['edgeType'],
+    graph:    Wayfinder.Graph | undefined,
+): EdgeDriver[] {
+
+    if (!graph)
+        return []
+
+    const canvasEdges = getCanvasEdges(nodes, getEdges(nodes, graph.links))
+    const byId        = getDriversById(previous)
+
+    const drivers = getEdgeDrivers(canvasEdges, graph, edgeType).map(driver => replaceEqualDeep(byId[driver.id], {
+        ...driver,
+        selected: driver.id === details,
+    }))
+
+    return replaceEqualDeep(previous, drivers)
+}
+
+
+
+function getDriversById<Driver extends { id: string }>(drivers: Driver[]) {
+
+    const byId: Record<string, Driver> = {}
+
+    for (const driver of drivers)
+        byId[driver.id] = driver
+
+    return byId
 }

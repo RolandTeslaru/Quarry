@@ -1,4 +1,4 @@
-import { type Editor, useEditorState } from '@tiptap/react'
+import { useEditorState } from '@tiptap/react'
 import type { ReactNode } from 'react'
 import { Constellation, Mediaset, type Dossier } from '@quarry/shared/domain'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
@@ -12,10 +12,11 @@ import { constellationApp } from '@/apps/constellation/definition'
 import { mediasetsApp } from '@/apps/mediasets/definition'
 import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
 import { Overlay } from '@/components/overlay'
+import { DossierSDK } from '@/SDKs/DossierSDK/sdk'
+import { createMediaFigure } from '@/SDKs/DossierSDK/ui/figures/MediaFigure'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { MediasetsSDK } from '@/SDKs/MediasetsSDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
-import { createMediaFigure } from './figures/MediaFigure'
 import { clearFormatting, marks } from './formatting'
 
 const fonts = ['Geist', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Courier New']
@@ -147,7 +148,9 @@ function Insertion({ name, title, className, children, disabled, onClick }: Inse
 
 
 
-export function Ribbon({ editor }: { editor: Editor }) {
+export function Ribbon() {
+
+    const editor = DossierSDK.runtime.editor!
 
     const state = useEditorState({
         editor,

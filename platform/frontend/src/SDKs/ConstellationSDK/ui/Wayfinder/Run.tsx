@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { type Constellation, Ontology } from '@quarry/shared/domain'
+import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
@@ -11,7 +11,6 @@ import Wayfinder = Ontology.Wayfinder
 import Hop       = Ontology.Wayfinder.Hop
 
 interface Props {
-    rid:           Constellation.Rid
     relationships: Wayfinder.Relationships
     plan:          ReturnType<typeof Wayfinder.planPaths>
     onEdit:        () => void
@@ -25,11 +24,11 @@ interface Result {
 
 
 
-export function Run({ rid, relationships, plan, onEdit }: Props) {
+export function Run({ relationships, plan, onEdit }: Props) {
 
     const { types, hops } = relationships
 
-    const edges = ConstellationSDK.useStore(state => state.documents[rid].edges)
+    const edges = ConstellationSDK.useStore(state => state.constellation!.edges)
 
     const names: Record<string, string> = {}
 
@@ -193,7 +192,7 @@ export function Run({ rid, relationships, plan, onEdit }: Props) {
                         intent='primary'
                         icon='send-to-graph'
                         disabled={running}
-                        onClick={() => ConstellationSDK.actions.graph.connect(rid, links.values())}
+                        onClick={() => ConstellationSDK.actions.graph.connect(links.values())}
                     >
                         Add {getLinkCount(links.size)} to canvas
                     </Button>

@@ -1,6 +1,7 @@
-import { type Editor, useEditorState } from '@tiptap/react'
+import { useEditorState } from '@tiptap/react'
 import { App } from '@/AppKit'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { DossierSDK } from '@/SDKs/DossierSDK/sdk'
 
 interface Heading {
     text:  string
@@ -10,7 +11,9 @@ interface Heading {
 
 
 
-export function Outline({ editor }: { editor: Editor }) {
+export function Outline() {
+
+    const editor = DossierSDK.runtime.editor!
 
     const headings = useEditorState({
         editor,

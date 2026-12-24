@@ -1,4 +1,4 @@
-import type { JSONContent } from '@tiptap/core'
+import { Editor, type JSONContent } from '@tiptap/core'
 import { isAxiosError } from 'axios'
 import { Dossier, type Platform } from '@quarry/shared/domain'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
@@ -8,6 +8,8 @@ import { api, describeError, errorMessage } from '@/SDKs/api'
 import type { AuditSDKImpl } from '@/SDKs/AuditSDK/sdk'
 import type { LibrarySDKImpl } from '@/SDKs/LibrarySDK/sdk'
 import type { DossierSDK, DossierSDKImpl } from '../sdk'
+import { extensions, pageStyles } from '../ui/content'
+import { ViewActions } from './view'
 
 import API = Dossier.API
 
@@ -19,11 +21,15 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
 
 
 
-    private readonly timers = new Map<Dossier.Rid, ReturnType<typeof setTimeout>>()
+    public readonly view = new ViewActions(this.sdk)
 
 
 
-    private readonly saves = new Map<Dossier.Rid, Promise<void>>()
+    private timer: ReturnType<typeof setTimeout> | undefined
+
+
+
+    private saving: Promise<void> | null = null
 
 
 
@@ -39,29 +45,74 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
 
 
 
-    public async open(rid: Dossier.Rid, application: Platform.Application.Id): Promise<API.Open.Response> {
+    public async open(
+        rid:         Dossier.Rid,
+        application: Platform.Application.Id,
+        abortSignal: AbortSignal,
+    ): Promise<API.Open.Response> {
 
-        await this.flush(rid)
+        await this.flush()
 
         const data = await API.open(api, rid, { application })
-
-        this.sdk.setState(state => {
-            const status = state.documents[rid]?.status
-
-            if (data.canWrite && (status === 'failed' || status === 'conflict'))
-                return
-
-            state.documents[rid] = {
-                content:  data.dossier.content,
-                revision: data.dossier.revision,
-                canWrite: data.canWrite,
-                status:   'saved',
-            }
-        })
 
         const audit = SDK.get<AuditSDKImpl>('Audit')
 
         void audit.invalidate(audit.query.recents(application))
+
+        // The one it replaces could still be typed in while this one loaded.
+        while (this.sdk.state.dossier?.status === 'edited' || this.sdk.state.dossier?.status === 'saving')
+            await this.flush()
+
+        // Aborted when the user went elsewhere meanwhile: another dossier may be the open one.
+        if (abortSignal.aborted)
+            return data
+
+        const dossier: DossierSDK.OpenDossier = {
+            rid,
+            content:  data.dossier.content,
+            revision: data.dossier.revision,
+            canWrite: data.canWrite,
+            status:   'saved',
+            view: {
+                reading:   !data.canWrite,
+                outline:   false,
+                ribbon:    true,
+                exporting: false,
+            },
+        }
+
+        const previous = this.sdk.state.dossier
+
+        // Reopened with text that never got saved: that text stays.
+        if (
+            previous?.rid === rid &&
+            data.canWrite &&
+            (previous.status === 'failed' || previous.status === 'conflict')
+        ) {
+            dossier.content  = previous.content
+            dossier.revision = previous.revision
+            dossier.status   = previous.status
+        }
+
+        // Destroyed first: the last editor to go takes the stylesheet they share with it.
+        this.sdk.runtime.editor?.destroy()
+
+        this.sdk.runtime.editor = new Editor({
+            extensions,
+            content:     dossier.content,
+            editable:    dossier.canWrite,
+            editorProps: {
+                attributes: {
+                    class:            pageStyles,
+                    role:             'textbox',
+                    'aria-label':     'Dossier content',
+                    'aria-multiline': 'true',
+                },
+            },
+            onUpdate: ({ editor }) => this.edit(editor.getJSON()),
+        })
+
+        this.sdk.setState({ dossier })
 
         return data
     }
@@ -94,113 +145,109 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
 
 
 
-    public edit(rid: Dossier.Rid, content: JSONContent): void {
+    public edit(content: JSONContent): void {
 
         this.sdk.setState(state => {
-            state.documents[rid].content = content
+            state.dossier!.content = content
 
-            if (state.documents[rid].status !== 'conflict')
-                state.documents[rid].status = 'edited'
+            if (state.dossier!.status !== 'conflict')
+                state.dossier!.status = 'edited'
         })
 
-        clearTimeout(this.timers.get(rid))
+        clearTimeout(this.timer)
 
-        const timer = setTimeout(() => void this.flush(rid), AUTOSAVE_DELAY_MS)
-
-        this.timers.set(rid, timer)
+        this.timer = setTimeout(() => void this.flush(), AUTOSAVE_DELAY_MS)
     }
 
 
 
-    public async flush(rid: Dossier.Rid): Promise<void> {
+    public async flush(): Promise<void> {
 
-        clearTimeout(this.timers.get(rid))
-        this.timers.delete(rid)
+        clearTimeout(this.timer)
 
         // Each write replaces the whole document. Finish the previous one before taking the next snapshot.
-        while (this.saves.has(rid))
-            await this.saves.get(rid)
+        while (this.saving)
+            await this.saving
 
-        const document = this.sdk.state.documents[rid]
+        const { dossier } = this.sdk.state
 
-        if (!document || document.status === 'saved' || document.status === 'conflict')
+        if (!dossier || dossier.status === 'saved' || dossier.status === 'conflict')
             return
 
-        const saving = this.save(rid, document)
+        this.saving = this.save(dossier).finally(() => {
+            this.saving = null
+        })
 
-        this.saves.set(rid, saving)
-
-        try {
-            await saving
-        }
-        finally {
-            if (this.saves.get(rid) === saving)
-                this.saves.delete(rid)
-        }
+        await this.saving
     }
 
 
 
-    /** Settles a conflict with what was saved somewhere else. The editor still has to show it. */
-    public async takeSaved(rid: Dossier.Rid): Promise<JSONContent> {
+    /** Settles a conflict with what was saved somewhere else. */
+    public async takeSaved(): Promise<void> {
 
-        const { dossier } = await this.get(rid)
+        const { rid } = this.sdk.state.dossier!
+
+        const { dossier: saved } = await this.get(rid)
+
+        // Another one was opened meanwhile.
+        if (this.sdk.state.dossier?.rid !== rid)
+            return
 
         this.sdk.setState(state => {
-            state.documents[rid].content = dossier.content
-            state.documents[rid].revision = dossier.revision
-            state.documents[rid].status = 'saved'
+            state.dossier!.content = saved.content
+            state.dossier!.revision = saved.revision
+            state.dossier!.status = 'saved'
         })
 
-        return dossier.content
+        // An edit like any other to the editor, so Undo brings back what was here.
+        this.sdk.runtime.editor!.commands.setContent(saved.content, { emitUpdate: false })
     }
 
 
 
     /** Settles a conflict with what's in this window, replacing what was saved somewhere else. */
-    public async keepDraft(rid: Dossier.Rid): Promise<void> {
+    public async keepDraft(): Promise<void> {
 
-        const { dossier } = await this.get(rid)
+        const { rid } = this.sdk.state.dossier!
 
-        this.sdk.setState(state => {
-            state.documents[rid].revision = dossier.revision
-            state.documents[rid].status = 'edited'
+        const { dossier: saved } = await this.get(rid)
+
+        this.update(rid, dossier => {
+            dossier.revision = saved.revision
+            dossier.status = 'edited'
         })
 
-        await this.flush(rid)
+        await this.flush()
     }
 
 
 
     public cleanup(): void {
-
-        for (const timer of this.timers.values())
-            clearTimeout(timer)
-
-        this.timers.clear()
-        this.saves.clear()
+        clearTimeout(this.timer)
     }
 
 
 
-    private async save(rid: Dossier.Rid, document: DossierSDK.Draft): Promise<void> {
+    // The dossier as it was when the save began: by the end, it can have changed or another can be open.
+    private async save(unsaved: DossierSDK.OpenDossier): Promise<void> {
 
-        this.sdk.setState(state => {
-            state.documents[rid].status = 'saving'
+        const { rid, content, revision } = unsaved
+
+        this.update(rid, dossier => {
+            dossier.status = 'saving'
         })
 
-        let status: DossierSDK.Draft['status']
+        let status: DossierSDK.OpenDossier['status']
 
         try {
-            const content = Dossier.Document.Schema.parse(document.content)
-
             const saved = await API.save(api, rid, {
-                content,
-                revision: document.revision,
+                content: Dossier.Document.Schema.parse(content),
+                revision,
             })
 
-            this.sdk.setState(state => {
-                state.documents[rid].revision = saved.revision
+            this.update(rid, dossier => {
+                dossier.revision = saved.revision
             })
 
             status = 'saved'
@@ -210,8 +257,8 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
 
             // The page asks which one to keep.
             if (isAxiosError(error) && error.response?.status === 409) {
-                this.sdk.setState(state => {
-                    state.documents[rid].status = 'conflict'
+                this.update(rid, dossier => {
+                    dossier.status = 'conflict'
                 })
 
                 return
@@ -219,21 +266,38 @@ export class DossierActions extends ActionGroup<DossierSDKImpl> {
 
             status = 'failed'
 
+            const retry = () => {
+                const isOpen = this.sdk.state.dossier?.rid === rid
+
+                // Once another one has replaced it, this is the only copy of what wasn't saved.
+                return isOpen ? this.flush() : this.save(unsaved)
+            }
+
             this.log.error('save failed', describeError(error))
             NotificationSDK.toast.error("Couldn't save the dossier", {
                 id:          `save-${rid}`,
                 description: errorMessage(error),
                 action: {
                     label:   'Retry',
-                    onClick: () => void this.flush(rid),
+                    onClick: () => void retry(),
                 },
             })
         }
 
-        if (this.sdk.state.documents[rid]?.content === document.content) {
-            this.sdk.setState(state => {
-                state.documents[rid].status = status
+        if (this.sdk.state.dossier?.content === content) {
+            this.update(rid, dossier => {
+                dossier.status = status
             })
         }
+    }
+
+
+
+    // What a request for one dossier brings back never lands in another opened while it was on its way.
+    private update(rid: Dossier.Rid, recipe: (dossier: DossierSDK.OpenDossier) => void): void {
+        this.sdk.setState(state => {
+            if (state.dossier?.rid === rid)
+                recipe(state.dossier)
+        })
     }
 }

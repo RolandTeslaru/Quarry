@@ -7,8 +7,11 @@ import type { AuditSDKImpl } from '@/SDKs/AuditSDK/sdk'
 import type { LibrarySDKImpl } from '@/SDKs/LibrarySDK/sdk'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
 import { getEdges, getNodes } from '../selectors'
+import { createView } from '../view'
 import { GraphActions } from './graph'
 import { HistoryActions } from './history'
+import { ViewActions } from './view'
+import { WayfinderActions } from './wayfinder'
 
 import API = Constellation.API
 
@@ -28,11 +31,19 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    private readonly timers = new Map<Constellation.Rid, ReturnType<typeof setTimeout>>()
+    public readonly view = new ViewActions(this.sdk)
 
 
 
-    private readonly saves = new Map<Constellation.Rid, Promise<void>>()
+    public readonly wayfinder = new WayfinderActions(this.sdk)
+
+
+
+    private timer?: ReturnType<typeof setTimeout>
+
+
+
+    private saving: Promise<void> | null = null
 
 
 
@@ -48,20 +59,30 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public async open(rid: Constellation.Rid, application: Platform.Application.Id): Promise<API.Open.Response> {
+    public async open(
+        rid:         Constellation.Rid,
+        application: Platform.Application.Id,
+        abortSignal: AbortSignal,
+    ): Promise<API.Open.Response> {
 
-        await this.flush(rid)
+        await this.flush()
 
         const data = await API.open(api, rid, { application })
 
-        // A failed save leaves the local draft available when the graph reopens.
-        if (!this.sdk.state.documents[rid]?.isDirty) {
-            const document = createDocument(data.constellation)
+        const { constellation } = this.sdk.state
 
-            this.sdk.setState(state => {
-                state.documents[rid] = document
-            })
+        // A failed save leaves the local draft available when the graph reopens.
+        if (constellation?.meta.rid !== rid || !constellation.isDirty) {
+            // The previous one can still have changed while this one loaded.
+            await this.flush()
+
+            // Another one was opened since, and must not be replaced by this one.
+            abortSignal.throwIfAborted()
+
+            this.sdk.setState({ constellation: createOpenConstellation(data.constellation) })
         }
+
+        this.sdk.setState({ view: createView() })
 
         // Opening isn't a step: nothing to undo yet.
         this.sdk.history.getState().clear()
@@ -101,57 +122,54 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public edit(rid: Constellation.Rid, change: (document: ConstellationSDK.Document) => void): void {
+    public edit(change: (constellation: ConstellationSDK.OpenConstellation) => void): void {
 
-        const previous = this.sdk.state.documents[rid]
+        const previous = this.sdk.state.constellation!
 
         this.sdk.setState(state => {
-            change(state.documents[rid])
+            change(state.constellation!)
         })
 
-        if (sameContent(previous, this.sdk.state.documents[rid]))
+        if (sameContent(previous, this.sdk.state.constellation!))
             return
 
-        this.scheduleSave(rid)
+        this.scheduleSave()
     }
 
 
 
-    public scheduleSave(rid: Constellation.Rid): void {
+    public scheduleSave(): void {
 
-        clearTimeout(this.timers.get(rid))
+        clearTimeout(this.timer)
 
-        const timer = setTimeout(() => void this.flush(rid), AUTOSAVE_DELAY_MS)
-
-        this.timers.set(rid, timer)
+        this.timer = setTimeout(() => void this.flush(), AUTOSAVE_DELAY_MS)
     }
 
 
 
-    public async flush(rid: Constellation.Rid): Promise<void> {
+    public async flush(): Promise<void> {
 
-        clearTimeout(this.timers.get(rid))
-        this.timers.delete(rid)
+        clearTimeout(this.timer)
 
         // Each write replaces the whole graph. Finish the previous one before taking the next snapshot.
-        while (this.saves.has(rid))
-            await this.saves.get(rid)
+        while (this.saving)
+            await this.saving
 
-        const document = this.sdk.state.documents[rid]
+        const { constellation } = this.sdk.state
 
-        if (!document?.isDirty)
+        if (!constellation?.isDirty)
             return
 
-        const saving = this.save(rid, document)
+        const saving = this.save(constellation)
 
-        this.saves.set(rid, saving)
+        this.saving = saving
 
         try {
             await saving
         }
         finally {
-            if (this.saves.get(rid) === saving)
-                this.saves.delete(rid)
+            if (this.saving === saving)
+                this.saving = null
         }
     }
 
@@ -159,48 +177,54 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
     public cleanup(): void {
 
-        for (const timer of this.timers.values())
-            clearTimeout(timer)
+        clearTimeout(this.timer)
 
-        this.timers.clear()
-        this.saves.clear()
+        this.saving = null
     }
 
 
 
-    private async save(rid: Constellation.Rid, document: ConstellationSDK.Document): Promise<void> {
+    // The constellation as it was when the save began: by the end, it can have changed or another can be open.
+    private async save(constellation: ConstellationSDK.OpenConstellation): Promise<void> {
 
-        const { nodes, edges, searches, edgeType } = document
+        const { meta, nodes, edges, searches, edgeType } = constellation
 
         const placements = this.sdk.selectors.getPlacements(nodes)
         const links      = this.sdk.selectors.getLinks(edges)
 
         try {
-            await API.save(api, rid, {
+            await API.save(api, meta.rid, {
                 nodes: placements,
                 links,
                 searches,
                 edgeType,
             })
 
-            const current = this.sdk.state.documents[rid]
+            const current = this.sdk.state.constellation
 
-            if (current && sameContent(current, document)) {
+            if (current && sameContent(current, constellation)) {
                 this.sdk.setState(state => {
-                    state.documents[rid].isDirty = false
+                    state.constellation!.isDirty = false
                 })
             }
 
-            void this.sdk.invalidate(this.sdk.query.constellation(rid))
+            void this.sdk.invalidate(this.sdk.query.constellation(meta.rid))
         }
         catch (error) {
+            const retry = () => {
+                const isOpen = this.sdk.state.constellation?.meta.rid === meta.rid
+
+                // Once another one has replaced it, this is the only copy of what wasn't saved.
+                return isOpen ? this.flush() : this.save(constellation)
+            }
+
             this.log.error('save failed', describeError(error))
             NotificationSDK.toast.error("Couldn't save the constellation", {
-                id:          `save-${rid}`,
+                id:          `save-${meta.rid}`,
                 description: errorMessage(error),
                 action: {
                     label:   'Retry',
-                    onClick: () => void this.flush(rid),
+                    onClick: () => void retry(),
                 },
             })
         }
@@ -209,7 +233,7 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-function sameContent(a: ConstellationSDK.Document, b: ConstellationSDK.Document): boolean {
+function sameContent(a: ConstellationSDK.OpenConstellation, b: ConstellationSDK.OpenConstellation): boolean {
     return a.nodes === b.nodes
         && a.edges === b.edges
         && a.searches === b.searches
@@ -218,14 +242,14 @@ function sameContent(a: ConstellationSDK.Document, b: ConstellationSDK.Document)
 
 
 
-function createDocument(resource: Constellation): ConstellationSDK.Document {
+function createOpenConstellation(constellation: Constellation): ConstellationSDK.OpenConstellation {
 
-    const { nodes: placements, links, searches, edgeType, ...constellation } = resource
+    const { nodes: placements, links, searches, edgeType, ...meta } = constellation
 
     const nodes = getNodes(placements)
 
     return {
-        constellation,
+        meta,
         nodes,
         searches,
         edgeType,

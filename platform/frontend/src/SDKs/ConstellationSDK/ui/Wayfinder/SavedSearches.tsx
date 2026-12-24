@@ -6,18 +6,17 @@ import { ErrorNotice } from '@/components/ErrorNotice'
 import { ConstellationSDK } from '../../sdk'
 
 interface Props {
-    rid:    Constellation.Rid
     onOpen: (search: Ontology.Wayfinder.Search) => void
 }
 
 
 
-export function SavedSearches({ rid, onOpen }: Props) {
+export function SavedSearches({ onOpen }: Props) {
 
     const [sourceRid, setSourceRid] = useState<Constellation.Rid | null>(null)
 
-    const [saved, [list, other]] = ConstellationSDK.useWith(
-        state => state.documents[rid].searches,
+    const [{ meta, searches: saved }, [list, other]] = ConstellationSDK.useWith(
+        state => state.constellation!,
         query => [
             query.constellations,
             ...(sourceRid ? [query.constellation(sourceRid)] : []),
@@ -30,7 +29,7 @@ export function SavedSearches({ rid, onOpen }: Props) {
     function remove(index: number) {
         const next = saved.filter((_, position) => position !== index)
 
-        ConstellationSDK.actions.graph.setSearches(rid, next)
+        ConstellationSDK.actions.graph.setSearches(next)
     }
 
     return (
@@ -45,7 +44,7 @@ export function SavedSearches({ rid, onOpen }: Props) {
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Content>
                         <DropdownMenu.Item onSelect={() => setSourceRid(null)}>This graph</DropdownMenu.Item>
-                        {list.data?.constellations.filter(item => item.rid !== rid).map(item => (
+                        {list.data?.constellations.filter(item => item.rid !== meta.rid).map(item => (
                             <DropdownMenu.Item key={item.rid} onSelect={() => setSourceRid(item.rid)}>
                                 {item.name}
                             </DropdownMenu.Item>

@@ -93,6 +93,8 @@ function SubTrigger({ className, inset, children, icon, ...rest }: ContextMenuCo
         gap-1.5 rounded-sm px-1.5 py-1 text-sm
         [&_svg:not([class*='size-'])]:size-4
         flex cursor-default items-center outline-hidden select-none
+        data-[disabled]:pointer-events-none
+        data-[disabled]:opacity-50
         data-[inset]:pl-8
         [&_svg]:pointer-events-none
         [&_svg]:shrink-0

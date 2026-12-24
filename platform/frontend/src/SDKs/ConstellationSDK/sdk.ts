@@ -1,4 +1,6 @@
-import type { Constellation, Graph } from '@quarry/shared/domain'
+import { createRef } from 'react'
+import type { ReactFlowInstance } from '@xyflow/react'
+import type { Constellation, Graph, Ontology } from '@quarry/shared/domain'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { temporal } from 'zundo'
 import { createWithEqualityFn } from 'zustand/traditional'
@@ -8,9 +10,16 @@ import { BaseSDK } from '../core/BaseSDK'
 import { ConstellationActions } from './actions'
 import { _createConstellationDialogs_, type _ConstellationSDKDialogs } from './dialogs'
 import { _constellationSelectors_, type _ConstellationSDKSelectors } from './selectors'
+import type { NodeDriver } from './ui/Canvas/ObjectNode'
+import type { EdgeDriver } from './ui/Canvas/RelationshipEdge'
+import { createView } from './view'
 
 // Snapshots share everything unchanged, so a long history stays cheap.
 const HISTORY_LIMIT = 50
+
+type Step = Pick<ConstellationSDK.State, 'constellation'>
+
+
 
 @SDK('Constellation')
 export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
@@ -18,11 +27,13 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
     private readonly store = createWithEqualityFn(
         temporal(
             immer<ConstellationSDK.State>(() => ({
-                documents: {},
+                constellation: null,
+                view:          createView(),
             })),
             {
-                limit:    HISTORY_LIMIT,
-                equality: hasSameCanvases,
+                limit:      HISTORY_LIMIT,
+                partialize: ({ constellation }) => ({ constellation }),
+                equality:   hasSameCanvases,
             },
         ),
         shallow,
@@ -34,8 +45,17 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 
 
 
-    // Read it with zustand's `useStoreWithEqualityFn(ConstellationSDK.history, …)`.
+    // Read it with zustand's `useStore(ConstellationSDK.history, …)`.
     public readonly history = this.store.temporal
+
+
+
+    // Mutable, not reactive.
+    public readonly runtime = {
+        // The part of the canvas that nothing covers, which the graph is fitted into.
+        viewport:  createRef<HTMLDivElement>(),
+        reactFlow: null as ReactFlowInstance<NodeDriver, EdgeDriver> | null,
+    }
 
 
 
@@ -69,18 +89,19 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 
     public override cleanup(): void {
         this.actions.cleanup()
-        this.setState({ documents: {} })
+        this.setState({
+            constellation: null,
+            view:          createView(),
+        })
         this.history.getState().clear()
     }
 }
 
 // Only a change to the nodes, the links or how they're drawn is a step to undo. Selecting, saving and editing searches aren't.
-function hasSameCanvases(past: ConstellationSDK.State, current: ConstellationSDK.State): boolean {
-    return Object.values(current.documents).every(({ constellation, nodes, edges, edgeType }) => {
-        const document = past.documents[constellation.rid]
-
-        return document?.nodes === nodes && document.edges === edges && document.edgeType === edgeType
-    })
+function hasSameCanvases(past: Step, current: Step): boolean {
+    return past.constellation?.nodes === current.constellation?.nodes
+        && past.constellation?.edges === current.constellation?.edges
+        && past.constellation?.edgeType === current.constellation?.edgeType
 }
 
 
@@ -103,16 +124,31 @@ export namespace ConstellationSDK {
         hop:  number
     }>
 
-    export interface Document extends Graph.Document<Constellation.Node, Edge> {
-        constellation: Constellation.Meta
-        selection:     Graph.Node.Rid[]
-        searches:      Constellation['searches']
-        edgeType:      Constellation['edgeType']
-        expansion?:    Expansion
+    export interface OpenConstellation extends Graph.Document<Constellation.Node, Edge> {
+        meta:       Constellation.Meta
+        selection:  Graph.Node.Rid[]
+        searches:   Constellation['searches']
+        edgeType:   Constellation['edgeType']
+        expansion?: Expansion
+    }
+
+    // How the page shows it. Starts over each time a constellation is opened, and isn't undone.
+    export interface View {
+        sidebar:      boolean
+        // What the drawer shows: a relationship, or the selected objects.
+        details:      Graph.Edge.Id | 'selection' | null
+        // The search in the Wayfinder. A new id starts its form over.
+        search:       { id: number; search: Ontology.Wayfinder.Search }
+        // How many times the graph was laid out: it's fitted again after each.
+        arrangements: number
+        // Whether links are being followed from the selection.
+        traversing:   boolean
     }
 
     export type State = {
-        documents: Record<Constellation.Rid, Document>
+        // Its page renders, and its actions run, only once the route has opened one. It stays after the page is left.
+        constellation: OpenConstellation | null
+        view:          View
     }
 
     export type Actions   = ConstellationActions

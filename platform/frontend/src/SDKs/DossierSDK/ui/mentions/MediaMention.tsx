@@ -2,8 +2,8 @@ import { mergeAttributes, Node } from '@tiptap/core'
 import { ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import type { Mediaset } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Glyph } from '@/AppKit/glyph/Glyph'
-import { mediasetsApp } from '@/apps/mediasets/definition'
+import { ResourceIcon } from '@/components/ResourceIcon'
+import { resourceGlyph } from '@/routes/shell.layout/components/apps'
 import { MediasetsSDK } from '@/SDKs/MediasetsSDK/sdk'
 import { fileSize } from '@/utils/format'
 import { Mention, MissingMention } from './Mention'
@@ -60,9 +60,9 @@ function MediaMentionView({ node, selected }: NodeViewProps) {
 
     return (
         <Mention
-            icon={<Glyph glyph={mediasetsApp.glyph} size={16} bare />}
+            icon={<ResourceIcon type='mediaset' />}
             name={name}
-            tile={mediasetsApp.glyph.tile}
+            tile={resourceGlyph('mediaset')?.tile ?? 'bg-muted'}
             selected={selected}
         >
             <div className='flex items-center gap-2'>
