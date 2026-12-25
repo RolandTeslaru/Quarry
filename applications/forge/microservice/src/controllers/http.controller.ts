@@ -33,7 +33,7 @@ export class ForgeController {
         @CurrentPrincipal() principal: Principal.User,
         @Query(new ZodPipe(API.ListBuilds.Query)) query: API.ListBuilds.Query,
     ): Promise<API.ListBuilds.Response> {
-        return { builds: await this.forge.builds.list(principal, query) };
+        return this.forge.builds.list(principal, query);
     }
 
     @Get('builds/:rid')

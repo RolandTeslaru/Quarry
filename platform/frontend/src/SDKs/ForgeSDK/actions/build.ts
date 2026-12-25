@@ -6,28 +6,31 @@ import { AsyncEventQueueHandler } from '@/SDKs/RealtimeSDK/EventQueue'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import type { ForgeSDKImpl } from '../sdk'
 
+const PAGE_SIZE = 20
+
 /** `ForgeSDK.actions.build` */
 export class BuildActions extends ActionGroup<ForgeSDKImpl> {
 
     protected readonly log = log.withContext('Forge.Actions.Build')
 
-    public async list(): Promise<Forge.API.ListBuilds.Response> {
-        const data = await Forge.API.listBuilds(api)
-
-        this.sdk.setState({ builds: data.builds })
-
-        return data
+    /** A page of builds, newest first: those older than `before`. */
+    public async list(before?: Forge.Build.Rid): Promise<Forge.API.ListBuilds.Response> {
+        return Forge.API.listBuilds(api, {
+            before,
+            limit: PAGE_SIZE,
+        })
     }
 
-    /** The builds of one dataset, newest first. */
-    public async listForDataset(datasetRid: Dataset.Rid): Promise<Forge.API.ListBuilds.Response> {
-        const data = await Forge.API.listBuilds(api, { resourceRid: datasetRid })
-
-        this.sdk.setState(state => {
-            state.datasetBuilds[datasetRid] = data.builds
+    /** A page of one dataset's builds, newest first: those older than `before`. */
+    public async listForDataset(
+        datasetRid: Dataset.Rid,
+        before?:    Forge.Build.Rid,
+    ): Promise<Forge.API.ListBuilds.Response> {
+        return Forge.API.listBuilds(api, {
+            resourceRid: datasetRid,
+            before,
+            limit: PAGE_SIZE,
         })
-
-        return data
     }
 
     /** One build, and its jobs. */

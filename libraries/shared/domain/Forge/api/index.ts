@@ -34,16 +34,20 @@ export namespace API {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Builds the caller can see, newest first — all of them, one resource's, or one schedule's. */
+    /** Builds the caller can see, newest first — a page of them all, of one resource's, or of one schedule's. */
     export namespace ListBuilds {
         export const Query = z.object({
             resourceRid: ResourceD.Rid.optional(),
             scheduleRid: ScheduleD.Rid.optional(),
-            limit:      z.coerce.number().int().min(1).max(200).default(50),
+            before:      BuildD.Rid.optional(),
+            limit:       z.coerce.number().int().min(1).max(200).default(50),
         })
         export type  Query = z.infer<typeof Query>
 
-        export const Response = z.object({ builds: BuildD.Schema.array() })
+        export const Response = z.object({
+            builds:     BuildD.Schema.array(),
+            nextBefore: BuildD.Rid.nullable(),        // the next page's `before`; null: this was the last
+        })
         export type  Response = z.infer<typeof Response>
     }
 

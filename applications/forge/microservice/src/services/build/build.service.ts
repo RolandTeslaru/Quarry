@@ -27,7 +27,25 @@ export class BuildService {
 
 
     // Newest first; RLS shows those with a target the principal can discover.
-    public async list(principal: Principal, query: API.ListBuilds.Query): Promise<Build[]> {
-        return this.repository.list(principal, query);
+    public async list(principal: Principal, query: API.ListBuilds.Query): Promise<API.ListBuilds.Response> {
+
+        const { limit } = query;
+
+        // One more than a page: if it comes back, there's a next page.
+        const builds = await this.repository.list(principal, {
+            ...query,
+            limit: limit + 1,
+        });
+
+        const page = builds.slice(0, limit);
+        let nextBefore: Build.Rid | null = null;
+
+        if (builds.length > limit)
+            nextBefore = page[page.length - 1].rid;
+
+        return {
+            builds: page,
+            nextBefore,
+        };
     }
 }
