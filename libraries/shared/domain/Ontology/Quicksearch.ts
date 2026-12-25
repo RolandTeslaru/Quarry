@@ -1,8 +1,12 @@
 import { z } from "zod"
+import { Foundations } from "../Foundations"
 import { Object as OntologyObject } from "./Object"
 import { ObjectType } from "./ObjectType"
 import { Property } from "./Property"
-import { Count, Page } from "./pagination"
+
+import Pagination = Foundations.Pagination
+
+const Count = z.number().int().nonnegative()
 
 const Direction = z.enum(["asc", "desc"]).default("asc")
 
@@ -72,7 +76,7 @@ export namespace Quicksearch {
 
     export const Request = Scope.extend({
         sort:    Sort.optional(),
-        page:    Page,
+        page:    Pagination.Offset.generateSchema().prefault({}),
         facet:   z.object({
             property: Property.ApiName,
             position: z.number().int().nonnegative(),
@@ -84,7 +88,7 @@ export namespace Quicksearch {
     export const Response = z.object({
         items:          OntologyObject.Meta.Schema.array(),
         objectTypeRids: ObjectType.Rid.array(),
-        nextOffset:     Count.nullable(),
+        nextOffset:     Pagination.Offset.Next,
         facet:          z.array(z.object({
             value: Property.Value,
             count: Count,

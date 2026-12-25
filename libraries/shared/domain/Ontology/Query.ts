@@ -1,12 +1,14 @@
 import { z } from "zod"
+import { Foundations } from "../Foundations"
 import { Property } from "./Property"
-import { Count, Page } from "./pagination"
+
+import Pagination = Foundations.Pagination
 
 export namespace Query {
 
     export const Request = z.strictObject({
         sql:  z.string().trim().min(1).max(32_768),
-        page: Page,
+        page: Pagination.Offset.generateSchema().prefault({}),
     })
     export type Request = z.infer<typeof Request>
 
@@ -16,7 +18,7 @@ export namespace Query {
             type: z.string(),
         })),
         rows:       Property.Value.array().array(),
-        nextOffset: Count.nullable(),
+        nextOffset: Pagination.Offset.Next,
     })
     export type Response = z.infer<typeof Response>
 }
