@@ -37,7 +37,7 @@ describe('trashed and purged schedules', () => {
             target:    { type: 'manual', resourceRids: [datasets.clean] },
         }));
 
-        const { build } = await harness.forge.startBuild(user, Forge.API.CreateBuild.Request.parse({
+        const { build } = await harness.forge.startBuild(user, Forge.API.Build.Create.Request.parse({
             target: schedule.target,
         }), schedule.rid);
 

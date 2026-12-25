@@ -227,7 +227,7 @@ export class ScheduleService implements OnApplicationBootstrap {
         let firing: Schedule.Firing;
 
         try {
-            const request = API.CreateBuild.Request.parse({
+            const request = API.Build.Create.Request.parse({
                 target:          schedule.target,
                 forceBuild:      schedule.forceBuild,
                 failureStrategy: schedule.failureStrategy,

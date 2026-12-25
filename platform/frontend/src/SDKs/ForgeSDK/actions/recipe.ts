@@ -9,7 +9,7 @@ export class RecipeActions extends ActionGroup<ForgeSDKImpl> {
     protected readonly log = log.withContext('Forge.Actions.Recipe')
 
     /** What computes the dataset on the branch; null if nothing does — a raw dataset. */
-    public async getCurrent(datasetRid: Dataset.Rid, branch: Foundations.Branch = Foundations.MAIN_BRANCH): Promise<Forge.API.GetCurrentRecipe.Response> {
-        return Forge.API.getCurrentRecipe(api, { datasetRid, branch })
+    public async getCurrent(datasetRid: Dataset.Rid, branch: Foundations.Branch = Foundations.MAIN_BRANCH): Promise<Forge.API.Recipe.GetCurrent.Response> {
+        return Forge.API.Recipe.getCurrent(api, { datasetRid, branch })
     }
 }

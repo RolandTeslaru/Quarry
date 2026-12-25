@@ -9,7 +9,7 @@ export class StalenessActions extends ActionGroup<ForgeSDKImpl> {
     protected readonly log = log.withContext('Forge.Actions.Staleness')
 
     /** Each dataset's staleness on the branch: its own reasons, and how far up its nearest stale dataset is. */
-    public async get(datasetRids: Dataset.Rid[], branch: Foundations.Branch = Foundations.MAIN_BRANCH): Promise<Forge.API.GetStaleness.Response> {
-        return Forge.API.getStaleness(api, { datasetRids, branch })
+    public async get(datasetRids: Dataset.Rid[], branch: Foundations.Branch = Foundations.MAIN_BRANCH): Promise<Forge.API.Recipe.GetStaleness.Response> {
+        return Forge.API.Recipe.getStaleness(api, { datasetRids, branch })
     }
 }

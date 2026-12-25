@@ -60,7 +60,7 @@ export class BuildRepository extends Repository<ForgeDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal, request: API.ListBuilds.Request): Promise<API.ListBuilds.Response> {
+    public async list(principal: Principal, request: API.Build.List.Request): Promise<API.Build.List.Response> {
 
         const { sort, statuses, resourceRids, scheduleRid, offset, limit } = request;
 

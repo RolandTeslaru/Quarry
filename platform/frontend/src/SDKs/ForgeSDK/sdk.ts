@@ -29,7 +29,7 @@ export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
         },
 
         /** A page of the builds the user can see. The last page stays until the next one is in. */
-        buildPage: (request: Forge.API.ListBuilds.Request) => ({
+        buildPage: (request: Forge.API.Build.List.Request) => ({
             queryKey:        ['forge', 'builds', 'page', request] as const,
             queryFn:         () => this.actions.build.list(request),
             placeholderData: keepPreviousData,

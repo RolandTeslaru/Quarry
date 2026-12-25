@@ -10,7 +10,7 @@ import { ListView } from '@/components/ListView'
 // A build's own events are per build: the history is asked for again while it's on screen.
 const REFRESH_MS = 30_000
 
-const COLUMNS: DataListView.Column<Forge.API.ListBuilds.Request>[] = [
+const COLUMNS: DataListView.Column<Forge.API.Build.List.Request>[] = [
     { label: 'Status', className: 'w-32' },
     { label: 'Started', sort: 'createdAt', direction: 'desc' },
     { label: 'Finished' },
@@ -23,7 +23,7 @@ interface Props {
 /** A sync's runs: the builds of its dataset, newest first. A row opens the build's page: its jobs, why one failed. */
 export function RunHistory({ sync }: Props) {
     const navigate = useNavigate()
-    const list     = DataListView.useList(Forge.API.ListBuilds.Request, { resourceRids: [sync.outputDatasetRid] })
+    const list     = DataListView.useList(Forge.API.Build.List.Request, { resourceRids: [sync.outputDatasetRid] })
 
     const [, [buildsRequest]] = ForgeSDK.useWith(
         () => null,

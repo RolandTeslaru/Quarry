@@ -11,7 +11,7 @@ import { ListView } from '@/components/ListView'
 import { BuildResourceFilter } from './BuildResourceFilter'
 import { BuildStatusFilter } from './BuildStatusFilter'
 
-const COLUMNS: DataListView.Column<Forge.API.ListBuilds.Request>[] = [
+const COLUMNS: DataListView.Column<Forge.API.Build.List.Request>[] = [
     { label: 'Status', className: 'w-32' },
     { label: 'Builds' },
     { label: 'Branch', className: 'w-24' },
@@ -21,7 +21,7 @@ const COLUMNS: DataListView.Column<Forge.API.ListBuilds.Request>[] = [
 /** The builds the user can see, newest first: each row opens the build's page, its jobs live (and when it finished). */
 export function BuildTable() {
     const navigate = useNavigate()
-    const list     = DataListView.useList(Forge.API.ListBuilds.Request)
+    const list     = DataListView.useList(Forge.API.Build.List.Request)
 
     const [, [request]] = ForgeSDK.useWith(
         () => null,

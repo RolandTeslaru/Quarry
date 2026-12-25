@@ -142,14 +142,14 @@ export class CodeWorkspaceHarness {
 
     /** What computes the dataset on main — Forge's HTTP API, as the user; null if nothing does. */
     public async getCurrentRecipe(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Forge.Recipe | null> {
-        const { recipe } = await Forge.API.getCurrentRecipe(await this.getApi(principal), { datasetRid, branch: MAIN });
+        const { recipe } = await Forge.API.Recipe.getCurrent(await this.getApi(principal), { datasetRid, branch: MAIN });
 
         return recipe;
     }
 
     /** A manual build of these datasets on main — Forge's HTTP API, as the user. */
-    public async build(principal: Principal.User, datasetRids: Dataset.Rid[]): Promise<Forge.API.CreateBuild.Response> {
-        return Forge.API.createBuild(await this.getApi(principal), {
+    public async build(principal: Principal.User, datasetRids: Dataset.Rid[]): Promise<Forge.API.Build.Create.Response> {
+        return Forge.API.Build.create(await this.getApi(principal), {
             branch:           MAIN,
             fallbackBranches: [],
             target:           { type: 'manual', resourceRids: datasetRids },

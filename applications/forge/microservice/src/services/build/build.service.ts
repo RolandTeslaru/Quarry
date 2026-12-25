@@ -27,7 +27,7 @@ export class BuildService {
 
 
     // RLS shows those with a target the principal can discover.
-    public async list(principal: Principal, request: API.ListBuilds.Request): Promise<API.ListBuilds.Response> {
+    public async list(principal: Principal, request: API.Build.List.Request): Promise<API.Build.List.Response> {
         return this.repository.list(principal, request);
     }
 }

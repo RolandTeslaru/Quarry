@@ -71,9 +71,9 @@ export class ForgeService {
     @Transactional(Propagation.Nested)
     public async startBuild(
         principal:   Principal,
-        request:     API.CreateBuild.Request,
+        request:     API.Build.Create.Request,
         scheduleRid: Schedule.Rid | null = null,
-    ): Promise<API.CreateBuild.Response> {
+    ): Promise<API.Build.Create.Response> {
 
         const { branch, fallbackBranches, target, forceBuild, failureStrategy } = request;
         const branches = [branch, ...fallbackBranches];
@@ -126,11 +126,11 @@ export class ForgeService {
 
 
     // Three reads, no shared snapshot needed: a job that moves in between shows up through realtime.
-    public async getBuild(principal: Principal, rid: Build.Rid): Promise<API.GetBuild.Response> {
+    public async getBuild(principal: Principal, rid: Build.Rid): Promise<API.Build.Get.Response> {
 
         const build  = await this.builds.get(principal, rid);
         const listed = await this.jobs.listByBuild(principal, rid);
-        const jobs: API.GetBuild.Response['jobs'] = {};
+        const jobs: API.Build.Get.Response['jobs'] = {};
 
         for (const job of listed)
             jobs[job.rid] = job;
@@ -149,7 +149,7 @@ export class ForgeService {
 
     // Needs write on every target, asserted first: under RLS alone a viewer's cancel would match nothing and read
     // as "finished meanwhile".
-    public async cancelBuild(principal: Principal, rid: Build.Rid): Promise<API.CancelBuild.Response> {
+    public async cancelBuild(principal: Principal, rid: Build.Rid): Promise<API.Build.Cancel.Response> {
 
         const { build } = await this.getBuild(principal, rid);
 

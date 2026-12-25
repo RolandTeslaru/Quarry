@@ -104,7 +104,7 @@ describe('build and recipe permissions', () => {
             expect(Object.keys(found.jobs)).toEqual([jobRid]);
             await expect(harness.jobs.get(who(), jobRid)).resolves.toMatchObject({ rid: jobRid });
 
-            const { builds } = await harness.forge.builds.list(who(), Forge.API.ListBuilds.Request.parse({
+            const { builds } = await harness.forge.builds.list(who(), Forge.API.Build.List.Request.parse({
                 resourceRids: [datasets.out],
             }));
 
@@ -115,7 +115,7 @@ describe('build and recipe permissions', () => {
             await expect(harness.forge.getBuild(outsider, buildRid)).rejects.toBeInstanceOf(NotFoundException);
             await expect(harness.jobs.get(outsider, jobRid)).rejects.toBeInstanceOf(NotFoundException);
 
-            const { builds } = await harness.forge.builds.list(outsider, Forge.API.ListBuilds.Request.parse({ limit: 200 }));
+            const { builds } = await harness.forge.builds.list(outsider, Forge.API.Build.List.Request.parse({ limit: 200 }));
 
             expect(builds.map((build) => build.rid)).not.toContain(buildRid);
         });

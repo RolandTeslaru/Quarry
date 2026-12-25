@@ -12,13 +12,13 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
     protected readonly log = log.withContext('Forge.Actions.Build')
 
     /** A page of builds: those that match its search and filters. */
-    public list(request: Forge.API.ListBuilds.Request): Promise<Forge.API.ListBuilds.Response> {
-        return Forge.API.listBuilds(api, request)
+    public list(request: Forge.API.Build.List.Request): Promise<Forge.API.Build.List.Response> {
+        return Forge.API.Build.list(api, request)
     }
 
     /** One build, and its jobs. */
-    public async get(rid: Forge.Build.Rid): Promise<Forge.API.GetBuild.Response> {
-        const data = await Forge.API.getBuild(api, rid)
+    public async get(rid: Forge.Build.Rid): Promise<Forge.API.Build.Get.Response> {
+        const data = await Forge.API.Build.get(api, rid)
 
         this.sdk.setState(state => {
             state.buildJobs[rid] = data.jobs
@@ -59,7 +59,7 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
     /** Starts a build of the dataset on main: whatever its current recipe says — only if it's out of date, unless forced. */
     public async start(datasetRid: Dataset.Rid, forceBuild = false): Promise<Forge.Build> {
         try {
-            const { build } = await Forge.API.createBuild(api, {
+            const { build } = await Forge.API.Build.create(api, {
                 branch:           Foundations.MAIN_BRANCH,
                 fallbackBranches: [],
                 target:           { type: 'manual', resourceRids: [datasetRid] },

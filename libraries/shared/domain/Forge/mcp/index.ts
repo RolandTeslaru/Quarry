@@ -44,8 +44,8 @@ export namespace MCP {
 
     export namespace GetRecipe {
 
-        export const Request = API.GetCurrentRecipe.Query
-        export type Request = API.GetCurrentRecipe.Query
+        export const Request = API.Recipe.GetCurrent.Query
+        export type Request = API.Recipe.GetCurrent.Query
 
         export const Response = z.object({
             recipe: z.object({
@@ -66,8 +66,8 @@ export namespace MCP {
 
     export namespace GetStaleness {
 
-        export const Request = API.GetStaleness.Request.extend({
-            datasetRids: API.GetStaleness.Request.shape.datasetRids.max(100),
+        export const Request = API.Recipe.GetStaleness.Request.extend({
+            datasetRids: API.Recipe.GetStaleness.Request.shape.datasetRids.max(100),
         })
         export type Request = z.infer<typeof Request>
 
@@ -83,7 +83,7 @@ export namespace MCP {
 
     export namespace ListBuilds {
 
-        export const Request = API.ListBuilds.Request.extend({
+        export const Request = API.Build.List.Request.extend({
             limit: McpD.Page.Request.shape.limit,
         })
         export type Request = z.infer<typeof Request>
@@ -123,7 +123,7 @@ export namespace MCP {
 
     export namespace StartBuild {
 
-        export const Request = API.CreateBuild.Request
+        export const Request = API.Build.Create.Request
             .omit({ branch: true })
             .extend({ target: RequestedTarget })
         export type Request = z.infer<typeof Request>

@@ -187,7 +187,7 @@ export class DataConnectionHarness {
 
     /** A running job of the sync, started by the user: a build of its dataset, forced as a sync's run is, claimed as RunJobProcessor would. */
     public async runningJob(principal: Principal.User, sync: DataConnection.Sync): Promise<Forge.Job> {
-        const { jobs } = await Forge.API.createBuild(await this.getApi(principal), {
+        const { jobs } = await Forge.API.Build.create(await this.getApi(principal), {
             branch:           Foundations.MAIN_BRANCH,
             fallbackBranches: [],
             target:           { type: 'manual', resourceRids: [sync.outputDatasetRid] },
@@ -200,7 +200,7 @@ export class DataConnectionHarness {
 
     /** What computes the dataset on main — Forge's HTTP API, as the user; null if nothing does. */
     public async getCurrentRecipe(principal: Principal.User, datasetRid: Dataset.Rid): Promise<Forge.Recipe | null> {
-        const { recipe } = await Forge.API.getCurrentRecipe(await this.getApi(principal), { datasetRid, branch: Foundations.MAIN_BRANCH });
+        const { recipe } = await Forge.API.Recipe.getCurrent(await this.getApi(principal), { datasetRid, branch: Foundations.MAIN_BRANCH });
 
         return recipe;
     }
