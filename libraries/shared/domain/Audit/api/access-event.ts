@@ -1,7 +1,10 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Application } from "../../Platform/Application"
 import { AccessEvent as AccessEventD } from "../AccessEvent"
+
+import Pagination = Foundations.Pagination
 
 /** Recents, and — for admins — the log. Opens are recorded by each resource's own open endpoint. */
 export namespace AccessEvent {
@@ -20,14 +23,14 @@ export namespace AccessEvent {
 
     /** Admins only: events, filtered, newest first; page with `before` (the last id seen). */
     export namespace List {
-        export const Request = z.object({
+        const Id = z.coerce.number().int()
+
+        export const Request = Pagination.Cursor.generateSchema(Id, { limit: 100, max: 500 }).extend({
             resourceRid: z.string().optional(),
             userRid:     z.string().optional(),
             action:      AccessEventD.Action.optional(),
             from:        z.coerce.date().optional(),
             to:          z.coerce.date().optional(),
-            before:      z.coerce.number().int().optional(),
-            limit:       z.coerce.number().int().min(1).max(500).default(100),
         })
         export type  Request = z.input<typeof Request>
 

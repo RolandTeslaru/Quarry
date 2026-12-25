@@ -43,11 +43,8 @@ export class ActionTypeService {
 
 
     @Transactional()
-    public async list(principal: Principal): Promise<API.List.Response> {
-
-        const actionTypes = await this.repository.list(principal);
-
-        return { actionTypes };
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 

@@ -46,7 +46,7 @@ export class TabularService {
         principal:     Principal.Service,
         family:        TableFamily,
         generation:    number,
-        primaryKey:    Property.ApiName,
+        objectType:    Pick<Ontology.ObjectType, 'primaryKey' | 'titleProperty' | 'properties'>,
         catchUpEdits:  Ontology.Edit[],
         lookupColumns: Property.ApiName[],
     ): Promise<void> {
@@ -54,7 +54,7 @@ export class TabularService {
             principal,
             family,
             generation,
-            primaryKey,
+            objectType,
             catchUpEdits,
             lookupColumns,
         );

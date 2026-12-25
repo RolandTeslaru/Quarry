@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../Foundations"
 import { Resource as ResourceD } from "../Library/Resource"
 import { Application } from "../Platform/Application"
 import { TabularSchema } from "./TabularSchema"
@@ -7,6 +8,9 @@ import { Transaction } from "../Catalog/Transaction"
 import { Version } from "./Version"
 import { View } from "./View"
 import { Dataset as DatasetD } from "./Dataset"
+
+import Pagination = Foundations.Pagination
+import Sort       = Foundations.Sort
 
 export namespace API {
 
@@ -23,9 +27,18 @@ export namespace API {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Every live dataset the caller can discover, across projects — the dataset app's home. */
+    /** The live datasets the caller can discover, across projects, a page at a time — the dataset app's home. */
     export namespace List {
-        export const Response = z.object({ datasets: DatasetD.Schema.array() })
+        export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
+            query: z.string().trim().default(""),       // in its name
+            sort:  Sort.generateSchema(["name", "updatedAt"]).default({ by: "name", direction: "asc" }),
+        })
+        export type  Request = z.infer<typeof Request>
+
+        export const Response = z.object({
+            datasets:   DatasetD.Schema.array(),
+            nextOffset: Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -82,9 +95,7 @@ export namespace API {
     /** A page of rows from the latest or a selected version. Needs read. */
     export namespace Preview {
 
-        export const Query = z.object({
-            limit:    z.coerce.number().int().min(1).max(1000).default(100),
-            offset:   z.coerce.number().int().min(0).default(0),
+        export const Query = Pagination.Offset.generateSchema({ limit: 100, max: 1000 }).extend({
             sequence: z.coerce.number().int().positive().pipe(DatasetD.Sequence).optional(),
             columns:  TabularSchema.Column.shape.name.array().min(1).optional(),
         })
@@ -191,10 +202,7 @@ export namespace API {
      * it added; aborted ones are left out. A page at a time, with the views holding from that page's versions. Needs read.
      */
     export namespace GetHistory {
-        export const Query = z.object({
-            offset: z.coerce.number().int().min(0).default(0),
-            limit:  z.coerce.number().int().min(1).max(100).default(50),
-        })
+        export const Query = Pagination.Offset.generateSchema({ limit: 50 })
         export type  Query = z.infer<typeof Query>
 
         export const Entry = z.object({
@@ -207,7 +215,7 @@ export namespace API {
         export const Response = z.object({
             transactions: Entry.array(),
             views:        View.Schema.array(),                      // newest first
-            nextOffset:   z.number().int().nullable(),              // the next page's `offset`; null: this was the last
+            nextOffset:   Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
     }
@@ -228,8 +236,8 @@ export namespace API {
         export type  Response = z.infer<typeof Response>
     }
 
-    export async function list(api: AxiosInstance): Promise<List.Response> {
-        const { data } = await api.get("/api/catalog/datasets")
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/catalog/datasets/list", req)
         return List.Response.parse(data)
     }
 

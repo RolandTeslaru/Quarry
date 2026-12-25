@@ -1,8 +1,10 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DataConnection, type Library } from '@quarry/shared/domain';
+import { DataConnection, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DataConnectionHarness } from '../support/data-connection-fixtures';
+
+const FIRST_PAGE = Library.API.Resource.ListChildren.Request.parse({});
 
 /**
  * Who may do what with sources and syncs — row-level security and
@@ -177,10 +179,10 @@ describe('source and sync permissions', () => {
         });
 
         it.each(['viewer', 'discoverer'] as const)('a %s may not create one: 403, and no dataset is created', async (who) => {
-            const before = await harness.library.children(admin, projectRid);
+            const before = await harness.library.listChildren(admin, projectRid, FIRST_PAGE);
 
             await expect(newSync(members()[who], `${who} sync`)).rejects.toBeInstanceOf(ForbiddenException);
-            expect(await harness.library.children(admin, projectRid)).toEqual(before);
+            expect(await harness.library.listChildren(admin, projectRid, FIRST_PAGE)).toEqual(before);
         });
 
         it('someone without a grant may not create one: 404', async () => {

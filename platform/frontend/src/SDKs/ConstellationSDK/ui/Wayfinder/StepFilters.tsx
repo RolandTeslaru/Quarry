@@ -64,7 +64,7 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
 
     const [, [linkTypes]] = OntologySDK.useWith(
         () => null,
-        query => [query.linkTypes],
+        query => [query.linkTypesUsing(rid)],
     )
 
     const own        = filters.filter(filter => filter.on === on)

@@ -13,7 +13,7 @@ import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { ObjectDatabase } from './object.database';
 import { getSelect } from './query/select';
-import { getConditions, getMatches, getPropertyJoin, getTable } from './search/match';
+import { getConditions, getMatches, getPropertyJoin, getTable, type Top } from './search/match';
 
 import API         = Ontology.API.Query;
 import ObjectType  = Ontology.ObjectType;
@@ -182,7 +182,18 @@ export class ObjectRepository extends Repository<unknown> {
             ? live.filter(({ objectType }) => first.rids.includes(objectType.rid))
             : live;
 
-        const { matches, tier } = getMatches(selected, text);
+        const onlyTypes = !text && (!first || (first.type === 'objectType' && filters.length === 1));
+
+        let top: Top | undefined;
+
+        // Text, property filters, a property sort and a facet need every object.
+        if (onlyTypes && !facet && sort?.by !== 'property')
+            top = {
+                count:     page.offset + page.limit + 1,
+                direction: getDirection(sort),
+            };
+
+        const { matches, tier } = getMatches(selected, text, top);
 
         const conditions = getConditions(filters, tables);
         const where      = conditions.length ? sql`where ${sql.join(conditions, sql` and `)}` : sql``;
@@ -562,6 +573,12 @@ function getFacetValue(facet: NonNullable<Quicksearch.Request['facet']>, type: P
 
 
 
+function getDirection(sort: Quicksearch.Sort | undefined): RawBuilder<unknown> {
+    return sort && 'direction' in sort && sort.direction === 'desc' ? sql`desc` : sql`asc`;
+}
+
+
+
 function getOrder(
     sort:    Quicksearch.Sort | undefined,
     text:    string,
@@ -571,8 +588,7 @@ function getOrder(
 
     const fields: RawBuilder<unknown>[] = [];
 
-    const descending = sort && 'direction' in sort && sort.direction === 'desc';
-    const direction  = descending ? sql`desc` : sql`asc`;
+    const direction = getDirection(sort);
 
     if (sort?.by === 'property') {
         fields.push(sql`${sql.id('t', sort.property)} ${direction} nulls last`);
@@ -588,7 +604,7 @@ function getOrder(
                 fields.push(sql`s.score desc`);
         }
 
-        fields.push(sql`s.title ${direction}`);
+        fields.push(sql`left(s.title, ${sql.lit(OntologyStorageService.TITLE_SORT_LENGTH)}) ${direction}`);
     }
 
     fields.push(sql`s.rid`, sql`s.primary_key`);

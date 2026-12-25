@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Branch, MAIN_BRANCH } from "../../Foundations/Branch"
 import { Dataset as DatasetD } from "../../Dataset/Dataset"
 import { Lineage as LineageD } from "../../Library/Lineage"
@@ -9,6 +10,8 @@ import { Job as JobD } from "../Job"
 import { Recipe as RecipeD } from "../Recipe"
 import { Schedule as ScheduleD } from "../Schedule"
 import * as ScheduleMod from "./schedule"
+
+import Pagination = Foundations.Pagination
 
 /** Forge's HTTP surface for users — mirrors the forge and job http controllers. A job's runtime asks its data's owners, not Forge. */
 export namespace API {
@@ -36,11 +39,9 @@ export namespace API {
 
     /** Builds the caller can see, newest first — a page of them all, of one resource's, or of one schedule's. */
     export namespace ListBuilds {
-        export const Query = z.object({
+        export const Query = Pagination.Cursor.generateSchema(BuildD.Rid, { limit: 50, max: 200 }).extend({
             resourceRid: ResourceD.Rid.optional(),
             scheduleRid: ScheduleD.Rid.optional(),
-            before:      BuildD.Rid.optional(),
-            limit:       z.coerce.number().int().min(1).max(200).default(50),
         })
         export type  Query = z.infer<typeof Query>
 

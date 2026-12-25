@@ -1,14 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
+import { sql } from 'kysely';
 import { type Dataset, Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { Repository, isLive } from '@quarry/platform-kernel/db/transactional';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { OntologyDB } from '../../ontology-semantic.db';
+
+import Pagination = Foundations.Pagination;
 
 /** What an object type's definition is: what creating sets and replacing changes. */
 export type ObjectTypeDefinition = Ontology.API.ObjectType.Replace.Request;
@@ -24,6 +28,12 @@ const OBJECT_TYPE_COLUMNS = [
     'o.initialization',
     'o.initialization_error',
 ] as const;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    apiName:   sql`lower(o.api_name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 
 @Injectable()
@@ -172,7 +182,7 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<Ontology.ObjectType[]> {
+    public async getAll(principal: Principal): Promise<Ontology.ObjectType[]> {
         const rows = await this.trx
             .selectFrom('ontology.object_type as o')
             .innerJoin('library.resource as r', 'r.rid', 'o.rid')
@@ -189,28 +199,38 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async listMeta(
+    public async list(
         principal: Principal,
-        request:   Ontology.API.ObjectType.Meta.List.Query,
-    ): Promise<Ontology.ObjectType.Meta[]> {
+        request:   Ontology.API.ObjectType.List.Request,
+    ): Promise<Ontology.API.ObjectType.List.Response> {
 
-        const { query, offset, limit } = request;
+        const { query, sort, offset, limit } = request;
 
-        const pattern = `%${escapeLike(query)}%`;
+        let matches = this.selectMetas();
 
-        const rows = await this.selectMetas()
-            .where(eb => eb.or([
+        if (query) {
+            const pattern = getContainsPattern(query);
+
+            matches = matches.where(eb => eb.or([
                 eb('r.name', 'ilike', pattern),
                 // A pattern isn't an API name: the column read as plain text, the SQL unchanged.
                 eb(eb.ref('o.api_name').$castTo<string>(), 'ilike', pattern),
-            ]))
-            .orderBy(eb => eb.fn('lower', ['r.name']))
+            ]));
+        }
+
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
             .orderBy('r.rid')
             .offset(offset)
             .limit(limit + 1)
             .execute();
 
-        return rows.map(OntologyDB.ObjectType.fromMetaJoined);
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            objectTypes: items.map(OntologyDB.ObjectType.fromMetaJoined),
+            nextOffset,
+        };
     }
 
 
@@ -281,11 +301,4 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
         return objectTypes;
     }
-}
-
-
-
-// A LIKE pattern matching the text itself: its wildcards and the escape character, escaped.
-export function escapeLike(text: string): string {
-    return text.replace(/[\\%_]/g, character => `\\${character}`);
 }

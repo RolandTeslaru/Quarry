@@ -119,6 +119,25 @@ describe('purge', () => {
 
 
 
+    // Every page: on one page alone, something further on would read as gone.
+    async function getTrashRids(): Promise<Library.Resource.Rid[]> {
+        const rids: Library.Resource.Rid[] = [];
+
+        let offset: number | null = 0;
+
+        while (offset !== null) {
+            const request: Library.API.Resource.ListTrash.Request = { offset, limit: 100 };
+            const page: Library.API.Resource.ListTrash.Response = await trash.list(owner, request);
+
+            rids.push(...page.resources.map(resource => resource.rid));
+            offset = page.nextOffset;
+        }
+
+        return rids;
+    }
+
+
+
     it("runs the type's handler and leaves the Library row as a tombstone, out of the trash for good", async () => {
         const rid = await createCredential();
 
@@ -129,9 +148,7 @@ describe('purge', () => {
         expect(state.hasCredentialRow).toBe(false);
         expect(state.purgedAt).toBeInstanceOf(Date);
 
-        const listed = await trash.list(owner);
-
-        expect(listed.map((resource) => resource.rid)).not.toContain(rid);
+        expect(await getTrashRids()).not.toContain(rid);
         await expect(trash.restore(owner, [rid])).rejects.toBeInstanceOf(NotFoundException);
     });
 
@@ -152,9 +169,7 @@ describe('purge', () => {
         // Where a crash between the handler and the end would leave it: started, content still there, not purged.
         await sql`update library.resource set purge_started_at = now() where rid = ${rid}`.execute(db());
 
-        const listed = await trash.list(owner);
-
-        expect(listed.map((resource) => resource.rid)).not.toContain(rid);
+        expect(await getTrashRids()).not.toContain(rid);
         await expect(trash.restore(owner, [rid])).rejects.toBeInstanceOf(NotFoundException);
 
         await trash.purgeMany(owner, [rid]);
@@ -212,7 +227,7 @@ describe('purge', () => {
                 });
             }
 
-            expect((await trash.list(owner)).map(resource => resource.rid)).not.toContain(folder);
+            expect(await getTrashRids()).not.toContain(folder);
         });
 
         it('keeps the time something under it was trashed itself, before the folder was', async () => {

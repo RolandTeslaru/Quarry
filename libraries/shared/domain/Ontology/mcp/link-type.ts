@@ -26,8 +26,13 @@ export namespace LinkType {
 
     export namespace List {
 
-        export const Request = MCP.Page.Request.extend({
-            objectTypeRid: ObjectType.Rid.optional().describe("Limit to links from either side of this object type."),
+        const { query, objectTypeRids, fromObjectTypeRids, toObjectTypeRids } = API.List.Request.shape
+
+        export const Request = API.List.Request.extend({
+            query:              query.describe("Match part of the name, or of either side's, ignoring case."),
+            objectTypeRids:     objectTypeRids.describe("Limit to links that use one of these, on either side or as the intermediary."),
+            fromObjectTypeRids: fromObjectTypeRids.describe("Limit to links that start at one of these."),
+            toObjectTypeRids:   toObjectTypeRids.describe("Limit to links that end at one of these."),
         })
         export type Request = z.infer<typeof Request>
 

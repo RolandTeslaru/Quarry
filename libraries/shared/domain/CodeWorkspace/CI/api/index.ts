@@ -4,15 +4,15 @@ import { Foundations } from "../../../Foundations"
 import { Workspace as WorkspaceD } from "../../Workspace"
 import { Run as CheckRunD } from "../Check/Run"
 
+import Pagination = Foundations.Pagination
+
 /** CI's HTTP surface — the check-run endpoints of code-workspace.controller. */
 export namespace API {
 
     /** The workspace's check runs, newest first — a page of them: `before` is the last RID seen. Needs read on the workspace. */
     export namespace ListCheckRuns {
-        export const Query = z.object({
+        export const Query = Pagination.Cursor.generateSchema(CheckRunD.Rid).extend({
             branch: Foundations.Branch.optional(),
-            before: CheckRunD.Rid.optional(),
-            limit:  z.coerce.number().int().min(1).max(100).default(25),
         })
         export type  Query = z.infer<typeof Query>
 

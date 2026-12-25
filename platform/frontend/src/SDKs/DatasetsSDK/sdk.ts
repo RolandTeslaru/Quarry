@@ -1,4 +1,5 @@
 import type { Dataset } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
@@ -27,12 +28,13 @@ export class DatasetsSDKImpl extends BaseSDK<DatasetsSDK.State> {
 
     // Lists, versions and previews are read-only results for one screen: they live in the query cache only.
     public override readonly query = {
-        /** Every dataset the user can see — the dataset app's home. */
-        datasets: {
-            queryKey: ['datasets', 'list'] as const,
-            queryFn: () => this.actions.dataset.list(),
+        /** A page of the datasets the user can see. The last page stays until the next one is in. */
+        datasets: (request: Dataset.API.List.Request) => ({
+            queryKey: ['datasets', 'list', request] as const,
+            queryFn: () => this.actions.dataset.list(request),
             staleTime: 0,
-        },
+            placeholderData: keepPreviousData,
+        }),
 
         dataset: (rid: Dataset.Rid) => ({
             queryKey: ['datasets', 'dataset', rid] as const,

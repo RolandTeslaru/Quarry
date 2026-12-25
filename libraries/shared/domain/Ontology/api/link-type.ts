@@ -1,9 +1,13 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
 import { LinkType as LinkTypeD } from "../LinkType"
 import { ObjectType as ObjectTypeD } from "../ObjectType"
 import { Validation } from "../Validation"
+
+import Pagination = Foundations.Pagination
+import Sort       = Foundations.Sort
 
 export namespace LinkType {
 
@@ -32,25 +36,20 @@ export namespace LinkType {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Every live link type the caller can read, by name — Ontology Studio's home. */
+    /** A page of the live link types the caller can read. No object types in a filter: any. */
     export namespace List {
-        export const Response = z.object({ linkTypes: LinkTypeD.Schema.array() })
-        export type  Response = z.infer<typeof Response>
-    }
-
-    /** A page of the live link types the caller can read, by name: a picker's list. */
-    export namespace Search {
-        export const Request = z.object({
-            query:          z.string().trim().default(""),         // in its name, or either side's
-            objectTypeRids: ObjectTypeD.Rid.array().default([]),   // only those that use one of these; empty: any
-            offset:         z.number().int().min(0).default(0),
-            limit:          z.number().int().min(1).max(100).default(50),
+        export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
+            query:              z.string().trim().default(""),         // in its name, or either side's
+            sort:               Sort.generateSchema(["name", "updatedAt"]).default({ by: "name", direction: "asc" }),
+            objectTypeRids:     ObjectTypeD.Rid.array().default([]),   // on either side, or as the intermediary
+            fromObjectTypeRids: ObjectTypeD.Rid.array().default([]),
+            toObjectTypeRids:   ObjectTypeD.Rid.array().default([]),
         })
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
             linkTypes:  LinkTypeD.Schema.array(),
-            nextOffset: z.number().int().nullable(),    // the next page's `offset`; null: this was the last
+            nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
     }
@@ -74,15 +73,10 @@ export namespace LinkType {
         return Create.Response.parse(data)
     }
 
-    export async function list(api: AxiosInstance): Promise<List.Response> {
-        const { data } = await api.get("/api/ontology/link-types")
-        return List.Response.parse(data)
-    }
-
     // A POST: the object types are a body, not a query string.
-    export async function search(api: AxiosInstance, req: z.input<typeof Search.Request>): Promise<Search.Response> {
-        const { data } = await api.post("/api/ontology/link-types/search", req)
-        return Search.Response.parse(data)
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/ontology/link-types/list", req)
+        return List.Response.parse(data)
     }
 
     export async function get(api: AxiosInstance, rid: LinkTypeD.Rid): Promise<Get.Response> {

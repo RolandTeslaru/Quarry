@@ -19,7 +19,7 @@ export interface Row {
 
 interface Props {
     ref:         Ref<HTMLDivElement>
-    request:     UseInfiniteQueryResult<InfiniteData<Ontology.API.LinkType.Search.Response>>
+    request:     UseInfiniteQueryResult<InfiniteData<Ontology.API.LinkType.List.Response>>
     types:       Wayfinder.Relationships['types']
     rows:        Row[]
     activeIndex: number

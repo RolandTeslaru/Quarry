@@ -36,7 +36,8 @@ export class OntologyStorageService {
             tables[objectType.rid] = {
                 objectType,
                 generation,
-                table: sql.id(TabularDB.OBJECTS_SCHEMA, name),
+                table:      sql.id(TabularDB.OBJECTS_SCHEMA, name),
+                titleOrder: TabularDB.getTitleOrder(objectType),
             };
         }
 
@@ -48,8 +49,11 @@ export class OntologyStorageService {
 
 export namespace OntologyStorageService {
 
+    export const TITLE_SORT_LENGTH = TabularDB.TITLE_SORT_LENGTH;
+
     export interface Table extends Ontology.Generation.Live {
-        table: RawBuilder<unknown>;
+        table:      RawBuilder<unknown>;
+        titleOrder: RawBuilder<unknown>;    // what its title index sorts by
     }
 
     export type Tables = Record<ObjectType.Rid, Table>;

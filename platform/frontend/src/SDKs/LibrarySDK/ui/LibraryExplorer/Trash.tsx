@@ -27,7 +27,7 @@ export function Trash({ children }: Props) {
         query => [query.trash],
     )
 
-    const resources   = trashRequest.data?.resources ?? []
+    const resources   = trashRequest.data ?? []
     const chosen      = resources.filter(resource => selected.has(resource.rid))
     const allSelected = resources.length > 0 && chosen.length === resources.length
 

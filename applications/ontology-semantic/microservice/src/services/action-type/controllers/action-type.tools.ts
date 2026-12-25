@@ -32,16 +32,10 @@ export class ActionTypeTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { objectTypeRid } = request;
-
-        const { actionTypes } = objectTypeRid
-            ? await this.actionTypes.listForObjectType(principal, objectTypeRid)
-            : await this.actionTypes.list(principal);
-
-        const { items, nextOffset } = MCP.Page.select(actionTypes, request);
+        const { actionTypes, nextOffset } = await this.actionTypes.list(principal, request);
 
         return {
-            actionTypes: items.map(type => ({
+            actionTypes: actionTypes.map(type => ({
                 rid:            type.rid,
                 name:           type.name,
                 apiName:        type.apiName,

@@ -1,8 +1,7 @@
-import { useInfiniteQuery, useIsFetching } from '@tanstack/react-query'
+import { useIsFetching } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { Ontology } from '@quarry/shared/domain'
@@ -10,11 +9,11 @@ import { Home } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { InitializationStatus } from '@/SDKs/OntologySDK/ui/InitializationStatus'
 import { ActionTypeIcon, ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
-import { ErrorNotice } from '@/components/ErrorNotice'
-import { NextPage } from '@/components/NextPage'
+import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { BACKING_LABELS, KIND_LABELS } from '../constants'
+import { ObjectTypeFilter } from '../components/ObjectTypeFilter'
 import { ObliqueView } from '../components/ObliqueView'
 
 // Every ontology query's key starts with it: what Refresh reloads, and what its spinner watches.
@@ -132,100 +131,38 @@ function OntologyStudioHome() {
     )
 }
 
-/** The object types as meta, a page at a time: the next page loads as the screen scrolls to the table's end. */
-function ObjectTypesView() {
-    const request = useInfiniteQuery(OntologySDK.query.objectTypeMetas(''))
-
-    if (request.isPending)
-        return <Spinner className='size-6' role='status' aria-label='Loading' />
-
-    if (request.error)
-        return <ErrorNotice error={request.error} />
-
-    const objectTypes: Ontology.ObjectType.Meta[] = []
-
-    for (const page of request.data.pages)
-        objectTypes.push(...page.objectTypes)
-
-    return (
-        <>
-            <ObjectTypesTable objectTypes={objectTypes} />
-            <NextPage request={request} />
-        </>
-    )
-}
-
-/** The link types, and the object types they join as meta: only those, read once the link types are. */
-function LinkTypesView() {
-    const [, [linkTypesRequest]] = OntologySDK.useWith(() => null, query => [query.linkTypes])
-
-    const rids = new Set<Ontology.ObjectType.Rid>()
-
-    for (const linkType of linkTypesRequest.data ?? []) {
-        rids.add(linkType.sides.from.objectTypeRid)
-        rids.add(linkType.sides.to.objectTypeRid)
-    }
-
-    const [, [objectTypesRequest]] = OntologySDK.useWith(
-        () => null,
-        query => [{ ...query.objectTypeMetasByRid([...rids]), enabled: rids.size > 0 }],
-    )
-
-    if (linkTypesRequest.isPending || (rids.size > 0 && objectTypesRequest.isPending))
-        return <Spinner className='size-6' role='status' aria-label='Loading' />
-
-    if (linkTypesRequest.error ?? objectTypesRequest.error)
-        return <ErrorNotice error={linkTypesRequest.error ?? objectTypesRequest.error} />
-
-    return <LinkTypesTable linkTypes={linkTypesRequest.data} objectTypes={objectTypesRequest.data ?? {}} />
-}
-
-/** The action types, and the object types their effects write as meta: only those, read once the action types are. */
-function ActionTypesView() {
-    const [, [actionTypesRequest]] = OntologySDK.useWith(() => null, query => [query.actionTypes])
-
-    const rids = new Set<Ontology.ObjectType.Rid>()
-
-    for (const actionType of actionTypesRequest.data ?? [])
-        for (const rid of Ontology.ActionType.getObjectTypeRids(actionType))
-            rids.add(rid)
-
-    const [, [objectTypesRequest]] = OntologySDK.useWith(
-        () => null,
-        query => [{ ...query.objectTypeMetasByRid([...rids]), enabled: rids.size > 0 }],
-    )
-
-    if (actionTypesRequest.isPending || (rids.size > 0 && objectTypesRequest.isPending))
-        return <Spinner className='size-6' role='status' aria-label='Loading' />
-
-    if (actionTypesRequest.error ?? objectTypesRequest.error)
-        return <ErrorNotice error={actionTypesRequest.error ?? objectTypesRequest.error} />
-
-    return <ActionTypesTable actionTypes={actionTypesRequest.data} objectTypes={objectTypesRequest.data ?? {}} />
-}
-
-interface ObjectTypesTableProps {
-    objectTypes: Ontology.ObjectType.Meta[]
-}
+const OBJECT_TYPE_COLUMNS: DataListView.Column<Ontology.API.ObjectType.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'API name', sort: 'apiName', className: 'w-36' },
+    { label: 'Properties', className: 'w-24' },
+    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-44' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
+]
 
 /** Object types: what they're called in apps and in code, how many properties they have, and when they last changed. */
-function ObjectTypesTable({ objectTypes }: ObjectTypesTableProps) {
+function ObjectTypesView() {
     const navigate = useNavigate()
+    const list     = DataListView.useList(Ontology.API.ObjectType.List.Request)
 
-    if (objectTypes.length === 0)
-        return <p className='text-sm text-muted-foreground'>No object types yet.</p>
+    const [, [request]] = OntologySDK.useWith(
+        () => null,
+        query => [query.objectTypePage(list.params)],
+    )
 
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-36'>API name</ListView.Column>
-                <ListView.Column className='w-24'>Properties</ListView.Column>
-                <ListView.Column className='w-44'>Last updated</ListView.Column>
-                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {objectTypes.map(objectType => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Toolbar>
+                <DataListView.Search placeholder='Search object types…' />
+            </DataListView.Toolbar>
+
+            <DataListView.Table
+                onCard
+                aria-label='Object types'
+                items={request.data?.objectTypes}
+                columns={OBJECT_TYPE_COLUMNS}
+                empty='No object types yet.'
+            >
+                {objectType => (
                     <ListView.Row
                         key={objectType.rid}
                         onClick={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid: objectType.rid } })}
@@ -245,42 +182,69 @@ function ObjectTypesTable({ objectTypes }: ObjectTypesTableProps) {
                             <ObjectTypeMenu objectType={objectType} />
                         </ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }
 
-interface LinkTypesTableProps {
-    linkTypes:   Ontology.LinkType[]
-    objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>
-}
+const LINK_TYPE_COLUMNS: DataListView.Column<Ontology.API.LinkType.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'From → To', className: 'w-72' },
+    { label: 'Backed by', className: 'w-28' },
+    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-36' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
+]
 
-/** Link types: the object types they join (which name them), what backs them, and when they last changed. */
-function LinkTypesTable({ linkTypes, objectTypes }: LinkTypesTableProps) {
+/** Link types: the object types they go from and to, what backs them, and when they last changed. */
+function LinkTypesView() {
     const navigate = useNavigate()
+    const list     = DataListView.useList(Ontology.API.LinkType.List.Request)
 
-    if (linkTypes.length === 0)
-        return <p className='text-sm text-muted-foreground'>No link types yet.</p>
+    const [, [request]] = OntologySDK.useWith(
+        () => null,
+        query => [query.linkTypePage(list.params)],
+    )
+
+    const { fromObjectTypeRids, toObjectTypeRids } = list.params
+
+    const filtered    = fromObjectTypeRids.length > 0 || toObjectTypeRids.length > 0
+    const objectTypes = request.data?.objectTypes ?? {}
 
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Between</ListView.Column>
-                <ListView.Column className='w-40'>Backed by</ListView.Column>
-                <ListView.Column className='w-44'>Last updated</ListView.Column>
-                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {linkTypes.map(linkType => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Toolbar>
+                <ObjectTypeFilter
+                    label='From'
+                    value={fromObjectTypeRids}
+                    onChange={rids => list.set({ fromObjectTypeRids: rids })}
+                />
+                <ObjectTypeFilter
+                    label='To'
+                    value={toObjectTypeRids}
+                    onChange={rids => list.set({ toObjectTypeRids: rids })}
+                />
+            </DataListView.Toolbar>
+
+            <DataListView.Table
+                onCard
+                aria-label='Link types'
+                items={request.data?.linkTypes}
+                columns={LINK_TYPE_COLUMNS}
+                empty={filtered ? 'No link types between these object types.' : 'No link types yet.'}
+            >
+                {linkType => (
                     <ListView.Row
                         key={linkType.rid}
                         onClick={() => void navigate({ to: '/ontology-studio/link-types/$rid', params: { rid: linkType.rid } })}
                     >
+                        <ListView.Cell>{linkType.name}</ListView.Cell>
                         <ListView.Cell>
                             <span className='flex min-w-0 items-center gap-2'>
                                 <ObjectTypeName objectType={objectTypes[linkType.sides.from.objectTypeRid]} />
-                                <span className='text-muted-foreground'>↔</span>
+                                <Icon name='arrow-right' size={12} className='shrink-0 text-muted-foreground' />
                                 <ObjectTypeName objectType={objectTypes[linkType.sides.to.objectTypeRid]} />
                             </span>
                         </ListView.Cell>
@@ -291,33 +255,47 @@ function LinkTypesTable({ linkTypes, objectTypes }: LinkTypesTableProps) {
                             <LinkTypeMenu linkType={linkType} />
                         </ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }
 
-interface ActionTypesTableProps {
-    actionTypes: Ontology.ActionType[]
-    objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>
-}
+const ACTION_TYPE_COLUMNS: DataListView.Column<Ontology.API.ActionType.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'Object types', className: 'w-36' },
+    { label: 'Action', className: 'w-28' },
+    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-44' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
+]
 
 /** Action types: the object types each writes and how, and when it last changed. */
-function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
-    if (actionTypes.length === 0)
-        return <p className='text-sm text-muted-foreground'>No action types yet.</p>
+function ActionTypesView() {
+    const list = DataListView.useList(Ontology.API.ActionType.List.Request)
+
+    const [, [request]] = OntologySDK.useWith(
+        () => null,
+        query => [query.actionTypePage(list.params)],
+    )
+
+    const objectTypes = request.data?.objectTypes ?? {}
 
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-36'>Object types</ListView.Column>
-                <ListView.Column className='w-28'>Action</ListView.Column>
-                <ListView.Column className='w-44'>Last updated</ListView.Column>
-                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {actionTypes.map(actionType => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Toolbar>
+                <DataListView.Search placeholder='Search action types…' />
+            </DataListView.Toolbar>
+
+            <DataListView.Table
+                onCard
+                aria-label='Action types'
+                items={request.data?.actionTypes}
+                columns={ACTION_TYPE_COLUMNS}
+                empty='No action types yet.'
+            >
+                {actionType => (
                     <ListView.Row key={actionType.rid}>
                         <ListView.Cell>
                             <span className='flex items-center gap-2'>
@@ -338,9 +316,11 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                             <ActionTypeMenu actionType={actionType} />
                         </ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }
 
@@ -440,9 +420,9 @@ function ObjectTypeName({ objectType }: ObjectTypeNameProps) {
         return <span className='text-muted-foreground'>Hidden object type</span>
 
     return (
-        <span className='flex items-center gap-1.5'>
+        <span className='flex min-w-0 items-center gap-1.5'>
             <ObjectTypeIcon ui={objectType.ui} />
-            {objectType.name}
+            <span className='truncate'>{objectType.name}</span>
         </span>
     )
 }

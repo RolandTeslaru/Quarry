@@ -5,20 +5,26 @@ import { Foundations, Library, Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { OntologyDB } from '../../ontology-semantic.db';
-import { escapeLike } from '../object-type/object-type.repository';
 
 import Lineage    = Library.Lineage;
 import LinkType   = Ontology.LinkType;
 import ObjectType = Ontology.ObjectType;
+import Pagination = Foundations.Pagination;
 import Resource   = Library.Resource;
 
 /** What a link type's definition is: what creating sets and replacing changes. */
 export type LinkTypeDefinition = Ontology.API.LinkType.Replace.Request;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 @Injectable()
 export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
@@ -106,7 +112,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
     // Every live one the principal can read (RLS), by name.
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<LinkType[]> {
+    public async getAll(principal: Principal): Promise<LinkType[]> {
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
@@ -126,29 +132,31 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // One more than the page asks for, when there are more.
     @Transactional()
     @Repository.Operation()
-    public async search(
+    public async list(
         principal: Principal,
-        request:   Ontology.API.LinkType.Search.Request,
-    ): Promise<LinkType[]> {
+        request:   Ontology.API.LinkType.List.Request,
+    ): Promise<Ontology.API.LinkType.List.Response> {
 
-        const { query, objectTypeRids, offset, limit } = request;
-
-        const pattern = `%${escapeLike(query)}%`;
+        const { query, sort, objectTypeRids, fromObjectTypeRids, toObjectTypeRids, offset, limit } = request;
 
         let matches = this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
             .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
-            .where(isLive('r.rid'))
-            .where(eb => eb.or([
+            .where(isLive('r.rid'));
+
+        if (query) {
+            const pattern = getContainsPattern(query);
+
+            matches = matches.where(eb => eb.or([
                 eb('r.name', 'ilike', pattern),
                 sql<boolean>`l.sides -> 'from' ->> 'displayName' ilike ${pattern}`,
                 sql<boolean>`l.sides -> 'to' ->> 'displayName' ilike ${pattern}`,
             ]));
+        }
 
         if (objectTypeRids.length > 0)
             matches = matches.where(eb => eb.or([
@@ -157,14 +165,25 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
                 sql<boolean>`l.backing ->> 'objectTypeRid' = any(${objectTypeRids}::text[])`,
             ]));
 
+        if (fromObjectTypeRids.length > 0)
+            matches = matches.where('l.from_object_type_rid', 'in', fromObjectTypeRids);
+
+        if (toObjectTypeRids.length > 0)
+            matches = matches.where('l.to_object_type_rid', 'in', toObjectTypeRids);
+
         const rows = await matches
-            .orderBy(eb => eb.fn('lower', ['r.name']))
+            .orderBy(SORTS[sort.by], sort.direction)
             .orderBy('r.rid')
             .offset(offset)
             .limit(limit + 1)
             .execute();
 
-        return rows.map(OntologyDB.LinkType.fromJoined);
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            linkTypes: items.map(OntologyDB.LinkType.fromJoined),
+            nextOffset,
+        };
     }
 
 

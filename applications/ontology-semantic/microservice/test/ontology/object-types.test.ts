@@ -215,12 +215,12 @@ describe('object types', () => {
         const { objectType } = await harness.objectTypes.create(user, request());
         const stranger = await harness.createUser('member');
 
-        const { objectTypes: listed } = await harness.objectTypes.list(user);
+        const listed = await harness.objectTypes.getAll(user);
         const names = listed.map((type) => type.name);
 
         expect(listed.map((type) => type.rid)).toContain(objectType.rid);
         expect(names).toEqual([...names].sort());
-        expect(await harness.objectTypes.list(stranger)).toEqual({ objectTypes: [] });
+        expect(await harness.objectTypes.getAll(stranger)).toEqual([]);
     });
 
     it('is created and read through the main server, as browsers do', async () => {

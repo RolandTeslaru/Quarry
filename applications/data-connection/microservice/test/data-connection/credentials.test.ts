@@ -1,8 +1,10 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type DataConnection, Forge, Keychain, type Library } from '@quarry/shared/domain';
+import { type DataConnection, Forge, Keychain, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DataConnectionHarness, type PostgresLogin } from '../support/data-connection-fixtures';
+
+const FIRST_PAGE = Library.API.Resource.ListChildren.Request.parse({});
 
 /**
  * The credential boundary: a source's credential goes only to someone who may use it
@@ -62,14 +64,14 @@ describe('source credentials', () => {
 
         it("a source can't be created with a credential its creator can't read: 404, nothing created", async () => {
             const hidden = await harness.createCredential(admin, await harness.createProject(admin));
-            const before = await harness.library.children(admin, projectRid);
+            const before = await harness.library.listChildren(admin, projectRid, FIRST_PAGE);
 
             await expect(harness.sources.create(editor, {
                 parentRid: projectRid, name: 'Borrowed login', description: null, definitionId: 'postgres', config: {},
                 credentialRid: hidden.rid, outputFolderRid: null,
             })).rejects.toBeInstanceOf(NotFoundException);
 
-            expect(await harness.library.children(admin, projectRid)).toEqual(before);
+            expect(await harness.library.listChildren(admin, projectRid, FIRST_PAGE)).toEqual(before);
         });
     });
 

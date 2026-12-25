@@ -103,7 +103,7 @@ describe('Mediasets over HTTP', () => {
             primaryFormat: 'jpg',
         });
 
-        const { children } = await Library.API.Resource.children(api, parentRid);
+        const { children } = await Library.API.Resource.listChildren(api, parentRid);
         const { mediaset } = await API.open(api, rid, { application: 'mediasets' });
 
         expect(children).toContainEqual(expect.objectContaining({

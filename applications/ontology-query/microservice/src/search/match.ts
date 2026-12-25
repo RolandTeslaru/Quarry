@@ -26,10 +26,16 @@ export function getTable(tables: Tables, rid: Ontology.ObjectType.Rid): Table {
 
 
 
-export function getMatches(tables: readonly Table[], text: string) {
+// The first objects of each type by title: enough for a page when nothing else narrows or orders them.
+export interface Top {
+    count:     number;
+    direction: RawBuilder<unknown>;
+}
+
+export function getMatches(tables: readonly Table[], text: string, top?: Top) {
 
     const match  = getMatch(text);
-    const source = match.predicate ? getSearched(tables, match.predicate, match.score) : getUnsearched(tables);
+    const source = match.predicate ? getSearched(tables, match.predicate, match.score) : getUnsearched(tables, top);
 
     const matches = sql`select * from (${source}) s where ${match.matches}`;
 
@@ -64,7 +70,7 @@ function getSearched(tables: readonly Table[], predicate: RawBuilder<unknown>, s
 
 
 // Without words to match, the search index can't help: reading all of objects.search is far slower than the typed tables.
-function getUnsearched(tables: readonly Table[]) {
+function getUnsearched(tables: readonly Table[], top?: Top) {
 
     // Keeps the union valid when no type is indexed.
     const selects = [sql`
@@ -72,14 +78,17 @@ function getUnsearched(tables: readonly Table[]) {
         where false
     `];
 
-    for (const { objectType, table } of tables) {
+    for (const { objectType, table, titleOrder } of tables) {
         const key   = sql`${sql.id(objectType.primaryKey)}::text`;
         const title = sql`${sql.id(objectType.titleProperty)}::text`;
 
-        selects.push(sql`
+        // Read off the type's title index, instead of sorting every object there is.
+        const first = top ? sql`order by ${titleOrder} ${top.direction}, ${key} limit ${top.count}` : sql``;
+
+        selects.push(sql`(
             select ${objectType.rid}::text, ${key}, ${objectType.name}::text, coalesce(nullif(${title}, ''), ${key}), 0
-            from ${table}
-        `);
+            from ${table} ${first}
+        )`);
     }
 
     return sql.join(selects, sql` union all `);

@@ -17,8 +17,11 @@ export namespace ActionType {
 
     export namespace List {
 
-        export const Request = MCP.Page.Request.extend({
-            objectTypeRid: ObjectType.Rid.optional().describe("Limit to actions that write this object type."),
+        const { query, objectTypeRid } = API.List.Request.shape
+
+        export const Request = API.List.Request.extend({
+            query:         query.describe("Match part of the name or API name, ignoring case."),
+            objectTypeRid: objectTypeRid.describe("Limit to actions that write this object type."),
         })
         export type Request = z.infer<typeof Request>
 

@@ -31,8 +31,8 @@ export class WayfinderService {
 
     public async getRelationships(principal: Principal): Promise<Wayfinder.Relationships> {
 
-        const { linkTypes }   = await this.semantic.linkTypes.list(principal);
-        const { objectTypes } = await this.semantic.objectTypes.list(principal);
+        const linkTypes   = await this.semantic.linkTypes.getAll(principal);
+        const objectTypes = await this.semantic.objectTypes.getAll(principal);
 
         const tables     = await this.storage.getLiveTables(objectTypes);
         const everywhere = Object.keys(tables) as ObjectType.Rid[];
@@ -173,8 +173,8 @@ export class WayfinderService {
     // What can be reached from these types, and a way to query it.
     private async getGraph(principal: Principal, starts: Set<ObjectType.Rid>): Promise<Graph> {
 
-        const { linkTypes }   = await this.semantic.linkTypes.list(principal);
-        const { objectTypes } = await this.semantic.objectTypes.list(principal);
+        const linkTypes   = await this.semantic.linkTypes.getAll(principal);
+        const objectTypes = await this.semantic.objectTypes.getAll(principal);
 
         const reachable = getReachableTypes(starts, linkTypes);
         const tables    = await this.storage.getLiveTables(objectTypes.filter(({ rid }) => reachable.has(rid)));

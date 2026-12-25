@@ -1,16 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { type Library, Ontology } from '@quarry/shared/domain';
+import { sql } from 'kysely';
+import { Foundations, type Library, Ontology } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { OntologyDB } from '../../ontology-semantic.db';
 
 import ActionType = Ontology.ActionType;
-import Rows = OntologyDB.ActionType;
+import Pagination = Foundations.Pagination;
+import Rows       = OntologyDB.ActionType;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 
 // ontology.action_type, its library row, and the object types its effects write (ontology.action_type_object_type).
@@ -85,13 +93,44 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<ActionType[]> {
+    public async list(
+        principal: Principal,
+        request:   Ontology.API.ActionType.List.Request,
+    ): Promise<Ontology.API.ActionType.List.Response> {
 
-        const rows = await this.selectJoined()
-            .orderBy(eb => eb.fn('lower', ['r.name']))
+        const { query, sort, objectTypeRid, offset, limit } = request;
+
+        let matches = this.selectJoined();
+
+        if (query) {
+            const pattern = getContainsPattern(query);
+
+            matches = matches.where(eb => eb.or([
+                eb('r.name', 'ilike', pattern),
+                eb(eb.ref('a.api_name').$castTo<string>(), 'ilike', pattern),
+            ]));
+        }
+
+        if (objectTypeRid)
+            matches = matches.where('a.rid', 'in', eb => eb
+                .selectFrom('ontology.action_type_object_type as w')
+                .select('w.action_type_rid')
+                .where('w.object_type_rid', '=', objectTypeRid),
+            );
+
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
             .execute();
 
-        return rows.map(Rows.fromJoined);
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            actionTypes: items.map(Rows.fromJoined),
+            nextOffset,
+        };
     }
 
 

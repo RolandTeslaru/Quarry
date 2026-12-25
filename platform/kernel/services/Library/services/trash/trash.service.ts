@@ -55,10 +55,12 @@ export class TrashService implements OnApplicationBootstrap {
 
 
     // Those trashed themselves that the principal can see (RLS), newest first; once a purge starts, gone from here.
-    public async list(principal: Principal): Promise<Resource.Base[]> {
-        const rows = await this.repository.trashed(principal);
-
-        return rows.map(LibraryDB.Resource.toBase);
+    // A page, only to show: whether something is trashed is isLive's to say, which reads the whole trash.
+    public async list(
+        principal: Principal,
+        request:   Library.API.Resource.ListTrash.Request,
+    ): Promise<Library.API.Resource.ListTrash.Response> {
+        return this.repository.listTrash(principal, request);
     }
 
 

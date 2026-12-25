@@ -87,7 +87,7 @@ describe('Ontology Query reads on the tabular index', () => {
 
         const objectTypes = [person, pilot, aircraft];
 
-        vi.spyOn(semantic.objectTypes, 'list').mockResolvedValue({ objectTypes });
+        vi.spyOn(semantic.objectTypes, 'getAll').mockResolvedValue(objectTypes);
 
         const pool  = new Pool({ connectionString: requireEnv('HOLOCRON_TABULAR_INDEX_MIGRATION_URL') });
         const owner = new Kysely({ dialect: new PostgresDialect({ pool }) });
@@ -155,7 +155,7 @@ describe('Ontology Query reads on the tabular index', () => {
             },
         });
 
-        const links = vi.spyOn(semantic.linkTypes, 'list').mockResolvedValue({ linkTypes: [link] });
+        const links = vi.spyOn(semantic.linkTypes, 'getAll').mockResolvedValue([link]);
         const primaryKey = Ontology.Object.PK.parse('P-1');
         const start  = Ontology.Object.createRid(pilot.rid, primaryKey);
         const target = Ontology.Object.createRid(person.rid, primaryKey);
@@ -226,7 +226,7 @@ describe('Ontology Query reads on the tabular index', () => {
                 rids:  [target],
             }]);
 
-            vi.mocked(semantic.objectTypes.list).mockResolvedValueOnce({ objectTypes: [pilot] });
+            vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([pilot]);
 
             const restricted = await queries.wayfinder.getNeighbors(principal, { starts: [start] });
 
@@ -249,7 +249,7 @@ describe('Ontology Query reads on the tabular index', () => {
                 values ($1, 2, 'P-1', 'Elena Private', '{"firstName":"Elena","lastName":"Private"}')
             `, [person.rid]);
 
-            vi.mocked(semantic.objectTypes.list).mockResolvedValueOnce({ objectTypes: [person] });
+            vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([person]);
 
             const search = Ontology.Quicksearch.Request.parse({ text: 'Elena' });
             const result = await queries.quickSearch(principal, search);
@@ -311,16 +311,16 @@ describe('Ontology Query reads on the tabular index', () => {
             },
         });
 
-        const catalog = vi.mocked(semantic.objectTypes.list);
+        const catalog = vi.mocked(semantic.objectTypes.getAll);
         const request = Ontology.Query.Request.parse({ sql: 'SELECT "lastName" FROM "Person" ORDER BY id' });
 
-        catalog.mockResolvedValueOnce({ objectTypes: [current] });
+        catalog.mockResolvedValueOnce([current]);
 
         const result = await queries.query(principal, request);
 
         expect(result.rows).toEqual([['Ionescu'], ['Marin']]);
 
-        catalog.mockResolvedValueOnce({ objectTypes: [current] });
+        catalog.mockResolvedValueOnce([current]);
 
         const missing = Ontology.Query.Request.parse({ sql: 'SELECT "fullName" FROM "Person"' });
 
@@ -351,6 +351,37 @@ describe('Ontology Query reads on the tabular index', () => {
         expect(Ontology.Object.getTypeRid(a.items[0].rid))
             .not.toBe(Ontology.Object.getTypeRid(b.items[0].rid));
         expect(a.items[0]).not.toHaveProperty('properties');
+    });
+
+    it.each([
+        [undefined, []],
+        [{ by: 'title', direction: 'desc' }, []],
+        [{ by: 'objectType', direction: 'desc' }, []],
+        [undefined, ['P-1', 'P-2']],
+    ] as const)('lists everything a page at a time without text, sorted by %o', async (sort, only) => {
+        const filters = only.length ? [{ type: 'objectType', rids: [person.rid] }] : [];
+        const search  = (page: object) => queries.quickSearch(principal, Ontology.Quicksearch.Request.parse({ filters, sort, page }));
+
+        const { items: all } = await search({ limit: 100 });
+
+        const paged: Ontology.Object.Rid[] = [];
+        let offset: number | null = 0;
+
+        while (offset !== null) {
+            const page: Ontology.Quicksearch.Response = await search({ offset, limit: 1 });
+
+            paged.push(...page.items.map(item => item.rid));
+            offset = page.nextOffset;
+        }
+
+        expect(all).toHaveLength(only.length || 4);
+        expect(paged).toEqual(all.map(item => item.rid));
+    });
+
+    it('finds an object whose key has no words by its exact key only', async () => {
+        const { items } = await queries.quickSearch(principal, Ontology.Quicksearch.Request.parse({ text: '!!!' }));
+
+        expect(items).toEqual([]);
     });
 
     it.each(['', 'Elena'])('counts each applied filter in order for text "%s"', async text => {
@@ -430,7 +461,7 @@ describe('Ontology Query reads on the tabular index', () => {
         });
 
         const semantic = harness.get(OntologySemanticService);
-        vi.mocked(semantic.objectTypes.list).mockResolvedValueOnce({ objectTypes: [person] });
+        vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([person]);
 
         await expect(queries.quickSearch(principal, request)).rejects.toBeInstanceOf(NotFoundException);
     });
@@ -450,11 +481,11 @@ describe('Ontology Query reads on the tabular index', () => {
         expect((await queries.getFilterValues(principal, request)).values).toEqual(['Elena']);
 
         const semantic = harness.get(OntologySemanticService);
-        vi.mocked(semantic.objectTypes.list).mockResolvedValueOnce({ objectTypes: [pilot] });
+        vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([pilot]);
 
         await expect(queries.getFilterValues(principal, request)).rejects.toBeInstanceOf(NotFoundException);
 
-        vi.mocked(semantic.objectTypes.list).mockResolvedValueOnce({ objectTypes: [pilot] });
+        vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([pilot]);
 
         await expect(queries.getFilterCounts(principal, {
             text:    request.text,

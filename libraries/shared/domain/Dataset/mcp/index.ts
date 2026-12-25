@@ -160,7 +160,7 @@ export namespace MCP {
                 format: Storage.File.Format,
                 bytes:  z.number().int().nonnegative(),
             }).array(),
-            nextOffset: z.number().int().nonnegative().nullable(),
+            nextOffset: McpD.Page.NextOffset,
         })
         export type Response = z.infer<typeof Response>
     }

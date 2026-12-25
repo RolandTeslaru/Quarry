@@ -4,10 +4,18 @@ import { sql } from 'kysely';
 import { Dataset, Foundations, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { AllowTrashed, Repository, isLive, liveResources } from '@quarry/platform-kernel/db/transactional';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { DatasetsDB } from './datasets.db';
+
+import Pagination = Foundations.Pagination;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 @Injectable()
 export class DatasetRepository extends Repository<DatasetsDB.Tables> {
@@ -95,21 +103,39 @@ export class DatasetRepository extends Repository<DatasetsDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<Dataset[]> {
+    public async list(principal: Principal, request: Dataset.API.List.Request): Promise<Dataset.API.List.Response> {
+
+        const { query, sort, offset, limit } = request;
+
+        // Each table checks the caller's access row by row, so the others are joined to one page only.
+        let resources = this.trx
+            .selectFrom('library.resource as r')
+            .selectAll('r')
+            .where('r.type', '=', 'dataset')
+            .where(isLive('r.rid'))
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1);
+
+        if (query)
+            resources = resources.where('r.name', 'ilike', getContainsPattern(query));
 
         const rows = await this.trx
-            .selectFrom('datasets.dataset as d')
-            .innerJoin('library.resource as r', 'r.rid', 'd.rid')
+            .selectFrom(resources.as('r'))
+            .innerJoin('datasets.dataset as d', 'd.rid', 'r.rid')
             .innerJoin('catalog.head as h', (join) => join
                 .onRef('h.target_rid', '=', 'd.rid')
                 .on('h.branch', '=', Foundations.MAIN_BRANCH))
             .selectAll('r')
             .select(['d.rid as dataset_rid', 'h.last_sequence'])
-            .where(isLive('r.rid'))
-            .orderBy('r.name')
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
             .execute();
 
-        return rows.map(({ dataset_rid, last_sequence, ...resource }) => {
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        const datasets = items.map(({ dataset_rid, last_sequence, ...resource }) => {
             const dataset = {
                 rid:  dataset_rid,
                 type: 'dataset' as const,
@@ -117,6 +143,11 @@ export class DatasetRepository extends Repository<DatasetsDB.Tables> {
 
             return DatasetsDB.Dataset.toDomain(dataset, resource, last_sequence);
         });
+
+        return {
+            datasets,
+            nextOffset,
+        };
     }
 
 

@@ -74,8 +74,8 @@ export class DatasetService {
 
 
     @Transactional()
-    public async list(principal: Principal): Promise<Dataset[]> {
-        return this.repository.list(principal);
+    public async list(principal: Principal, request: DatasetAPI.List.Request): Promise<DatasetAPI.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 

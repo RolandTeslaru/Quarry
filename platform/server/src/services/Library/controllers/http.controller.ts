@@ -56,8 +56,11 @@ export class LibraryController {
 
     /** Before `resources/:rid`, which would take "trash" for a RID. */
     @Get('resources/trash')
-    async listTrash(@CurrentPrincipal() principal: Principal.User): Promise<API.Resource.Trash.Response> {
-        return { resources: await this.trashService.list(principal) };
+    async listTrash(
+        @CurrentPrincipal() principal: Principal.User,
+        @Query(new ZodPipe(API.Resource.ListTrash.Request)) query: API.Resource.ListTrash.Request,
+    ): Promise<API.Resource.ListTrash.Response> {
+        return this.trashService.list(principal, query);
     }
 
     @Get('resources/:rid')
@@ -118,12 +121,12 @@ export class LibraryController {
     }
 
     @Get('resources/:rid/children')
-    async children(
+    async listChildren(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', RidParam) rid: Library.Resource.Rid,
-        @Query(new ZodPipe(API.Resource.Children.Request)) query: API.Resource.Children.Request,
-    ): Promise<API.Resource.Children.Response> {
-        return { children: await this.library.children(principal, rid, query.includeHidden) };
+        @Query(new ZodPipe(API.Resource.ListChildren.Request)) query: API.Resource.ListChildren.Request,
+    ): Promise<API.Resource.ListChildren.Response> {
+        return this.library.listChildren(principal, rid, query);
     }
 
     @Put('resources/:rid/flags/:flag')

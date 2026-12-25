@@ -11,7 +11,7 @@ import { NextPage } from '@/components/NextPage'
 import { InitializationStatus } from '../InitializationStatus'
 import { ObjectTypeIcon } from '../OntologyIcons'
 
-type MetasRequest = UseInfiniteQueryResult<InfiniteData<Ontology.API.ObjectType.Meta.List.Response>>
+type MetasRequest = UseInfiniteQueryResult<InfiniteData<Ontology.API.ObjectType.List.Response>>
 
 interface Props {
     ref:         Ref<HTMLDivElement>

@@ -127,7 +127,7 @@ describe('action types', () => {
     it('is listed with every action type its reader can see, and under its object type', async () => {
         const { actionType } = await harness.actionTypes.create(user, request());
 
-        const all = await harness.actionTypes.list(user);
+        const all = await harness.actionTypes.list(user, Ontology.API.ActionType.List.Request.parse({}));
         const own = await harness.actionTypes.listForObjectType(user, objectType.rid);
 
         expect(all.actionTypes.map((listed) => listed.rid)).toContain(actionType.rid);

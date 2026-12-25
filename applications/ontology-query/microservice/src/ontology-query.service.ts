@@ -115,7 +115,7 @@ export class OntologyQueryService {
     // The live tables of the types the caller can read: all of them, or only the ones these objects are of.
     private async getTables(principal: Principal, rids?: OObject.Rid[]): Promise<OntologyStorageService.Tables> {
 
-        const { objectTypes } = await this.semantic.objectTypes.list(principal);
+        const objectTypes = await this.semantic.objectTypes.getAll(principal);
 
         if (!rids)
             return this.storage.getLiveTables(objectTypes);

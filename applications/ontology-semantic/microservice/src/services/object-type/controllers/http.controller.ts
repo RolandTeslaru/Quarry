@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -26,20 +26,13 @@ export class ObjectTypeController {
 
 
 
-    @Get()
-    public async list(@CurrentPrincipal() principal: Principal.User): Promise<API.List.Response> {
-        return this.objectTypes.list(principal);
-    }
-
-
-
-    // Before ':rid': "meta" isn't a RID.
-    @Get('meta')
-    public async listMeta(
+    @Post('list')
+    @HttpCode(200)
+    public async list(
         @CurrentPrincipal() principal: Principal.User,
-        @Query(new ZodPipe(API.Meta.List.Query)) query: API.Meta.List.Query,
-    ): Promise<API.Meta.List.Response> {
-        return this.objectTypes.listMeta(principal, query);
+        @Body(new ZodPipe(API.List.Request)) body: API.List.Request,
+    ): Promise<API.List.Response> {
+        return this.objectTypes.list(principal, body);
     }
 
 

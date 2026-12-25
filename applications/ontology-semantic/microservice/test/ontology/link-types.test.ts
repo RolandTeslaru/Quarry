@@ -301,7 +301,7 @@ describe('link types', () => {
             { kind: 'dataset', datasetRid: relationships, columns: { from: 'from_id', to: 'to_id' } },
         ));
 
-        expect((await harness.linkTypes.list(user)).linkTypes.map((link) => link.rid)).toContain(linkType.rid);
+        expect((await harness.linkTypes.getAll(user)).map((link) => link.rid)).toContain(linkType.rid);
     });
 
     it('refuses an object type it can\'t find, and lists none for one', async () => {

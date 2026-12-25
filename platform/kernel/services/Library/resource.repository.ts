@@ -1,12 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
-import { type Identity, Library, type Platform } from '@quarry/shared/domain';
+import { Foundations, type Identity, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
 import { AllowTrashed, Repository, isLive, liveResources } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { LibraryDB } from './library.db';
+
+import Pagination = Foundations.Pagination;
 
 /** Row operations on library.resource. Trashed resources — and anything under them — read as absent. */
 @Injectable()
@@ -81,11 +83,14 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
     // Types the explorer lists (credentials are Keychain's); hidden ones only if asked.
     @Transactional()
     @Repository.Operation()
-    public async children(
-        principal:     Principal,
-        parentRid:     Library.Resource.Rid,
-        includeHidden: boolean,
-    ): Promise<LibraryDB.Resource.Row[]> {
+    public async listChildren(
+        principal: Principal,
+        parentRid: Library.Resource.Rid,
+        request:   Library.API.Resource.ListChildren.Request,
+    ): Promise<Library.API.Resource.ListChildren.Response> {
+
+        const { includeHidden, offset, limit } = request;
+
         let query = this.trx
             .selectFrom('library.resource as r')
             .innerJoin('library.resource_type as t', 't.type', 'r.type')
@@ -97,10 +102,20 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
         if (!includeHidden)
             query = query.where(sql<boolean>`NOT ('hidden' = ANY(r.flags))`);
 
-        return query
+        const rows = await query
             .orderBy('r.type')
             .orderBy('r.name')
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
             .execute();
+
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            children: items.map(LibraryDB.Resource.toBase),
+            nextOffset,
+        };
     }
 
 
@@ -340,8 +355,14 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
     // Resources trashed themselves that the explorer lists, newest first; what's under them goes with them.
     @Transactional()
     @Repository.Operation()
-    public async trashed(principal: Principal): Promise<LibraryDB.Resource.Row[]> {
-        return this.trx
+    public async listTrash(
+        principal: Principal,
+        request:   Library.API.Resource.ListTrash.Request,
+    ): Promise<Library.API.Resource.ListTrash.Response> {
+
+        const { offset, limit } = request;
+
+        const rows = await this.trx
             .selectFrom('library.resource as r')
             .innerJoin('library.resource_type as t', 't.type', 'r.type')
             .selectAll('r')
@@ -349,7 +370,17 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
             .where('r.purge_started_at', 'is', null)
             .where('t.show_in_explorer', '=', true)
             .orderBy('r.trashed_at', 'desc')
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
             .execute();
+
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            resources: items.map(LibraryDB.Resource.toBase),
+            nextOffset,
+        };
     }
 
 

@@ -23,18 +23,13 @@ export class LinkTypeController {
         return this.linkTypes.create(principal, body);
     }
 
-    @Get('link-types')
-    async list(@CurrentPrincipal() principal: Principal.User): Promise<API.LinkType.List.Response> {
-        return this.linkTypes.list(principal);
-    }
-
-    @Post('link-types/search')
+    @Post('link-types/list')
     @HttpCode(200)
-    async search(
+    async list(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.LinkType.Search.Request)) body: API.LinkType.Search.Request,
-    ): Promise<API.LinkType.Search.Response> {
-        return this.linkTypes.search(principal, body);
+        @Body(new ZodPipe(API.LinkType.List.Request)) body: API.LinkType.List.Request,
+    ): Promise<API.LinkType.List.Response> {
+        return this.linkTypes.list(principal, body);
     }
 
     @Get('link-types/:rid')
