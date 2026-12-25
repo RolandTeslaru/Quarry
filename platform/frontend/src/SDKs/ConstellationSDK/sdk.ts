@@ -1,6 +1,7 @@
 import { createRef } from 'react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import type { Constellation, Graph, Ontology } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { temporal } from 'zundo'
 import { createWithEqualityFn } from 'zustand/traditional'
@@ -72,9 +73,23 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 
 
     public override readonly query = {
+        /** Every list of constellations: the key prefix to invalidate after a write. */
         constellations: {
-            queryKey:  ['constellation', 'constellations'] as const,
-            queryFn:   () => this.actions.list(),
+            queryKey: ['constellation', 'constellations'] as const,
+        },
+
+        /** A page of the constellations the user can see. The last page stays until the next one is in. */
+        constellationPage: (request: Constellation.API.List.Request) => ({
+            queryKey:        ['constellation', 'constellations', 'page', request] as const,
+            queryFn:         () => this.actions.list(request),
+            staleTime:       0,
+            placeholderData: keepPreviousData,
+        }),
+
+        /** All of them, by name: what a graph can take a saved search from. */
+        allConstellations: {
+            queryKey:  ['constellation', 'constellations', 'all'] as const,
+            queryFn:   () => this.actions.getAll(),
             staleTime: 0,
         },
 

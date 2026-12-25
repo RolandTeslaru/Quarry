@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Library } from '@quarry/shared/domain'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
+import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { LibrarySDK } from '../../../sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -162,7 +163,7 @@ function FolderItem({ resource, isLast, openPath }: TreeItemProps) {
 
 /** A dataset, source or other item: its app's glyph; choosing it calls `onItemClick`. */
 function LeafItem({ resource, isLast }: Omit<TreeItemProps, 'openPath'>) {
-    const { onItemClick, isItemDisabled } = useLibraryExplorer()
+    const { onItemClick, isItemDisabled, ticked } = useLibraryExplorer()
 
     return (
         <Tree.Item
@@ -175,6 +176,7 @@ function LeafItem({ resource, isLast }: Omit<TreeItemProps, 'openPath'>) {
                 <>
                     <ResourceIcon type={resource.type} className='mr-1.5' />
                     <span className='min-w-0 flex-1 truncate'>{resource.name}</span>
+                    {ticked?.has(resource.rid) && <Icon name='tick' size={14} aria-label='Selected' className='shrink-0 text-primary' />}
                 </>
             )}
         />

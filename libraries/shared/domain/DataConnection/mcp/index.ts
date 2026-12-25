@@ -55,7 +55,7 @@ export namespace MCP {
 
     export namespace List {
 
-        export const Request = API.Source.List.Query.extend(McpD.Page.Request.shape)
+        export const Request = API.Source.List.Request
         export type Request = z.infer<typeof Request>
 
         export const Response = z.object({

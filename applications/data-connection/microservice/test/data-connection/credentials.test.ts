@@ -1,10 +1,12 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type DataConnection, Forge, Keychain, Library } from '@quarry/shared/domain';
+import { DataConnection, Forge, Keychain, Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DataConnectionHarness, type PostgresLogin } from '../support/data-connection-fixtures';
 
-const FIRST_PAGE = Library.API.Resource.ListChildren.Request.parse({});
+const FIRST_PAGE        = Library.API.Resource.ListChildren.Request.parse({});
+const FIRST_SOURCES     = DataConnection.API.Source.List.Request.parse({});
+const FIRST_CREDENTIALS = Keychain.API.Credential.List.Request.parse({});
 
 /**
  * The credential boundary: a source's credential goes only to someone who may use it
@@ -140,11 +142,11 @@ describe('source credentials', () => {
             const responses = [
                 await harness.sources.get(viewer, source.rid),
                 await harness.sources.open(viewer, source.rid, 'data-connection'),
-                await harness.sources.list(viewer),
+                await harness.sources.list(viewer, FIRST_SOURCES),
                 await harness.syncs.list(viewer, source.rid),
                 // Keychain's own, behind its API, as the viewer.
                 await harness.keychain.get(viewer, credential.rid),
-                await harness.keychain.list(viewer),
+                await harness.keychain.list(viewer, FIRST_CREDENTIALS),
             ];
 
             for (const response of responses) {

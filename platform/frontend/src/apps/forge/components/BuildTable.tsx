@@ -1,29 +1,58 @@
 import { useNavigate } from '@tanstack/react-router'
-import type { Forge, Library } from '@quarry/shared/domain'
+import { Forge, type Library } from '@quarry/shared/domain'
+import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { DataListView } from '@/components/DataListView'
+import { Empty } from '@/components/Empty'
 import { ResourceLink } from '@/components/ResourceLink'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
+import { BuildResourceFilter } from './BuildResourceFilter'
+import { BuildStatusFilter } from './BuildStatusFilter'
 
-interface BuildTableProps {
-    builds: Forge.Build[]
-}
+const COLUMNS: DataListView.Column<Forge.API.ListBuilds.Request>[] = [
+    { label: 'Status', className: 'w-32' },
+    { label: 'Builds' },
+    { label: 'Branch', className: 'w-24' },
+    { label: 'Started', sort: 'createdAt', direction: 'desc', className: 'w-44' },
+]
 
-/** Builds, newest first: each row opens the build's page, its jobs live (and when it finished). */
-export function BuildTable({ builds }: BuildTableProps) {
+/** The builds the user can see, newest first: each row opens the build's page, its jobs live (and when it finished). */
+export function BuildTable() {
     const navigate = useNavigate()
+    const list     = DataListView.useList(Forge.API.ListBuilds.Request)
+
+    const [, [request]] = ForgeSDK.useWith(
+        () => null,
+        query => [query.buildPage(list.params)],
+    )
+
+    const { resourceRids, statuses } = list.params
+
+    const filtered = resourceRids.length > 0 || statuses.length > 0
 
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column className='w-32'>Status</ListView.Column>
-                <ListView.Column>Builds</ListView.Column>
-                <ListView.Column className='w-24'>Branch</ListView.Column>
-                <ListView.Column className='w-44'>Started</ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {builds.map(build => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Toolbar>
+                <BuildResourceFilter value={resourceRids} onChange={rids => list.set({ resourceRids: rids })} />
+                <BuildStatusFilter value={statuses} onChange={next => list.set({ statuses: next })} />
+            </DataListView.Toolbar>
+
+            <DataListView.Table
+                onCard
+                aria-label='Builds'
+                items={request.data?.builds}
+                columns={COLUMNS}
+                empty={filtered ? 'No builds match these filters.' : (
+                    <Empty
+                        icon='build'
+                        title='No builds yet'
+                        description='Build a dataset and it shows here: what it built, and how it went.'
+                    />
+                )}
+            >
+                {build => (
                     <ListView.Row key={build.rid} onClick={() => void navigate({ to: '/forge/builds/$rid', params: { rid: build.rid } })}>
                         <ListView.Cell>
                             <BuildStatus status={build.status} />
@@ -36,9 +65,11 @@ export function BuildTable({ builds }: BuildTableProps) {
                         <ListView.Cell secondary>{build.branch}</ListView.Cell>
                         <ListView.Cell secondary><DateTime value={build.createdAt} /></ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }
 

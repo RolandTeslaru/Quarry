@@ -2,19 +2,27 @@ import { Keychain, type Library } from '@quarry/shared/domain'
 import { api } from '@/SDKs/api'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
+import { getEveryPage } from '@/SDKs/core/pages'
 import type { KeychainSDKImpl } from '../sdk'
+
+// The most the server gives at once.
+const MAX_PAGE_SIZE = 100
 
 /** `KeychainSDK.actions.credential` */
 export class CredentialActions extends ActionGroup<KeychainSDKImpl> {
 
     protected readonly log = log.withContext('Keychain.Actions.Credential')
 
-    public async list(): Promise<Keychain.API.Credential.List.Response> {
-        const data = await Keychain.API.Credential.list(api)
+    public list(request: Keychain.API.Credential.List.Request): Promise<Keychain.API.Credential.List.Response> {
+        return Keychain.API.Credential.list(api, request)
+    }
 
-        this.sdk.setState({ credentials: data.credentials })
+    public async getAllOf(templateId: Keychain.Credential.Template.Id): Promise<Keychain.Credential[]> {
+        const pages = await getEveryPage(offset =>
+            Keychain.API.Credential.list(api, { templateId, limit: MAX_PAGE_SIZE, offset }),
+        )
 
-        return data
+        return pages.flatMap(page => page.credentials)
     }
 
     public async create(request: Keychain.API.Credential.Create.Request): Promise<Keychain.Credential> {

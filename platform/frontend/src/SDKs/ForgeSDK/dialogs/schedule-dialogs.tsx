@@ -487,7 +487,7 @@ function TriggerStep({ form }: StepProps) {
                                     form.clearErrors('triggerDatasetRids')
                                 }}
                                 accept='dataset'
-                                addLabel='Add dataset'
+                                addLabel='Add datasets'
                             />
                             <Form.Message />
                         </Form.Item>
@@ -505,7 +505,7 @@ function TargetStep({ form }: StepProps) {
             <Form.Field control={form.control} name='targetRids' render={({ field }) => (
                 <Form.Item>
                     <Form.Label help='Each build runs the recipes that write these. A dataset with no recipe, uploaded or synced by hand, can’t be built.'>Datasets to build</Form.Label>
-                    <ResourceListInput value={field.value as Library.Resource.Rid[]} onChange={field.onChange} accept='dataset' addLabel='Add dataset' />
+                    <ResourceListInput value={field.value as Library.Resource.Rid[]} onChange={field.onChange} accept='dataset' addLabel='Add datasets' />
                     <Form.Message />
                 </Form.Item>
             )} />

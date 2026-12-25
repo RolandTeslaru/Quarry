@@ -1,7 +1,7 @@
-import { Button } from '@quarry/standard-ui/foundations/button'
 import type { Ontology } from '@quarry/shared/domain'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ObjectTypePicker } from '@/SDKs/OntologySDK/ui/ObjectTypePicker'
+import { DataListView } from '@/components/DataListView'
 import { number } from '@/utils/format'
 
 interface Props {
@@ -20,7 +20,7 @@ export function ObjectTypeFilter({ label, value, onChange }: Props) {
         query => [{ ...query.objectTypeMetasByRid(value), enabled: value.length === 1 }],
     )
 
-    let text = 'any'
+    let text: string | undefined
 
     if (value.length === 1)
         text = chosen.data?.[value[0]]?.name ?? '1 object type'
@@ -28,12 +28,10 @@ export function ObjectTypeFilter({ label, value, onChange }: Props) {
         text = `${number(value.length)} object types`
 
     return (
-        <ObjectTypePicker multiple value={value} onChange={onChange}>
-            <Button size='sm' endIcon='caret-down' className='max-w-60'>
-                <span className='truncate'>
-                    <span className='text-muted-foreground'>{label}:</span> {text}
-                </span>
-            </Button>
-        </ObjectTypePicker>
+        <DataListView.Filter label={label} active={value.length > 0} onClear={() => onChange([])}>
+            <ObjectTypePicker multiple value={value} onChange={onChange}>
+                <DataListView.FilterButton label={label}>{text}</DataListView.FilterButton>
+            </ObjectTypePicker>
+        </DataListView.Filter>
     )
 }

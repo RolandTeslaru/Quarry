@@ -1,8 +1,12 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
+import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { Build as BuildD } from "../Build"
 import { Schedule as ScheduleD } from "../Schedule"
+
+import Pagination = Foundations.Pagination
 
 /** `/api/forge/schedules`: schedules as their owners and viewers see them. */
 export namespace Schedule {
@@ -30,12 +34,17 @@ export namespace Schedule {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Every live schedule the caller can see — or those targeting or triggered by one resource — by name. */
+    /** A page of the live schedules the caller can see. */
     export namespace List {
-        export const Query = z.object({ resourceRid: Resource.Rid.optional() })
-        export type  Query = z.infer<typeof Query>
+        export const Request = ResourceAPI.List.Request.extend({
+            resourceRid: Resource.Rid.optional(),       // those that build it, or fire on it
+        })
+        export type  Request = z.infer<typeof Request>
 
-        export const Response = z.object({ schedules: ScheduleD.Schema.array() })
+        export const Response = z.object({
+            schedules:  ScheduleD.Schema.array(),
+            nextOffset: Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -63,8 +72,8 @@ export namespace Schedule {
         return Create.Response.parse(data)
     }
 
-    export async function list(api: AxiosInstance, query: z.input<typeof List.Query> = {}): Promise<List.Response> {
-        const { data } = await api.get("/api/forge/schedules", { params: query })
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/forge/schedules/list", req)
         return List.Response.parse(data)
     }
 

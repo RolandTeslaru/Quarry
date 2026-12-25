@@ -154,8 +154,15 @@ export class IdentityService {
         return IdentityDB.User.toDomain(row);
     }
 
-    async listUsers(principal: Principal.User): Promise<Identity.User[]> {
-        const rows = await this.userRepository.list(principal);
+    async listUsers(
+        principal: Principal.User,
+        request:   Identity.API.Users.List.Request,
+    ): Promise<Identity.API.Users.List.Response> {
+        return this.userRepository.list(principal, request);
+    }
+
+    async getAllUsers(principal: Principal.User): Promise<Identity.User[]> {
+        const rows = await this.userRepository.getAll(principal);
 
         return rows.map(IdentityDB.User.toDomain);
     }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Keychain } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -19,12 +19,13 @@ export class KeychainController {
         return { templates: this.keychain.templates() };
     }
 
-    @Get('credentials')
+    @Post('credentials/list')
+    @HttpCode(200)
     async list(
         @CurrentPrincipal() principal: Principal.User,
-        @Query(new ZodPipe(API.Credential.List.Request)) query: API.Credential.List.Request,
+        @Body(new ZodPipe(API.Credential.List.Request)) body: API.Credential.List.Request,
     ): Promise<API.Credential.List.Response> {
-        return { credentials: await this.keychain.list(principal, query.templateId) };
+        return this.keychain.list(principal, body);
     }
 
     @Post('credentials')

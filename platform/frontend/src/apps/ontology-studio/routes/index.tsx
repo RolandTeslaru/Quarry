@@ -12,7 +12,7 @@ import { ActionTypeIcon, ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIc
 import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
-import { BACKING_LABELS, KIND_LABELS } from '../constants'
+import { KIND_LABELS } from '../constants'
 import { ObjectTypeFilter } from '../components/ObjectTypeFilter'
 import { ObliqueView } from '../components/ObliqueView'
 
@@ -63,6 +63,10 @@ function OntologyStudioHome() {
     const navigate = useNavigate()
     const view: HomeView = Route.useSearch().view ?? 'object-types'
 
+    // Here, not in their tabs: their searches are in the toolbar.
+    const objectTypes = DataListView.useList(Ontology.API.ObjectType.List.Request)
+    const actionTypes = DataListView.useList(Ontology.API.ActionType.List.Request)
+
     const fetching = useIsFetching({ queryKey: ONTOLOGY_KEY }) > 0
 
     function openView(next: string) {
@@ -101,6 +105,12 @@ function OntologyStudioHome() {
                             onClick={refresh}
                         />
                         <Home.Actions>
+                            {view === 'object-types' && (
+                                <DataListView.Search key={view} list={objectTypes} placeholder='Search object types…' className='w-56' />
+                            )}
+                            {view === 'action-types' && (
+                                <DataListView.Search key={view} list={actionTypes} placeholder='Search action types…' className='w-56' />
+                            )}
                             <DropdownMenu.Root>
                                 <DropdownMenu.Trigger asChild>
                                     <Button intent='success' icon='plus' endIcon='caret-down'>New</Button>
@@ -120,11 +130,11 @@ function OntologyStudioHome() {
                         </Home.Actions>
                     </Home.Toolbar>
 
-                    <div className='flex flex-col gap-3 px-6 py-5'>
-                        {view === 'object-types' && <ObjectTypesView />}
+                    <Home.Body>
+                        {view === 'object-types' && <ObjectTypesView list={objectTypes} />}
                         {view === 'link-types' && <LinkTypesView />}
-                        {view === 'action-types' && <ActionTypesView />}
-                    </div>
+                        {view === 'action-types' && <ActionTypesView list={actionTypes} />}
+                    </Home.Body>
                 </Tabs.Root>
             </Home.Content>
         </Home.Root>
@@ -139,10 +149,13 @@ const OBJECT_TYPE_COLUMNS: DataListView.Column<Ontology.API.ObjectType.List.Requ
     { label: 'Actions', hidden: true, className: 'w-14' },
 ]
 
+interface ObjectTypesViewProps {
+    list: DataListView.List<Ontology.API.ObjectType.List.Request>
+}
+
 /** Object types: what they're called in apps and in code, how many properties they have, and when they last changed. */
-function ObjectTypesView() {
+function ObjectTypesView({ list }: ObjectTypesViewProps) {
     const navigate = useNavigate()
-    const list     = DataListView.useList(Ontology.API.ObjectType.List.Request)
 
     const [, [request]] = OntologySDK.useWith(
         () => null,
@@ -151,10 +164,6 @@ function ObjectTypesView() {
 
     return (
         <DataListView.Root list={list} request={request}>
-            <DataListView.Toolbar>
-                <DataListView.Search placeholder='Search object types…' />
-            </DataListView.Toolbar>
-
             <DataListView.Table
                 onCard
                 aria-label='Object types'
@@ -191,14 +200,14 @@ function ObjectTypesView() {
 }
 
 const LINK_TYPE_COLUMNS: DataListView.Column<Ontology.API.LinkType.List.Request>[] = [
-    { label: 'Name', sort: 'name' },
-    { label: 'From → To', className: 'w-72' },
-    { label: 'Backed by', className: 'w-28' },
-    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-36' },
+    { label: 'From' },
+    { label: 'Link', sort: 'displayName', className: 'w-36' },
+    { label: 'To', className: 'w-59' },
+    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-32' },
     { label: 'Actions', hidden: true, className: 'w-14' },
 ]
 
-/** Link types: the object types they go from and to, what backs them, and when they last changed. */
+/** Link types, read as a sentence: Company, Owns, Vessel. Two object types can be linked in several ways. */
 function LinkTypesView() {
     const navigate = useNavigate()
     const list     = DataListView.useList(Ontology.API.LinkType.List.Request)
@@ -240,16 +249,14 @@ function LinkTypesView() {
                         key={linkType.rid}
                         onClick={() => void navigate({ to: '/ontology-studio/link-types/$rid', params: { rid: linkType.rid } })}
                     >
-                        <ListView.Cell>{linkType.name}</ListView.Cell>
                         <ListView.Cell>
-                            <span className='flex min-w-0 items-center gap-2'>
-                                <ObjectTypeName objectType={objectTypes[linkType.sides.from.objectTypeRid]} />
-                                <Icon name='arrow-right' size={12} className='shrink-0 text-muted-foreground' />
-                                <ObjectTypeName objectType={objectTypes[linkType.sides.to.objectTypeRid]} />
-                            </span>
+                            <ObjectTypeName objectType={objectTypes[linkType.sides.from.objectTypeRid]} />
                         </ListView.Cell>
-                        <ListView.Cell secondary>{BACKING_LABELS[linkType.backing.kind]}</ListView.Cell>
-                        <ListView.Cell secondary><DateTime value={linkType.updatedAt} /></ListView.Cell>
+                        <ListView.Cell secondary>{linkType.sides.from.displayName}</ListView.Cell>
+                        <ListView.Cell>
+                            <ObjectTypeName objectType={objectTypes[linkType.sides.to.objectTypeRid]} />
+                        </ListView.Cell>
+                        <ListView.Cell secondary><DateTime relative value={linkType.updatedAt} /></ListView.Cell>
                         {/* The menu's clicks reach the row through its portal: they stop here. */}
                         <ListView.Cell onClick={event => event.stopPropagation()}>
                             <LinkTypeMenu linkType={linkType} />
@@ -271,10 +278,12 @@ const ACTION_TYPE_COLUMNS: DataListView.Column<Ontology.API.ActionType.List.Requ
     { label: 'Actions', hidden: true, className: 'w-14' },
 ]
 
-/** Action types: the object types each writes and how, and when it last changed. */
-function ActionTypesView() {
-    const list = DataListView.useList(Ontology.API.ActionType.List.Request)
+interface ActionTypesViewProps {
+    list: DataListView.List<Ontology.API.ActionType.List.Request>
+}
 
+/** Action types: the object types each writes and how, and when it last changed. */
+function ActionTypesView({ list }: ActionTypesViewProps) {
     const [, [request]] = OntologySDK.useWith(
         () => null,
         query => [query.actionTypePage(list.params)],
@@ -284,10 +293,6 @@ function ActionTypesView() {
 
     return (
         <DataListView.Root list={list} request={request}>
-            <DataListView.Toolbar>
-                <DataListView.Search placeholder='Search action types…' />
-            </DataListView.Toolbar>
-
             <DataListView.Table
                 onCard
                 aria-label='Action types'

@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type ComponentProps, type ReactNod
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { z } from 'zod'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { ButtonGroup } from '@quarry/standard-ui/foundations/button-group'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { cn } from '@quarry/standard-ui/utils/cn'
@@ -14,7 +15,7 @@ type Direction = Foundations.Sort.Direction
 
 // What every list request has. A list's own filters come on top.
 interface ListRequest {
-    query:  string
+    query?: string                          // only if it can be searched
     sort:   { by: string, direction: Direction }
     limit:  number
     offset: number
@@ -37,7 +38,8 @@ const DataListViewContext = createContext<DataListViewContextValue | null>(null)
 
 
 /**
- * What a list asks the server for: its request schema's defaults, then what the user searches, sorts, filters and pages.
+ * What a list asks the server for: its request schema's defaults over what's `given`, then what the user searches,
+ * sorts, filters and pages.
  *
  *   const list = DataListView.useList(Ontology.API.LinkType.List.Request)
  *   const [, [request]] = OntologySDK.useWith(() => null, query => [query.linkTypePage(list.params)])
@@ -52,9 +54,9 @@ const DataListViewContext = createContext<DataListViewContextValue | null>(null)
  *       <DataListView.Pagination />
  *   </DataListView.Root>
  */
-function useList<Request extends ListRequest>(schema: z.ZodType<Request>) {
+function useList<Request extends ListRequest>(schema: z.ZodType<Request>, given: Partial<Request> = {}) {
 
-    const [params, setParams] = useState(() => schema.parse({}))
+    const [params, setParams] = useState(() => schema.parse(given))
 
     // Whatever else changes, the list starts again from its first page.
     function set(changes: Partial<Request>) {
@@ -75,7 +77,7 @@ function useList<Request extends ListRequest>(schema: z.ZodType<Request>) {
 function Root({ list, request, children }: DataListViewContextValue & { children: ReactNode }) {
     return (
         <DataListViewContext value={{ list, request }}>
-            <div className='flex flex-col gap-3'>{children}</div>
+            <div data-slot='data-list' className='flex flex-col gap-3'>{children}</div>
         </DataListViewContext>
     )
 }
@@ -88,19 +90,86 @@ function Toolbar({ className, ...props }: ComponentProps<'div'>) {
 
 
 
-function Search({ placeholder }: { placeholder: string }) {
+interface SearchProps {
+    placeholder: string
+    /** Its list, when it's outside the Root: in a home's toolbar. */
+    list?:       List
+    className?:  string
+    /** After it searches: a home opens the tab with the results. */
+    onSearch?:   (query: string) => void
+}
 
-    const { list } = useContext(DataListViewContext)!
+
+
+function Search({ placeholder, list: given, className, onSearch }: SearchProps) {
+
+    const context = useContext(DataListViewContext)
+    const list    = given ?? context!.list
+
+    // Untrimmed: the input takes it back, and would lose the space of a word about to follow. The server trims it.
+    function search(query: string) {
+        list.search(query)
+        onSearch?.(query.trim())
+    }
 
     return (
         <SearchInput
             size='sm'
-            wrapperClassName='w-64'
+            wrapperClassName={cn('w-64', className)}
             aria-label={placeholder}
             placeholder={placeholder}
             defaultValue={list.params.query}
-            onSearch={text => list.search(text.trim())}
+            onSearch={search}
         />
+    )
+}
+
+
+
+interface FilterProps {
+    label:    string
+    active:   boolean
+    onClear:  () => void
+    children: ReactNode
+}
+
+
+
+/**
+ * One of the list's filters: what opens it, with a cross to clear it while it's on.
+ *
+ *   <DataListView.Filter label='Status' active={…} onClear={…}>
+ *       <DropdownMenu.Trigger asChild><DataListView.FilterButton label='Status'>Failed</DataListView.FilterButton></…>
+ *   </DataListView.Filter>
+ */
+function Filter({ label, active, onClear, children }: FilterProps) {
+    return (
+        <ButtonGroup aria-label={`${label} filter`}>
+            {children}
+            {active && (
+                <Button
+                    size='sm'
+                    intent='active'
+                    icon='cross'
+                    className='px-1.5'
+                    aria-label={`Clear the ${label} filter`}
+                    onClick={onClear}
+                />
+            )}
+        </ButtonGroup>
+    )
+}
+
+
+
+/** What a filter keeps, as its button: `Status: Failed`, or any without children. */
+function FilterButton({ label, children, ...props }: ComponentProps<typeof Button> & { label: string }) {
+    return (
+        <Button size='sm' intent={children ? 'active' : 'none'} endIcon='caret-down' className='max-w-60' {...props}>
+            <span className='truncate'>
+                <span className={cn(!children && 'text-muted-foreground')}>{label}:</span> {children || 'any'}
+            </span>
+        </Button>
     )
 }
 
@@ -109,7 +178,7 @@ function Search({ placeholder }: { placeholder: string }) {
 interface TableProps<Item> extends Pick<ComponentProps<typeof ListView.Root>, 'size' | 'onCard' | 'aria-label'> {
     items:    Item[] | undefined            // none until they're loaded
     columns:  readonly DataListView.Column[]
-    empty:    string
+    empty:    ReactNode
     children: (item: Item) => ReactNode
 }
 
@@ -125,7 +194,10 @@ function Table<Item>({ items, columns, empty, children, ...props }: TableProps<I
     if (items?.length === 0) {
         const { query } = list.params
 
-        return <p className='type-secondary'>{query ? `Nothing matches “${query}”.` : empty}</p>
+        if (query || typeof empty === 'string')
+            return <p className='type-secondary'>{query ? `Nothing matches “${query}”.` : empty}</p>
+
+        return empty
     }
 
     return (
@@ -238,11 +310,16 @@ export const DataListView = {
     Root,
     Toolbar,
     Search,
+    Filter,
+    FilterButton,
     Table,
     Pagination: Pages,
 }
 
 export namespace DataListView {
+
+    /** What `useList` returns. */
+    export type List<Request extends ListRequest> = ReturnType<typeof useList<Request>>
 
     export interface Column<Request extends ListRequest = ListRequest> {
         label:      string

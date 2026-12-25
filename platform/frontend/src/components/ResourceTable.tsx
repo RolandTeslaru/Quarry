@@ -1,29 +1,35 @@
+import type { ComponentProps } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { Library } from '@quarry/shared/domain'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
+import { DataListView } from './DataListView'
 import { DateTime } from './DateTime'
 import { ListView } from './ListView'
 import { ResourceIcon } from './ResourceIcon'
 
-interface Props {
-    resources: Library.Resource.Base[]
+const COLUMNS: DataListView.Column<Library.API.Resource.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-56' },
+]
+
+interface Props extends Pick<ComponentProps<typeof DataListView.Root>, 'list' | 'request'> {
+    resources: Library.Resource.Base[] | undefined      // none until they're loaded
+    /** What they are, in the plural: `constellations`. */
+    noun:      string
+    empty:     string
 }
 
 
 
-export function ResourceTable({ resources }: Props) {
+/** One type's resources, by name or last update: an app's own, on its home, whose toolbar has the search. */
+export function ResourceTable({ list, request, resources, noun, empty }: Props) {
 
     const navigate = useNavigate()
 
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-56'>Last updated</ListView.Column>
-            </ListView.Header>
-
-            <ListView.Body>
-                {resources.map(resource => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Table onCard aria-label={`All ${noun}`} items={resources} columns={COLUMNS} empty={empty}>
+                {resource => (
                     <ListView.Row
                         key={resource.rid}
                         onClick={() => void navigate(resourceRoute(resource.type, resource.rid))}
@@ -34,12 +40,12 @@ export function ResourceTable({ resources }: Props) {
                                 <span className='truncate'>{resource.name}</span>
                             </span>
                         </ListView.Cell>
-                        <ListView.Cell secondary>
-                            <DateTime value={resource.updatedAt} />
-                        </ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={resource.updatedAt} /></ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }

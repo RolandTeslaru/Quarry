@@ -16,8 +16,8 @@ export class ExplorationActions extends ActionGroup<ObjectExplorerSDKImpl> {
 
 
 
-    public list(): Promise<API.List.Response> {
-        return API.list(api)
+    public list(request: API.List.Request): Promise<API.List.Response> {
+        return API.list(api, request)
     }
 
 

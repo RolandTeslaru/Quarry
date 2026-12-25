@@ -51,7 +51,7 @@ export class IdentityTools {
         const entries: Tools.Directory.Response['items'] = [];
 
         if (kind === 'user') {
-            for (const user of await this.identity.listUsers(principal))
+            for (const user of await this.identity.getAllUsers(principal))
                 entries.push({
                     rid:  user.rid,
                     name: user.displayName,

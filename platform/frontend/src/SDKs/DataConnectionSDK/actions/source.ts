@@ -50,8 +50,8 @@ export class SourceActions extends ActionGroup<DataConnectionSDKImpl> {
         return data
     }
 
-    public list(): Promise<DataConnection.API.Source.List.Response> {
-        return DataConnection.API.Source.list(api)
+    public list(request: DataConnection.API.Source.List.Request): Promise<DataConnection.API.Source.List.Response> {
+        return DataConnection.API.Source.list(api, request)
     }
 
     public async get(rid: DataConnection.Source.Rid): Promise<DataConnection.API.Source.Get.Response> {

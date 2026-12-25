@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { type Foundations, type Library, LineageExplorer, type Platform } from '@quarry/shared/domain';
+import { sql } from 'kysely';
+import { Foundations, type Library, LineageExplorer, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
@@ -12,6 +14,12 @@ import { LineageExplorerDB } from './lineage-explorer.db';
 
 import API         = LineageExplorer.API.Exploration;
 import Exploration = LineageExplorer.Exploration;
+import Pagination  = Foundations.Pagination;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 /** lineage_explorer.exploration (and its library row). */
 @Injectable()
@@ -94,20 +102,37 @@ export class ExplorationRepository extends Repository<LineageExplorerDB.Tables> 
 
 
 
-    /** Every live exploration the user can read (RLS), without its nodes. */
+    /** A page of the live explorations the user can read (RLS), without their nodes. */
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<Exploration.Meta[]> {
-        const rows = await this.trx
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
+
+        const { query, sort, offset, limit } = request;
+
+        let matches = this.trx
             .selectFrom('lineage_explorer.exploration as e')
             .innerJoin('library.resource as r', 'r.rid', 'e.rid')
             .selectAll('r')
             .select('e.branch')
-            .where(isLive('r.rid'))
-            .orderBy('r.name')
+            .where(isLive('r.rid'));
+
+        if (query)
+            matches = matches.where('r.name', 'ilike', getContainsPattern(query));
+
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
             .execute();
 
-        return rows.map(({ branch, ...resource }) => LineageExplorerDB.Exploration.toMeta({ branch }, resource));
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            explorations: items.map(({ branch, ...resource }) =>
+                LineageExplorerDB.Exploration.toMeta({ branch }, resource)),
+            nextOffset,
+        };
     }
 
 

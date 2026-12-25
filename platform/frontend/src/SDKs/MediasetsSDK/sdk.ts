@@ -1,4 +1,5 @@
 import type { Catalog, Mediaset } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
@@ -30,10 +31,17 @@ export class MediasetsSDKImpl extends BaseSDK<MediasetsSDK.State> {
 
 
     public override readonly query = {
+        /** Every list of mediasets: the key prefix to invalidate after a write. */
         mediasets: {
             queryKey: ['mediasets', 'list'] as const,
-            queryFn:  () => this.actions.mediaset.list(),
         },
+
+        /** A page of the mediasets the user can see. The last page stays until the next one is in. */
+        mediasetPage: (request: Mediaset.API.List.Request) => ({
+            queryKey:        ['mediasets', 'list', 'page', request] as const,
+            queryFn:         () => this.actions.mediaset.list(request),
+            placeholderData: keepPreviousData,
+        }),
 
         mediaset: (rid: Mediaset.Rid) => ({
             queryKey: ['mediasets', rid] as const,

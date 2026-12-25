@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Forge } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -24,12 +24,13 @@ export class ScheduleController {
         return { schedule: await this.schedules.create(principal, body) };
     }
 
-    @Get()
+    @Post('list')
+    @HttpCode(200)
     public async list(
         @CurrentPrincipal() principal: Principal.User,
-        @Query(new ZodPipe(API.List.Query)) query: API.List.Query,
+        @Body(new ZodPipe(API.List.Request)) body: API.List.Request,
     ): Promise<API.List.Response> {
-        return { schedules: await this.schedules.list(principal, query) };
+        return this.schedules.list(principal, body);
     }
 
     @Get(':rid')

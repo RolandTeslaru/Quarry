@@ -1,15 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { CodeWorkspace, Library, type Platform } from '@quarry/shared/domain';
+import { sql } from 'kysely';
+import { CodeWorkspace, Foundations, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { CodeWorkspaceDB } from './code-workspace.db';
 
-import Resource = Library.Resource;
-import Template = CodeWorkspace.Template;
+import Pagination = Foundations.Pagination;
+import Resource   = Library.Resource;
+import Template   = CodeWorkspace.Template;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 /** code_workspace.workspace (and its library row). Check runs are CI's (CheckRunRepository). */
 @Injectable()
@@ -90,18 +98,34 @@ export class CodeWorkspaceRepository extends Repository<CodeWorkspaceDB.Tables> 
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<CodeWorkspace[]> {
-        const rows = await this.trx
+    public async list(principal: Principal, request: CodeWorkspace.API.List.Request): Promise<CodeWorkspace.API.List.Response> {
+
+        const { query, sort, offset, limit } = request;
+
+        let matches = this.trx
             .selectFrom('code_workspace.workspace as w')
             .innerJoin('library.resource as r', 'r.rid', 'w.rid')
             .selectAll('r')
             .select('w.template_id')
-            .where(isLive('r.rid'))
-            .orderBy('r.name')
+            .where(isLive('r.rid'));
+
+        if (query)
+            matches = matches.where('r.name', 'ilike', getContainsPattern(query));
+
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
             .execute();
 
-        return rows.map(({ template_id, ...resource }) =>
-            CodeWorkspaceDB.Workspace.toDomain({ template_id }, resource));
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            workspaces: items.map(({ template_id, ...resource }) =>
+                CodeWorkspaceDB.Workspace.toDomain({ template_id }, resource)),
+            nextOffset,
+        };
     }
 
 

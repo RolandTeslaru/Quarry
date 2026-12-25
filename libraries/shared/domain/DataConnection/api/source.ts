@@ -1,9 +1,13 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Resource as ResourceD } from "../../Library/Resource"
+import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { Credential } from "../../Keychain/Credential"
 import { Application } from "../../Platform/Application"
 import { Source as SourceD } from "../Source"
+
+import Pagination = Foundations.Pagination
 
 export namespace Source {
 
@@ -29,17 +33,18 @@ export namespace Source {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Live sources visible across projects. Omit the query to list them all. */
+    /** A page of the live sources the caller can see, across projects. */
     export namespace List {
 
-        export const Query = z.object({
+        export const Request = ResourceAPI.List.Request.extend({
             definitionId: SourceD.DefinitionId.optional(),
-            offset:       z.coerce.number().int().nonnegative().optional(),
-            limit:        z.coerce.number().int().positive().optional(),
         })
-        export type Query = z.infer<typeof Query>
+        export type  Request = z.infer<typeof Request>
 
-        export const Response = z.object({ sources: SourceD.Schema.array() })
+        export const Response = z.object({
+            sources:    SourceD.Schema.array(),
+            nextOffset: Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -97,9 +102,9 @@ export namespace Source {
         return ListDefinitions.Response.parse(data)
     }
 
-    export async function list(api: AxiosInstance, query: List.Query = {}): Promise<List.Response> {
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
 
-        const { data } = await api.get("/api/data-connection/sources", { params: query })
+        const { data } = await api.post("/api/data-connection/sources/list", req)
 
         return List.Response.parse(data)
     }

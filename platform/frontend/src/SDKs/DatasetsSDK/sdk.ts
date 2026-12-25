@@ -28,9 +28,14 @@ export class DatasetsSDKImpl extends BaseSDK<DatasetsSDK.State> {
 
     // Lists, versions and previews are read-only results for one screen: they live in the query cache only.
     public override readonly query = {
+        /** Every list of datasets: the key prefix to invalidate. */
+        datasets: {
+            queryKey: ['datasets', 'list'] as const,
+        },
+
         /** A page of the datasets the user can see. The last page stays until the next one is in. */
-        datasets: (request: Dataset.API.List.Request) => ({
-            queryKey: ['datasets', 'list', request] as const,
+        datasetPage: (request: Dataset.API.List.Request) => ({
+            queryKey: ['datasets', 'list', 'page', request] as const,
             queryFn: () => this.actions.dataset.list(request),
             staleTime: 0,
             placeholderData: keepPreviousData,

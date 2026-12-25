@@ -53,8 +53,8 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
         return CodeWorkspace.API.listTemplates(api)
     }
 
-    public list(): Promise<CodeWorkspace.API.List.Response> {
-        return CodeWorkspace.API.list(api)
+    public list(request: CodeWorkspace.API.List.Request): Promise<CodeWorkspace.API.List.Response> {
+        return CodeWorkspace.API.list(api, request)
     }
 
     public async get(rid: CodeWorkspace.Rid): Promise<CodeWorkspace.API.Get.Response> {
@@ -86,7 +86,7 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
     }
 
     /** Through the Library, which refuses a name a sibling has (the dialog shows why); then in this app's lists too. */
-    public async rename(workspace: CodeWorkspace, request: Library.API.Resource.Rename.Request): Promise<void> {
+    public async rename(workspace: Library.Resource.Base, request: Library.API.Resource.Rename.Request): Promise<void> {
         await LibrarySDK.actions.resource.rename(workspace, request)
 
         this.sdk.setState(state => {
@@ -98,7 +98,7 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
     }
 
     /** Into the Library's trash, which reports how it went; then out of this app's lists. */
-    public async trash(workspace: CodeWorkspace): Promise<void> {
+    public async trash(workspace: Library.Resource.Base): Promise<void> {
         await LibrarySDK.actions.resource.trash(workspace)
 
         await this.sdk.invalidate(this.sdk.query.workspaces)

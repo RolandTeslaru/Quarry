@@ -8,11 +8,6 @@ import { ForgeActions } from './actions'
 import { _createForgeDialogs_, type _ForgeSDKDialogs } from './dialogs'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 
-/** How often a dataset's builds are checked while they're on screen: a build's own events are per build. */
-const DATASET_BUILDS_REFRESH_MS = 30_000
-
-type BuildPage = { pageParam: Forge.Build.Rid | undefined }
-
 @SDK('Forge')
 export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
 
@@ -28,27 +23,29 @@ export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
     public readonly dialogs: ForgeSDK.Dialogs = _createForgeDialogs_()
 
     public override readonly query = {
-        /** Newest first, a page at a time. */
+        /** Every list of builds: the key prefix to invalidate after a write. */
         builds: {
-            queryKey:         ['forge', 'builds'] as const,
-            queryFn:          ({ pageParam }: BuildPage) => this.actions.build.list(pageParam),
-            initialPageParam: undefined,
-            getNextPageParam: (page: Forge.API.ListBuilds.Response) => page.nextBefore,
+            queryKey: ['forge', 'builds'] as const,
         },
 
-        datasetBuilds: (datasetRid: Dataset.Rid) => ({
-            queryKey:         ['forge', 'builds', datasetRid] as const,
-            queryFn:          ({ pageParam }: BuildPage) => this.actions.build.listForDataset(datasetRid, pageParam),
-            initialPageParam: undefined,
-            getNextPageParam: (page: Forge.API.ListBuilds.Response) => page.nextBefore,
-            refetchInterval:  DATASET_BUILDS_REFRESH_MS,
+        /** A page of the builds the user can see. The last page stays until the next one is in. */
+        buildPage: (request: Forge.API.ListBuilds.Request) => ({
+            queryKey:        ['forge', 'builds', 'page', request] as const,
+            queryFn:         () => this.actions.build.list(request),
+            placeholderData: keepPreviousData,
         }),
 
-        /** Every schedule the caller can see, by name. */
+        /** Every schedule query: the key prefix to invalidate after a write. */
         schedules: {
             queryKey: ['forge', 'schedules'] as const,
-            queryFn: () => this.actions.schedule.list(),
         },
+
+        /** A page of the schedules the user can see. The last page stays until the next one is in. */
+        schedulePage: (request: Forge.API.Schedule.List.Request) => ({
+            queryKey:        ['forge', 'schedules', 'page', request] as const,
+            queryFn:         () => this.actions.schedule.list(request),
+            placeholderData: keepPreviousData,
+        }),
 
         /** One schedule; under the list's key, so a change to any refreshes it. */
         schedule: (rid: Forge.Schedule.Rid) => ({

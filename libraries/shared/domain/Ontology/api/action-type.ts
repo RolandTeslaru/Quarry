@@ -2,11 +2,11 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
+import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { ActionType as ActionTypeD } from "../ActionType"
 import { ObjectType as ObjectTypeD } from "../ObjectType"
 
 import Pagination = Foundations.Pagination
-import Sort       = Foundations.Sort
 
 
 // Action types, at /api/ontology/action-types. Mirrors Ontology's ActionTypeController. An object type's own are
@@ -35,12 +35,10 @@ export namespace ActionType {
 
 
 
-    // A page of the live action types the caller can read.
+    // A page of the live action types the caller can read. The query is looked for in their name or API name.
     export namespace List {
 
-        export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
-            query:         z.string().trim().default(""),   // in its name or API name
-            sort:          Sort.generateSchema(["name", "updatedAt"]).default({ by: "name", direction: "asc" }),
+        export const Request = ResourceAPI.List.Request.extend({
             objectTypeRid: ObjectTypeD.Rid.optional(),      // only those that write it
         })
         export type  Request = z.infer<typeof Request>

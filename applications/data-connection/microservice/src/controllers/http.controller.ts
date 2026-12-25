@@ -29,12 +29,13 @@ export class DataConnectionController {
 
 
 
-    @Get()
+    @Post('list')
+    @HttpCode(200)
     public async list(
         @CurrentPrincipal() principal: Principal.User,
-        @Query(new ZodPipe(API.Source.List.Query)) query: API.Source.List.Query,
+        @Body(new ZodPipe(API.Source.List.Request)) body: API.Source.List.Request,
     ): Promise<API.Source.List.Response> {
-        return { sources: await this.dataConnection.sources.list(principal, query) };
+        return this.dataConnection.sources.list(principal, body);
     }
 
 

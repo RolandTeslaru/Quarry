@@ -40,7 +40,8 @@ export namespace LinkType {
     export namespace List {
         export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
             query:              z.string().trim().default(""),         // in its name, or either side's
-            sort:               Sort.generateSchema(["name", "updatedAt"]).default({ by: "name", direction: "asc" }),
+            // displayName: the from side's, `Owns` in Company owns Vessel.
+            sort:               Sort.generateSchema(["name", "displayName", "updatedAt"]).default({ by: "name", direction: "asc" }),
             objectTypeRids:     ObjectTypeD.Rid.array().default([]),   // on either side, or as the intermediary
             fromObjectTypeRids: ObjectTypeD.Rid.array().default([]),
             toObjectTypeRids:   ObjectTypeD.Rid.array().default([]),

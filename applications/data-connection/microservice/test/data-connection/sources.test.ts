@@ -5,6 +5,8 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { SourceTools } from '../../src/controllers/source.tools';
 import { DataConnectionHarness } from '../support/data-connection-fixtures';
 
+const ALL_SOURCES = DataConnection.API.Source.List.Request.parse({ limit: 100 });
+
 /** Sources: the definitions on offer, creating one (validated), reading it back, opening its page. */
 describe('sources', () => {
 
@@ -115,9 +117,9 @@ describe('sources', () => {
         it('lists it among the sources the user can see', async () => {
             const { source } = await harness.createSource(user);
 
-            const listed = await harness.sources.list(user);
+            const { sources } = await harness.sources.list(user, ALL_SOURCES);
 
-            expect(listed.map((found) => found.rid)).toContain(source.rid);
+            expect(sources.map((found) => found.rid)).toContain(source.rid);
         });
 
         it('filters visible sources by definition before paging', async () => {
@@ -138,6 +140,7 @@ describe('sources', () => {
 
             const tools = harness.get(SourceTools);
             const page  = await tools.list({
+                ...ALL_SOURCES,
                 definitionId: 'postgres',
                 offset:       1,
                 limit:        1,
@@ -147,6 +150,7 @@ describe('sources', () => {
             expect(page.nextOffset).toBeNull();
 
             const empty = await tools.list({
+                ...ALL_SOURCES,
                 definitionId: 'mysql',
                 offset:       0,
                 limit:        1,
@@ -166,7 +170,7 @@ describe('sources', () => {
             await harness.library.trash(user, source.rid);
 
             await expect(harness.sources.get(user, source.rid)).rejects.toBeInstanceOf(NotFoundException);
-            expect((await harness.sources.list(user)).map((found) => found.rid)).not.toContain(source.rid);
+            expect((await harness.sources.list(user, ALL_SOURCES)).sources.map((found) => found.rid)).not.toContain(source.rid);
         });
     });
 

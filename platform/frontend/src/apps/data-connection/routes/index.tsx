@@ -1,12 +1,12 @@
+import { useIsFetching } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
-import type { DataConnection } from '@quarry/shared/domain'
+import { DataConnection } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { DataConnectionSDK } from '@/SDKs/DataConnectionSDK/sdk'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { DataListView } from '@/components/DataListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
@@ -26,47 +26,31 @@ export const Route = createFileRoute('/_shell/data-connection/')({
     component: DataConnectionHome,
 })
 
-/**
- * Data Connection's home: one sources table, two tabs — the ones you opened
- * recently, newest first, or every one you can see.
- */
+/** Data Connection's home: the sources you opened recently, newest first, or every one you can see. */
 function DataConnectionHome() {
     const navigate = useNavigate()
     const view: HomeView = Route.useSearch().view ?? 'recent'
 
-    const [definitions, [sourcesRequest, definitionsRequest]] = DataConnectionSDK.useWith(
-        state => state.definitions,
-        query => [query.sources, query.definitions],
-    )
+    // Here, not in its tab: its search is in the toolbar.
+    const sources = DataListView.useList(DataConnection.API.Source.List.Request)
 
-    const [, [recentsRequest]] = AuditSDK.useWith(
-        () => null,
-        query => [{ ...query.recents('data-connection'), enabled: view === 'recent' }],
-    )
+    const { queryKey } = view === 'all'
+        ? DataConnectionSDK.query.sources
+        : AuditSDK.query.recents('data-connection')
 
-    const all = sourcesRequest.data?.sources ?? []
+    const fetching = useIsFetching({ queryKey }) > 0
 
-    // Recents are library rows; the table needs the sources themselves (their type) — by rid.
-    const sourceByRid = Object.fromEntries(all.map(source => [source.rid, source]))
-
-    const sources = view === 'all'
-        ? all
-        : (recentsRequest.data?.recents ?? []).flatMap(recent => sourceByRid[recent.resource.rid] ?? [])
-
-    // The open tab's list.
-    const listRequest = view === 'all' ? sourcesRequest : recentsRequest
-    const pending = listRequest.isPending || sourcesRequest.isPending
-    const loaded = listRequest.isSuccess && sourcesRequest.isSuccess
-
+    // Recent isn't searched: going back to it clears the search.
     function openView(next: string) {
+        if (next === 'recent')
+            sources.search('')
+
         void navigate({ to: '/data-connection', search: next === 'all' ? { view: 'all' } : {} })
     }
 
-    function refresh() {
-        void sourcesRequest.refetch()
-
-        if (view === 'recent')
-            void recentsRequest.refetch()
+    function openResults(query: string) {
+        if (query && view === 'recent')
+            openView('all')
     }
 
     return (
@@ -89,53 +73,61 @@ function DataConnectionHome() {
                             variant='minimal'
                             icon='refresh'
                             aria-label='Refresh'
-                            loading={listRequest.isFetching || sourcesRequest.isFetching}
-                            onClick={refresh}
+                            loading={fetching}
+                            onClick={() => void DataConnectionSDK.invalidate({ queryKey })}
                         />
                         <Home.Actions>
+                            <DataListView.Search
+                                list={sources}
+                                placeholder='Search sources…'
+                                className='w-56'
+                                onSearch={openResults}
+                            />
                             <Button intent='success' icon='plus' onClick={() => DataConnectionSDK.dialogs.source.openGallery()}>
                                 New source
                             </Button>
                         </Home.Actions>
                     </Home.Toolbar>
 
-                    <div className='flex flex-col gap-3 px-6 py-5'>
-                        <ErrorNotice error={listRequest.error ?? sourcesRequest.error ?? definitionsRequest.error} />
-
-                        {pending && <Spinner className='size-6' role='status' aria-label='Loading' />}
-
-                        {loaded && sources.length === 0 && (
-                            <p className='text-sm text-muted-foreground'>
-                                {view === 'all' ? 'No sources yet. Connect one with New source.' : 'Nothing opened yet. Sources you open show up here.'}
-                            </p>
-                        )}
-
-                        {sources.length > 0 && <SourcesTable sources={sources} definitions={definitions} />}
-                    </div>
+                    <Home.Body>
+                        {view === 'recent' && <Home.Recents />}
+                        {view === 'all' && <SourcesView list={sources} />}
+                    </Home.Body>
                 </Tabs.Root>
             </Home.Content>
         </Home.Root>
     )
 }
 
-interface SourcesTableProps {
-    sources:     DataConnection.Source[]
-    definitions: DataConnectionSDK.State['definitions']
+const COLUMNS: DataListView.Column<DataConnection.API.Source.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'Source type', className: 'w-48' },
+    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-56' },
+]
+
+interface SourcesViewProps {
+    list: DataListView.List<DataConnection.API.Source.List.Request>
 }
 
-/** Sources, with their source type and when they last changed — the same table for both tabs. */
-function SourcesTable({ sources, definitions }: SourcesTableProps) {
+/** Every source the user can see, with its source type and when it last changed. */
+function SourcesView({ list }: SourcesViewProps) {
     const navigate = useNavigate()
 
+    const [definitions, [request]] = DataConnectionSDK.useWith(
+        state => state.definitions,
+        query => [query.sourcePage(list.params), query.definitions],
+    )
+
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-48'>Source type</ListView.Column>
-                <ListView.Column className='w-56'>Last updated</ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {sources.map(source => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Table
+                onCard
+                aria-label='All sources'
+                items={request.data?.sources}
+                columns={COLUMNS}
+                empty='No sources yet. Connect one with New source.'
+            >
+                {source => (
                     <ListView.Row key={source.rid} onClick={() => void navigate(resourceRoute(source.type, source.rid))}>
                         <ListView.Cell>
                             <span className='flex min-w-0 items-center gap-2'>
@@ -146,8 +138,10 @@ function SourcesTable({ sources, definitions }: SourcesTableProps) {
                         <ListView.Cell secondary>{definitions[source.definitionId]?.displayName ?? source.definitionId}</ListView.Cell>
                         <ListView.Cell secondary><DateTime value={source.updatedAt} /></ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }

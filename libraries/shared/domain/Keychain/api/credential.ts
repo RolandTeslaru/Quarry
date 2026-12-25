@@ -1,7 +1,11 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Resource as ResourceD } from "../../Library/Resource"
+import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { Credential as CredentialD } from "../Credential"
+
+import Pagination = Foundations.Pagination
 
 export namespace Credential {
 
@@ -11,12 +15,17 @@ export namespace Credential {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Credentials the caller can discover, across projects — optionally of one template (a source form's picker). */
+    /** A page of the credentials the caller can discover, across projects — optionally of one template (a source form's picker). */
     export namespace List {
-        export const Request = z.object({ templateId: CredentialD.Template.Id.optional() })
+        export const Request = ResourceAPI.List.Request.extend({
+            templateId: CredentialD.Template.Id.optional(),
+        })
         export type  Request = z.infer<typeof Request>
 
-        export const Response = z.object({ credentials: CredentialD.Schema.array() })
+        export const Response = z.object({
+            credentials: CredentialD.Schema.array(),
+            nextOffset:  Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -56,8 +65,8 @@ export namespace Credential {
         return ListTemplates.Response.parse(data)
     }
 
-    export async function list(api: AxiosInstance, req: List.Request = {}): Promise<List.Response> {
-        const { data } = await api.get("/api/keychain/credentials", { params: req })
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/keychain/credentials/list", req)
         return List.Response.parse(data)
     }
 

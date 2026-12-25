@@ -10,11 +10,9 @@ export class ScheduleActions extends ActionGroup<ForgeSDKImpl> {
 
     protected readonly log = log.withContext('Forge.Actions.Schedule')
 
-    /** Every live schedule the caller can see, by name. */
-    public async list(): Promise<Forge.Schedule[]> {
-        const { schedules } = await Forge.API.Schedule.list(api)
-
-        return schedules
+    /** A page of the live schedules the caller can see. */
+    public list(request: Forge.API.Schedule.List.Request): Promise<Forge.API.Schedule.List.Response> {
+        return Forge.API.Schedule.list(api, request)
     }
 
     public async get(rid: Forge.Schedule.Rid): Promise<Forge.Schedule> {

@@ -5,19 +5,24 @@ import { Application } from "../../Platform/Application"
 import { AccessEvent as AccessEventD } from "../AccessEvent"
 
 import Pagination = Foundations.Pagination
+import Sort       = Foundations.Sort
 
 /** Recents, and — for admins — the log. Opens are recorded by each resource's own open endpoint. */
 export namespace AccessEvent {
 
-    /** The caller's latest opens in one app, one per resource, newest first — only what they can still see. */
+    /** A page of what the caller opened in one app, each resource once — only what they can still see. */
     export namespace Recents {
-        export const Request = z.object({
+        export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
             application: Application.Id,
-            limit:       z.coerce.number().int().min(1).max(50).default(10),
+            query:       z.string().trim().default(""),         // in the resource's name
+            sort:        Sort.generateSchema(["openedAt", "name"]).default({ by: "openedAt", direction: "desc" }),
         })
-        export type  Request = z.input<typeof Request>
+        export type  Request = z.infer<typeof Request>
 
-        export const Response = z.object({ recents: AccessEventD.Recent.array() })
+        export const Response = z.object({
+            recents:    AccessEventD.Recent.array(),
+            nextOffset: Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -38,8 +43,8 @@ export namespace AccessEvent {
         export type  Response = z.infer<typeof Response>
     }
 
-    export async function recents(api: AxiosInstance, req: Recents.Request): Promise<Recents.Response> {
-        const { data } = await api.get("/api/audit/recents", { params: req })
+    export async function recents(api: AxiosInstance, req: z.input<typeof Recents.Request>): Promise<Recents.Response> {
+        const { data } = await api.post("/api/audit/recents/list", req)
         return Recents.Response.parse(data)
     }
 

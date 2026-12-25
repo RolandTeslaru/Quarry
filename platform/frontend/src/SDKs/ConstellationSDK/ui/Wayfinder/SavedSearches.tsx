@@ -18,7 +18,7 @@ export function SavedSearches({ onOpen }: Props) {
     const [{ meta, searches: saved }, [list, other]] = ConstellationSDK.useWith(
         state => state.constellation!,
         query => [
-            query.constellations,
+            query.allConstellations,
             ...(sourceRid ? [query.constellation(sourceRid)] : []),
         ],
     )
@@ -44,7 +44,7 @@ export function SavedSearches({ onOpen }: Props) {
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Content>
                         <DropdownMenu.Item onSelect={() => setSourceRid(null)}>This graph</DropdownMenu.Item>
-                        {list.data?.constellations.filter(item => item.rid !== meta.rid).map(item => (
+                        {list.data?.filter(item => item.rid !== meta.rid).map(item => (
                             <DropdownMenu.Item key={item.rid} onSelect={() => setSourceRid(item.rid)}>
                                 {item.name}
                             </DropdownMenu.Item>

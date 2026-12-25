@@ -1,6 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Dataset, Forge, Library } from '@quarry/shared/domain';
+import { type Dataset, Forge, type Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ForgeHarness, MAIN } from '../support/forge-fixtures';
 
@@ -104,7 +104,9 @@ describe('build and recipe permissions', () => {
             expect(Object.keys(found.jobs)).toEqual([jobRid]);
             await expect(harness.jobs.get(who(), jobRid)).resolves.toMatchObject({ rid: jobRid });
 
-            const { builds } = await harness.forge.builds.list(who(), { resourceRid: datasets.out, limit: 50 });
+            const { builds } = await harness.forge.builds.list(who(), Forge.API.ListBuilds.Request.parse({
+                resourceRids: [datasets.out],
+            }));
 
             expect(builds.map((build) => build.rid)).toContain(buildRid);
         });
@@ -113,7 +115,7 @@ describe('build and recipe permissions', () => {
             await expect(harness.forge.getBuild(outsider, buildRid)).rejects.toBeInstanceOf(NotFoundException);
             await expect(harness.jobs.get(outsider, jobRid)).rejects.toBeInstanceOf(NotFoundException);
 
-            const { builds } = await harness.forge.builds.list(outsider, { limit: 200 });
+            const { builds } = await harness.forge.builds.list(outsider, Forge.API.ListBuilds.Request.parse({ limit: 200 }));
 
             expect(builds.map((build) => build.rid)).not.toContain(buildRid);
         });

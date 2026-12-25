@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../Foundations"
 import { Transaction } from "../Catalog/Transaction"
 import { Resource } from "../Library/Resource"
 import { Resource as ResourceAPI } from "../Library/api/resource"
@@ -7,6 +8,8 @@ import { Mediaset } from "./Mediaset"
 import { Item as MediaItem } from "./Item"
 import { Thumbnail } from "./Thumbnail"
 import { Version } from "./Version"
+
+import Pagination = Foundations.Pagination
 
 
 
@@ -25,7 +28,13 @@ export namespace API {
 
     export namespace List {
 
-        export const Response = z.object({ mediasets: Mediaset.Schema.array() })
+        export const Request = ResourceAPI.List.Request
+        export type  Request = ResourceAPI.List.Request
+
+        export const Response = z.object({
+            mediasets:  Mediaset.Schema.array(),
+            nextOffset: Pagination.Offset.Next,
+        })
         export type Response = z.infer<typeof Response>
     }
 
@@ -85,8 +94,8 @@ export namespace API {
 
 
 
-    export async function list(api: AxiosInstance): Promise<List.Response> {
-        const { data } = await api.get("/api/mediasets")
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/mediasets/list", req)
 
         return List.Response.parse(data)
     }

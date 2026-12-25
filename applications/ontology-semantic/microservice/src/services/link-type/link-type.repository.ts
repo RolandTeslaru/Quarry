@@ -22,8 +22,9 @@ import Resource   = Library.Resource;
 export type LinkTypeDefinition = Ontology.API.LinkType.Replace.Request;
 
 const SORTS = {
-    name:      sql`lower(r.name)`,
-    updatedAt: sql`r.updated_at`,
+    name:        sql`lower(r.name)`,
+    displayName: sql`lower(l.sides -> 'from' ->> 'displayName')`,
+    updatedAt:   sql`r.updated_at`,
 };
 
 @Injectable()
@@ -173,6 +174,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
         const rows = await matches
             .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy(SORTS.name)
             .orderBy('r.rid')
             .offset(offset)
             .limit(limit + 1)

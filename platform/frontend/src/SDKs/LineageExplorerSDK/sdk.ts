@@ -4,6 +4,7 @@ import { shallow } from 'zustand/shallow'
 import { temporal } from 'zundo'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { type Graph, LineageExplorer } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { BaseSDK } from '../core/BaseSDK'
 import { LineageExplorerActions } from './actions'
@@ -56,12 +57,18 @@ export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
     public readonly dialogs: LineageExplorerSDK.Dialogs = _createLineageExplorerDialogs_()
 
     public override readonly query = {
-        /** Every exploration the user can see, as metas — the home's; cache only. */
-        listExplorations: {
-            queryKey: ['lineage-explorer', 'listExplorations'] as const,
-            queryFn: () => this.actions.exploration.list(),
-            staleTime: 0,
+        /** Every list of explorations: the key prefix to invalidate after a write. */
+        explorations: {
+            queryKey: ['lineage-explorer', 'explorations'] as const,
         },
+
+        /** A page of the explorations the user can see, as metas. The last page stays until the next one is in. */
+        explorationPage: (request: LineageExplorer.API.Exploration.List.Request) => ({
+            queryKey:        ['lineage-explorer', 'explorations', 'page', request] as const,
+            queryFn:         () => this.actions.exploration.list(request),
+            staleTime:       0,
+            placeholderData: keepPreviousData,
+        }),
     }
 
     /** The open exploration's document. Its page renders, and its actions run, only while one is open. */

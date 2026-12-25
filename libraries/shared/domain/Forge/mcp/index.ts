@@ -83,14 +83,14 @@ export namespace MCP {
 
     export namespace ListBuilds {
 
-        export const Request = API.ListBuilds.Query.extend({
+        export const Request = API.ListBuilds.Request.extend({
             limit: McpD.Page.Request.shape.limit,
         })
         export type Request = z.infer<typeof Request>
 
         export const Response = z.object({
             builds:     BuildSummary.array(),
-            nextBefore: Build.Rid.in.nullable(),
+            nextOffset: McpD.Page.NextOffset,
         })
         export type Response = z.infer<typeof Response>
     }
@@ -139,7 +139,7 @@ export namespace MCP {
 
     export namespace ListSchedules {
 
-        export const Request = McpD.Page.Request.extend(API.Schedule.List.Query.shape)
+        export const Request = API.Schedule.List.Request
         export type Request = z.infer<typeof Request>
 
         export const Entry = z.object({

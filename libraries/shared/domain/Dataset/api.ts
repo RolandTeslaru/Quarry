@@ -2,6 +2,7 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { Foundations } from "../Foundations"
 import { Resource as ResourceD } from "../Library/Resource"
+import { Resource as ResourceAPI } from "../Library/api/resource"
 import { Application } from "../Platform/Application"
 import { TabularSchema } from "./TabularSchema"
 import { Transaction } from "../Catalog/Transaction"
@@ -10,7 +11,6 @@ import { View } from "./View"
 import { Dataset as DatasetD } from "./Dataset"
 
 import Pagination = Foundations.Pagination
-import Sort       = Foundations.Sort
 
 export namespace API {
 
@@ -29,11 +29,8 @@ export namespace API {
 
     /** The live datasets the caller can discover, across projects, a page at a time — the dataset app's home. */
     export namespace List {
-        export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
-            query: z.string().trim().default(""),       // in its name
-            sort:  Sort.generateSchema(["name", "updatedAt"]).default({ by: "name", direction: "asc" }),
-        })
-        export type  Request = z.infer<typeof Request>
+        export const Request = ResourceAPI.List.Request
+        export type  Request = ResourceAPI.List.Request
 
         export const Response = z.object({
             datasets:   DatasetD.Schema.array(),

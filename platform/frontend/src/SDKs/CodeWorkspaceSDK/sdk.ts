@@ -1,4 +1,5 @@
 import { CodeWorkspace } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
@@ -67,12 +68,18 @@ export class CodeWorkspaceSDKImpl extends BaseSDK<CodeWorkspaceSDK.State> {
             staleTime: TEMPLATES_STALE_TIME,
         },
 
-        /** Every workspace the user can see — the app's home. */
+        /** Every list of workspaces: the key prefix to invalidate after a write. */
         workspaces: {
             queryKey: ['code-workspace', 'workspaces'] as const,
-            queryFn: () => this.actions.workspace.list(),
-            staleTime: 0,
         },
+
+        /** A page of the workspaces the user can see. The last page stays until the next one is in. */
+        workspacePage: (request: CodeWorkspace.API.List.Request) => ({
+            queryKey:        ['code-workspace', 'workspaces', 'page', request] as const,
+            queryFn:         () => this.actions.workspace.list(request),
+            staleTime:       0,
+            placeholderData: keepPreviousData,
+        }),
 
         workspace: (rid: CodeWorkspace.Rid) => ({
             queryKey: ['code-workspace', 'workspace', rid] as const,

@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import type { z } from 'zod';
 import { Audit } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
@@ -14,12 +14,13 @@ export class AuditController {
 
     constructor(private readonly audit: AuditService) {}
 
-    @Get('recents')
+    @Post('recents/list')
+    @HttpCode(200)
     async recents(
         @CurrentPrincipal() principal: Principal.User,
-        @Query(new ZodPipe(API.AccessEvent.Recents.Request)) query: z.output<typeof API.AccessEvent.Recents.Request>,
+        @Body(new ZodPipe(API.AccessEvent.Recents.Request)) body: API.AccessEvent.Recents.Request,
     ): Promise<API.AccessEvent.Recents.Response> {
-        return { recents: await this.audit.recents(principal, query) };
+        return this.audit.recents(principal, body);
     }
 
     /** Workspace admins only. */

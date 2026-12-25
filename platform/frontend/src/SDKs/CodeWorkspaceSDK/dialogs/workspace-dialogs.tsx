@@ -225,11 +225,11 @@ function TemplateStep() {
 }
 
 /** The Library's rename dialog, renaming through this app so its lists show the new name. */
-export function openRenameWorkspaceDialog(workspace: CodeWorkspace) {
+export function openRenameWorkspaceDialog(workspace: Library.Resource.Base) {
     LibrarySDK.dialogs.resource.openRename(workspace, (workspace, request) => CodeWorkspaceSDK.actions.workspace.rename(workspace, request))
 }
 
 /** The Library's trash dialog, trashing through this app so its lists drop it. */
-export function openTrashWorkspaceDialog(workspace: CodeWorkspace) {
+export function openTrashWorkspaceDialog(workspace: Library.Resource.Base) {
     LibrarySDK.dialogs.resource.openTrash(workspace, workspace => CodeWorkspaceSDK.actions.workspace.trash(workspace))
 }

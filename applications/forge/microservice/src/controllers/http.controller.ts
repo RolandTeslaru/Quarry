@@ -28,12 +28,13 @@ export class ForgeController {
         return this.forge.startBuild(principal, body);
     }
 
-    @Get('builds')
+    @Post('builds/list')
+    @HttpCode(200)
     public async listBuilds(
         @CurrentPrincipal() principal: Principal.User,
-        @Query(new ZodPipe(API.ListBuilds.Query)) query: API.ListBuilds.Query,
+        @Body(new ZodPipe(API.ListBuilds.Request)) body: API.ListBuilds.Request,
     ): Promise<API.ListBuilds.Response> {
-        return this.forge.builds.list(principal, query);
+        return this.forge.builds.list(principal, body);
     }
 
     @Get('builds/:rid')

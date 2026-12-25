@@ -23,9 +23,13 @@ export class ExplorationController {
         return { exploration: await this.explorations.create(principal, body) };
     }
 
-    @Get()
-    async list(@CurrentPrincipal() principal: Principal.User): Promise<API.List.Response> {
-        return { explorations: await this.explorations.list(principal) };
+    @Post('list')
+    @HttpCode(200)
+    async list(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.List.Request)) body: API.List.Request,
+    ): Promise<API.List.Response> {
+        return this.explorations.list(principal, body);
     }
 
     /** An app opened the exploration: its graph read now, the open recorded (audit). */

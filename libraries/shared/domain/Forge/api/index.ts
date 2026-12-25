@@ -12,6 +12,7 @@ import { Schedule as ScheduleD } from "../Schedule"
 import * as ScheduleMod from "./schedule"
 
 import Pagination = Foundations.Pagination
+import Sort       = Foundations.Sort
 
 /** Forge's HTTP surface for users — mirrors the forge and job http controllers. A job's runtime asks its data's owners, not Forge. */
 export namespace API {
@@ -37,17 +38,19 @@ export namespace API {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Builds the caller can see, newest first — a page of them all, of one resource's, or of one schedule's. */
+    /** A page of the builds the caller can see, newest first. */
     export namespace ListBuilds {
-        export const Query = Pagination.Cursor.generateSchema(BuildD.Rid, { limit: 50, max: 200 }).extend({
-            resourceRid: ResourceD.Rid.optional(),
-            scheduleRid: ScheduleD.Rid.optional(),
+        export const Request = Pagination.Offset.generateSchema({ limit: 20, max: 200 }).extend({
+            sort:         Sort.generateSchema(["createdAt"]).default({ by: "createdAt", direction: "desc" }),
+            statuses:     BuildD.Status.array().default([]),    // empty: any
+            resourceRids: ResourceD.Rid.array().default([]),    // only those that build one of these; empty: any
+            scheduleRid:  ScheduleD.Rid.optional(),             // only those it started
         })
-        export type  Query = z.infer<typeof Query>
+        export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
             builds:     BuildD.Schema.array(),
-            nextBefore: BuildD.Rid.nullable(),        // the next page's `before`; null: this was the last
+            nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
     }
@@ -100,8 +103,8 @@ export namespace API {
         return CreateBuild.Response.parse(data)
     }
 
-    export async function listBuilds(api: AxiosInstance, query: z.input<typeof ListBuilds.Query> = {}): Promise<ListBuilds.Response> {
-        const { data } = await api.get("/api/forge/builds", { params: query })
+    export async function listBuilds(api: AxiosInstance, req: z.input<typeof ListBuilds.Request> = {}): Promise<ListBuilds.Response> {
+        const { data } = await api.post("/api/forge/builds/list", req)
         return ListBuilds.Response.parse(data)
     }
 

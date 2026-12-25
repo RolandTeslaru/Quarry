@@ -7,16 +7,22 @@ import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Dialog } from '@quarry/standard-ui/foundations/dialog'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
-import { Dataset, type Library } from '@quarry/shared/domain'
+import { Dataset, Library } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { FileDrop } from '@/components/FileDrop'
+import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { DatasetsSDK } from '../sdk'
 
-// The upload's fields (its mode) and the file itself.
+// The upload's fields (its mode), the file itself, and the folder a new dataset goes in.
 const Schema = Dataset.API.Upload.Fields.extend({
-    file: z.instanceof(File, { error: 'Choose a CSV, Parquet or JSON file' }),
+    file:      z.instanceof(File, { error: 'Choose a CSV, Parquet or JSON file' }),
+    parentRid: Library.Resource.Rid.optional(),
+})
+
+const NewDatasetSchema = Schema.extend({
+    parentRid: Schema.shape.parentRid.refine(rid => rid !== undefined, 'Choose a project or folder'),
 })
 
 type FormInput  = z.input<typeof Schema>
@@ -24,7 +30,7 @@ type FormOutput = z.output<typeof Schema>
 
 /** Where the file goes: a new dataset in a folder, or a new version of an existing dataset. */
 type UploadTarget =
-    | { kind: 'new'; parentRid: Library.Resource.Rid }
+    | { kind: 'new'; parentRid?: Library.Resource.Rid }
     | { kind: 'dataset'; datasetRid: Dataset.Rid }
 
 interface Props {
@@ -38,9 +44,9 @@ const ACCEPTED_FILES = {
     'application/json':                ['.json', '.jsonl', '.ndjson'],
 }
 
-/** A new dataset from a CSV or Parquet file, in this folder; opens it when it's created. */
-export function openCreateDatasetFromFileDialog(args: { parentRid: Library.Resource.Rid }) {
-    DialogSDK.actions.push(`create-dataset-${args.parentRid}`, dialog => (
+/** A new dataset from a CSV, Parquet or JSON file, in this folder or one chosen in the dialog; opens it when it's created. */
+export function openCreateDatasetFromFileDialog(args: { parentRid?: Library.Resource.Rid } = {}) {
+    DialogSDK.actions.push('create-dataset', dialog => (
         <UploadDialog target={{ kind: 'new', parentRid: args.parentRid }} dialog={dialog} />
     ))
 }
@@ -56,13 +62,16 @@ function UploadDialog({ target, dialog }: Props) {
     const navigate = useNavigate()
 
     const form = useForm<FormInput, unknown, FormOutput>({
-        resolver:      zodResolver(Schema),
-        defaultValues: { mode: 'snapshot' },
+        resolver:      zodResolver(target.kind === 'new' ? NewDatasetSchema : Schema),
+        defaultValues: {
+            mode:      'snapshot',
+            parentRid: target.kind === 'new' ? target.parentRid : undefined,
+        },
     })
 
     const submitting = form.formState.isSubmitting
 
-    async function upload({ file, mode }: FormOutput) {
+    async function upload({ file, mode, parentRid }: FormOutput) {
         if (target.kind === 'dataset') {
             const { dataset } = await DatasetsSDK.actions.dataset.upload(target.datasetRid, mode, file)
 
@@ -73,7 +82,7 @@ function UploadDialog({ target, dialog }: Props) {
             return
         }
 
-        const { dataset } = await DatasetsSDK.actions.dataset.createFromFile(target.parentRid, file)
+        const { dataset } = await DatasetsSDK.actions.dataset.createFromFile(parentRid!, file)
 
         NotificationSDK.toast.success(`Created dataset ${dataset.name}`, { description: `From ${file.name}.` })
 
@@ -140,6 +149,23 @@ function UploadDialog({ target, dialog }: Props) {
                                     <Form.Message />
                                 </Form.Item>
                             )} />
+
+                            {target.kind === 'new' && !target.parentRid && (
+                                <Form.Field control={form.control} name='parentRid' render={({ field }) => (
+                                    <Form.Item>
+                                        <Form.Label>Location</Form.Label>
+                                        <Form.Control>
+                                            <ResourceInput
+                                                value={(field.value as Library.Resource.Rid | undefined) ?? null}
+                                                onChange={folder => field.onChange(folder.rid)}
+                                                accept={['project', 'folder']}
+                                                placeholder='Choose a project or folder'
+                                            />
+                                        </Form.Control>
+                                        <Form.Message />
+                                    </Form.Item>
+                                )} />
+                            )}
                         </fieldset>
 
                         <ErrorNotice error={form.formState.errors.root?.message ?? null} />

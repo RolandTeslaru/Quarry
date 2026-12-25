@@ -1,14 +1,14 @@
 import type { ComponentProps, ReactNode } from 'react'
-import { Link } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { Card } from '@quarry/standard-ui/foundations/card'
-import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import type { Audit } from '@quarry/shared/domain'
+import { Audit, type Library } from '@quarry/shared/domain'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { DataListView } from '@/components/DataListView'
+import { DateTime } from '@/components/DateTime'
+import { ListView } from '@/components/ListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
-import { ago } from '@/utils/format'
 import { Banner } from './Banner'
 import { Glyph } from './glyph/Glyph'
 import { SafeArea, useApp } from './layout'
@@ -26,10 +26,23 @@ import { SafeArea, useApp } from './layout'
 //           <Home.TitleDescription />
 //       </Home.Header>
 //       <Home.Content>
-//           <Home.Toolbar>…</Home.Toolbar>
-//           <Home.Section actions={…} title='All datasets'>…</Home.Section>
+//           <Tabs.Root value={view} onValueChange={openView} className='gap-0'>
+//               <Home.Toolbar>
+//                   <Tabs.List>Recent, All datasets</Tabs.List>
+//                   <Button icon='refresh' />
+//                   <Home.Actions>
+//                       <DataListView.Search list={…} className='w-56' />
+//                       <Button intent='success' icon='plus'>New dataset</Button>
+//                   </Home.Actions>
+//               </Home.Toolbar>
+//               <Home.Body>…</Home.Body>
+//           </Tabs.Root>
 //       </Home.Content>
 //   </Home.Root>
+//
+// One list per tab, never two stacked: Recent first, then all of them. The search, in the toolbar beside New, is over
+// all of them: typing in it opens their tab, and going back to Recent clears it. A list's filters stay above it, in
+// the Body. An app with one list has its title in place of the tabs.
 //
 // Logo, Title and TitleDescription show the app's own (App.useApp) unless given children.
 
@@ -146,7 +159,7 @@ function TitleDescription({ className, children, ...props }: ComponentProps<'p'>
     )
 }
 
-/** The app's main actions ("New dataset"), at the right of a section's title row or the toolbar. */
+/** The app's main actions ("New dataset") and its search, at the right of the toolbar. */
 function Actions({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
@@ -167,7 +180,14 @@ const STICKY_TABLE_HEADER = `
     [&_[data-slot=table-header]]:surface [&_[data-slot=table-header]]:shadow-[inset_0_-1px_0_var(--border)]
     [&_[data-slot=table-header]_tr]:border-b-0`
 
-/** The main content below the banner, inside a Card as tall as what it holds: the screen scrolls, not the Card. */
+// Lists run to the card's edges, over the 24px the Body pads: their rows, and the rule over their pages. The first
+// column still starts under the toolbar's tabs.
+const EDGE_TO_EDGE_LISTS = `
+    [&_[data-slot=table-container]]:-mx-6 [&_[data-slot=table-container]]:w-auto
+    [&_[data-slot=pagination]]:-mx-6
+    [&_tr>:first-child]:pl-6 [&_td]:rounded-none!`
+
+/** The main content below the banner, inside a Card as tall as what it holds, but never a sliver: the screen scrolls, not the Card. */
 function Content({ className, children, ...props }: ComponentProps<'main'>) {
     return (
         <SafeArea className='flex flex-1 flex-col'>
@@ -180,7 +200,7 @@ function Content({ className, children, ...props }: ComponentProps<'main'>) {
                 {...props}
             >
                 {/* Clipped, not hidden: a hidden overflow would be a scroller of its own, and the toolbar would stick to it. */}
-                <Card.Root className={cn('surface-panel gap-0 overflow-clip py-0', STICKY_TABLE_HEADER)}>
+                <Card.Root className={cn('surface-panel min-h-96 gap-0 overflow-clip py-0', STICKY_TABLE_HEADER, EDGE_TO_EDGE_LISTS)}>
                     {children}
                 </Card.Root>
             </main>
@@ -203,77 +223,98 @@ function Toolbar({ className, ...props }: ComponentProps<'div'>) {
     )
 }
 
-interface SectionProps extends Omit<ComponentProps<'section'>, 'title'> {
-    title: ReactNode
-    /** A note beside the title: "12 you can see". */
-    meta?:    ReactNode
-    /** The section's actions — the home's main ones on its first section — at the right of its title row. */
-    actions?: ReactNode
-}
-
-/** One block of the panel: a titled list or table — "Recently opened", "All datasets". */
-function Section({ title, meta, actions, className, children, ...props }: SectionProps) {
+/** What the toolbar's open tab shows: a list. With nothing above it, the list starts right under the toolbar. */
+function Body({ className, ...props }: ComponentProps<'div'>) {
     return (
-        <section data-slot='app-home-section' className={cn('px-6 py-5', className)} {...props}>
-            <div className='mb-3 flex min-h-8 items-center gap-2'>
-                <h2 className='type-section-title'>{title}</h2>
-                {meta && <span className='type-secondary'>{meta}</span>}
-                {actions && <Actions>{actions}</Actions>}
-            </div>
-            {children}
-        </section>
+        <div
+            data-slot='app-home-body'
+            className={cn(
+                'flex flex-col gap-3 px-6 py-5',
+                'has-[[data-slot=data-list]>[data-slot=table-container]:first-child]:pt-0',
+                className,
+            )}
+            {...props}
+        />
     )
 }
 
-const RECENT_SKELETONS = [0, 1, 2]
+const RECENT_COLUMNS: DataListView.Column<Audit.API.AccessEvent.Recents.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'Location', className: 'w-72' },
+    { label: 'Opened', sort: 'openedAt', direction: 'desc', className: 'w-32' },
+]
+
+const MENU_COLUMN: DataListView.Column = { label: 'Actions', hidden: true, className: 'w-14' }
+
+interface RecentsProps extends Pick<ComponentProps<typeof ListView.Root>, 'onCard'> {
+    className?: string
+    /** Its list, when it has a search in the home's toolbar. */
+    list?:      DataListView.List<Audit.API.AccessEvent.Recents.Request>
+    /** A search above it. */
+    search?:    boolean
+    /** What a row's menu offers. */
+    menu?:      (resource: Library.Resource.Base) => ReactNode
+}
 
 /**
  * What the user opened recently in this app, newest first — from their audit
- * `open` events, only what they can still see. Usually in a section:
+ * `open` events, only what they can still see. Usually a home's first tab:
  *
- *   <Home.Section title='Recently opened'><Home.Recents /></Home.Section>
+ *   <Home.Body><Home.Recents /></Home.Body>
  */
-function Recents({ className }: { className?: string }) {
-    const app = useApp()
+function Recents({ className, list: given, search = false, onCard = true, menu }: RecentsProps) {
+    const app      = useApp()
+    const navigate = useNavigate()
 
-    const [, [recentsRequest]] = AuditSDK.useWith(
+    const own  = DataListView.useList(Audit.API.AccessEvent.Recents.Request, { application: app.id })
+    const list = given ?? own
+
+    const [, [request]] = AuditSDK.useWith(
         () => null,
-        query => [query.recents(app.id)],
+        query => [query.recentPage(list.params)],
     )
 
-    const recents = recentsRequest.data?.recents ?? []
+    function open({ type, rid }: Library.Resource.Base) {
+        const opens = app.opens[type]
+
+        void navigate(opens ? opens(rid) : resourceRoute(type, rid))
+    }
 
     return (
-        <div data-slot='app-home-recents' className={cn('flex flex-col', className)}>
-            <ErrorNotice error={recentsRequest.error} />
+        <div data-slot='app-home-recents' className={className}>
+            <DataListView.Root list={list} request={request}>
+                {search && (
+                    <DataListView.Toolbar>
+                        <DataListView.Search placeholder='Search recently opened…' />
+                    </DataListView.Toolbar>
+                )}
 
-            {recentsRequest.isPending && RECENT_SKELETONS.map(row => <Skeleton key={row} className='my-1 h-10 rounded-lg' />)}
+                <DataListView.Table
+                    onCard={onCard}
+                    aria-label='Recently opened'
+                    items={request.data?.recents}
+                    columns={menu ? [...RECENT_COLUMNS, MENU_COLUMN] : RECENT_COLUMNS}
+                    empty={`Nothing opened yet. What you open in ${app.label} shows up here.`}
+                >
+                    {({ resource, parentName, openedAt }) => (
+                        <ListView.Row key={resource.rid} onClick={() => open(resource)}>
+                            <ListView.Cell>
+                                <span className='flex min-w-0 items-center gap-2'>
+                                    <ResourceIcon type={resource.type} size='sm' />
+                                    <span className='truncate'>{resource.name}</span>
+                                </span>
+                            </ListView.Cell>
+                            <ListView.Cell secondary>{parentName}</ListView.Cell>
+                            <ListView.Cell secondary><DateTime relative value={openedAt} /></ListView.Cell>
+                            {/* The menu's clicks reach the row through its portal: they stop here. */}
+                            {menu && <ListView.Cell onClick={event => event.stopPropagation()}>{menu(resource)}</ListView.Cell>}
+                        </ListView.Row>
+                    )}
+                </DataListView.Table>
 
-            {recentsRequest.isSuccess && recents.length === 0 && (
-                <p className='text-sm text-muted-foreground'>Nothing opened yet. What you open in {app.label} shows up here.</p>
-            )}
-
-            {recents.map(recent => <RecentRow key={recent.resource.rid} recent={recent} />)}
+                <DataListView.Pagination />
+            </DataListView.Root>
         </div>
-    )
-}
-
-function RecentRow({ recent }: { recent: Audit.AccessEvent.Recent }) {
-    const { resource } = recent
-    const app          = useApp()
-    const open         = app.opens[resource.type]
-    const destination  = open ? open(resource.rid) : resourceRoute(resource.type, resource.rid)
-
-    return (
-        <Link
-            {...destination}
-            className='-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-muted/60'
-        >
-            <ResourceIcon type={resource.type} size='sm' />
-            <span className='min-w-0 truncate font-medium text-foreground'>{resource.name}</span>
-            {recent.parentName && <span className='min-w-0 truncate text-xs text-muted-foreground'>{recent.parentName}</span>}
-            <span className='ml-auto shrink-0 text-xs text-muted-foreground'>{ago(recent.openedAt)}</span>
-        </Link>
     )
 }
 
@@ -287,6 +328,6 @@ export const Home = {
     Actions,
     Content,
     Toolbar,
-    Section,
+    Body,
     Recents,
 }

@@ -1,15 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { Keychain, type Library } from '@quarry/shared/domain';
+import { sql } from 'kysely';
+import { Foundations, Keychain, type Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { KeychainDB } from './keychain.db';
 
 import Credential = Keychain.Credential;
+import Pagination = Foundations.Pagination;
 import Template   = Keychain.Credential.Template;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 /** A credential with its blob, for the service to decrypt or hand on; never returned by the API. */
 export type StoredCredential = {
@@ -80,21 +88,37 @@ export class KeychainRepository extends Repository<KeychainDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal, templateId?: Template.Id): Promise<Credential[]> {
-        let query = this.trx
+    public async list(principal: Principal, request: Keychain.API.Credential.List.Request): Promise<Keychain.API.Credential.List.Response> {
+
+        const { query, sort, templateId, offset, limit } = request;
+
+        let matches = this.trx
             .selectFrom('keychain.credential as c')
             .innerJoin('library.resource as r', 'r.rid', 'c.rid')
             .selectAll('r')
             .select('c.template_id')
-            .where(isLive('r.rid'))
-            .orderBy('r.name');
+            .where(isLive('r.rid'));
+
+        if (query)
+            matches = matches.where('r.name', 'ilike', getContainsPattern(query));
 
         if (templateId)
-            query = query.where('c.template_id', '=', templateId);
+            matches = matches.where('c.template_id', '=', templateId);
 
-        const rows = await query.execute();
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
+            .execute();
 
-        return rows.map(({ template_id, ...resource }) => KeychainDB.Credential.toDomain({ template_id }, resource));
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            credentials: items.map(({ template_id, ...resource }) =>
+                KeychainDB.Credential.toDomain({ template_id }, resource)),
+            nextOffset,
+        };
     }
 
 

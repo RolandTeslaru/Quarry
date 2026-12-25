@@ -2,10 +2,13 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
+import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { Application } from "../../Platform/Application"
 import { Exploration as ExplorationD } from "../Exploration"
 import { Graph } from "../Graph"
 import { Legend } from "../Legend"
+
+import Pagination = Foundations.Pagination
 
 export namespace Exploration {
 
@@ -25,9 +28,15 @@ export namespace Exploration {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Every live exploration the caller can read, without its nodes — Lineage Explorer's home. */
+    /** A page of the live explorations the caller can read, without their nodes — Lineage Explorer's home. */
     export namespace List {
-        export const Response = z.object({ explorations: ExplorationD.Meta.Schema.array() })
+        export const Request = ResourceAPI.List.Request
+        export type  Request = ResourceAPI.List.Request
+
+        export const Response = z.object({
+            explorations: ExplorationD.Meta.Schema.array(),
+            nextOffset:   Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -63,8 +72,8 @@ export namespace Exploration {
         return Create.Response.parse(data)
     }
 
-    export async function list(api: AxiosInstance): Promise<List.Response> {
-        const { data } = await api.get("/api/lineage-explorer/explorations")
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/lineage-explorer/explorations/list", req)
         return List.Response.parse(data)
     }
 

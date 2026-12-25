@@ -5,9 +5,19 @@ import { Resource as ResourceD } from "../Resource"
 import { Application } from "../../Platform/Application"
 
 import Pagination = Foundations.Pagination
+import Sort       = Foundations.Sort
 
 /** Operations that work on any library resource, whatever its type. */
 export namespace Resource {
+
+    /** A page of one type's resources, those whose name has `query`: what each app's own list asks. */
+    export namespace List {
+        export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
+            query: z.string().trim().default(""),
+            sort:  Sort.generateSchema(["name", "updatedAt"]).default({ by: "name", direction: "asc" }),
+        })
+        export type  Request = z.infer<typeof Request>
+    }
 
     export namespace Get {
         export const Response = z.object({ resource: ResourceD.Base })

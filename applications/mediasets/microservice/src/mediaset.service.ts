@@ -60,8 +60,8 @@ export class MediasetService {
 
 
     @Transactional()
-    public async list(principal: Principal): Promise<Mediaset[]> {
-        return this.repository.list(principal);
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 

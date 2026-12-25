@@ -31,11 +31,10 @@ export class ScheduleTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.ListSchedules.Response> {
 
-        const schedules = await this.schedules.list(principal, request);
-        const { items, nextOffset } = MCP.Page.select(schedules, request);
+        const { schedules, nextOffset } = await this.schedules.list(principal, request);
 
         return {
-            schedules: items.map(getSummary),
+            schedules: schedules.map(getSummary),
             nextOffset,
         };
     }

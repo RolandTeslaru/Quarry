@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { CodeWorkspace } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -19,9 +19,13 @@ export class CodeWorkspaceController {
         return { templates: await this.service.getTemplates() };
     }
 
-    @Get()
-    async list(@CurrentPrincipal() principal: Principal.User): Promise<API.List.Response> {
-        return { workspaces: await this.service.list(principal) };
+    @Post('list')
+    @HttpCode(200)
+    async list(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.List.Request)) body: API.List.Request,
+    ): Promise<API.List.Response> {
+        return this.service.list(principal, body);
     }
 
     @Post()

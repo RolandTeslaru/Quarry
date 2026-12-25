@@ -126,8 +126,8 @@ export class SourceService {
 
 
     @Transactional()
-    public async list(principal: Principal, query: API.List.Query = {}): Promise<Source[]> {
-        return this.repository.list(principal, query);
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 

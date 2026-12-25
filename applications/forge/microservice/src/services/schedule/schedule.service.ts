@@ -98,8 +98,8 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
 
-    public async list(principal: Principal, query: API.Schedule.List.Query): Promise<Schedule[]> {
-        return this.repository.list(principal, query);
+    public async list(principal: Principal, request: API.Schedule.List.Request): Promise<API.Schedule.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 

@@ -57,8 +57,8 @@ export class KeychainService implements OnModuleInit {
 
 
 
-    public async list(principal: Principal, templateId?: Template.Id): Promise<Credential[]> {
-        return this.repository.list(principal, templateId);
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 

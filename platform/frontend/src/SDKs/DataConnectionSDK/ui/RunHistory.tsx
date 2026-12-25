@@ -1,15 +1,20 @@
-import { useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import type { DataConnection } from '@quarry/shared/domain'
+import { type DataConnection, Forge } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
-import { Pagination } from '@/components/Pagination'
+
+// A build's own events are per build: the history is asked for again while it's on screen.
+const REFRESH_MS = 30_000
+
+const COLUMNS: DataListView.Column<Forge.API.ListBuilds.Request>[] = [
+    { label: 'Status', className: 'w-32' },
+    { label: 'Started', sort: 'createdAt', direction: 'desc' },
+    { label: 'Finished' },
+]
 
 interface Props {
     sync: DataConnection.Sync
@@ -18,24 +23,12 @@ interface Props {
 /** A sync's runs: the builds of its dataset, newest first. A row opens the build's page: its jobs, why one failed. */
 export function RunHistory({ sync }: Props) {
     const navigate = useNavigate()
+    const list     = DataListView.useList(Forge.API.ListBuilds.Request, { resourceRids: [sync.outputDatasetRid] })
 
-    const buildsRequest = useInfiniteQuery(ForgeSDK.query.datasetBuilds(sync.outputDatasetRid))
-
-    const [page, setPage] = useState(0)
-
-    const pages  = buildsRequest.data?.pages ?? []
-    const builds = pages[page]?.builds ?? []
-
-    async function openPage(next: number) {
-        if (next === pages.length) {
-            const { isError } = await buildsRequest.fetchNextPage()
-
-            if (isError)
-                return
-        }
-
-        setPage(next)
-    }
+    const [, [buildsRequest]] = ForgeSDK.useWith(
+        () => null,
+        query => [{ ...query.buildPage(list.params), refetchInterval: REFRESH_MS }],
+    )
 
     return (
         <section className='border-t border-border p-4'>
@@ -53,43 +46,26 @@ export function RunHistory({ sync }: Props) {
                 />
             </div>
 
-            <ErrorNotice error={buildsRequest.error} />
+            <DataListView.Root list={list} request={buildsRequest}>
+                <DataListView.Table
+                    aria-label='Runs'
+                    items={buildsRequest.data?.builds}
+                    columns={COLUMNS}
+                    empty='No runs yet. Start this sync with Run now.'
+                >
+                    {build => (
+                        <ListView.Row key={build.rid} onClick={() => void navigate({ to: '/forge/builds/$rid', params: { rid: build.rid } })}>
+                            <ListView.Cell>
+                                <BuildStatus status={build.status} />
+                            </ListView.Cell>
+                            <ListView.Cell secondary><DateTime value={build.createdAt} /></ListView.Cell>
+                            <ListView.Cell secondary><DateTime value={build.finishedAt} /></ListView.Cell>
+                        </ListView.Row>
+                    )}
+                </DataListView.Table>
 
-            {buildsRequest.isPending && <Spinner className='size-6' role='status' aria-label='Loading' />}
-
-            {buildsRequest.isSuccess && builds.length === 0 && (
-                <p className='text-slate-500 py-6'>No runs yet. Start this sync with Run now.</p>
-            )}
-
-            {builds.length > 0 && (
-                <ListView.Root>
-                    <ListView.Header>
-                        <ListView.Column className='w-32'>Status</ListView.Column>
-                        <ListView.Column>Started</ListView.Column>
-                        <ListView.Column>Finished</ListView.Column>
-                    </ListView.Header>
-                    <ListView.Body>
-                        {builds.map(build => (
-                            <ListView.Row key={build.rid} onClick={() => void navigate({ to: '/forge/builds/$rid', params: { rid: build.rid } })}>
-                                <ListView.Cell>
-                                    <BuildStatus status={build.status} />
-                                </ListView.Cell>
-                                <ListView.Cell secondary><DateTime value={build.createdAt} /></ListView.Cell>
-                                <ListView.Cell secondary><DateTime value={build.finishedAt} /></ListView.Cell>
-                            </ListView.Row>
-                        ))}
-                    </ListView.Body>
-                </ListView.Root>
-            )}
-
-            {buildsRequest.isSuccess && (
-                <Pagination
-                    offset={page}
-                    limit={1}
-                    nextOffset={buildsRequest.isFetchingNextPage ? undefined : pages[page].nextBefore && page + 1}
-                    onPage={openPage}
-                />
-            )}
+                <DataListView.Pagination />
+            </DataListView.Root>
         </section>
     )
 }

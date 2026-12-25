@@ -26,9 +26,13 @@ export class DossierController {
 
 
 
-    @Get()
-    public async list(@CurrentPrincipal() principal: Principal.User): Promise<API.List.Response> {
-        return { dossiers: await this.service.list(principal) };
+    @Post('list')
+    @HttpCode(200)
+    public async list(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.List.Request)) body: API.List.Request,
+    ): Promise<API.List.Response> {
+        return this.service.list(principal, body);
     }
 
 
