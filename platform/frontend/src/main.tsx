@@ -26,7 +26,7 @@ declare module '@tanstack/react-router' {
 }
 
 // The stored theme from the first frame: the screens before the shell (checking the session, the workspace not
-// responding) follow it too, not only the pages the shell's sidebar applies it on.
+// responding) follow it too, not only the pages the Dock applies it on.
 applyTheme(readTheme())
 
 AuthSDK.init()

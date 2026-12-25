@@ -112,13 +112,13 @@ export namespace OntologyDB {
         export type  SideRow = z.infer<typeof SideRow>;
 
         export const Row = z.object({
-            rid:               Ontology.LinkType.Rid,
-            type:              z.literal('link-type'),
-            ontology_rid:      Ontology.Rid,
-            a_object_type_rid: Ontology.ObjectType.Rid,
-            b_object_type_rid: Ontology.ObjectType.Rid,
-            sides:             z.object({ a: SideRow, b: SideRow }),
-            backing:           Ontology.LinkType.Backing.Schema,
+            rid:                  Ontology.LinkType.Rid,
+            type:                 z.literal('link-type'),
+            ontology_rid:         Ontology.Rid,
+            from_object_type_rid: Ontology.ObjectType.Rid,
+            to_object_type_rid:   Ontology.ObjectType.Rid,
+            sides:                z.object({ from: SideRow, to: SideRow }),
+            backing:              Ontology.LinkType.Backing.Schema,
         });
         export type Row = z.infer<typeof Row>;
 
@@ -126,8 +126,8 @@ export namespace OntologyDB {
             ...LibraryDB.Resource.toBase(resource),
             ontologyRid: row.ontology_rid,
             sides: {
-                a: { ...row.sides.a, objectTypeRid: row.a_object_type_rid },
-                b: { ...row.sides.b, objectTypeRid: row.b_object_type_rid },
+                from: { ...row.sides.from, objectTypeRid: row.from_object_type_rid },
+                to:   { ...row.sides.to, objectTypeRid: row.to_object_type_rid },
             },
             backing: row.backing,
         });
@@ -136,21 +136,21 @@ export namespace OntologyDB {
         export type Joined = LibraryDB.Resource.Row & Omit<Row, 'rid' | 'type'>;
 
         export const fromJoined = (joined: Joined) => {
-            const { ontology_rid, a_object_type_rid, b_object_type_rid, sides, backing, ...resource } = joined;
+            const { ontology_rid, from_object_type_rid, to_object_type_rid, sides, backing, ...resource } = joined;
 
             return toDomain({
                 rid:  resource.rid as Ontology.LinkType.Rid,
                 type: 'link-type',
-                ontology_rid, a_object_type_rid, b_object_type_rid, sides, backing,
+                ontology_rid, from_object_type_rid, to_object_type_rid, sides, backing,
             }, resource);
         };
 
         /** Its sides as stored: their object types go in their own columns. */
         export function toSideRows(sides: Ontology.LinkType['sides']): Row['sides'] {
-            const { objectTypeRid: _a, ...a } = sides.a;
-            const { objectTypeRid: _b, ...b } = sides.b;
+            const { objectTypeRid: _from, ...from } = sides.from;
+            const { objectTypeRid: _to, ...to }     = sides.to;
 
-            return { a, b };
+            return { from, to };
         }
     }
 

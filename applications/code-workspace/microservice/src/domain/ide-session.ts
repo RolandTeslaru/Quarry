@@ -47,7 +47,7 @@ export namespace IDESession {
 
     /** `<workspace uuid>-<user uuid>-<signature>`: the same session always gets the same one. */
     export const getSecret = (workspaceRid: CodeWorkspace.Rid, userRid: Identity.User.Rid): string =>
-        `${Foundations.Rid.parse(workspaceRid).locator}-${Foundations.Rid.parse(userRid).locator}-${sign(workspaceRid, userRid)}`;
+        `${Foundations.Rid.unpack(workspaceRid).locator}-${Foundations.Rid.unpack(userRid).locator}-${sign(workspaceRid, userRid)}`;
 
     /** Whose session a secret is, from a browser's path: null if it isn't one the server signed. */
     export const readSecret = (secret: string): { workspaceRid: CodeWorkspace.Rid; userRid: Identity.User.Rid } | null => {

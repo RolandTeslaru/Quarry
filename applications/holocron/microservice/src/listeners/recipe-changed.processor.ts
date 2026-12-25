@@ -39,7 +39,7 @@ export class RecipeChangedProcessor extends JobProcessor<typeof Listener.queue> 
             const pipeline = await this.pipeline.getByMergedDataset(datasetRid);
 
             if (pipeline)
-                await this.holocron.objectType.startIndexation(Holocron.ACCOUNT, pipeline.objectTypeRid);
+                await this.holocron.startObjectTypeIndexation(Holocron.ACCOUNT, pipeline.objectTypeRid);
         }
 
         await this.outbox.ackAlone(SERVICE, Listener.name, [String(raw.id)]);

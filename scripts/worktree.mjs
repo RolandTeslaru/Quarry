@@ -106,6 +106,7 @@ async function configure(main) {
         HOLOCRON_TABULAR_INDEX_POSTGRES_PORT:     local(index),
         HOLOCRON_TABULAR_INDEX_MIGRATION_URL:     `postgres://postgres:${indexPassword}@${indexAddress}`,
         HOLOCRON_TABULAR_INDEX_DATABASE_URL:      `postgres://holocron_service:${secret()}@${indexAddress}`,
+        HOLOCRON_TABULAR_INDEX_READ_URL:          `postgres://wayfinder_reader:${secret()}@${indexAddress}`,
         HOLOCRON_TABULAR_INDEX_JOB_HOST:          `host.docker.internal:${index}`,
 
         REDIS_PORT:       local(redis),

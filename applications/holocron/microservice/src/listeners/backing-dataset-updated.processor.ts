@@ -13,7 +13,7 @@ const SERVICE = Principal.SELF('holocron.backing-dataset-updated');
 
 // Catalog's dataset updates, every one, in the server: a new version of a dataset on main indexes every object type it
 // backs again, started by Holocron's account. A dataset no object type is backed by, Holocron's own edits and merged
-// datasets included: nothing, answered from the cache (listBackedBy).
+// datasets included: nothing, answered from the cache (listObjectTypesBackedBy).
 // Acked once handled; one that fails isn't, so the durable queues' sweep sends it again, an object type still building
 // included: its build holds its outputs, so its indexation starts again once that one has finished.
 @Processor(Listener.name, { concurrency: 2 })
@@ -35,10 +35,10 @@ export class BackingDatasetUpdatedProcessor extends JobProcessor<typeof Listener
         const { targetRid, branch } = event.transaction;
 
         if (branch === Foundations.MAIN_BRANCH) {
-            const objectTypes = await this.holocron.objectType.listBackedBy(Dataset.Rid.parse(targetRid));
+            const objectTypes = await this.holocron.listObjectTypesBackedBy(Dataset.Rid.parse(targetRid));
 
             for (const objectType of objectTypes)
-                await this.holocron.objectType.startIndexation(Holocron.ACCOUNT, objectType.rid);
+                await this.holocron.startObjectTypeIndexation(Holocron.ACCOUNT, objectType.rid);
         }
 
         await this.outbox.ackAlone(SERVICE, Listener.name, [String(raw.id)]);

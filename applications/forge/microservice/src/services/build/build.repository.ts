@@ -53,7 +53,8 @@ export class BuildRepository extends Repository<ForgeDB.Tables> {
 
 
 
-    // Newest first; with a resource, only builds targeting it; with a schedule, only those it started.
+    // Newest first, older than `before`; with a resource, only builds targeting it; with a schedule, only those it
+    // started. Paging by the last build seen keeps the pages still while new builds start.
     @Transactional()
     @Repository.Operation()
     public async list(principal: Principal, filter: API.ListBuilds.Query): Promise<Build[]> {
@@ -61,6 +62,7 @@ export class BuildRepository extends Repository<ForgeDB.Tables> {
             .selectFrom('forge.build')
             .selectAll()
             .orderBy('created_at', 'desc')
+            .orderBy('rid', 'desc')
             .limit(filter.limit);
 
         if (filter.resourceRid)
@@ -68,6 +70,9 @@ export class BuildRepository extends Repository<ForgeDB.Tables> {
 
         if (filter.scheduleRid)
             query = query.where('schedule_rid', '=', filter.scheduleRid);
+
+        if (filter.before)
+            query = query.where(sql<boolean>`(created_at, rid) < (select created_at, rid from forge.build where rid = ${filter.before})`);
 
         const rows = await query.execute();
 

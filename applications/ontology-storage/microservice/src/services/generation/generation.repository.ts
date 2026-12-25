@@ -44,24 +44,42 @@ export class GenerationRepository extends Repository<OntologyStorageDB.Tables> {
 
 
 
-    // Each type's live generation on the branch; a type never indexed is left out.
     @Transactional()
     @Repository.Operation({ accepts: ['service'] })
     public async getLiveMany(
         principal:    Principal.Service,
-        resourceRids: GenerationFamily['resourceRid'][],
+        resourceRids: GenerationFamily['resourceRid'][] | 'all',
         branch:       Foundations.Branch,
     ): Promise<Generation[]> {
 
         if (resourceRids.length === 0)
             return [];
 
+        let query = this.trx
+            .selectFrom('ontology_storage.generation')
+            .selectAll()
+            .where('branch', '=', branch)
+            .where('status', '=', 'live');
+
+        if (resourceRids !== 'all')
+            query = query.where('resource_rid', 'in', resourceRids);
+
+        const rows = await query.execute();
+
+        return rows.map(OntologyStorageDB.Generation.toDomain);
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation({ accepts: ['service'] })
+    public async listRetiredSince(principal: Principal.Service, since: Date): Promise<Generation[]> {
+
         const rows = await this.trx
             .selectFrom('ontology_storage.generation')
             .selectAll()
-            .where('resource_rid', 'in', resourceRids)
-            .where('branch', '=', branch)
-            .where('status', '=', 'live')
+            .where('status', '=', 'retired')
+            .where('ended_at', '>', since)
             .execute();
 
         return rows.map(OntologyStorageDB.Generation.toDomain);

@@ -7,6 +7,7 @@ import { constellationApp } from '@/apps/constellation/definition'
 import { dataConnectionApp } from '@/apps/data-connection/definition'
 import { datasetsApp } from '@/apps/datasets/definition'
 import { directoryApp } from '@/apps/directory/definition'
+import { dossierApp } from '@/apps/dossier/definition'
 import { forgeApp } from '@/apps/forge/definition'
 import { keychainApp } from '@/apps/keychain/definition'
 import { layoutDemoApp } from '@/apps/layout-demo/definition'
@@ -34,6 +35,7 @@ export const APPS: App.Definition[] = [
     ontologyStudioApp,
     objectExplorerApp,
     constellationApp,
+    dossierApp,
     keychainApp,
     directoryApp,
     architectureApp,
@@ -60,6 +62,7 @@ export const RESOURCE_TYPE_LABELS: Record<Library.Resource.Type, string> = {
     'lineage-exploration': 'Lineage exploration',
     'object-exploration':  'Object exploration',
     'constellation':       'Constellation',
+    'dossier':             'Dossier',
     'object-type':         'Object type',
     'link-type':           'Link type',
     'action-type':         'Action type',

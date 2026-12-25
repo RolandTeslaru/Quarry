@@ -26,6 +26,22 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         return data
     }
 
+    /** By RID: one that's trashed, or that the user can't discover, is missing. */
+    public async getMany(rids: Library.Resource.Rid[]): Promise<Record<Library.Resource.Rid, Library.Resource.Base>> {
+        const data = await Library.API.Resource.getMany(api, { rids })
+
+        const resources: Record<Library.Resource.Rid, Library.Resource.Base> = {}
+
+        for (const resource of data.resources)
+            resources[resource.rid] = resource
+
+        this.sdk.setState(state => {
+            Object.assign(state.resources, resources)
+        })
+
+        return resources
+    }
+
     /** Under another project or folder. The server refuses a cycle, or a parent the user can't write to. */
     public async move(resource: Library.Resource.Base, parentRid: Library.Resource.Rid): Promise<void> {
         try {

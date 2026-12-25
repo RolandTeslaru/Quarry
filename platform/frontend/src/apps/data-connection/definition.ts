@@ -2,15 +2,15 @@ import type { App } from '@/AppKit'
 
 /** Sources and their syncs: a home listing sources, and one source's page. */
 export const dataConnectionApp: App.Definition = {
-    id:           'data-connection',
-    label:        'Data Connection',
-    description:  'An ingestion service that syncs tables, query results and files from external systems into datasets.',
+    id:          'data-connection',
+    label:       'Data Connection',
+    description: 'An ingestion service that syncs tables, query results and files from external systems into datasets.',
     glyph: {
         illustration: 'dataConnectionFlat',
         tile:         'bg-amber-500/15',
     },
-    to:           '/data-connection',
-    inNavigation: false,
+    to:          '/data-connection',
+    group:       'Data',
     home: {
         tint: '--color-amber-500',
     },

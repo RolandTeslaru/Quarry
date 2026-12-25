@@ -5,7 +5,7 @@ Start with a dataset that has a tabular schema. Define the object type and map i
 link types and actions. Object indexing uses the [Code Workspaces](code-workspaces/README.md) and
 [Forge](forge.md) execution paths, so the Kubernetes setup matters even when the backing data came from a file.
 
-Five applications in the server share the `Ontology` domain. HTTP routes stay under `/api/ontology`.
+Five applications work with ontology objects. Their HTTP routes stay under `/api/ontology`.
 
 - [Ontology Semantic](../../applications/ontology-semantic/microservice/src/ontology-semantic.service.ts)
   owns object, link and action type definitions in the `ontology` schema.
@@ -13,8 +13,8 @@ Five applications in the server share the `Ontology` domain. HTTP routes stay un
 - [Holocron](holocron.md) drains queued edits into datasets, runs indexing pipelines and requests generation changes.
 - [Ontology Storage](../../applications/ontology-storage/microservice/src/ontology-storage.service.ts)
   owns the edit queue, sequence counters, generations, leases, tables, loader logins and lookup indexes.
-- [Ontology Query](../../applications/ontology-query/microservice/src/ontology-query.service.ts)
-  is registered for future object reads. It has no query operations yet.
+- [Ontology Query](ontology-query.md) searches readable objects, accepts read-only SQL and follows relationships
+  through live generations on the tabular index.
 
 ## 1. Vocabulary
 
@@ -79,9 +79,9 @@ find the related keys.
 | Intermediary object | Another object type has two foreign-key properties and can carry additional properties |
 
 The [link service](../../applications/ontology-semantic/microservice/src/services/link-type/link-type.service.ts)
-resolves the participating types and any join dataset. Defining a link and interactively traversing
-linked objects are separate capabilities. Pending and failed types remain selectable. Link validation
-uses their saved definitions and backing schemas.
+resolves the participating types and any join dataset. Pending and failed types remain selectable
+when defining a link. [Explore Around](ontology-query.md#9-explore-around) traverses foreign keys and
+intermediary objects with compatible live mappings. Holocron does not yet index join datasets.
 
 ## 6. Validation and mapping state
 

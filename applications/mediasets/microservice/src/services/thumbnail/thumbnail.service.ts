@@ -7,13 +7,14 @@ import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CacheService } from '@quarry/platform-kernel/infra/cache';
 import { Lake } from '@quarry/platform-kernel/infra/lake';
 import { ItemService } from '../item/item.service';
-import { renderImage, renderPdf } from './generators/render';
+import { countPdfPages, renderImage, renderPdf } from './generators/render';
 
 import Item      = Mediaset.Item;
 import Thumbnail = Mediaset.Thumbnail;
 
 const MAX_ORIGINAL_BYTES = 32 * 1024 * 1024;
 const MAX_CONCURRENT     = 2;
+const PDF                = 'application/pdf';
 
 const IMAGES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/tiff', 'image/avif']);
 
@@ -34,21 +35,42 @@ export class ThumbnailService {
 
 
 
-    public async get(principal: Principal, rid: Item.Rid, size: Thumbnail.Size) {
+    public async get(principal: Principal, rid: Item.Rid, size: Thumbnail.Size, page: Item.Page) {
 
         // Even a browser revalidation must resolve the item under the current principal.
         const { item, key } = await this.items.getFile(principal, rid);
         const mimeType      = item.metadata.mimeType;
 
-        if (item.bytes > MAX_ORIGINAL_BYTES || (!IMAGES.has(mimeType) && mimeType !== 'application/pdf'))
+        if (item.bytes > MAX_ORIGINAL_BYTES || (!IMAGES.has(mimeType) && mimeType !== PDF))
             return null;
 
-        const thumbnailKey = Thumbnail.getStorageKey(item, size);
+        const thumbnailKey = Thumbnail.getStorageKey(item, size, page);
 
         return {
-            etag: `W/"${rid}-${size}"`,
-            read: () => this.read(thumbnailKey, key, mimeType, size),
+            etag: `W/"${rid}-${size}-${page}"`,
+            read: () => this.read(thumbnailKey, key, mimeType, size, page),
         };
+    }
+
+
+
+    public async getPageCount(principal: Principal, rid: Item.Rid): Promise<Item.Page | null> {
+
+        const { item, key } = await this.items.getFile(principal, rid);
+
+        if (item.bytes > MAX_ORIGINAL_BYTES || item.metadata.mimeType !== PDF)
+            return null;
+
+        const source = await this.lake.download(key);
+        const data   = await arrayBuffer(source);
+
+        try {
+            return await this.limit(() => countPdfPages(data));
+        }
+        catch {
+            // Damaged or encrypted.
+            return null;
+        }
     }
 
 
@@ -58,6 +80,7 @@ export class ThumbnailService {
         originalKey:  Storage.File.Key,
         mimeType:     string,
         size:         Thumbnail.Size,
+        page:         Item.Page,
     ): Promise<Readable | null> {
 
         const cached = await this.lake.downloadIfPresent(thumbnailKey);
@@ -67,7 +90,7 @@ export class ThumbnailService {
 
         // Only share the in-flight render. Lake owns the result and each reader needs its own stream.
         const bytes = await this.cache.withCache(thumbnailKey, () =>
-            this.limit(() => this.generate(thumbnailKey, originalKey, mimeType, size))
+            this.limit(() => this.generate(thumbnailKey, originalKey, mimeType, size, page))
                 .finally(() => this.cache.invalidate(thumbnailKey)),
         );
 
@@ -81,16 +104,17 @@ export class ThumbnailService {
         originalKey:  Storage.File.Key,
         mimeType:     string,
         size:         Thumbnail.Size,
+        page:         Item.Page,
     ): Promise<Buffer | null> {
 
         const source = await this.lake.download(originalKey);
         const data   = await arrayBuffer(source);
-        const render = mimeType === 'application/pdf' ? renderPdf : renderImage;
+        const render = mimeType === PDF ? renderPdf : renderImage;
 
         let bytes: Buffer;
 
         try {
-            bytes = await render(data, size);
+            bytes = await render(data, size, page);
         }
         catch {
             // Damaged or encrypted originals remain downloadable without a preview.

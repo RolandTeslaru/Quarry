@@ -64,6 +64,16 @@ export class ItemService {
 
 
     @Transactional()
+    public async getManyByRid(principal: Principal, rids: Item.Rid[]): Promise<Item[]> {
+
+        const rows = await this.repository.getManyByRid(principal, rids);
+
+        return rows.map(MediasetsDB.Item.toDomain);
+    }
+
+
+
+    @Transactional()
     public async getMany(
         principal:   Principal,
         mediasetRid: Mediaset.Rid,

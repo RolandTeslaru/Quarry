@@ -30,6 +30,9 @@ once even if several of its outputs are targets.
 producer's current recipes on that branch. It updates dataset lineage and emits recipe changes.
 Earlier builds retain their recipe RIDs. Publishing a recipe and starting a build are separate operations.
 
+Holocron recipes include the object type definition and pipeline version at publication. The usual recipe
+discovery rules apply to this snapshot, including the property mappings.
+
 ## 3. Storage
 
 The [Forge schema](../../platform/server/migrations/forge) separates recipe history, inputs, outputs

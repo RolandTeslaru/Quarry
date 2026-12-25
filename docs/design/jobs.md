@@ -120,7 +120,7 @@ to any more.
 
 ## 4. Sweeps
 
-A **sweep** is periodic housekeeping over a domain's own tables: work that nothing triggers, such as jobs that stopped
+A **sweep** is periodic housekeeping over a domain's own tables, such as jobs that stopped
 reporting heartbeats or transactions left open. It's declared like a queue, plus how often it runs, and runs in the server.
 
 ```ts
@@ -151,6 +151,8 @@ public async sweepSilentJobs(): Promise<Forge.Sweep.SilentJobs.Result> { … }
   `every`, and starts a worker of its own at concurrency 1: sweeps run beside each other, and none runs twice at once.
   A failing run is logged and marked failed; the next tick runs anyway. Each run's result stays on its BullMQ job
   (the last 50).
+- `SweepService.ping(definition)` queues an immediate tick on the same worker. When a change makes work
+  available, use `afterCommit` to ping the sweep. The scheduled ticks also pick up missed wake-ups.
 - **Tests** set `QUARRY_SWEEPS=off`, and call the sweep's method themselves.
 - **One server.** Concurrency 1 holds within a process. A second server would need a lock per sweep (a Postgres
   advisory lock); until then, sweeps keep their updates conditional so an overlap would be harmless.
@@ -162,6 +164,7 @@ public async sweepSilentJobs(): Promise<Forge.Sweep.SilentJobs.Result> { … }
 | `catalog.sweep.transactions` | hour | transactions left open over 24 hours aborted; the files of those aborted in the last 7 days deleted from the Lake |
 | `code-workspace.sweep.check-runs` | minute | check runs whose runner went silent for 35 minutes failed, and each workspace's next scheduled |
 | `durable.sweep.outbox` | minute | every durable queue's unsent and stale messages sent again ([durable-queues.md](durable-queues.md)) |
+| `ontology-storage.sweep.retired-generations` | 12 hours and after retirement | removes older generation tables, their search rows and loader roles ([holocron.md](holocron.md) §5) |
 | `holocron.sweep.edit-queues` | 6 hours | each object type with edits still queued indexed again, so they reach its merged dataset ([holocron.md](holocron.md) §4) |
 
 ---

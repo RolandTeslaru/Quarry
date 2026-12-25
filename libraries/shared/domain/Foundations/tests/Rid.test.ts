@@ -46,6 +46,16 @@ describe("Rid", () => {
     it("splits a RID into its parts", () => {
         const rid = Rid.create("forge", "recipe")
 
-        expect(Rid.parse(rid)).toMatchObject({ service: "forge", instance: "main", type: "recipe" })
+        expect(Rid.unpack(rid)).toEqual({
+            service: "forge",
+            type:    "recipe",
+            locator: rid.slice(-36),
+        })
+    })
+
+    it("keeps the dots in an object's primary key", () => {
+        const uuid = "01a28b01-6094-7c8b-962c-7944c091bb38"
+
+        expect(Rid.unpack(`ri.ontology.main.object.${uuid}:a.b`).locator).toBe(`${uuid}:a.b`)
     })
 })

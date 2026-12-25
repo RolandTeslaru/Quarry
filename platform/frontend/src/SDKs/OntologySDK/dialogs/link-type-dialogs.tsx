@@ -16,7 +16,7 @@ import { errorMessage } from '@/SDKs/api'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { TypeIcon } from '../ui/TypeIcon'
+import { ObjectTypeIcon } from '../ui/OntologyIcons'
 import { ChoiceList } from '../ui/ChoiceList'
 import { ObjectTypePicker } from '../ui/ObjectTypePicker'
 import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
@@ -46,15 +46,15 @@ const Backing = z.discriminatedUnion('kind', [
     Ontology.LinkType.Backing.JoinDataset.extend({
         datasetRid: z.string().min(1, 'Choose the join dataset').pipe(Dataset.Rid),
         columns:    z.object({
-            a: z.string().min(1, 'Choose a column'),
-            b: z.string().min(1, 'Choose a column'),
+            from: z.string().min(1, 'Choose a column'),
+            to:   z.string().min(1, 'Choose a column'),
         }),
     }),
     Ontology.LinkType.Backing.IntermediaryObject.extend({
         objectTypeRid: z.string().min(1, 'Choose the object type').pipe(Ontology.ObjectType.Rid),
         foreignKeys:   z.object({
-            a: z.string().min(1, 'Choose a property').pipe(Ontology.Property.ApiName),
-            b: z.string().min(1, 'Choose a property').pipe(Ontology.Property.ApiName),
+            from: z.string().min(1, 'Choose a property').pipe(Ontology.Property.ApiName),
+            to:   z.string().min(1, 'Choose a property').pipe(Ontology.Property.ApiName),
         }),
     }),
 ])
@@ -63,8 +63,8 @@ const Backing = z.discriminatedUnion('kind', [
 const Schema = Ontology.API.LinkType.Create.Request.extend({
     parentRid: z.string({ error: 'Choose a project or folder' }).pipe(Library.Resource.Rid),
     sides:     z.object({
-        a: Side,
-        b: Side,
+        from: Side,
+        to:   Side,
     }),
     backing:   Backing,
 })
@@ -74,21 +74,22 @@ type FormOutput = z.output<typeof Schema>
 
 type LinkTypeForm = UseFormReturn<FormInput, unknown, FormOutput>
 
-/** Each backing as it starts, nothing chosen: the foreign key on side a. */
+/** Each backing as it starts, nothing chosen: the foreign key on the from side. */
 const EMPTY_BACKINGS: Record<Kind, FormInput['backing']> = {
     'foreign-key': {
         kind:       'foreign-key',
-        foreignKey: { side: 'a', property: '' },
+        foreignKey: { side: 'from', property: '' },
+        oneToOne:   false,
     },
     'dataset': {
         kind:       'dataset',
         datasetRid: '',
-        columns:    { a: '', b: '' },
+        columns:    { from: '', to: '' },
     },
     'object': {
         kind:          'object',
         objectTypeRid: '',
-        foreignKeys:   { a: '', b: '' },
+        foreignKeys:   { from: '', to: '' },
     },
 }
 
@@ -128,7 +129,7 @@ const FIELDS: Record<Exclude<StepId, 'resources'>, FieldPath<FormInput>[]> = {
 
 // The resources step's fields that can be filled now: a key isn't asked for before what it's chosen from.
 function getResourceFields(sides: FormInput['sides'], backing: FormInput['backing']): FieldPath<FormInput>[] {
-    const fields: FieldPath<FormInput>[] = ['sides.a.objectTypeRid', 'sides.b.objectTypeRid']
+    const fields: FieldPath<FormInput>[] = ['sides.from.objectTypeRid', 'sides.to.objectTypeRid']
 
     switch (backing.kind) {
         case 'foreign-key':
@@ -171,8 +172,8 @@ export function openCreateLinkTypeDialog(args: { parentRid?: Library.Resource.Ri
 }
 
 // What each side of the resources step is, for a newcomer.
-const SIDE_A_HELP = 'The object type on one side of the link. With a foreign key, it’s the side whose objects hold the other’s key.'
-const SIDE_B_HELP = 'The object type on the other side of the link.'
+const FROM_HELP = 'The object type the link starts at: the officer in “an officer runs a company”. It can still be followed both ways.'
+const TO_HELP   = 'The object type the link points to: the company in “an officer runs a company”.'
 
 /** The object types chosen so far: both sides', and the intermediary's when one backs the link. */
 function getChosenRids(sides: FormInput['sides'], backing: FormInput['backing']): Ontology.ObjectType.Rid[] {
@@ -197,8 +198,8 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
         defaultValues: {
             parentRid,
             sides: {
-                a: { displayName: '', apiName: '', cardinality: 'one' },
-                b: { displayName: '', apiName: '', cardinality: 'many' },
+                from: { displayName: '', apiName: '' },
+                to:   { displayName: '', apiName: '' },
             },
             backing: EMPTY_BACKINGS['foreign-key'],
         },
@@ -222,33 +223,20 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
         if (request.data)
             objectTypes[request.data.rid] = request.data
 
-    // A foreign key's side leads to one object; the other to many, unless it's made one-to-one. Both many otherwise.
-    function setCardinalities(backing: FormInput['backing']) {
-        if (backing.kind === 'foreign-key') {
-            form.setValue(`sides.${backing.foreignKey.side}.cardinality`, 'one')
-            form.setValue(`sides.${Ontology.LinkType.getOtherSide(backing.foreignKey.side)}.cardinality`, 'many')
-
-            return
-        }
-
-        form.setValue('sides.a.cardinality', 'many')
-        form.setValue('sides.b.cardinality', 'many')
-    }
-
     // A backing starts over: what it asks for is checked as it's filled in, or on Next.
     function selectBacking(backing: FormInput['backing']) {
         form.setValue('backing', backing)
         form.clearErrors('backing')
-        setCardinalities(backing)
     }
 
     // Each side's names after the other side's object type — singular or plural by what it leads to — unless typed.
     function suggestNames(objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType>) {
-        const sides = form.getValues('sides')
+        const { sides, backing } = form.getValues()
 
         for (const side of SIDE_KEYS) {
             const other = objectTypes[sides[Ontology.LinkType.getOtherSide(side)].objectTypeRid as Ontology.ObjectType.Rid]
-            const displayName = sides[side].cardinality === 'one' ? other.name : other.pluralDisplayName
+            const cardinality = Ontology.LinkType.getCardinality(backing, side)
+            const displayName = cardinality === 'one' ? other.name : other.pluralDisplayName
 
             if (!dirtyFields.sides?.[side]?.displayName)
                 form.setValue(`sides.${side}.displayName`, displayName)
@@ -421,11 +409,13 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
             <div className='flex min-w-0 flex-col gap-2'>
                 <Form.Field control={form.control} name={`sides.${side}.objectTypeRid`} render={({ field }) => (
                     <Form.Item>
-                        <Form.Label help={side === 'a' ? SIDE_A_HELP : SIDE_B_HELP}>{side === 'a' ? 'Object type' : 'Linked to'}</Form.Label>
-                        <ObjectTypePicker
-                            value={field.value ?? ''}
-                            onChange={rid => void selectObjectType(side, rid)}
-                        />
+                        <Form.Label help={side === 'from' ? FROM_HELP : TO_HELP}>{side === 'from' ? 'From' : 'To'}</Form.Label>
+                        <Form.Control>
+                            <ObjectTypePicker
+                                value={field.value ?? ''}
+                                onChange={rid => void selectObjectType(side, rid)}
+                            />
+                        </Form.Control>
                         <Form.Message />
                     </Form.Item>
                 )} />
@@ -519,7 +509,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                         <Form.Control>
                             <ResourceInput
                                 value={(field.value as Library.Resource.Rid) || null}
-                                onChange={dataset => onSelectBacking({ kind: 'dataset', datasetRid: dataset.rid, columns: { a: '', b: '' } })}
+                                onChange={dataset => onSelectBacking({ kind: 'dataset', datasetRid: dataset.rid, columns: { from: '', to: '' } })}
                                 accept='dataset'
                                 placeholder='Choose a dataset…'
                             />
@@ -534,22 +524,31 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                 <Form.Field control={form.control} name='backing.objectTypeRid' render={({ field }) => (
                     <Form.Item>
                         <Form.Label help='An object type between the two, with a property for each side’s key. Use one when a link has facts of its own, like a role and its dates.'>Intermediary object type</Form.Label>
-                        <ObjectTypePicker
-                            value={field.value}
-                            onChange={rid => onSelectBacking({ kind: 'object', objectTypeRid: rid, foreignKeys: { a: '', b: '' } })}
-                        />
+                        <Form.Control>
+                            <ObjectTypePicker
+                                value={field.value}
+                                onChange={rid => onSelectBacking({
+                                    kind:          'object',
+                                    objectTypeRid: rid,
+                                    foreignKeys: {
+                                        from: '',
+                                        to:   '',
+                                    },
+                                })}
+                            />
+                        </Form.Control>
                         <Form.Message />
                     </Form.Item>
                 )} />
             )}
 
             <div className='grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3'>
-                {renderSide('a')}
+                {renderSide('from')}
 
                 <div className='flex h-full items-start pt-6'>
                     {backing.kind === 'foreign-key'
                         ? (
-                            <LazyTooltip content='Swap sides: the other object type holds the key'>
+                            <LazyTooltip content='Move the foreign key to the other object type'>
                                 <Button
                                     type='button'
                                     variant='outlined'
@@ -558,6 +557,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                                     onClick={() => onSelectBacking({
                                         kind:       'foreign-key',
                                         foreignKey: { side: Ontology.LinkType.getOtherSide(backing.foreignKey.side), property: '' },
+                                        oneToOne:   false,
                                     })}
                                 />
                             </LazyTooltip>
@@ -565,7 +565,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                         : <Icon name='arrows-horizontal' size={16} className='mt-2 text-muted-foreground' />}
                 </div>
 
-                {renderSide('b')}
+                {renderSide('to')}
             </div>
         </>
     )
@@ -587,8 +587,8 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
         return backing.kind !== 'foreign-key' || backing.foreignKey.side === side
     }
 
-    function changeCardinality(side: SideKey, cardinality: Ontology.LinkType.Side.Cardinality) {
-        form.setValue(`sides.${side}.cardinality`, cardinality)
+    function changeOneToOne(oneToOne: boolean) {
+        form.setValue('backing.oneToOne', oneToOne)
         onCardinality()
     }
 
@@ -597,7 +597,7 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
             {SIDE_KEYS.map(side => {
                 const from = objectTypes[sides[side].objectTypeRid as Ontology.ObjectType.Rid]
                 const to = objectTypes[sides[Ontology.LinkType.getOtherSide(side)].objectTypeRid as Ontology.ObjectType.Rid]
-                const cardinality = sides[side].cardinality
+                const cardinality = Ontology.LinkType.getCardinality(backing, side)
 
                 return (
                     <section key={side} className='flex flex-col gap-3 rounded-lg border p-3'>
@@ -608,7 +608,7 @@ function NamesStep({ form, objectTypes, onCardinality }: NamesStepProps) {
                             {isCardinalityFixed(side)
                                 ? <span className='font-semibold'>{cardinality}</span>
                                 : (
-                                    <Select.Root value={cardinality} onValueChange={value => changeCardinality(side, value as Ontology.LinkType.Side.Cardinality)}>
+                                    <Select.Root value={cardinality} onValueChange={value => changeOneToOne(value === 'one')}>
                                         <Select.Trigger size='sm' className='w-auto'>
                                             <Select.Value />
                                         </Select.Trigger>
@@ -667,7 +667,7 @@ interface ObjectTypeNameProps {
 function ObjectTypeName({ objectType, plural = false }: ObjectTypeNameProps) {
     return (
         <span className='inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-medium'>
-            <TypeIcon ui={objectType.ui} size={16} />
+            <ObjectTypeIcon ui={objectType.ui} size={16} />
             {plural ? objectType.pluralDisplayName : objectType.name}
         </span>
     )

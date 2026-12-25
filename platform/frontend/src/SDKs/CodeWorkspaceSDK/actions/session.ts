@@ -15,10 +15,12 @@ export class SessionActions extends ActionGroup<CodeWorkspaceSDKImpl> {
     }
 
     /**
-     * Replaces the session with a fresh container from the current runtime image — the working copy
-     * stays. The session query takes the new URL, so the editor reloads with it.
+     * Replaces the open workspace's session with a fresh container from the current runtime image —
+     * the working copy stays. The session query takes the new URL, so the editor reloads with it.
      */
-    public async restart(rid: CodeWorkspace.Rid): Promise<CodeWorkspace.API.RestartSession.Response> {
+    public async restart(): Promise<CodeWorkspace.API.RestartSession.Response> {
+        const { rid } = this.sdk.state.workspace!
+
         try {
             const data = await CodeWorkspace.API.restartSession(api, rid)
 

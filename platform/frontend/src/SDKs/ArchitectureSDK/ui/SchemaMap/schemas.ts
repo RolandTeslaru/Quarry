@@ -35,6 +35,10 @@ export const SCHEMAS: Record<string, SchemaLook> = {
         tint:   '--color-cyan-600',
         domain: 'ontology',
     },
+    dossier:          {
+        tint:   '--color-indigo-600',
+        domain: 'library',
+    },
     ontology:         { tint: '--color-cyan-500', domain: 'ontology' },
     holocron:         { tint: '--color-red-500', domain: 'ontology' },
     audit:            { tint: '--color-slate-500', domain: 'platform' },

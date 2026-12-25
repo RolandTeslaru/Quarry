@@ -19,6 +19,7 @@ import { Route as ConstellationRouteRouteImport } from './apps/constellation/rou
 import { Route as DataConnectionRouteRouteImport } from './apps/data-connection/routes/route'
 import { Route as DatasetsRouteRouteImport } from './apps/datasets/routes/route'
 import { Route as DirectoryRouteRouteImport } from './apps/directory/routes/route'
+import { Route as DossierRouteRouteImport } from './apps/dossier/routes/route'
 import { Route as ForgeRouteRouteImport } from './apps/forge/routes/route'
 import { Route as KeychainRouteRouteImport } from './apps/keychain/routes/route'
 import { Route as LayoutDemoRouteRouteImport } from './apps/layout-demo/routes/route'
@@ -40,6 +41,8 @@ import { Route as DataConnectionIndexRouteImport } from './apps/data-connection/
 import { Route as DatasetsIndexRouteImport } from './apps/datasets/routes/index'
 import { Route as DatasetsRidRouteImport } from './apps/datasets/routes/$rid'
 import { Route as DirectoryIndexRouteImport } from './apps/directory/routes/index'
+import { Route as DossierIndexRouteImport } from './apps/dossier/routes/index'
+import { Route as DossierRidRouteImport } from './apps/dossier/routes/$rid'
 import { Route as ForgeIndexRouteImport } from './apps/forge/routes/index'
 import { Route as KeychainIndexRouteImport } from './apps/keychain/routes/index'
 import { Route as LayoutDemoIndexRouteImport } from './apps/layout-demo/routes/index'
@@ -116,6 +119,11 @@ const DatasetsRouteRoute = DatasetsRouteRouteImport.update({
 const DirectoryRouteRoute = DirectoryRouteRouteImport.update({
   id: '/directory',
   path: '/directory',
+  getParentRoute: () => shellDotlayoutIndexRoute,
+} as any)
+const DossierRouteRoute = DossierRouteRouteImport.update({
+  id: '/dossier',
+  path: '/dossier',
   getParentRoute: () => shellDotlayoutIndexRoute,
 } as any)
 const ForgeRouteRoute = ForgeRouteRouteImport.update({
@@ -223,6 +231,16 @@ const DirectoryIndexRoute = DirectoryIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => DirectoryRouteRoute,
+} as any)
+const DossierIndexRoute = DossierIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DossierRouteRoute,
+} as any)
+const DossierRidRoute = DossierRidRouteImport.update({
+  id: '/$rid',
+  path: '/$rid',
+  getParentRoute: () => DossierRouteRoute,
 } as any)
 const ForgeIndexRoute = ForgeIndexRouteImport.update({
   id: '/',
@@ -380,6 +398,7 @@ export interface FileRoutesByFullPath {
   '/data-connection': typeof DataConnectionRouteRouteWithChildren
   '/datasets': typeof DatasetsRouteRouteWithChildren
   '/directory': typeof DirectoryRouteRouteWithChildren
+  '/dossier': typeof DossierRouteRouteWithChildren
   '/forge': typeof ForgeRouteRouteWithChildren
   '/keychain': typeof KeychainRouteRouteWithChildren
   '/layout-demo': typeof LayoutDemoRouteRouteWithChildren
@@ -395,6 +414,7 @@ export interface FileRoutesByFullPath {
   '/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
   '/constellation/$rid': typeof ConstellationRidRoute
   '/datasets/$rid': typeof DatasetsRidRoute
+  '/dossier/$rid': typeof DossierRidRoute
   '/library-next/$rid': typeof LibraryNextRidRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
   '/mediasets/$rid': typeof MediasetsRidRoute
@@ -405,6 +425,7 @@ export interface FileRoutesByFullPath {
   '/data-connection/': typeof DataConnectionIndexRoute
   '/datasets/': typeof DatasetsIndexRoute
   '/directory/': typeof DirectoryIndexRoute
+  '/dossier/': typeof DossierIndexRoute
   '/forge/': typeof ForgeIndexRoute
   '/keychain/': typeof KeychainIndexRoute
   '/layout-demo/': typeof LayoutDemoIndexRoute
@@ -437,6 +458,7 @@ export interface FileRoutesByTo {
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/constellation/$rid': typeof ConstellationRidRoute
   '/datasets/$rid': typeof DatasetsRidRoute
+  '/dossier/$rid': typeof DossierRidRoute
   '/library-next/$rid': typeof LibraryNextRidRoute
   '/library': typeof LibraryIndexRoute
   '/lineage-explorer/$rid': typeof LineageExplorerRidRoute
@@ -448,6 +470,7 @@ export interface FileRoutesByTo {
   '/data-connection': typeof DataConnectionIndexRoute
   '/datasets': typeof DatasetsIndexRoute
   '/directory': typeof DirectoryIndexRoute
+  '/dossier': typeof DossierIndexRoute
   '/forge': typeof ForgeIndexRoute
   '/keychain': typeof KeychainIndexRoute
   '/layout-demo': typeof LayoutDemoIndexRoute
@@ -483,6 +506,7 @@ export interface FileRoutesById {
   '/_shell/data-connection': typeof DataConnectionRouteRouteWithChildren
   '/_shell/datasets': typeof DatasetsRouteRouteWithChildren
   '/_shell/directory': typeof DirectoryRouteRouteWithChildren
+  '/_shell/dossier': typeof DossierRouteRouteWithChildren
   '/_shell/forge': typeof ForgeRouteRouteWithChildren
   '/_shell/keychain': typeof KeychainRouteRouteWithChildren
   '/_shell/layout-demo': typeof LayoutDemoRouteRouteWithChildren
@@ -498,6 +522,7 @@ export interface FileRoutesById {
   '/_shell/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
   '/_shell/constellation/$rid': typeof ConstellationRidRoute
   '/_shell/datasets/$rid': typeof DatasetsRidRoute
+  '/_shell/dossier/$rid': typeof DossierRidRoute
   '/_shell/library-next/$rid': typeof LibraryNextRidRoute
   '/_shell/library/_explorer': typeof LibraryExplorerRouteWithChildren
   '/_shell/lineage-explorer/$rid': typeof LineageExplorerRidRoute
@@ -509,6 +534,7 @@ export interface FileRoutesById {
   '/_shell/data-connection/': typeof DataConnectionIndexRoute
   '/_shell/datasets/': typeof DatasetsIndexRoute
   '/_shell/directory/': typeof DirectoryIndexRoute
+  '/_shell/dossier/': typeof DossierIndexRoute
   '/_shell/forge/': typeof ForgeIndexRoute
   '/_shell/keychain/': typeof KeychainIndexRoute
   '/_shell/layout-demo/': typeof LayoutDemoIndexRoute
@@ -545,6 +571,7 @@ export interface FileRouteTypes {
     | '/data-connection'
     | '/datasets'
     | '/directory'
+    | '/dossier'
     | '/forge'
     | '/keychain'
     | '/layout-demo'
@@ -560,6 +587,7 @@ export interface FileRouteTypes {
     | '/code-workspaces/$rid'
     | '/constellation/$rid'
     | '/datasets/$rid'
+    | '/dossier/$rid'
     | '/library-next/$rid'
     | '/lineage-explorer/$rid'
     | '/mediasets/$rid'
@@ -570,6 +598,7 @@ export interface FileRouteTypes {
     | '/data-connection/'
     | '/datasets/'
     | '/directory/'
+    | '/dossier/'
     | '/forge/'
     | '/keychain/'
     | '/layout-demo/'
@@ -602,6 +631,7 @@ export interface FileRouteTypes {
     | '/playground/standard'
     | '/constellation/$rid'
     | '/datasets/$rid'
+    | '/dossier/$rid'
     | '/library-next/$rid'
     | '/library'
     | '/lineage-explorer/$rid'
@@ -613,6 +643,7 @@ export interface FileRouteTypes {
     | '/data-connection'
     | '/datasets'
     | '/directory'
+    | '/dossier'
     | '/forge'
     | '/keychain'
     | '/layout-demo'
@@ -647,6 +678,7 @@ export interface FileRouteTypes {
     | '/_shell/data-connection'
     | '/_shell/datasets'
     | '/_shell/directory'
+    | '/_shell/dossier'
     | '/_shell/forge'
     | '/_shell/keychain'
     | '/_shell/layout-demo'
@@ -662,6 +694,7 @@ export interface FileRouteTypes {
     | '/_shell/code-workspaces/$rid'
     | '/_shell/constellation/$rid'
     | '/_shell/datasets/$rid'
+    | '/_shell/dossier/$rid'
     | '/_shell/library-next/$rid'
     | '/_shell/library/_explorer'
     | '/_shell/lineage-explorer/$rid'
@@ -673,6 +706,7 @@ export interface FileRouteTypes {
     | '/_shell/data-connection/'
     | '/_shell/datasets/'
     | '/_shell/directory/'
+    | '/_shell/dossier/'
     | '/_shell/forge/'
     | '/_shell/keychain/'
     | '/_shell/layout-demo/'
@@ -777,6 +811,13 @@ declare module '@tanstack/react-router' {
       path: '/directory'
       fullPath: '/directory'
       preLoaderRoute: typeof DirectoryRouteRouteImport
+      parentRoute: typeof shellDotlayoutIndexRoute
+    }
+    '/_shell/dossier': {
+      id: '/_shell/dossier'
+      path: '/dossier'
+      fullPath: '/dossier'
+      preLoaderRoute: typeof DossierRouteRouteImport
       parentRoute: typeof shellDotlayoutIndexRoute
     }
     '/_shell/forge': {
@@ -925,6 +966,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/directory/'
       preLoaderRoute: typeof DirectoryIndexRouteImport
       parentRoute: typeof DirectoryRouteRoute
+    }
+    '/_shell/dossier/': {
+      id: '/_shell/dossier/'
+      path: '/'
+      fullPath: '/dossier/'
+      preLoaderRoute: typeof DossierIndexRouteImport
+      parentRoute: typeof DossierRouteRoute
+    }
+    '/_shell/dossier/$rid': {
+      id: '/_shell/dossier/$rid'
+      path: '/$rid'
+      fullPath: '/dossier/$rid'
+      preLoaderRoute: typeof DossierRidRouteImport
+      parentRoute: typeof DossierRouteRoute
     }
     '/_shell/forge/': {
       id: '/_shell/forge/'
@@ -1225,6 +1280,20 @@ const DirectoryRouteRouteWithChildren = DirectoryRouteRoute._addFileChildren(
   DirectoryRouteRouteChildren,
 )
 
+interface DossierRouteRouteChildren {
+  DossierRidRoute: typeof DossierRidRoute
+  DossierIndexRoute: typeof DossierIndexRoute
+}
+
+const DossierRouteRouteChildren: DossierRouteRouteChildren = {
+  DossierRidRoute: DossierRidRoute,
+  DossierIndexRoute: DossierIndexRoute,
+}
+
+const DossierRouteRouteWithChildren = DossierRouteRoute._addFileChildren(
+  DossierRouteRouteChildren,
+)
+
 interface ForgeRouteRouteChildren {
   ForgeIndexRoute: typeof ForgeIndexRoute
   ForgeBuildsDotridRoute: typeof ForgeBuildsDotridRoute
@@ -1379,6 +1448,7 @@ interface shellDotlayoutIndexRouteChildren {
   DataConnectionRouteRoute: typeof DataConnectionRouteRouteWithChildren
   DatasetsRouteRoute: typeof DatasetsRouteRouteWithChildren
   DirectoryRouteRoute: typeof DirectoryRouteRouteWithChildren
+  DossierRouteRoute: typeof DossierRouteRouteWithChildren
   ForgeRouteRoute: typeof ForgeRouteRouteWithChildren
   KeychainRouteRoute: typeof KeychainRouteRouteWithChildren
   LayoutDemoRouteRoute: typeof LayoutDemoRouteRouteWithChildren
@@ -1398,6 +1468,7 @@ const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
   DataConnectionRouteRoute: DataConnectionRouteRouteWithChildren,
   DatasetsRouteRoute: DatasetsRouteRouteWithChildren,
   DirectoryRouteRoute: DirectoryRouteRouteWithChildren,
+  DossierRouteRoute: DossierRouteRouteWithChildren,
   ForgeRouteRoute: ForgeRouteRouteWithChildren,
   KeychainRouteRoute: KeychainRouteRouteWithChildren,
   LayoutDemoRouteRoute: LayoutDemoRouteRouteWithChildren,

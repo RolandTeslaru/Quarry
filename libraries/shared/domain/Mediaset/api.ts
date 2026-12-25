@@ -152,10 +152,32 @@ export namespace API {
 
 
 
+        /** The live ones the user can read: the others are left out. */
+        export namespace GetMany {
+
+            export const Request = z.object({ rids: MediaItem.Rid.array().min(1) })
+            export type Request = z.infer<typeof Request>
+
+            export const Response = z.object({ items: MediaItem.Schema.array() })
+            export type Response = z.infer<typeof Response>
+        }
+
+
+
+        export namespace GetPageCount {
+
+            // Null for a file without pages, or one too large or damaged to open.
+            export const Response = z.object({ count: MediaItem.Page.nullable() })
+            export type Response = z.infer<typeof Response>
+        }
+
+
+
         export namespace GetThumbnail {
 
             export const Query = z.object({
                 size: z.coerce.number().pipe(Thumbnail.Size),
+                page: z.coerce.number().pipe(MediaItem.Page).default(1),
             })
             export type Query = z.infer<typeof Query>
         }
@@ -181,6 +203,22 @@ export namespace API {
 
 
 
+        export async function getMany(api: AxiosInstance, request: GetMany.Request): Promise<GetMany.Response> {
+            const { data } = await api.post("/api/mediasets/items/by-rid", request)
+
+            return GetMany.Response.parse(data)
+        }
+
+
+
+        export async function getPageCount(api: AxiosInstance, rid: MediaItem.Rid): Promise<GetPageCount.Response> {
+            const { data } = await api.get(`/api/mediasets/items/${rid}/page-count`)
+
+            return GetPageCount.Response.parse(data)
+        }
+
+
+
         export async function getHistory(
             api:   AxiosInstance,
             rid:   Mediaset.Rid,
@@ -198,10 +236,11 @@ export namespace API {
             api:  AxiosInstance,
             rid:  MediaItem.Rid,
             size: Thumbnail.Size,
+            page: MediaItem.Page = 1,
         ): Promise<Blob | null> {
 
             const { data, status } = await api.get<ArrayBuffer>(`/api/mediasets/items/${rid}/thumbnail`, {
-                params:       { size },
+                params:       { size, page },
                 responseType: "arraybuffer",
             })
 

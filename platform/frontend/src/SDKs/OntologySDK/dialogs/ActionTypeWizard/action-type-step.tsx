@@ -17,10 +17,12 @@ export function ActionTypeStep({ form, onSelectObjectType, onSelectKind }: Props
             <Form.Field control={form.control} name='objectTypeRid' render={({ field }) => (
                 <Form.Item>
                     <Form.Label help='The kind of object this action creates, changes or deletes.'>Object type</Form.Label>
-                    <ObjectTypePicker
-                        value={field.value ?? ''}
-                        onChange={onSelectObjectType}
-                    />
+                    <Form.Control>
+                        <ObjectTypePicker
+                            value={field.value ?? ''}
+                            onChange={onSelectObjectType}
+                        />
+                    </Form.Control>
                     <Form.Message />
                 </Form.Item>
             )} />

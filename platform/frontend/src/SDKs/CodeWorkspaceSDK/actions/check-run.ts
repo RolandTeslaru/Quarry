@@ -15,23 +15,28 @@ export class CheckRunActions extends ActionGroup<CodeWorkspaceSDKImpl> {
 
     protected readonly log = log.withContext('CodeWorkspace.Actions.CheckRun')
 
-    /** The newest page — replaces the workspace's history (a refetch starts over). */
+    /** The newest page — replaces the open workspace's history (a refetch starts over). */
     public async list(rid: CodeWorkspace.Rid): Promise<CI.API.ListCheckRuns.Response> {
         const data = await CI.API.listCheckRuns(api, rid, { limit: PAGE_SIZE })
 
         this.sdk.setState(state => {
+            // Another workspace was opened meanwhile, or this one closed.
+            if (state.workspace?.rid !== rid)
+                return
+
             for (const run of data.checkRuns)
                 state.checkRuns[run.rid] = run
 
-            state.checkRunHistory[rid] = { rids: data.checkRuns.map(run => run.rid), nextBefore: data.nextBefore }
+            state.checkRunHistory = { rids: data.checkRuns.map(run => run.rid), nextBefore: data.nextBefore }
         })
 
         return data
     }
 
     /** The next page, older than what's loaded — appended. Nothing if there's none. */
-    public async loadOlder(rid: CodeWorkspace.Rid): Promise<void> {
-        const before = this.sdk.state.checkRunHistory[rid]?.nextBefore
+    public async loadOlder(): Promise<void> {
+        const { rid } = this.sdk.state.workspace!
+        const before = this.sdk.state.checkRunHistory?.nextBefore
 
         if (!before)
             return
@@ -39,9 +44,9 @@ export class CheckRunActions extends ActionGroup<CodeWorkspaceSDKImpl> {
         const data = await CI.API.listCheckRuns(api, rid, { limit: PAGE_SIZE, before })
 
         this.sdk.setState(state => {
-            const history = state.checkRunHistory[rid]
+            const history = state.checkRunHistory
 
-            // A refetch replaced the history meanwhile: this page belongs to the old one.
+            // A refetch or another workspace replaced the history meanwhile: this page belongs to the old one.
             if (!history || history.nextBefore !== before)
                 return
 
@@ -60,7 +65,7 @@ export class CheckRunActions extends ActionGroup<CodeWorkspaceSDKImpl> {
             const run = event.checkRun
 
             this.sdk.setState(state => {
-                const history = state.checkRunHistory[rid]
+                const history = state.checkRunHistory
                 const known = run.rid in state.checkRuns
 
                 state.checkRuns[run.rid] = run

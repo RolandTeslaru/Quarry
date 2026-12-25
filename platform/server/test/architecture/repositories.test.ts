@@ -15,6 +15,7 @@ const SOURCES = [
     'applications/lineage-explorer/microservice',
     'applications/object-explorer/microservice',
     'applications/constellation/microservice',
+    'applications/dossier/microservice',
     'applications/architecture/microservice',
     'applications/ontology-semantic/microservice',
     'applications/ontology-kinetic/microservice',
@@ -131,7 +132,7 @@ function resolveImport(from: string, specifier: string): string | null {
     if (specifier.startsWith('@/'))
         return `${path.join(SOURCES.find((source) => from.startsWith(source))!, specifier.slice(2))}.ts`;
 
-    const service = /^@quarry\/(datasets|mediasets|data-connection|forge|code-workspace|lineage-explorer|object-explorer|constellation|architecture|ontology-semantic|ontology-kinetic|ontology-query|ontology-storage|holocron)-microservice\/(.*)$/.exec(specifier);
+    const service = /^@quarry\/(datasets|mediasets|data-connection|forge|code-workspace|lineage-explorer|object-explorer|constellation|dossier|architecture|ontology-semantic|ontology-kinetic|ontology-query|ontology-storage|holocron)-microservice\/(.*)$/.exec(specifier);
 
     if (service)
         return `${path.join(ROOT, 'applications', service[1], 'microservice/src', service[2])}.ts`;

@@ -63,7 +63,7 @@ flowchart LR
     merged --> generation
     generation -- "INSERT … SELECT" --> next
     queue -. "catch-up edits at commit" .-> next
-    next -- "commit: becomes live, old dropped" --> live
+    next -- "commit promotes the new generation" --> live
 ```
 
 ## 1. A worked example
@@ -84,8 +84,8 @@ flowchart LR
 3. **Meanwhile, another action** suspends `o-9` (sequence 42). It's queued and applied to `g3`, the live generation.
    It isn't in `v1/merged`, which was built from a drain that ended at 41.
 4. **The commit catches up.** Under the type's lock, the commit reads the edits still queued (42), applies them to
-   `g4`, points `ontology_storage.generation` at `g4`, and drops `g3`. Reads switch from `g3` to `g4`
-   with `o-9` suspended in both: nothing is lost in the swap.
+   `g4` and points `ontology_storage.generation` at `g4`. Both versions have `o-9` suspended.
+5. The committed promotion wakes the retired generation sweep to remove `g3` independently of the build.
 
 
 ```mermaid
@@ -96,6 +96,7 @@ sequenceDiagram
     participant Q as edit queue
     participant F as Forge (merge, generation)
     participant I as index database
+    participant S as Storage sweep
 
     Note over I: g3 live, built from operatives_clean v12
     K->>Q: queue suspension of o-7, sequence 41
@@ -107,9 +108,14 @@ sequenceDiagram
     F->>I: open g4, load v1/merged
     K->>Q: queue suspension of o-9, sequence 42
     K->>I: apply to g3, the live one
-    F->>H: commit g4
-    H->>I: under the type's lock: apply 42 to g4, point at g4, drop g3
-    Note over I: g4 live with o-7 and o-9 suspended
+    F->>I: populate search for g4
+    H->>I: register the component containing g4
+    F->>I: build its pgGraph index
+    F->>H: generation commands finished
+    H->>I: Apply 42 to g4 under the type's lock
+    Note over H,I: Promotion commits with g4 live and g3 retired
+    H--)S: Wake after commit
+    S->>I: Drop g3 and delete its search rows
 ```
 
 ## 2. The parts
@@ -205,6 +211,11 @@ pipeline version**, `v<N+1>`: its file committed to the workspace, its merged da
 republished. Its check run publishes its merge recipe, which starts its first indexation; that generation is its
 takeover. A save of a name or an icon makes none.
 
+Each generation recipe stores the object type as it was published and the pipeline version it belongs to.
+Reindexing the same version reuses that recipe. If v2 is published while a v1 job is queued or loading,
+the v1 job still opens and commits its table with v1's columns and primary key. Its promotion records
+`liveVersion = 1` and leaves `latestVersion = 2` intact.
+
 **Every 6 hours**, the sweep `holocron.sweep.edit-queues` (`HolocronService.sweepEditQueues`, [jobs.md](jobs.md) §4) starts
 an indexation for each object type with edits still queued, so they reach its merged dataset even when nothing else
 triggers one. A type with none is left alone. One that can't start (being built, trashed) is logged and tried again on
@@ -214,7 +225,7 @@ the next sweep; the others go on.
 
 | Outcome | Pipeline |
 |---|---|
-| The generation committed | `indexed` (`commitGeneration` → `setIndexed`) |
+| The generation committed | `indexed` (`storage.generations.commit` → `pipeline.setIndexed`) |
 | A job of its latest run failed | `failed`, with the job's message (`JobFailedProcessor`, on Forge's `JobFailed`) |
 | Its build canceled | `failed`, as canceled (`BuildCanceledProcessor`, on Forge's `BuildCanceled`) |
 
@@ -222,19 +233,24 @@ A job of an older run, or of a build no pipeline runs, changes nothing.
 
 ## 5. Generations
 
-Holocron's [runner](../../applications/holocron/microservice/src/services/forge-job-runner/) drives each generation job
-(`@ForgeJobRunner('holocron')`,
-[forge-runtimes.md](forge-runtimes.md)): it opens the generation in-process, hands the load to Quarry's own Python in
-the job's pod (`python -m quarry.holocron.generation`, `Holocron.GenerationJob`) on stdin, and commits or aborts by its
-exit code. Each step runs as the job's token: it needs write on the object type, and refuses a person's session (only a
-running job builds an index).
+Holocron's [runner](../../applications/holocron/microservice/src/services/forge-job-runner/) opens
+the generation and runs [two commands](forge-runtimes.md) in one Forge pod. The first loads the
+table and populates search. The second builds the graph. Both issue SQL directly to the index
+database using the generation's temporary login.
 
-Holocron checks the job's permissions and asks `storage.generations` to open, commit or abort a generation.
+Forge checks write access to the object type when it plans the build. The runner uses the job's identity to
+read the pinned merged dataset. The merge has already renamed columns to the property API names, so the loader
+uses those names even when the backing dataset uses different ones. The runner reads the current link keys
+when preparing lookup indexes.
+Storage requires the open generation's lease to commit or abort, so cleanup can proceed even if the type is trashed.
+
 Ontology Storage's [GenerationService](../../applications/ontology-storage/microservice/src/services/generation/generation.service.ts)
 manages leases, selects live generations and coordinates table writes through
 [TabularService](../../applications/ontology-storage/microservice/src/services/tabular/tabular.service.ts).
 When replacing an open generation, Holocron checks the previous Forge job while Storage holds the lock.
-When promoting a generation, Storage reads the pending edits through its own
+After the load, Python populates the [shared search table](ontology-query.md#6-shared-paradedb-index)
+for the open generation before taking the promotion lock. A trigger keeps it current through catch-up edits and live writes. The lease is checked again inside the lock. When promoting a generation,
+Storage reads the pending edits through its own
 [EditQueueService](../../applications/ontology-storage/microservice/src/services/edit-queue/edit-queue.service.ts)
 under that same lock. Only Holocron's dataset drain removes edits from the queue.
 
@@ -245,10 +261,11 @@ database lands when the lock's transaction commits.
 
 | Step | Who | What happens |
 |---|---|---|
-| **Open** | the runner, `openGeneration` | An open generation still there was given up on (next paragraph): ended first. Then the type's next number (never reused, so it can skip one aborted), recorded as `open` with the job and a new **lease**; its empty table `ot_…_g<n>`, a column per property, keyed by the primary key; a login that may only `INSERT` into it, valid for 6 hours. Returns the connection and the lease |
+| **Open** | the runner, `storage.generations.open` | An open generation still there was given up on (next paragraph): ended first. Then the type's next number (never reused, so it can skip one aborted), recorded as `open` with the job and a new **lease**; its empty table `ot_…_g<n>`, a column per property, keyed by the primary key; a six-hour login scoped to loading and indexing it. Returns the connection and the lease |
 | **Load** | the job's pod, `quarry.holocron.generation` | DuckDB (its postgres extension baked into the image) attaches the index database with that login and runs one `INSERT … SELECT` from the merged dataset's Parquet (signed URLs, in the handoff) |
-| **Commit** | the runner, on exit 0: `commitGeneration` `{ lease, source }` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), a Postgres lookup index on each key its link types keep in its objects (a foreign key on its side, an intermediary's two: `LinkTypeService.getKeyProperties`), so following a link backwards is an index lookup, `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Once that's committed, every other table of the type dropped: the old one, and any a crash left |
-| **Abort** | the runner, on a non-zero exit or a broken stream: `abortGeneration` `{ lease }` | 409 unless the lease is the open generation's. The record `aborted`, its loader cut off, its table and login dropped. The live generation stays live. Works on a type trashed meanwhile |
+| **Index** | the same pod | Populate search, then build the component registered by the runner. Both calls use the job login |
+| **Commit** | the runner, after both commands exit 0: `storage.generations.commit` | 409 unless the lease is the open generation's. Under the lock: the catch-up edits applied (those still queued, made after the drain), a Postgres lookup index on each key its link types keep in its objects (a foreign key on its side, an intermediary's two: `LinkTypeService.getKeyProperties`), so following a link backwards is an index lookup, `analyze`, the loader's login dropped; then the record goes `live` with its source and the old one `retired`. Storage publishes the prepared graph bindings with the tabular changes. After commit, Storage wakes the retired generation sweep |
+| **Abort** | the runner, on a non-zero exit or a broken stream: `storage.generations.abort` | 409 unless the lease is the open generation's. The record `aborted`, its loader cut off, its table and login dropped. The live generation stays live. Works on a type trashed meanwhile |
 
 **An open generation an open finds** can only be left by a job Forge has given up on: the generation job's build
 holds the object type's output lock, so two builds of a type never run at once. The newcomer takes over:
@@ -265,8 +282,10 @@ holds the object type's output lock, so two builds of a type never run at once. 
 stateDiagram-v2
     [*] --> Open: open, next number, table and loader login (6 h), lease
     Open --> Loading: DuckDB attaches with the login
-    Loading --> Live: commit with the lease, catch-up edits applied under the lock
-    Live --> Retired: a newer generation goes live, its table dropped
+    Loading --> Indexing: populate search and build graph
+    Indexing --> Aborted: either index fails
+    Indexing --> Live: commit with the lease, catch-up edits applied under the lock
+    Live --> Retired: a newer generation goes live
     Loading --> Aborted: the load exits non-zero, the runner aborts with its lease
     Open --> Aborted: the runner died, the next open replaces it
     Loading --> Aborted: the runner died, the next open replaces it, its sessions ended
@@ -275,11 +294,68 @@ stateDiagram-v2
         so a late commit or abort is a 409.
     end note
     Aborted --> [*]
-    Retired --> [*]
+    Retired --> [*]: sweep removes physical data
 ```
 
-The runner aborts by itself when the load exits non-zero (the job fails with the end of its stderr) or the stream
+The runner aborts by itself when either command exits non-zero (the job fails with the end of its stderr) or the stream
 breaks (it rethrows, and Forge fails the attempt).
+
+**Retired generations.** When a promotion retires a generation, Storage pings
+`ontology-storage.sweep.retired-generations` after the workspace transaction commits. The sweep also runs
+every 12 hours. It reads the live generation numbers on `main` and compares them with the physical tables.
+The sweep unregisters unused projections and skips tables referenced by active graphs.
+Graph readers hold a shared table lock on the bindings, so cleanup
+waits until their snapshots finish.
+
+Storage sets a one-second lock timeout when dropping a generation table during creation, abort or cleanup.
+The sweep gives each drop its own transaction to remove the table, its search rows and any remaining
+loader role. A failed drop leaves the table for the next sweep.
+The workspace keeps the generation history. Forge can report success as soon as promotion commits.
+
+### Graph indexing
+
+The [generation job](../../libraries/quarry-python/src/quarry/holocron/generation.py) builds both
+indexes in the existing Forge recipe. Its output remains the object type.
+[GenerationMiddleware](../../applications/holocron/microservice/src/services/forge-job-runner/generation.middleware.ts)
+uses the recipe's object type and private generation in place of its live version. Other members
+of the component come from their current live generations.
+
+```mermaid
+flowchart TD
+    Open["Runner opens a private generation"] --> Load["Python loads the merged dataset"]
+    Load --> Search["Pod populates search and installs the edit trigger"]
+    Search --> Graph["Holocron registers the component and assigns it to the login"]
+    Graph --> Ready["Pod builds the private pgGraph projection"]
+    Ready --> Exit["Storage verifies graph readiness"]
+    Exit --> Commit["Apply pending edits and publish graph bindings"]
+    Commit --> Live["Commit the generation and mark the pipeline indexed"]
+    Load -->|Failure| Abort["Abort the open generation"]
+    Search -->|Failure| Abort
+    Graph -->|Failure| Abort
+    Ready -->|Failure| Abort
+```
+
+Bulk loads and search population run independently. A PostgreSQL session lock serializes graph
+preparation through promotion, so a concurrent generation plans against the previous job's result.
+Registration and build require separate transactions. The lock also keeps cleanup away from prepared
+graphs. A build failure leaves the previous generation and graph active.
+
+[Migration 006](../../applications/ontology-storage/microservice/migrations/tabular_index/006_generation_indexes.sql)
+binds the login to its source and projection in `objects.generation_job`. Both SQL functions take
+zero arguments and resolve the job by `session_user`. pgGraph checks that login's privileges, so
+the graph function grants and revokes source reads and graph build permission in the same transaction.
+The login cannot read neighboring tables outside the function. Commit and abort remove the binding
+and drop the login.
+
+Storage applies catch-up edits, builds lookup indexes and updates graph bindings in one tabular
+transaction. The workspace generation record commits separately under the family lock.
+The [link-change listener](../../applications/holocron/microservice/src/listeners/link-type-changed.processor.ts)
+refreshes affected components directly when only the mapping changes. This includes both former and
+new endpoints so splits and merges can be published together.
+
+Storage removes retired graph registrations and source tables. [pgGraph 1.2.1](https://github.com/Evokoa/pgGraph/blob/v1.2.1/docs/user_guide/build-and-persistence.mdx)
+retains artifact directories after a named graph is dropped. Account for these files when sizing disk.
+
 
 **Lookup indexes follow link types.** A generation's lookup indexes are named after their column,
 `ot_…_g<n>_k<hash>` (the column's SHA-1, 8 characters), so the indexes a table has say which keys they cover. A link
@@ -303,7 +379,7 @@ a type never indexed on the branch.
 | The load, runner alive | the runner aborts the open generation | the pipeline `failed`; the live generation keeps serving |
 | The server dies mid-job (and the runner with it) | the open generation and its login, until the type's next open | the silent-jobs sweep fails the job ([forge.md](forge.md) §4) and the pipeline goes `failed`. The next open replaces the generation (§5) |
 | A generation job retried (`jobRetryCount > 0`) | the failed attempt's open generation | the next attempt's open replaces it |
-| The commit, after the main database's records moved | the old table | dropped by the type's next commit, which drops every table but the live one |
+| The server stops after promotion or a drop fails | the retired table and its search rows | the next sweep retries without waiting for another build |
 
 ## 7. Known gaps
 

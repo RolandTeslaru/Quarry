@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
@@ -7,6 +9,7 @@ import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
+import { Pagination } from '@/components/Pagination'
 
 interface Props {
     sync: DataConnection.Sync
@@ -16,10 +19,23 @@ interface Props {
 export function RunHistory({ sync }: Props) {
     const navigate = useNavigate()
 
-    const [builds, [buildsRequest]] = ForgeSDK.useWith(
-        state => state.datasetBuilds[sync.outputDatasetRid] ?? [],
-        query => [query.datasetBuilds(sync.outputDatasetRid)],
-    )
+    const buildsRequest = useInfiniteQuery(ForgeSDK.query.datasetBuilds(sync.outputDatasetRid))
+
+    const [page, setPage] = useState(0)
+
+    const pages  = buildsRequest.data?.pages ?? []
+    const builds = pages[page]?.builds ?? []
+
+    async function openPage(next: number) {
+        if (next === pages.length) {
+            const { isError } = await buildsRequest.fetchNextPage()
+
+            if (isError)
+                return
+        }
+
+        setPage(next)
+    }
 
     return (
         <section className='border-t border-border p-4'>
@@ -64,6 +80,15 @@ export function RunHistory({ sync }: Props) {
                         ))}
                     </ListView.Body>
                 </ListView.Root>
+            )}
+
+            {buildsRequest.isSuccess && (
+                <Pagination
+                    offset={page}
+                    limit={1}
+                    nextOffset={buildsRequest.isFetchingNextPage ? undefined : pages[page].nextBefore && page + 1}
+                    onPage={openPage}
+                />
             )}
         </section>
     )

@@ -5,6 +5,7 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
+COPY libraries/gql/package.json libraries/gql/
 COPY libraries/shared/package.json libraries/shared/
 COPY libraries/integrations/package.json libraries/integrations/
 COPY platform/server/package.json platform/server/

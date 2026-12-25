@@ -48,13 +48,18 @@ export namespace Generation {
 
     export type Meta = Pick<Generation, "generation" | "jobRid">
 
+    export interface Live {
+        objectType: ObjectType
+        generation: number
+    }
+
 
 
     // Opening hands out a lease: commit and abort must bring it back. A generation another open has replaced since (its
     // job given up on) is no longer this lease's, so a late commit or abort from it changes nothing (docs/design/
     // holocron.md §5). Its generation job's runner opens and finishes it, as the job's token.
 
-    // The next generation's empty table, and a login that may only INSERT into it.
+    // The next generation's empty table, and a login scoped to loading and indexing it.
     export namespace Open {
 
         // Where the job's container reaches the index server, as whom, the one table it loads, and its lease.
@@ -69,23 +74,6 @@ export namespace Generation {
             table:    z.string(),
         })
         export type  Response = z.infer<typeof Response>
-    }
-
-    // The open generation goes live: loaded from its one source dataset, at the version Forge pinned for the job.
-    export namespace Commit {
-
-        export const Request = z.object({
-            lease:  Lease,
-            source: Source,
-        })
-        export type  Request = z.infer<typeof Request>
-    }
-
-    // The open generation dropped, and its login: the job's own, given up on.
-    export namespace Abort {
-
-        export const Request = z.object({ lease: Lease })
-        export type  Request = z.infer<typeof Request>
     }
 }
 export type Generation = z.infer<typeof Generation.Schema>

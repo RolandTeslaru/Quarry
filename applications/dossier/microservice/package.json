@@ -1,0 +1,19 @@
+{
+    "name": "@quarry/dossier-microservice",
+    "version": "0.0.1",
+    "private": true,
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@nestjs-cls/transactional": "^4.0.4",
+        "@nestjs/common": "^12.6.3",
+        "@quarry/platform-kernel": "*",
+        "@quarry/shared": "*",
+        "kysely": "^0.28.9",
+        "zod": "^4.3.6"
+    }
+}

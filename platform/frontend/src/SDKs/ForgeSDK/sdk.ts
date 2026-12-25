@@ -11,13 +11,13 @@ import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 /** How often a dataset's builds are checked while they're on screen: a build's own events are per build. */
 const DATASET_BUILDS_REFRESH_MS = 30_000
 
+type BuildPage = { pageParam: Forge.Build.Rid | undefined }
+
 @SDK('Forge')
 export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
 
     public readonly useStore: BaseSDK.Store<ForgeSDK.State> = createWithEqualityFn(
         immer<ForgeSDK.State>(() => ({
-            builds: [],
-            datasetBuilds: {},
             buildJobs: {},
         })),
         shallow,
@@ -28,15 +28,20 @@ export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
     public readonly dialogs: ForgeSDK.Dialogs = _createForgeDialogs_()
 
     public override readonly query = {
+        /** Newest first, a page at a time. */
         builds: {
-            queryKey: ['forge', 'builds'] as const,
-            queryFn: () => this.actions.build.list(),
+            queryKey:         ['forge', 'builds'] as const,
+            queryFn:          ({ pageParam }: BuildPage) => this.actions.build.list(pageParam),
+            initialPageParam: undefined,
+            getNextPageParam: (page: Forge.API.ListBuilds.Response) => page.nextBefore,
         },
 
         datasetBuilds: (datasetRid: Dataset.Rid) => ({
-            queryKey: ['forge', 'builds', datasetRid] as const,
-            queryFn: () => this.actions.build.listForDataset(datasetRid),
-            refetchInterval: DATASET_BUILDS_REFRESH_MS,
+            queryKey:         ['forge', 'builds', datasetRid] as const,
+            queryFn:          ({ pageParam }: BuildPage) => this.actions.build.listForDataset(datasetRid, pageParam),
+            initialPageParam: undefined,
+            getNextPageParam: (page: Forge.API.ListBuilds.Response) => page.nextBefore,
+            refetchInterval:  DATASET_BUILDS_REFRESH_MS,
         }),
 
         /** Every schedule the caller can see, by name. */
@@ -74,8 +79,6 @@ export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
 
     public override cleanup(): void {
         this.setState({
-            builds: [],
-            datasetBuilds: {},
             buildJobs: {},
         })
     }
@@ -86,10 +89,6 @@ export const ForgeSDK = SDK.get<ForgeSDKImpl>('Forge')
 export namespace ForgeSDK {
 
     export type State = {
-        /** Newest first. */
-        builds: Forge.Build[]
-        /** Each dataset's builds, newest first. */
-        datasetBuilds: Record<Dataset.Rid, Forge.Build[]>
         buildJobs: Record<Forge.Build.Rid, Record<Forge.Job.Rid, Forge.Job>>
     }
 

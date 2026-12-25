@@ -14,11 +14,8 @@ import { PipelineRepository } from './pipeline.repository';
 import Version    = Holocron.Pipeline.Version;
 import ObjectType = Ontology.ObjectType;
 
-type GenerationConfig = Extract<Forge.Runtime.Config, { type: 'holocron' }>;
-
 const TEMPLATE_DIRECTORY = path.join(REPOSITORY_ROOT, Holocron.CODE_WORKSPACE_TEMPLATE_DIRECTORY);
 
-// A generation job's machine: it streams the merged dataset into the tabular database.
 const GENERATION_COMPUTE: Forge.Recipe.Compute = {
     cpuCores: 1,
     memoryGb: 4,
@@ -79,8 +76,7 @@ export class PipelineService {
         if (!pipeline)
             throw new ConflictException(`${objectType.apiName} has no pipeline to start`);
 
-        // Forced: only datasets go stale, so an unforced build would drop the generation job, whose output is the object
-        // type.
+        // Only datasets go stale, so an unforced build would skip the object type's generation job.
         const request = Forge.API.CreateBuild.Request.parse({
             forceBuild: true,
             target: {
@@ -102,24 +98,29 @@ export class PipelineService {
 
 
 
-    // Null if the object type has none yet.
     public async get(objectTypeRid: ObjectType.Rid): Promise<Holocron.Pipeline | null> {
         return this.repository.get(Holocron.ACCOUNT, objectTypeRid);
     }
 
 
 
-    // Its latest version went live: the generation job committed it (HolocronService.objectType.commitGeneration).
-    public async setIndexed(objectTypeRid: ObjectType.Rid): Promise<void> {
-        const indexed = await this.repository.setIndexed(Holocron.ACCOUNT, objectTypeRid);
+    public async setIndexed(objectTypeRid: ObjectType.Rid, version: Version): Promise<void> {
+
+        const indexed = await this.repository.setStatus(Holocron.ACCOUNT, objectTypeRid, {
+            status:      'indexed',
+            liveVersion: version,
+            indexedAt:   new Date(),
+            error:       null,
+        });
 
         this.announce(indexed);
     }
 
 
 
-    // A job of a run failed (Forge's JobFailed): its pipeline failed, with the job's message, if that run is its latest.
+    // A late failure must leave a newer build alone.
     public async setFailed(job: Forge.Job): Promise<void> {
+
         const failed = await this.repository.setFailed(Holocron.ACCOUNT, job.buildRid, job.failure?.message ?? null);
 
         this.announce(failed);
@@ -127,9 +128,9 @@ export class PipelineService {
 
 
 
-    // A run's build was canceled (Forge's BuildCanceled): its pipeline failed, if that run is its latest. Its jobs
-    // were canceled, not failed, so no JobFailed says so.
+    // Canceled jobs emit no JobFailed event.
     public async setCanceled(buildRid: Forge.Build.Rid): Promise<void> {
+
         const canceled = await this.repository.setFailed(Holocron.ACCOUNT, buildRid, 'Its build was canceled');
 
         this.announce(canceled);
@@ -137,7 +138,6 @@ export class PipelineService {
 
 
 
-    // Its status as it is now, to whoever watches the object type: null, a build no pipeline runs any more.
     private announce(pipeline: Holocron.Pipeline | null): void {
 
         if (!pipeline)
@@ -151,15 +151,12 @@ export class PipelineService {
 
 
 
-    // The pipeline whose latest version writes this dataset: null for an older version's, or a dataset no pipeline
-    // writes. How a published recipe is known to be a pipeline's.
     public async getByMergedDataset(datasetRid: Dataset.Rid): Promise<Holocron.Pipeline | null> {
         return this.repository.getByMergedDataset(Holocron.ACCOUNT, datasetRid);
     }
 
 
 
-    // The version's datasets, made before its recipes name them: its merged dataset.
     private async ensureDatasets(objectType: ObjectType, version: Version): Promise<Dataset.Rid> {
 
         const editsPath  = Holocron.FS.EditDataset.getPath(objectType.ontologyRid, objectType.rid);
@@ -203,7 +200,7 @@ export class PipelineService {
             message = `${message}, replacing ${replacing}`;
 
         // A successful workspace check can start indexing immediately.
-        await this.publishGenerationRecipe(objectType, mergedRid);
+        await this.publishGenerationRecipe(objectType, version, mergedRid);
 
         await this.codeWorkspaces.commitFiles(Holocron.ACCOUNT, workspace, {
             message,
@@ -213,26 +210,28 @@ export class PipelineService {
 
 
 
-    // The object type's one recipe: v<N>/merged, whose columns are its properties, into its next generation.
-    private async publishGenerationRecipe(objectType: ObjectType, mergedRid: Dataset.Rid): Promise<void> {
-
-        const properties: GenerationConfig['properties'] = Object.fromEntries(
-            Object.entries(objectType.properties).map(([apiName, property]) => [
-                apiName,
-                { type: property.type, column: apiName },
-            ]),
-        );
+    private async publishGenerationRecipe(
+        objectType:      ObjectType,
+        pipelineVersion: Version,
+        mergedRid:       Dataset.Rid,
+    ): Promise<void> {
 
         await this.forge.recipes.publish(Holocron.ACCOUNT, objectType.rid, Foundations.MAIN_BRANCH, [{
             runtimeConfig: {
-                type:          'holocron',
-                objectTypeRid: objectType.rid,
-                primaryKey:    objectType.primaryKey,
-                properties,
+                type: 'holocron',
+                objectType,
+                pipelineVersion,
             },
-            inputs:           { [mergedRid]: { kind: 'dataset', gatekeeperAction: 'read' } },
-            outputs:          { [objectType.rid]: { kind: 'object-type' } },
-            compute:          GENERATION_COMPUTE,
+            inputs: {
+                [mergedRid]: {
+                    kind:             'dataset',
+                    gatekeeperAction: 'read',
+                },
+            },
+            outputs: {
+                [objectType.rid]: { kind: 'object-type' },
+            },
+            compute: GENERATION_COMPUTE,
         }]);
     }
 
@@ -244,7 +243,7 @@ export class PipelineService {
     ): Promise<CodeWorkspace.Rid> {
 
         const workspacePath = Holocron.FS.getCodeWorkspacePath(objectType.ontologyRid, objectType.rid);
-        const existing = await this.library.findByPath(Holocron.ACCOUNT, workspacePath);
+        const existing      = await this.library.findByPath(Holocron.ACCOUNT, workspacePath);
 
         if (existing)
             return CodeWorkspace.Rid.parse(existing.rid);

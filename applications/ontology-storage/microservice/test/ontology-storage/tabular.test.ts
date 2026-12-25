@@ -6,13 +6,16 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Foundations, type Ontology } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { executeAsGenerationJob } from '@quarry/platform-kernel/testing/ontology-index-test-env';
+import { InfraModule } from '@quarry/platform-kernel/infra/infra.module';
 import { TabularDatabase } from '../../src/services/tabular/tabular.database';
 import { TabularDB } from '../../src/services/tabular/tabular.db';
-import type { JobConnection, TableFamily } from '../../src/services/tabular/tabular.repository';
-import { TabularRepository } from '../../src/services/tabular/tabular.repository';
+import type { JobConnection, TableFamily } from '../../src/services/tabular/tabular-write.repository';
+import { TabularWriteRepository } from '../../src/services/tabular/tabular-write.repository';
+import { TabularService } from '../../src/services/tabular/tabular.service';
 import { OntologyStorageModule } from '../../src';
 
-@Module({ imports: [ClsModule.forRoot(), OntologyStorageModule] })
+@Module({ imports: [ClsModule.forRoot(), InfraModule, OntologyStorageModule] })
 class StorageTestModule {}
 
 const SYSTEM = Principal.SELF('tabular index test');
@@ -49,12 +52,12 @@ const ID = 'id' as Ontology.Property.ApiName;
 describe('the tabular index', () => {
 
     let app:     INestApplicationContext;
-    let tabular: TabularRepository;
+    let tabular: TabularWriteRepository;
     let owner:   Kysely<unknown>;
 
     beforeAll(async () => {
         app     = await NestFactory.createApplicationContext(StorageTestModule, { logger: false });
-        tabular = app.get(TabularRepository);
+        tabular = app.get(TabularWriteRepository);
         owner   = connect(process.env.HOLOCRON_TABULAR_INDEX_MIGRATION_URL!);
     });
 
@@ -85,14 +88,19 @@ describe('the tabular index', () => {
         const { rows } = await sql<{ name: string }>`select name from tabular_index.kysely_migration order by name`.execute(owner);
         const service = connect(process.env.HOLOCRON_TABULAR_INDEX_DATABASE_URL!);
 
-        expect(rows.map((row) => row.name)).toEqual(['001_initial']);
+        expect(rows.map((row) => row.name)).toEqual([
+            '001_initial',
+            '002_wayfinder',
+            '003_shared_search',
+            '004_generation_search',
+        ]);
         await expect(sql`select name from tabular_index.kysely_migration`.execute(service)).rejects.toThrow(/permission denied/);
         await service.destroy();
     });
 
     it('makes a generation a table with a column per property and the primary key; one left under that number is replaced', async () => {
         const family = newFamily();
-        const tableName = await tabular.createGeneration(SYSTEM, family, 1, ID, COLUMNS);
+        const tableName = await tabular.createTable(SYSTEM, family, 1, ID, COLUMNS);
 
         expect(tableName).toMatch(/^ot_[0-9a-f]{32}_g1$/);
 
@@ -108,7 +116,7 @@ describe('the tabular index', () => {
         ]);
 
         await sql`insert into ${sql.id('objects', tableName)} (id) values ('leftover')`.execute(owner);
-        await tabular.createGeneration(SYSTEM, family, 1, ID, COLUMNS);
+        await tabular.createTable(SYSTEM, family, 1, ID, COLUMNS);
 
         const { rows: left } = await sql`select * from ${sql.id('objects', tableName)}`.execute(owner);
 
@@ -117,7 +125,7 @@ describe('the tabular index', () => {
 
     it("gives the generation's loader a login that can insert into its table only, and refuses a duplicate primary key", async () => {
         const family = newFamily();
-        const tableName = await tabular.createGeneration(SYSTEM, family, 1, ID, COLUMNS);
+        const tableName = await tabular.createTable(SYSTEM, family, 1, ID, COLUMNS);
         const connection = await tabular.createLoaderRole(SYSTEM, family, 1);
         const job = connectAsJob(connection);
 
@@ -128,15 +136,15 @@ describe('the tabular index', () => {
         await expect(sql`select * from ${sql.id('objects', tableName)}`.execute(job)).rejects.toThrow(/permission denied/);
 
         await job.destroy();
-        await tabular.dropGeneration(SYSTEM, family, 1);
+        await tabular.dropTableAndLoginRole(SYSTEM, family, 1);
     });
 
     it('prepares a generation to go live: its link keys indexed, its loader dropped', async () => {
         const family = newFamily();
-        const tableName = await tabular.createGeneration(SYSTEM, family, 1, ID, COLUMNS);
+        const tableName = await tabular.createTable(SYSTEM, family, 1, ID, COLUMNS);
 
         await tabular.createLoaderRole(SYSTEM, family, 1);
-        await tabular.prepareGeneration(SYSTEM, family, 1, ID, [], ['manager' as Ontology.Property.ApiName]);
+        await tabular.prepareTable(SYSTEM, family, 1, ID, [], ['manager' as Ontology.Property.ApiName]);
 
         const { rows: indexes } = await sql<{ indexname: string }>`
             select indexname from pg_indexes where schemaname = 'objects' and tablename = ${tableName} order by indexname`.execute(owner);
@@ -145,14 +153,77 @@ describe('the tabular index', () => {
         expect(await roleExists(`load_${tableName}`)).toBe(false);
     });
 
+    it('projects bulk rows, follows edits transactionally and isolates generations sharing a key', async () => {
+        const family = newFamily();
+        const first  = await tabular.createTable(SYSTEM, family, 1, ID, COLUMNS);
+        const second = await tabular.createTable(SYSTEM, family, 2, ID, COLUMNS);
+
+        await sql`insert into ${sql.id('objects', first)} (id, name, age) values ('a', 'Ada', 36)`.execute(owner);
+        await sql`insert into ${sql.id('objects', second)} (id, name) values ('a', 'Grace')`.execute(owner);
+
+        const firstJob  = await tabular.createLoaderRole(SYSTEM, family, 1);
+        const secondJob = await tabular.createLoaderRole(SYSTEM, family, 2);
+
+        await executeAsGenerationJob(firstJob, 'select objects.populate_generation_search()');
+        await executeAsGenerationJob(secondJob, 'select objects.populate_generation_search()');
+
+        const read = async () => {
+            const { rows } = await sql`
+                select generation::int, primary_key, search_text
+                from objects.search where object_type_rid = ${family.resourceRid}
+                order by generation, primary_key
+            `.execute(owner);
+
+            return rows;
+        };
+
+        expect(await read()).toEqual([
+            {
+                generation:  1,
+                primary_key: 'a',
+                search_text: 'a  Ada',
+            },
+            {
+                generation:  2,
+                primary_key: 'a',
+                search_text: 'a  Grace',
+            },
+        ]);
+
+        await sql`update ${sql.id('objects', first)} set name = 'Lovelace' where id = 'a'`.execute(owner);
+        expect(await read()).toContainEqual({
+            generation:  1,
+            primary_key: 'a',
+            search_text: 'a  Lovelace',
+        });
+
+        await sql`insert into ${sql.id('objects', first)} (id, name) values ('b', 'Alan')`.execute(owner);
+        await sql`delete from ${sql.id('objects', first)} where id = 'a'`.execute(owner);
+
+        await tabular.dropTableAndLoginRole(SYSTEM, family, 2);
+
+        expect(await read()).toEqual([{
+            generation:  1,
+            primary_key: 'b',
+            search_text: 'b  Alan',
+        }]);
+
+        await app.get(TabularService).dropOlderTables(SYSTEM, [{
+            ...family,
+            generation: 3,
+        }], []);
+
+        expect(await read()).toEqual([]);
+    });
+
     it('drops a generation and its login; dropping again is harmless, and the others stay', async () => {
         const family = newFamily();
-        const kept = await tabular.createGeneration(SYSTEM, family, 1, ID, COLUMNS);
-        const dropped = await tabular.createGeneration(SYSTEM, family, 2, ID, COLUMNS);
+        const kept = await tabular.createTable(SYSTEM, family, 1, ID, COLUMNS);
+        const dropped = await tabular.createTable(SYSTEM, family, 2, ID, COLUMNS);
         const connection = await tabular.createLoaderRole(SYSTEM, family, 2);
 
-        await tabular.dropGeneration(SYSTEM, family, 2);
-        await tabular.dropGeneration(SYSTEM, family, 2);
+        await tabular.dropTableAndLoginRole(SYSTEM, family, 2);
+        await tabular.dropTableAndLoginRole(SYSTEM, family, 2);
 
         const tables = await getTables();
 
@@ -161,22 +232,30 @@ describe('the tabular index', () => {
         expect(await roleExists(connection.user)).toBe(false);
     });
 
-    it("drops every generation of the family but the one kept, with their logins — and no other family's", async () => {
+    it('retires older tables and their logins without dropping a newer load or another family', async () => {
         const family = newFamily();
         const other = newFamily();
 
-        const g1 = await tabular.createGeneration(SYSTEM, family, 1, ID, COLUMNS);
-        const g2 = await tabular.createGeneration(SYSTEM, family, 2, ID, COLUMNS);
-        const g3 = await tabular.createGeneration(SYSTEM, family, 3, ID, COLUMNS);
-        const others = await tabular.createGeneration(SYSTEM, other, 1, ID, COLUMNS);
+        const g1 = await tabular.createTable(SYSTEM, family, 1, ID, COLUMNS);
+        const g2 = await tabular.createTable(SYSTEM, family, 2, ID, COLUMNS);
+        const g3 = await tabular.createTable(SYSTEM, family, 3, ID, COLUMNS);
+        const others = await tabular.createTable(SYSTEM, other, 1, ID, COLUMNS);
         const loader = await tabular.createLoaderRole(SYSTEM, family, 1);
 
-        await tabular.dropOthers(SYSTEM, family, 2);
+        const result = await app.get(TabularService).dropOlderTables(SYSTEM, [{
+            ...family,
+            generation: 2,
+        }], []);
+
+        expect(result).toEqual({
+            dropped: 1,
+            failed:  0,
+        });
 
         const tables = await getTables();
 
         expect(tables.has(g1)).toBe(false);
-        expect(tables.has(g3)).toBe(false);
+        expect(tables.has(g3)).toBe(true);
         expect(tables.has(g2)).toBe(true);
         expect(tables.has(others)).toBe(true);
         expect(await roleExists(loader.user)).toBe(false);

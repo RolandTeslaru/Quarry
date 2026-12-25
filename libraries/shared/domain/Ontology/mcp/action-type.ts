@@ -50,7 +50,9 @@ export namespace ActionType {
         const Target = { objectTypeRid: ObjectType.Rid.in }
 
         const Parameter = z.discriminatedUnion("type", [
-            Type.Parameter.Primitive,
+            Type.Parameter.Primitive.extend({
+                foreignKey: z.object(Target).optional(),
+            }),
             Type.Parameter.ObjectRef.extend(Target),
         ])
 

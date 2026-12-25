@@ -4,7 +4,7 @@ import type { Graph, LineageExplorer } from '@quarry/shared/domain'
 /** What React Flow draws a node from: no data, its component reads the document by id. */
 export type NodeDriver = Node<Record<string, never>, 'resource'>
 
-export type EdgeDriver = Edge
+export type EdgeDriver = Edge<{ type: Graph.Edge.Type }, 'lineage'>
 
 // Positions are copied: the document's are frozen by Immer, and React Flow owns its drivers.
 export function createNodeDriver(node: LineageExplorer.Graph.Node): NodeDriver {
@@ -24,7 +24,8 @@ export function createEdgeDriver(id: Graph.Edge.Id, edge: LineageExplorer.Graph.
         id,
         source:     edge.sourceRid,
         target:     edge.targetRid,
-        type:       edge.type,
+        type:       'lineage',
+        data:       { type: edge.type },
         // A filled triangle at the downstream end: upstream feeds downstream.
         markerEnd:  {
             type:   MarkerType.ArrowClosed,
@@ -112,7 +113,7 @@ export function reconcileEdgeDrivers(
     for (const id of Object.keys(edges) as Graph.Edge.Id[]) {
         const driver = existing[id]
 
-        if (driver && driver.type === edges[id].type) {
+        if (driver && driver.data?.type === edges[id].type) {
             next.push(driver)
         } else {
             next.push(createEdgeDriver(id, edges[id]))

@@ -22,28 +22,17 @@ export class ExplorationActions extends ActionGroup<ObjectExplorerSDKImpl> {
 
 
 
-    public async get(rid: Exploration.Rid): Promise<API.Get.Response> {
-
-        const data = await API.get(api, rid)
-
-        this.sdk.setState(state => {
-            state.explorations[rid] = data.exploration
-        })
-
-        return data
-    }
-
-
-
-    public async open(rid: Exploration.Rid, application: Platform.Application.Id): Promise<API.Open.Response> {
+    public async open(
+        rid:         Exploration.Rid,
+        application: Platform.Application.Id,
+        abortSignal: AbortSignal,
+    ): Promise<API.Open.Response> {
 
         const data = await API.open(api, rid, { application })
 
-        this.sdk.setState(state => {
-            state.explorations[rid] = data.exploration
-        })
-
-        this.sdk.seedQuery(query => query.exploration(rid), data)
+        // Aborted when the user went elsewhere meanwhile: another exploration may be the open one.
+        if (!abortSignal.aborted)
+            this.sdk.setState({ exploration: data.exploration })
 
         const audit = SDK.get<AuditSDKImpl>('Audit')
 

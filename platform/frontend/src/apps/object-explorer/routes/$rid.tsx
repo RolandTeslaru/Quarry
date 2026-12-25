@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { ObjectExplorer } from '@quarry/shared/domain'
+import { z } from 'zod'
+import { ObjectExplorer, Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { ObjectExplorerSDK } from '@/SDKs/ObjectExplorerSDK/sdk'
 import { orNotFound } from '@/utils/loader'
@@ -7,6 +8,13 @@ import { ExplorationApp } from '../components/ExplorationApp'
 import { objectExplorerApp } from '../definition'
 
 export const Route = createFileRoute('/_shell/object-explorer/$rid')({
+    validateSearch: z.object({
+        tab:     z.enum(['quick', 'advanced']).optional(),
+        text:    z.coerce.string().optional(),
+        filters: Ontology.Quicksearch.Request.shape.filters.unwrap().optional(),
+        sort:    Ontology.Quicksearch.Sort.optional(),
+        offset:  z.number().int().nonnegative().optional(),
+    }),
     params: {
         parse: params => {
             const parsed = ObjectExplorer.Exploration.Rid.safeParse(params.rid)
@@ -17,15 +25,20 @@ export const Route = createFileRoute('/_shell/object-explorer/$rid')({
             return { rid: parsed.data }
         },
     },
-    loader: async ({ params, cause }) => {
-        if (cause === 'enter')
-            await orNotFound(ObjectExplorerSDK.actions.exploration.open(params.rid, objectExplorerApp.id))
-        else if (cause === 'preload')
-            await ObjectExplorerSDK.prefetch(ObjectExplorerSDK.query.exploration(params.rid))
+    loader: async ({ params, cause, abortController }) => {
+        const { exploration } = ObjectExplorerSDK.state
+
+        // Going from one exploration straight to another is a 'stay'.
+        if (cause === 'enter' || exploration?.rid !== params.rid)
+            await orNotFound(
+                ObjectExplorerSDK.actions.exploration.open(params.rid, objectExplorerApp.id, abortController.signal),
+            )
     },
     pendingComponent: App.Pending,
     pendingMs:        0,
-    preloadStaleTime: 0,
+    // The page renders the open exploration, so neither a hover nor an earlier visit can stand in for the loader.
+    preload:          false,
+    gcTime:           0,
     component:        ExplorationRoute,
 })
 
@@ -34,5 +47,5 @@ export const Route = createFileRoute('/_shell/object-explorer/$rid')({
 function ExplorationRoute() {
     const { rid } = Route.useParams()
 
-    return <ExplorationApp key={rid} rid={rid} />
+    return <ExplorationApp key={rid} />
 }

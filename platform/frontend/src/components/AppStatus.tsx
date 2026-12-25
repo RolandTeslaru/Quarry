@@ -13,7 +13,7 @@ export function AppStatus({ title, detail, loading = false, actions }: Props) {
     return (
         <main className='app-status'>
             <style>{applicationStyles}</style>
-            {/* The wordmark, as the shell sidebar shows it. */}
+            {/* The wordmark, as the Dock shows it. */}
             <span aria-label='Quarry' className='font-title text-[18px] leading-none text-foreground'>QUARRY</span>
 
             {loading && <Spinner className='size-6' role='status' aria-label='Loading' />}

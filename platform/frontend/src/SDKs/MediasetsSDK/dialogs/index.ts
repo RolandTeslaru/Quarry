@@ -1,6 +1,7 @@
 import { openCreateMediasetDialog } from './create'
 import { openUploadDialog } from './upload'
 import { openPreviewDialog } from './preview'
+import { openItemSelectorDialog } from './item-selector'
 
 
 
@@ -11,7 +12,8 @@ export function _createMediasetsDialogs_() {
             openUpload: openUploadDialog,
         },
         item: {
-            openPreview: openPreviewDialog,
+            openPreview:  openPreviewDialog,
+            openSelector: openItemSelectorDialog,
         },
     }
 }

@@ -1,18 +1,13 @@
 import {
     applyEdgeChanges,
     applyNodeChanges,
-    BezierEdge,
-    SimpleBezierEdge,
-    SmoothStepEdge,
-    StepEdge,
-    StraightEdge,
     type ReactFlowProps,
 } from '@xyflow/react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { LineageExplorer } from '@quarry/shared/domain'
 import { LineageExplorerSDK } from '../../sdk'
 import type { EdgeDriver, NodeDriver } from './drivers'
-import { FloatingEdge } from './FloatingEdge'
+import { LineageEdge } from './LineageEdge'
 import { ResourceNode } from './Node'
 
 const MIN_ZOOM = 0.2
@@ -23,12 +18,7 @@ export const canvasProps = Object.freeze({
         resource: ResourceNode,
     },
     edgeTypes: {
-        'bezier':        BezierEdge,
-        'simple-bezier': SimpleBezierEdge,
-        'straight':      StraightEdge,
-        'step':          StepEdge,
-        'smooth-step':   SmoothStepEdge,
-        'floating':      FloatingEdge,
+        lineage: LineageEdge,
     },
     nodesConnectable:   false,
     edgesReconnectable: false,

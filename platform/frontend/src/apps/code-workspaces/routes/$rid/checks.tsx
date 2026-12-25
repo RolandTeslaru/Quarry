@@ -14,15 +14,15 @@ export const Route = createFileRoute('/_shell/code-workspaces/$rid/checks')({
 })
 
 /**
- * The workspace's check runs — what each pushed commit went through — newest
+ * The open workspace's check runs — what each pushed commit went through — newest
  * first, a page at a time. Live: CodeWorkspaceSDK follows the open workspace's
  * runs, so new ones appear on top and running ones update in place.
  */
 function ChecksTab() {
-    const { rid } = Route.useParams()
+    const rid = CodeWorkspaceSDK.useStore(state => state.workspace!.rid)
 
     const [{ history, checkRuns }, [checkRunsRequest]] = CodeWorkspaceSDK.useWith(
-        state => ({ history: state.checkRunHistory[rid], checkRuns: state.checkRuns }),
+        state => ({ history: state.checkRunHistory, checkRuns: state.checkRuns }),
         query => [query.checkRuns(rid)],
     )
 
@@ -60,7 +60,7 @@ function ChecksTab() {
                                 className='self-center'
                                 variant='outlined'
                                 loading={older.pending}
-                                onClick={withOlder(() => CodeWorkspaceSDK.actions.checkRun.loadOlder(rid))}
+                                onClick={withOlder(() => CodeWorkspaceSDK.actions.checkRun.loadOlder())}
                             >
                                 Load older
                             </Button>

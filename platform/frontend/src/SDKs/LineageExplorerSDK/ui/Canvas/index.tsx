@@ -3,16 +3,17 @@ import { useNavigate } from '@tanstack/react-router'
 import { Background, Controls, ReactFlow, useEdgesState, useNodesState } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { useDocumentTheme } from '@quarry/standard-ui/foundations/theme'
 import type { LineageExplorer } from '@quarry/shared/domain'
 import { Empty } from '@/components/Empty'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
-import { readTheme } from '@/routes/shell.layout/components/preferences'
 import { LineageExplorerSDK } from '../../sdk'
 import {
     createEdgeDrivers,
     createNodeDrivers,
     reconcileEdgeDrivers,
     reconcileNodeDrivers,
+    type EdgeDriver,
     type NodeDriver,
 } from './drivers'
 import { canvasProps, createCanvasCallbacks } from './props'
@@ -21,6 +22,7 @@ import { useKeyBindings } from './useKeyBindings'
 /** The open exploration's graph: resources you can drag, expand and remove (Delete). Edges are the Library's. */
 export function LineageCanvas() {
     const navigate = useNavigate()
+    const theme    = useDocumentTheme()
 
     useKeyBindings()
 
@@ -64,18 +66,19 @@ export function LineageCanvas() {
 
     return (
         <>
-            <ReactFlow<NodeDriver>
+            <ReactFlow<NodeDriver, EdgeDriver>
                 nodes={nodeDrivers}
                 edges={edgeDrivers}
                 onNodeDoubleClick={openResource}
-                colorMode={readTheme()}
+                colorMode={theme}
                 // React Flow's dark edges (#3e3e3e) all but vanish on our canvas.
-                className='dark:[--xy-edge-stroke:color-mix(in_srgb,var(--gray-2)_60%,transparent)]'
+                className='[--xy-background-color:var(--surface-board)]
+                    dark:[--xy-edge-stroke:color-mix(in_srgb,var(--gray-2)_60%,transparent)]'
                 {...canvasProps}
                 {...callbacks}
             >
                 <Background />
-                {/* Bottom right: the bottom left is under the shell's sidebar. */}
+                {/* Bottom right: the bottom left is under the Dock. */}
                 <Controls position='bottom-right' showInteractive={false} />
             </ReactFlow>
 

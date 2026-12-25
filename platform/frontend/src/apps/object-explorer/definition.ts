@@ -9,7 +9,7 @@ export const objectExplorerApp: App.Definition = {
         tile:         'bg-blue-500/15',
     },
     to:           '/object-explorer',
-    inNavigation: true,
+    group:        'Ontology',
     home: {
         tint: '--color-blue-600',
     },

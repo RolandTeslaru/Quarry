@@ -70,11 +70,11 @@ export function observeCodeWorkspace(
     }
 
     const unsubscribe = sdk.subscribe((state: CodeWorkspaceSDK.State, previous: CodeWorkspaceSDK.State) => {
-        schedule(state.openWorkspaceRid, previous.openWorkspaceRid)
+        schedule(state.workspace?.rid ?? null, previous.workspace?.rid ?? null)
     })
 
     if (options.immediate)
-        schedule(sdk.state.openWorkspaceRid, null)
+        schedule(sdk.state.workspace?.rid ?? null, null)
 
     return () => {
         disposed = true

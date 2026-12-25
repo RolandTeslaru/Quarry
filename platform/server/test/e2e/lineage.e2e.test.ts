@@ -48,7 +48,7 @@ describe('lineage over HTTP, from publishing recipes', () => {
 
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: 'HS256' })
-            .setSubject(Foundations.Rid.parse(userRid).locator)
+            .setSubject(Foundations.Rid.unpack(userRid).locator)
             .setAudience('authenticated')
             .setExpirationTime('1h')
             .sign(new TextEncoder().encode(process.env.GOTRUE_JWT_SECRET ?? ''));

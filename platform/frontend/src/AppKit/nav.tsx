@@ -88,7 +88,8 @@ function Cols({ className, ...props }: ComponentProps<'div'>) {
 function Breadcrumbs({ className, children, ...props }: ComponentProps<'nav'>) {
     return (
         <Breadcrumb.Root data-slot='app-nav-breadcrumbs' className={cn('min-w-0', className)} {...props}>
-            <Breadcrumb.List >
+            {/* One line: the folders shorten, never the title. */}
+            <Breadcrumb.List className='flex-nowrap whitespace-nowrap [&_a]:truncate [&_li:has(a)]:min-w-0'>
                 {children}
             </Breadcrumb.List>
         </Breadcrumb.Root>

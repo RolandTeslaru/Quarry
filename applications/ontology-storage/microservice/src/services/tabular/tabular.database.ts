@@ -62,6 +62,14 @@ export class TabularDatabase implements OnModuleInit, OnModuleDestroy {
                 requireEnv('HOLOCRON_TABULAR_INDEX_DATABASE_URL'),
                 'HOLOCRON_TABULAR_INDEX_DATABASE_URL',
             );
+
+            // Ontology Query's login: it can read every table and change none.
+            await setLogin(
+                owner,
+                'wayfinder_reader',
+                requireEnv('HOLOCRON_TABULAR_INDEX_READ_URL'),
+                'HOLOCRON_TABULAR_INDEX_READ_URL',
+            );
         }
         finally {
             await owner.destroy();

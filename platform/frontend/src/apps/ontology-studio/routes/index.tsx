@@ -9,7 +9,7 @@ import { Ontology } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { InitializationStatus } from '@/SDKs/OntologySDK/ui/InitializationStatus'
-import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
+import { ActionTypeIcon, ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { NextPage } from '@/components/NextPage'
 import { DateTime } from '@/components/DateTime'
@@ -162,8 +162,8 @@ function LinkTypesView() {
     const rids = new Set<Ontology.ObjectType.Rid>()
 
     for (const linkType of linkTypesRequest.data ?? []) {
-        rids.add(linkType.sides.a.objectTypeRid)
-        rids.add(linkType.sides.b.objectTypeRid)
+        rids.add(linkType.sides.from.objectTypeRid)
+        rids.add(linkType.sides.to.objectTypeRid)
     }
 
     const [, [objectTypesRequest]] = OntologySDK.useWith(
@@ -232,7 +232,7 @@ function ObjectTypesTable({ objectTypes }: ObjectTypesTableProps) {
                     >
                         <ListView.Cell>
                             <span className='flex min-w-0 items-center gap-2'>
-                                <TypeIcon ui={objectType.ui} />
+                                <ObjectTypeIcon ui={objectType.ui} />
                                 <span className='truncate'>{objectType.name}</span>
                                 <InitializationStatus status={objectType.initialization} />
                             </span>
@@ -279,9 +279,9 @@ function LinkTypesTable({ linkTypes, objectTypes }: LinkTypesTableProps) {
                     >
                         <ListView.Cell>
                             <span className='flex min-w-0 items-center gap-2'>
-                                <ObjectTypeName objectType={objectTypes[linkType.sides.a.objectTypeRid]} />
+                                <ObjectTypeName objectType={objectTypes[linkType.sides.from.objectTypeRid]} />
                                 <span className='text-muted-foreground'>↔</span>
-                                <ObjectTypeName objectType={objectTypes[linkType.sides.b.objectTypeRid]} />
+                                <ObjectTypeName objectType={objectTypes[linkType.sides.to.objectTypeRid]} />
                             </span>
                         </ListView.Cell>
                         <ListView.Cell secondary>{BACKING_LABELS[linkType.backing.kind]}</ListView.Cell>
@@ -321,7 +321,7 @@ function ActionTypesTable({ actionTypes, objectTypes }: ActionTypesTableProps) {
                     <ListView.Row key={actionType.rid}>
                         <ListView.Cell>
                             <span className='flex items-center gap-2'>
-                                <TypeIcon ui={actionType.ui} />
+                                <ActionTypeIcon ui={actionType.ui} />
                                 {actionType.name}
                             </span>
                         </ListView.Cell>
@@ -441,7 +441,7 @@ function ObjectTypeName({ objectType }: ObjectTypeNameProps) {
 
     return (
         <span className='flex items-center gap-1.5'>
-            <TypeIcon ui={objectType.ui} />
+            <ObjectTypeIcon ui={objectType.ui} />
             {objectType.name}
         </span>
     )

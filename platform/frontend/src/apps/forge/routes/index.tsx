@@ -1,4 +1,5 @@
-import { useIsFetching } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { useInfiniteQuery, useIsFetching } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
@@ -9,6 +10,7 @@ import { Home } from '@/AppKit'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { Empty } from '@/components/Empty'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { Pagination } from '@/components/Pagination'
 import { BuildTable } from '../components/BuildTable'
 import { ScheduleTable } from '../components/ScheduleTable'
 import { BuildOrder } from '../components/BuildOrder'
@@ -117,18 +119,21 @@ function ForgeApp() {
     )
 }
 
-/** The builds the user can see, newest first. */
+/** The builds the user can see, newest first, a page at a time. */
 function BuildsView() {
-    const [builds, [buildsRequest]] = ForgeSDK.useWith(
-        state => state.builds,
-        query => [query.builds],
-    )
+    const buildsRequest = useInfiniteQuery(ForgeSDK.query.builds)
+
+    const [page, setPage] = useState(0)
+    const tableRef        = useRef<HTMLDivElement>(null)
 
     if (buildsRequest.isPending)
         return <Spinner className='size-6' role='status' aria-label='Loading' />
 
     if (buildsRequest.error)
         return <ErrorNotice error={buildsRequest.error} />
+
+    const { pages } = buildsRequest.data
+    const { builds, nextBefore } = pages[page]
 
     if (builds.length === 0)
         return (
@@ -139,7 +144,29 @@ function BuildsView() {
             />
         )
 
-    return <BuildTable builds={builds} />
+    async function openPage(next: number) {
+        if (next === pages.length) {
+            const { isError } = await buildsRequest.fetchNextPage()
+
+            if (isError)
+                return
+        }
+
+        setPage(next)
+        tableRef.current?.scrollIntoView()
+    }
+
+    return (
+        <div ref={tableRef} className='scroll-mt-16'>
+            <BuildTable builds={builds} />
+            <Pagination
+                offset={page}
+                limit={1}
+                nextOffset={buildsRequest.isFetchingNextPage ? undefined : nextBefore && page + 1}
+                onPage={openPage}
+            />
+        </div>
+    )
 }
 
 /** The schedules the user can see, by name. */

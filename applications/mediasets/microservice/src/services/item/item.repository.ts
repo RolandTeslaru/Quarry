@@ -43,12 +43,20 @@ export class ItemRepository extends Repository<MediasetsDB.Tables> {
     @Repository.Operation()
     public async get(principal: Principal, rid: Item.Rid): Promise<MediasetsDB.Item.Stored | null> {
 
-        const row = await this.select()
-            .where('i.rid', '=', rid)
-            .where(isLive('i.mediaset_rid'))
-            .executeTakeFirst();
+        const [row] = await this.getManyByRid(principal, [rid]);
 
         return row ?? null;
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation()
+    public async getManyByRid(principal: Principal, rids: Item.Rid[]): Promise<MediasetsDB.Item.Stored[]> {
+        return this.select()
+            .where('i.rid', 'in', rids)
+            .where(isLive('i.mediaset_rid'))
+            .execute();
     }
 
 

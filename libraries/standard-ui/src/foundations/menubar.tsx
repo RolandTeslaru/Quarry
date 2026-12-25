@@ -12,6 +12,7 @@ import {
     menuLabelClasses,
     menuSeparatorClasses,
     menuShortcutClasses,
+    SUBMENU_OFFSET,
 } from './menu.styles'
 
 namespace MenubarComponents {
@@ -188,6 +189,7 @@ const SubContent: MenubarComponents.SubContent = ({ className, ...props }) => (
     <MenubarPrimitive.Portal>
         <MenubarPrimitive.SubContent
             data-slot='menubar-sub-content'
+            {...SUBMENU_OFFSET}
             className={cn(
                 menuSubContentClasses,
                 'origin-(--radix-menubar-content-transform-origin)',

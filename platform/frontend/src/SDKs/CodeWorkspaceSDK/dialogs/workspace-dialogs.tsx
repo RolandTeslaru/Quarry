@@ -63,11 +63,6 @@ export function openCreateWorkspaceDialog(args: { parentRid?: Library.Resource.R
 function WorkspaceWizard({ parentRid, dialog }: Props) {
     const navigate = useNavigate()
 
-    const [templates, [templatesRequest]] = CodeWorkspaceSDK.useWith(
-        state => state.templates,
-        query => [query.templates],
-    )
-
     const form = useForm<FormInput, unknown, FormOutput>({
         resolver:      zodResolver(Schema),
         defaultValues: {
@@ -109,14 +104,7 @@ function WorkspaceWizard({ parentRid, dialog }: Props) {
                 renderStep={step => {
                     switch (step.id as StepId) {
                         case 'template':
-                            return (
-                                <TemplateStep
-                                    templates={templates}
-                                    pending={templatesRequest.isPending}
-                                    error={templatesRequest.error}
-                                    onRetry={() => void templatesRequest.refetch()}
-                                />
-                            )
+                            return <TemplateStep />
 
                         case 'details':
                             return (
@@ -186,23 +174,21 @@ function WorkspaceWizard({ parentRid, dialog }: Props) {
     )
 }
 
-interface TemplateStepProps {
-    templates: CodeWorkspaceSDK.State['templates']
-    pending:   boolean
-    error:     Error | null
-    onRetry:   () => void
-}
-
 /** The templates; choosing one is the form's `templateId`. */
-function TemplateStep({ templates, pending, error, onRetry }: TemplateStepProps) {
-    if (pending)
+function TemplateStep() {
+    const [, [templatesRequest]] = CodeWorkspaceSDK.useWith(
+        () => null,
+        query => [query.templates],
+    )
+
+    if (templatesRequest.isPending)
         return <Spinner className='size-6' role='status' aria-label='Loading templates' />
 
-    if (error) {
+    if (templatesRequest.isError) {
         return (
             <>
-                <ErrorNotice error={error} />
-                <Button className='self-start' onClick={onRetry}>Try again</Button>
+                <ErrorNotice error={templatesRequest.error} />
+                <Button className='self-start' onClick={() => void templatesRequest.refetch()}>Try again</Button>
             </>
         )
     }
@@ -211,7 +197,7 @@ function TemplateStep({ templates, pending, error, onRetry }: TemplateStepProps)
         <Form.Field name='templateId' render={({ field }) => (
             <Form.Item>
                 <div role='radiogroup' aria-label='Template' className='flex flex-col gap-1'>
-                    {Object.values(templates).map(template => (
+                    {Object.values(templatesRequest.data.templates).map(template => (
                         <button
                             key={template.id}
                             type='button'

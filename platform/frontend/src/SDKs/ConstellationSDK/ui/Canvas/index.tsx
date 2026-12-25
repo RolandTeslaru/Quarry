@@ -1,0 +1,124 @@
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import {
+    Background,
+    Controls,
+    ControlButton,
+    ReactFlow,
+    useEdgesState,
+    useNodesInitialized,
+    useNodesState,
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import { useDocumentTheme } from '@quarry/standard-ui/foundations/theme'
+import { Icon } from '@quarry/standard-ui/icons'
+import { cn } from '@quarry/standard-ui/utils/cn'
+import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
+import { ConstellationSDK } from '../../sdk'
+import { getGraphRequest } from '../../selectors'
+import { CanvasContextMenu } from './context-menus'
+import { reconcileEdgeDrivers, reconcileNodeDrivers } from './drivers'
+import { handleKeyDown } from './keyBindings'
+import type { NodeDriver } from './ObjectNode'
+import { canvasProps, createCanvasCallbacks } from './props'
+import type { EdgeDriver } from './RelationshipEdge'
+import { useExpansion } from './useExpansion'
+
+
+
+export function ConstellationCanvas() {
+
+    const { nodes, edges, selection, expansion, edgeType } = ConstellationSDK.useStore(state => state.constellation!)
+
+    const [details, arrangements] = ConstellationSDK.useStore(({ view }) => [view.details, view.arrangements] as const)
+
+    const request = useMemo(() => getGraphRequest(nodes, edges), [nodes, edges])
+
+    const [, [{ data: graph, isLoading }]] = OntologySDK.useWith(
+        () => null,
+        query => [query.wayfinder.graph(request)],
+    )
+
+    const [nodeDrivers, setNodeDrivers] = useNodesState<NodeDriver>([])
+    const [edgeDrivers, setEdgeDrivers] = useEdgesState<EdgeDriver>([])
+
+    const [callbacks] = useState(() => createCanvasCallbacks(setNodeDrivers))
+
+    const visible     = useExpansion(nodeDrivers, expansion, !isLoading)
+    const initialized = useNodesInitialized()
+    const theme       = useDocumentTheme()
+
+    const selectedCount = nodeDrivers.filter(driver => driver.selected).length
+
+    // Before paint, so the canvas never shows a frame behind the SDK. While new objects load, it keeps what it had.
+    useLayoutEffect(() => {
+        if (!isLoading)
+            setNodeDrivers(drivers => reconcileNodeDrivers(drivers, nodes, selection, graph))
+    }, [nodes, selection, graph, isLoading, setNodeDrivers])
+
+    useLayoutEffect(() => {
+        if (!isLoading)
+            setEdgeDrivers(drivers => reconcileEdgeDrivers(drivers, nodes, details, edgeType, graph))
+    }, [nodes, details, edgeType, graph, isLoading, setEdgeDrivers])
+
+    // Fits the graph when it changes size, when it's laid out, and when the space for it does.
+    useEffect(() => {
+        const area = ConstellationSDK.runtime.viewport.current
+
+        if (!area || !initialized)
+            return
+
+        let frame: number
+
+        const observer = new ResizeObserver(() => {
+            cancelAnimationFrame(frame)
+            frame = requestAnimationFrame(() => ConstellationSDK.actions.view.fit())
+        })
+
+        frame = requestAnimationFrame(() => observer.observe(area))
+
+        return () => {
+            cancelAnimationFrame(frame)
+            observer.disconnect()
+        }
+    }, [nodeDrivers.length, initialized, arrangements])
+
+    useEffect(() => {
+        window.addEventListener('keydown', handleKeyDown)
+        return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [])
+
+    return (
+        <CanvasContextMenu>
+            <div className='h-full'>
+                <ReactFlow<NodeDriver, EdgeDriver>
+                    nodes={visible}
+                    edges={edgeDrivers}
+                    colorMode={theme}
+                    className={cn(
+                        '[--xy-background-color:var(--surface-board)]',
+                        // Around one node, it would only double the node's own box.
+                        selectedCount === 1 && '[&_[class*=nodesselection-rect]]:after:hidden!',
+                    )}
+                    {...canvasProps}
+                    {...callbacks}
+                >
+                    <Background />
+                    <Controls
+                        position='bottom-left'
+                        className='ml-[calc(var(--dock-width)+1rem)]!'
+                        showInteractive={false}
+                        showFitView={false}
+                    >
+                        <ControlButton
+                            aria-label='Fit graph'
+                            disabled={!nodeDrivers.length}
+                            onClick={() => ConstellationSDK.actions.view.fit()}
+                        >
+                            <Icon name='zoom-to-fit' />
+                        </ControlButton>
+                    </Controls>
+                </ReactFlow>
+            </div>
+        </CanvasContextMenu>
+    )
+}

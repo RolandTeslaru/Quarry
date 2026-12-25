@@ -2,15 +2,15 @@ import type { App } from '@/AppKit'
 
 /** Lineage Explorer: saved explorations of how resources feed each other. */
 export const lineageExplorerApp: App.Definition = {
-    id:           'lineage-explorer',
-    label:        'Lineage Explorer',
-    description:  'A dependency graph that traces how data flows between resources on a branch.',
+    id:          'lineage-explorer',
+    label:       'Lineage Explorer',
+    description: 'A dependency graph that traces how data flows between resources on a branch.',
     glyph: {
         illustration: 'lineageFlat',
         tile:         'bg-blue-500/15',
     },
-    to:           '/lineage-explorer',
-    inNavigation: true,
+    to:          '/lineage-explorer',
+    group:       'Data',
     home: {
         tint: '--color-blue-600',
     },

@@ -286,6 +286,6 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 // A LIKE pattern matching the text itself: its wildcards and the escape character, escaped.
-function escapeLike(text: string): string {
+export function escapeLike(text: string): string {
     return text.replace(/[\\%_]/g, character => `\\${character}`);
 }

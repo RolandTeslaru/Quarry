@@ -29,7 +29,9 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
 
     private readonly workers: Worker[] = [];
 
-    constructor(
+
+
+    public constructor(
         private readonly discovery: DiscoveryService,
         private readonly scanner:   MetadataScanner,
         private readonly reflector: Reflector,
@@ -51,6 +53,21 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
         const listed = Object.values(sweeps).map(sweep => `${sweep.definition.name} every ${sweep.definition.every / 1000} s`);
 
         log.info(`Sweeps: ${listed.join(', ')}`);
+    }
+
+
+
+    // A missed wake-up can wait for the next scheduled tick.
+    public ping(definition: Sweep.Definition): void {
+
+        if (process.env.QUARRY_SWEEPS === 'off')
+            return;
+
+        void this.queues.add(definition, {}).catch(error => {
+            log.warning(`Couldn't wake ${definition.name}`, {
+                error: error instanceof Error ? error.message : String(error),
+            });
+        });
     }
 
 

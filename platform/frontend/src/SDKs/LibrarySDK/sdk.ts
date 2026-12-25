@@ -50,6 +50,14 @@ export class LibrarySDKImpl extends BaseSDK<LibrarySDK.State> {
             staleTime: 0,
         }),
 
+        // A mention shows the resource's current name, whoever renamed it.
+        resources: (rids: Library.Resource.Rid[]) => ({
+            queryKey:  ['library', 'resources', rids] as const,
+            queryFn:   () => this.actions.resource.getMany(rids),
+            enabled:   rids.length > 0,
+            staleTime: 0,
+        }),
+
         path: (rid: Library.Resource.Rid) => ({
             queryKey: ['library', 'path', rid] as const,
             queryFn: () => this.actions.resource.getPath(rid),

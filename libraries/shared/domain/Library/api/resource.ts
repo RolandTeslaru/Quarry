@@ -11,6 +11,15 @@ export namespace Resource {
         export type  Response = z.infer<typeof Response>
     }
 
+    /** The live ones the user can discover: the others are left out. */
+    export namespace GetMany {
+        export const Request = z.object({ rids: ResourceD.Rid.array().min(1) })
+        export type  Request = z.infer<typeof Request>
+
+        export const Response = z.object({ resources: ResourceD.Base.array() })
+        export type  Response = z.infer<typeof Response>
+    }
+
     /** An app opening the resource's page (a project or folder in the Library): it, the open recorded (audit). */
     export namespace Open {
         /** Which app opened it — recorded with the open. */
@@ -91,6 +100,11 @@ export namespace Resource {
     export async function get(api: AxiosInstance, rid: ResourceD.Rid): Promise<Get.Response> {
         const { data } = await api.get(`/api/resources/${rid}`)
         return Get.Response.parse(data)
+    }
+
+    export async function getMany(api: AxiosInstance, req: GetMany.Request): Promise<GetMany.Response> {
+        const { data } = await api.post("/api/resources/by-rid", req)
+        return GetMany.Response.parse(data)
     }
 
     export async function open(api: AxiosInstance, rid: ResourceD.Rid, req: Open.Request): Promise<Open.Response> {

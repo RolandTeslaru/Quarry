@@ -10,6 +10,7 @@ import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-
 import { LibraryService } from '@quarry/platform-kernel/services/Library/library.service';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { OntologyDB } from '../../ontology-semantic.db';
+import { escapeLike } from '../object-type/object-type.repository';
 
 import Lineage    = Library.Lineage;
 import LinkType   = Ontology.LinkType;
@@ -47,8 +48,8 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
             .values({
                 rid:               values.rid,
                 ontology_rid:      values.ontologyRid,
-                a_object_type_rid: values.sides.a.objectTypeRid,
-                b_object_type_rid: values.sides.b.objectTypeRid,
+                from_object_type_rid: values.sides.from.objectTypeRid,
+                to_object_type_rid: values.sides.to.objectTypeRid,
                 sides:             json(OntologyDB.LinkType.toSideRows(values.sides)),
                 backing:           json(values.backing),
             })
@@ -69,8 +70,8 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
         requireAffected(await this.trx
             .updateTable('ontology.link_type')
             .set({
-                a_object_type_rid: definition.sides.a.objectTypeRid,
-                b_object_type_rid: definition.sides.b.objectTypeRid,
+                from_object_type_rid: definition.sides.from.objectTypeRid,
+                to_object_type_rid: definition.sides.to.objectTypeRid,
                 sides:             json(OntologyDB.LinkType.toSideRows(definition.sides)),
                 backing:           json(definition.backing),
             })
@@ -90,7 +91,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
-            .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
+            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
             .where('l.rid', '=', rid)
             .executeTakeFirst();
 
@@ -110,7 +111,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
-            .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
+            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
             .where(isLive('r.rid'))
             .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
@@ -125,6 +126,49 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
+    // One more than the page asks for, when there are more.
+    @Transactional()
+    @Repository.Operation()
+    public async search(
+        principal: Principal,
+        request:   Ontology.API.LinkType.Search.Request,
+    ): Promise<LinkType[]> {
+
+        const { query, objectTypeRids, offset, limit } = request;
+
+        const pattern = `%${escapeLike(query)}%`;
+
+        let matches = this.trx
+            .selectFrom('ontology.link_type as l')
+            .innerJoin('library.resource as r', 'r.rid', 'l.rid')
+            .selectAll('r')
+            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
+            .where(isLive('r.rid'))
+            .where(eb => eb.or([
+                eb('r.name', 'ilike', pattern),
+                sql<boolean>`l.sides -> 'from' ->> 'displayName' ilike ${pattern}`,
+                sql<boolean>`l.sides -> 'to' ->> 'displayName' ilike ${pattern}`,
+            ]));
+
+        if (objectTypeRids.length > 0)
+            matches = matches.where(eb => eb.or([
+                eb('l.from_object_type_rid', 'in', objectTypeRids),
+                eb('l.to_object_type_rid', 'in', objectTypeRids),
+                sql<boolean>`l.backing ->> 'objectTypeRid' = any(${objectTypeRids}::text[])`,
+            ]));
+
+        const rows = await matches
+            .orderBy(eb => eb.fn('lower', ['r.name']))
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
+            .execute();
+
+        return rows.map(OntologyDB.LinkType.fromJoined);
+    }
+
+
+
     // The live link types the principal can read with this object type on either side, by name.
     @Transactional()
     @Repository.Operation()
@@ -133,10 +177,10 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
-            .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
+            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
             .where((eb) => eb.or([
-                eb('l.a_object_type_rid', '=', objectTypeRid),
-                eb('l.b_object_type_rid', '=', objectTypeRid),
+                eb('l.from_object_type_rid', '=', objectTypeRid),
+                eb('l.to_object_type_rid', '=', objectTypeRid),
             ]))
             .where(isLive('r.rid'))
             .orderBy(eb => eb.fn('lower', ['r.name']))
@@ -152,19 +196,27 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // The live link types using the object type: from either side, or as their intermediary. Unordered.
     @Transactional()
     @Repository.Operation()
     public async listUsing(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<LinkType[]> {
+        return this.listUsingMany(principal, [objectTypeRid]);
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation()
+    public async listUsingMany(principal: Principal, objectTypeRids: ObjectType.Rid[]): Promise<LinkType[]> {
+
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
-            .select(['l.ontology_rid', 'l.a_object_type_rid', 'l.b_object_type_rid', 'l.sides', 'l.backing'])
+            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
             .where((eb) => eb.or([
-                eb('l.a_object_type_rid', '=', objectTypeRid),
-                eb('l.b_object_type_rid', '=', objectTypeRid),
-                sql<boolean>`l.backing ->> 'objectTypeRid' = ${objectTypeRid}`,
+                eb('l.from_object_type_rid', 'in', objectTypeRids),
+                eb('l.to_object_type_rid', 'in', objectTypeRids),
+                sql<boolean>`l.backing ->> 'objectTypeRid' = any(${objectTypeRids}::text[])`,
             ]))
             .where(isLive('r.rid'))
             .execute();
@@ -191,18 +243,18 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
         let query = this.trx
             .selectFrom('ontology.link_type')
-            .select(['rid', 'a_object_type_rid', 'b_object_type_rid', 'sides'])
+            .select(['rid', 'from_object_type_rid', 'to_object_type_rid', 'sides'])
             .where((eb) => eb.or([
-                eb('a_object_type_rid', 'in', objectTypeRids),
-                eb('b_object_type_rid', 'in', objectTypeRids),
+                eb('from_object_type_rid', 'in', objectTypeRids),
+                eb('to_object_type_rid', 'in', objectTypeRids),
             ]));
 
         if (exceptRid)
             query = query.where('rid', '!=', exceptRid);
 
         for (const row of await query.execute()) {
-            taken[row.a_object_type_rid]?.add(row.sides.a.apiName);
-            taken[row.b_object_type_rid]?.add(row.sides.b.apiName);
+            taken[row.from_object_type_rid]?.add(row.sides.from.apiName);
+            taken[row.to_object_type_rid]?.add(row.sides.to.apiName);
         }
 
         return taken;
@@ -217,13 +269,13 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
         const row = await this.trx
             .deleteFrom('ontology.link_type')
             .where('rid', '=', rid)
-            .returning(['a_object_type_rid', 'b_object_type_rid', 'backing'])
+            .returning(['from_object_type_rid', 'to_object_type_rid', 'backing'])
             .executeTakeFirst();
 
         if (!row)
             return [];
 
-        const objectTypeRids = new Set<ObjectType.Rid>([row.a_object_type_rid, row.b_object_type_rid]);
+        const objectTypeRids = new Set<ObjectType.Rid>([row.from_object_type_rid, row.to_object_type_rid]);
 
         if (row.backing.kind === 'object')
             objectTypeRids.add(row.backing.objectTypeRid);
@@ -240,7 +292,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
         rid:        LinkType.Rid,
         definition: LinkTypeDefinition,
     ): Promise<void> {
-        const upstreams = new Set<Resource.Rid>([definition.sides.a.objectTypeRid, definition.sides.b.objectTypeRid]);
+        const upstreams = new Set<Resource.Rid>([definition.sides.from.objectTypeRid, definition.sides.to.objectTypeRid]);
 
         if (definition.backing.kind === 'dataset')
             upstreams.add(definition.backing.datasetRid);

@@ -103,7 +103,7 @@ export function SchemaMapCanvas({ schemaMap }: Props) {
             fitViewOptions={FIT_VIEW_OPTIONS}
         >
             <Background />
-            {/* Bottom right: the bottom left is under the shell's sidebar. */}
+            {/* Bottom right: the bottom left is under the Dock. */}
             <Controls position='bottom-right' showInteractive={false} />
         </ReactFlow>
     )

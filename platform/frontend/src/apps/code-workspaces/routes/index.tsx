@@ -36,8 +36,8 @@ function CodeWorkspacesHome() {
     const navigate = useNavigate()
     const view: HomeView = Route.useSearch().view ?? 'recent'
 
-    const [templates, [workspacesRequest, templatesRequest]] = CodeWorkspaceSDK.useWith(
-        state => state.templates,
+    const [, [workspacesRequest, templatesRequest]] = CodeWorkspaceSDK.useWith(
+        () => null,
         query => [query.workspaces, query.templates],
     )
 
@@ -46,7 +46,8 @@ function CodeWorkspacesHome() {
         query => [{ ...query.recents('code-workspaces'), enabled: view === 'recent' }],
     )
 
-    const all = workspacesRequest.data?.workspaces ?? []
+    const all       = workspacesRequest.data?.workspaces ?? []
+    const templates = templatesRequest.data?.templates ?? {}
 
     // Recents are library rows; the table needs the workspaces themselves (their template) — by rid.
     const workspaceByRid = Object.fromEntries(all.map(workspace => [workspace.rid, workspace]))
@@ -125,7 +126,7 @@ function CodeWorkspacesHome() {
 
 interface WorkspacesTableProps {
     workspaces: CodeWorkspace[]
-    templates:  CodeWorkspaceSDK.State['templates']
+    templates:  CodeWorkspace.API.ListTemplates.Response['templates']
 }
 
 /** Workspaces, with their template and when they last changed — the same table for both tabs. */

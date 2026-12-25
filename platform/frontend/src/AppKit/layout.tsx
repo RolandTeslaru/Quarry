@@ -26,7 +26,7 @@ interface RootProps extends ComponentProps<'div'> {
  * around every page of the app — so moving between them keeps it mounted.
  * Provides the app's definition (`App.useApp`).
  *
- * It fills the whole viewport, under the shell's sidebar, and is the app's
+ * It fills the whole viewport, under the Dock, and is the app's
  * background layer: a page renders its background here, then its `Overlay`.
  */
 export function Root({ app, className, ...props }: RootProps) {
@@ -41,7 +41,7 @@ export function Root({ app, className, ...props }: RootProps) {
     )
 }
 
-/** The app's background layer — a colour, a graph canvas: the whole viewport, under the shell's sidebar and the overlay. */
+/** The app's background layer — a colour, a graph canvas: the whole viewport, under the Dock and the overlay. */
 export function Background({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
@@ -53,15 +53,15 @@ export function Background({ className, ...props }: ComponentProps<'div'>) {
 }
 
 /**
- * Keeps what it holds clear of the shell's sidebar, flat along the app's left edge: padded by
- * `--shell-sidebar-width`, so it moves as the sidebar expands. A background around it still reaches under the sidebar.
+ * Keeps what it holds clear of the Dock, flat along the app's left edge: padded by
+ * `--dock-width`, so it moves as the Dock expands. A background around it still reaches under the Dock.
  */
 export function SafeArea({ className, ...props }: ComponentProps<'div'>) {
     return (
         <div
             data-slot='app-safe-area'
             className={cn(
-                'pl-(--shell-sidebar-width) transition-[padding] duration-200 ease-out motion-reduce:transition-none',
+                'pl-(--dock-width) transition-[padding] duration-200 ease-out motion-reduce:transition-none',
                 className,
             )}
             {...props}
@@ -71,7 +71,7 @@ export function SafeArea({ className, ...props }: ComponentProps<'div'>) {
 
 /**
  * The app's layout, flat, as Foundry's: the nav across the top; below it, left to right:
- * LeftSidebar · Content · RightSidebar, each meeting the next on a 1px line, flush with the shell's sidebar.
+ * LeftSidebar · Content · RightSidebar, each meeting the next on a 1px line, flush with the Dock.
  * The sidebars stay put; only the content scrolls. A page renders the parts it fills; they place themselves
  * by grid area, so any can be left out and its column collapses. A canvas app floats its parts over its
  * background instead: `App.Float`.

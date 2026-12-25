@@ -9,12 +9,12 @@ export interface Definition {
     label:        string
     /** One or two sentences: what the app is for. Under its name on its home screen. */
     description:  string
-    /** Its coloured icon: header square, Launchpad, sidebar. */
+    /** Its coloured icon: header square, Launchpad, Dock. */
     glyph:        GlyphDefinition
-    /** The app's home route (`/<app>`), opened from the launcher and the sidebar. */
+    /** The app's home route (`/<app>`), opened from the launcher and the Dock. */
     to:           LinkProps['to']
-    /** Listed in the workspace sidebar. */
-    inNavigation: boolean
+    /** The heading it's under in the Launchpad. */
+    group:        Group
     /** The app's home screen and resource colour. */
     home?:        HomeLook
     /**
@@ -37,6 +37,8 @@ export interface Definition {
     /** Apps with the same heading share a section in the Library's New menu. */
     createsLabel?: string
 }
+
+export type Group = 'Data' | 'Ontology' | 'Transform' | 'Workspace' | 'Development'
 
 /** A resource type an app creates: its name in the New menu, and its create dialog, for a new one in a folder. */
 export interface Creator {

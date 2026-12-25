@@ -4,18 +4,23 @@ import { Transactional } from '@nestjs-cls/transactional';
 import { Forge, Foundations, Ontology } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { Sweep } from '@quarry/platform-kernel/infra/sweep';
 import { EditQueueService } from '../edit-queue/edit-queue.service';
 import { TabularService } from '../tabular/tabular.service';
 import { type GenerationFamily, GenerationRepository } from './generation.repository';
 
-import Edit       = Ontology.Edit;
-import Generation = Ontology.Generation;
-import Lease      = Ontology.Generation.Lease;
-import ObjectType = Ontology.ObjectType;
-import Property   = Ontology.Property;
+import Edit               = Ontology.Edit;
+import Generation         = Ontology.Generation;
+import Lease              = Ontology.Generation.Lease;
+import ObjectType         = Ontology.ObjectType;
+import Property           = Ontology.Property;
+import RetiredGenerations = Ontology.Sweep.RetiredGenerations;
 
 const GENERATIONS = Principal.SELF('ontology-storage.generations');
 const BRANCH      = Foundations.MAIN_BRANCH;
+
+// Far longer than any read: each of its queries stops after ten seconds.
+const KEEP_RETIRED_MS = 10 * 60 * 1000;
 
 const log = System.log.withContext('OntologyStorage.Generations');
 
@@ -80,7 +85,6 @@ export class GenerationService {
 
 
 
-    // Hold the family lock across the catch-up read and promotion so no edit slips between them.
     public async commit(
         objectType:    ObjectType,
         lease:         Lease,
@@ -90,7 +94,7 @@ export class GenerationService {
 
         const family = getFamily(objectType.rid);
 
-        const committed = await this.withLock([family], async () => {
+        await this.withLock([family], async () => {
 
             const open         = await this.requireOpen(family, lease);
             const catchUpEdits = await this.editQueue.list(GENERATIONS, objectType.rid);
@@ -105,12 +109,7 @@ export class GenerationService {
             );
 
             await this.repository.goLive(GENERATIONS, family, open.generation, source);
-
-            return open.generation;
         });
-
-        // The previous table must remain available until the promotion commits.
-        await this.tabular.dropOtherTables(GENERATIONS, family, committed);
     }
 
 
@@ -196,6 +195,22 @@ export class GenerationService {
 
 
 
+    // ── Sweeps ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    // Reads take no lock. One that looked up a table just before it was replaced still finds it.
+    @Sweep(RetiredGenerations.Definition)
+    public async sweepRetiredGenerations(): Promise<RetiredGenerations.Result> {
+
+        const since = new Date(Date.now() - KEEP_RETIRED_MS);
+
+        const live   = await this.getLiveMany('all');
+        const recent = await this.repository.listRetiredSince(GENERATIONS, since);
+
+        return this.tabular.dropOlderTables(GENERATIONS, live, recent);
+    }
+
+
+
     // ── Helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
     @Transactional()
@@ -206,7 +221,7 @@ export class GenerationService {
 
 
     @Transactional()
-    private async getLiveMany(objectTypeRids: ObjectType.Rid[], branch = BRANCH): Promise<Generation[]> {
+    private async getLiveMany(objectTypeRids: ObjectType.Rid[] | 'all', branch = BRANCH): Promise<Generation[]> {
         return this.repository.getLiveMany(GENERATIONS, objectTypeRids, branch);
     }
 
@@ -220,6 +235,7 @@ export class GenerationService {
 
 
 
+    @Transactional()
     private async requireOpen(family: GenerationFamily, lease: Lease): Promise<Generation> {
 
         const open = await this.repository.getOpen(GENERATIONS, family);

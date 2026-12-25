@@ -18,6 +18,7 @@ export namespace Resource {
         "lineage-exploration",
         "object-exploration",
         "constellation",
+        "dossier",
         "object-type",
         "link-type",
         "action-type",
@@ -32,7 +33,7 @@ export namespace Resource {
     export const Rid = Foundations.Rid.ofTypes(Type.options)
 
     /** A resource RID's type segment — the resource's type. */
-    export const getType = (rid: Rid) => Foundations.Rid.parse(rid).type as Type
+    export const getType = (rid: Rid) => Foundations.Rid.unpack(rid).type
 
     /** The fields every resource has, whatever its type. Subtypes extend this. */
     /** An on/off switch that changes how a resource is treated: `hidden` leaves it out of listings unless asked for. */

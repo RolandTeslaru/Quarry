@@ -41,6 +41,15 @@ export class LibraryService {
 
 
 
+    // The live ones the principal can discover: the others are left out.
+    public async getMany(principal: Principal, rids: Resource.Rid[]): Promise<Resource.Base[]> {
+        const rows = await this.repository.getMany(principal, rids);
+
+        return rows.map(LibraryDB.Resource.toBase);
+    }
+
+
+
     @RequireUserPrincipal('Only users open pages')
     public async open(
         principal:   Principal.User,

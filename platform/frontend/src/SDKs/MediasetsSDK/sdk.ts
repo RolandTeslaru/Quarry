@@ -51,9 +51,22 @@ export class MediasetsSDKImpl extends BaseSDK<MediasetsSDK.State> {
             queryFn:  () => this.actions.item.getHistory(rid, logicalPath),
         }),
 
-        thumbnail: (rid: Mediaset.Item.Rid, size: Mediaset.Thumbnail.Size) => ({
-            queryKey: ['mediasets', 'thumbnail', rid, size] as const,
-            queryFn:  () => this.actions.item.getThumbnail(rid, size),
+        items: (rids: Mediaset.Item.Rid[]) => ({
+            queryKey: ['mediasets', 'items', rids] as const,
+            queryFn:  () => this.actions.item.getMany(rids),
+            enabled:  rids.length > 0,
+        }),
+
+        // An item's file never changes.
+        pageCount: (rid: Mediaset.Item.Rid) => ({
+            queryKey:  ['mediasets', 'page-count', rid] as const,
+            queryFn:   () => this.actions.item.getPageCount(rid),
+            staleTime: Infinity,
+        }),
+
+        thumbnail: (rid: Mediaset.Item.Rid, size: Mediaset.Thumbnail.Size, page: Mediaset.Item.Page = 1) => ({
+            queryKey: ['mediasets', 'thumbnail', rid, size, page] as const,
+            queryFn:  () => this.actions.item.getThumbnail(rid, size, page),
         }),
 
         // Originals can be large. Release them when the preview closes.

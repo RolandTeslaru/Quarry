@@ -49,20 +49,20 @@ export class LinkTypeService {
             if (!context.objectTypes[objectTypeRid])
                 throw new NotFoundException(`Object type ${objectTypeRid} not found`);
 
-        const sideObjectTypes = [request.sides.a.objectTypeRid, request.sides.b.objectTypeRid];
+        const sideObjectTypes = [request.sides.from.objectTypeRid, request.sides.to.objectTypeRid];
         const taken           = await this.repository.getTakenApiNames(LINK_NAMES, sideObjectTypes, null);
         const problems        = Validation.LinkType.validate(request, context, taken);
 
         if (problems.length > 0)
             throw new BadRequestException(problems.join('. '));
 
-        const a = context.objectTypes[request.sides.a.objectTypeRid];
-        const b = context.objectTypes[request.sides.b.objectTypeRid];
+        const from = context.objectTypes[request.sides.from.objectTypeRid];
+        const to   = context.objectTypes[request.sides.to.objectTypeRid];
 
         const linkType = await this.repository.create(principal, {
             ...request,
             rid:         LinkType.createRid(),
-            name:        request.name ?? `${a.name} ↔ ${b.name}`,
+            name:        request.name ?? `${from.name} ↔ ${to.name}`,
             ontologyRid: Ontology.DEFAULT_RID,
         });
 
@@ -110,7 +110,7 @@ export class LinkTypeService {
             if (!context.objectTypes[objectTypeRid])
                 throw new NotFoundException(`Object type ${objectTypeRid} not found`);
 
-        const sideObjectTypes = [request.sides.a.objectTypeRid, request.sides.b.objectTypeRid];
+        const sideObjectTypes = [request.sides.from.objectTypeRid, request.sides.to.objectTypeRid];
         const taken           = await this.repository.getTakenApiNames(LINK_NAMES, sideObjectTypes, rid);
         const problems        = Validation.LinkType.validate(request, context, taken);
 
@@ -130,6 +130,23 @@ export class LinkTypeService {
         await this.publishChange(objectTypeRids);
 
         return this.get(principal, rid);
+    }
+
+
+
+    @Transactional()
+    public async search(principal: Principal, request: API.Search.Request): Promise<API.Search.Response> {
+
+        const { offset, limit } = request;
+
+        const rows      = await this.repository.search(principal, request);
+        const linkTypes = rows.slice(0, limit);
+        const hasMore   = rows.length > limit;
+
+        return {
+            linkTypes,
+            nextOffset: hasMore ? offset + linkTypes.length : null,
+        };
     }
 
 
@@ -177,6 +194,30 @@ export class LinkTypeService {
                 keys.add(property);
 
         return [...keys];
+    }
+
+
+
+    @Transactional()
+    public async getForeignKeys(
+        principal: Principal,
+        holders:   Record<ObjectType.Rid, ObjectType>,
+    ): Promise<LinkType.ForeignKey[]> {
+
+        const links = await this.repository.listUsingMany(principal, Foundations.getKeys(holders));
+        const keys  = links
+            .flatMap(LinkType.getForeignKeys)
+            .filter(key => holders[key.holderRid]);
+
+        const targetRids = new Set(keys.map(key => key.targetRid));
+        const targets    = await this.objectTypes.getMany(principal, [...targetRids]);
+
+        return keys.filter(({ holderRid, property, targetRid }) => {
+            const target  = targets[targetRid];
+            const keyType = target?.properties[target.primaryKey]?.type;
+
+            return Validation.LinkType.getKeyHealth(holders[holderRid].properties[property], keyType) === 'ok';
+        });
     }
 
 

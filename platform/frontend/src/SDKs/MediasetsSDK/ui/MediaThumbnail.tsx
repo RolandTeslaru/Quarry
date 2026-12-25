@@ -9,12 +9,13 @@ import { useObjectUrl } from './useObjectUrl'
 interface Props {
     item:       Mediaset.Item
     size:       Mediaset.Thumbnail.Size
+    page?:      Mediaset.Item.Page
     className?: string
 }
 
 
 
-export function MediaThumbnail({ item, size, className }: Props) {
+export function MediaThumbnail({ item, size, page, className }: Props) {
 
     const ref = useRef<HTMLSpanElement>(null)
     const [visible, setVisible] = useState(false)
@@ -30,18 +31,18 @@ export function MediaThumbnail({ item, size, className }: Props) {
 
     return (
         <span ref={ref} className={cn('flex min-h-0 items-center justify-center', className)} aria-hidden>
-            {visible && <Thumbnail key={item.rid} item={item} size={size} />}
+            {visible && <Thumbnail key={item.rid} item={item} size={size} page={page} />}
         </span>
     )
 }
 
 
 
-function Thumbnail({ item, size }: Props) {
+function Thumbnail({ item, size, page }: Props) {
 
     const [, [request]] = MediasetsSDK.useWith(
         () => null,
-        query => [query.thumbnail(item.rid, size)],
+        query => [query.thumbnail(item.rid, size, page)],
     )
 
     const url = useObjectUrl(request.data)

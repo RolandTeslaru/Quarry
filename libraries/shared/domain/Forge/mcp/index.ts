@@ -88,7 +88,10 @@ export namespace MCP {
         })
         export type Request = z.infer<typeof Request>
 
-        export const Response = z.object({ builds: BuildSummary.array() })
+        export const Response = z.object({
+            builds:     BuildSummary.array(),
+            nextBefore: Build.Rid.in.nullable(),
+        })
         export type Response = z.infer<typeof Response>
     }
 

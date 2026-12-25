@@ -18,6 +18,18 @@ with the parameter values and returns the resulting edits.
 value, the current user, the execution time or a generated key. Their permitted uses depend on property
 type and effect. A generated UUID is for a string primary key on creation.
 
+## Foreign-key parameters
+
+When Semantic creates or replaces an action type, it follows each parameter mapping to the property
+it writes. For a primitive parameter, it saves `foreignKey.objectTypeRid` if every use identifies the
+same target through readable live links with compatible primary keys. Direct links and intermediary
+object types supply keys. Join datasets have no foreign-key property on the object.
+
+Execute Action restricts the object selector to that target. The submitted parameter keeps its primitive
+type, so a Company selected for an Aircraft's `operatorId` submits its company ID. The metadata guides
+the picker and does not enforce referential integrity on writes. Replacing the action recomputes it.
+Existing actions retain their saved definitions until replaced.
+
 ## From submission to edits
 
 [OntologyKineticService](../../applications/ontology-kinetic/microservice/src/ontology-kinetic.service.ts) reads

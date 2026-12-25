@@ -1,9 +1,11 @@
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { shallow } from 'zustand/shallow'
 import { App } from '@/AppKit'
+import { EdgeTypeMenu } from '@/components/Graph/EdgeTypeMenu'
+import { LayoutMenu } from '@/components/Graph/LayoutMenu'
 import { LineageExplorerSDK } from '../../sdk'
 
-/** The canvas's tools, under the nav: adding, arranging, undo and redo, how edges are drawn, and the legend. */
+/** The canvas's tools: adding, arranging, undo and redo, how edges are drawn, and the legend. */
 export function LineageToolbar() {
     const [isEmpty, isLegendVisible, edgeType] = LineageExplorerSDK.useDocument(d => [
         d.selectors.node.getCount(d) === 0,
@@ -19,25 +21,16 @@ export function LineageToolbar() {
     return (
         <App.Float.Toolbar.Root aria-label='Canvas tools'>
             <App.Float.Toolbar.Item icon='plus' label='Add' onClick={() => LineageExplorerSDK.dialogs.resource.openAdd()} />
-            <App.Float.Toolbar.Item icon='layout-auto' label='Layout' disabled={isEmpty} onClick={() => LineageExplorerSDK.actions.graph.arrange()} />
+            <LayoutMenu disabled={isEmpty} onSelect={layout => LineageExplorerSDK.actions.graph.arrange(layout)} />
             <App.Float.Toolbar.Group label='Undo/redo'>
                 <App.Float.Toolbar.Button icon='undo' label='Undo' disabled={!canUndo} onClick={() => LineageExplorerSDK.actions.history.undo()} />
                 <App.Float.Toolbar.Button icon='redo' label='Redo' disabled={!canRedo} onClick={() => LineageExplorerSDK.actions.history.redo()} />
             </App.Float.Toolbar.Group>
-            <App.Float.Toolbar.Group label='Edges'>
-                <App.Float.Toolbar.Button
-                    icon='curved-range-chart'
-                    label='Bezier edges'
-                    active={edgeType === 'bezier'}
-                    onClick={() => LineageExplorerSDK.actions.graph.setEdgeType('bezier')}
-                />
-                <App.Float.Toolbar.Button
-                    icon='one-to-one'
-                    label='Floating edges'
-                    active={edgeType === 'floating'}
-                    onClick={() => LineageExplorerSDK.actions.graph.setEdgeType('floating')}
-                />
-            </App.Float.Toolbar.Group>
+            <EdgeTypeMenu
+                value={edgeType}
+                disabled={isEmpty}
+                onSelect={type => LineageExplorerSDK.actions.graph.setEdgeType(type)}
+            />
             <App.Float.Toolbar.Item
                 icon='eye-open'
                 label='Legend'

@@ -9,8 +9,9 @@ export namespace User {
     export type  Rid = Foundations.Rid<"identity", "user">
     export const Rid = Foundations.Rid.generateSchema("identity", "user")
 
-    /** The user RID for a GoTrue user id (a JWT's `sub`). */
-    export const fromAuthId = (authId: string): Rid => Foundations.Rid.withLocator("identity", "user", authId)
+    /** The user RID for a GoTrue user id (a JWT's `sub`). Throws if it isn't a UUID: a token could say anything. */
+    export const fromAuthId = (authId: string): Rid =>
+        Rid.parse(Foundations.Rid.create("identity", "user", authId as Foundations.Rid.Locator))
 
     export const WorkspaceRole = z.enum(["member", "admin"])
     export type  WorkspaceRole = z.infer<typeof WorkspaceRole>

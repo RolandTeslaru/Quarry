@@ -22,7 +22,7 @@ export class HolocronController {
         @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
     ): Promise<Holocron.API.Indexation.Get.Response> {
 
-        const pipeline = await this.holocron.objectType.getPipeline(principal, rid);
+        const pipeline = await this.holocron.getPipeline(principal, rid);
 
         return { pipeline };
     }
@@ -37,6 +37,6 @@ export class HolocronController {
         @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
     ): Promise<void> {
 
-        await this.holocron.objectType.startIndexation(principal, rid);
+        await this.holocron.startObjectTypeIndexation(principal, rid);
     }
 }

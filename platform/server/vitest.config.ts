@@ -26,6 +26,10 @@ export default defineConfig({
                 find:        /^@quarry\/constellation-microservice$/,
                 replacement: path.resolve(__dirname, '../../applications/constellation/microservice/src/index.ts'),
             },
+            {
+                find:        /^@quarry\/dossier-microservice$/,
+                replacement: path.resolve(__dirname, '../../applications/dossier/microservice/src/index.ts'),
+            },
             { find: /^@quarry\/architecture-microservice$/, replacement: path.resolve(__dirname, '../../applications/architecture/microservice/src/index.ts') },
             { find: /^@quarry\/holocron-microservice$/, replacement: path.resolve(__dirname, '../../applications/holocron/microservice/src/index.ts') },
             {
@@ -46,6 +50,7 @@ export default defineConfig({
             },
             { find: /^@quarry\/platform-kernel\/(.*)$/, replacement: path.resolve(__dirname, '../kernel/$1') },
             { find: /^@quarry\/shared\/(.*)$/,       replacement: path.resolve(__dirname, '../../libraries/shared/$1') },
+            { find: /^@quarry\/gql$/, replacement: path.resolve(__dirname, '../../libraries/gql/src/index.ts') },
             { find: /^@quarry\/integrations\/(.*)$/, replacement: path.resolve(__dirname, '../../libraries/integrations/$1') },
         ],
     },

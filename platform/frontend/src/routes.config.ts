@@ -22,6 +22,6 @@ export const routes = rootRoute('root.tsx', [
     route('/playground/blueprint', 'playground/blueprint/index.tsx'),
     route('/playground/standard', 'playground/standard/index.tsx'),
 
-    // The shell (sidebar) around every app.
+    // The shell (the Dock) around every app.
     layout('shell', 'shell.layout/index.tsx', apps.map(app => physical(`/${app}`, `../apps/${app}/routes`))),
 ])

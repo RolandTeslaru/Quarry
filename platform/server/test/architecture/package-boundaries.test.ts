@@ -15,6 +15,7 @@ const APPLICATIONS = [
     'lineage-explorer',
     'object-explorer',
     'constellation',
+    'dossier',
     'architecture',
     'ontology-semantic',
     'ontology-kinetic',

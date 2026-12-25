@@ -26,14 +26,13 @@ export const AGENT = Principal.SELF('forge.agent');
 @Injectable()
 export class JobService {
 
-    constructor(
+    public constructor(
         private readonly repository: JobRepository,
         private readonly recipes:    RecipeService,
     ) {}
 
 
 
-    // For each dataset whose newest version a job committed: that job, and the recipe it ran.
     public async getBuiltWith(
         principal: Principal,
         versions:  Record<Dataset.Rid, Transaction | null>,
@@ -58,7 +57,10 @@ export class JobService {
             const job = jobs[committers[datasetRid]];
 
             if (job)
-                builtWith[datasetRid] = { job, recipe: recipes[job.recipeRid] };
+                builtWith[datasetRid] = {
+                    job,
+                    recipe: recipes[job.recipeRid],
+                };
         }
 
         return builtWith;
@@ -77,7 +79,6 @@ export class JobService {
 
 
 
-    // Those the principal can see (RLS).
     public async getMany(principal: Principal, rids: Job.Rid[]): Promise<Record<Job.Rid, Job>> {
         return this.repository.getMany(principal, rids);
     }

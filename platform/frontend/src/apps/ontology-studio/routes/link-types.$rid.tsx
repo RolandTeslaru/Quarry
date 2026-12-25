@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
-import { TypeIcon } from '@/SDKs/OntologySDK/ui/TypeIcon'
+import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { orNotFound } from '@/utils/loader'
 import { LinkTypeDatasources } from '../components/LinkTypeDatasources'
@@ -145,7 +145,7 @@ function SidebarEnd({ linkType, side, objectTypes }: SidebarEndProps) {
 
     return (
         <li className='flex min-w-0 items-center gap-2 type-label font-semibold'>
-            <TypeIcon ui={objectType.ui} />
+            <ObjectTypeIcon ui={objectType.ui} />
             <span className='truncate'>{objectType.name}</span>
         </li>
     )

@@ -18,8 +18,8 @@ export namespace LinkType {
     })
 
     const Sides = z.object({
-        a: Side,
-        b: Side,
+        from: Side,
+        to:   Side,
     })
 
 

@@ -43,7 +43,7 @@ export namespace Graph {
 
         export const getId = (edge: Edge): Id => `${edge.sourceRid}:${edge.targetRid}`
 
-        export const Type = z.enum(["bezier", "simple-bezier", "straight", "step", "smooth-step", "floating"])
+        export const Type = z.enum(["straight", "bezier", "smooth-step"])
         export type  Type = z.infer<typeof Type>
 
         export const Schema = z.object({

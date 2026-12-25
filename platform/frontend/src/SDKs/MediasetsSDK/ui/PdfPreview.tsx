@@ -9,12 +9,19 @@ const LONG_EDGE_PIXELS = 2048
 
 
 
+interface Props {
+    file:        Blob
+    initialPage: number
+}
+
+
+
 // Browsers without an embedded PDF viewer render only the current page.
-export default function PdfPreview({ file }: { file: Blob }) {
+export default function PdfPreview({ file, initialPage }: Props) {
 
     const [document, setDocument] = useState<PDFiumWorkerDocument>()
     const [pages, setPages]       = useState(0)
-    const [index, setIndex]       = useState(0)
+    const [index, setIndex]       = useState(initialPage - 1)
     const [error, setError]       = useState<unknown>()
     const [fitWidth, setFitWidth] = useState(false)
     const canvas = useRef<HTMLCanvasElement>(null)

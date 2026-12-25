@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
 import { z } from 'zod';
-import { Audit, Identity, type Library, Platform } from '@quarry/shared/domain';
+import { Audit, Foundations, Identity, type Library, Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json, type Table } from '@quarry/platform-kernel/db/table';
@@ -54,13 +54,10 @@ export namespace AuditDB {
 
 /** One event to record: the resource, by RID and its type segment; the actor comes from the principal. */
 export interface NewEvent {
-    resourceRid:    string;
+    resourceRid:    Foundations.Rid;
     action:         Exclude<Audit.AccessEvent.Action, 'open' | 'modify'>;     // open has its own method; modify is the triggers'
     detail?:        Record<string, unknown>;
 }
-
-/** A RID's type segment — `ri.<service>.<instance>.<type>.<id>`; Library keeps it = the resource's type. */
-const typeOf = (rid: string) => rid.split('.')[3];
 
 @Injectable()
 export class AuditRepository extends Repository<AuditDB.Tables> {
@@ -85,7 +82,7 @@ export class AuditRepository extends Repository<AuditDB.Tables> {
                 userRid:       principal.userRid,
                 via:           principal.type === 'delegate' ? principal.via : null,
                 resourceRid:   event.resourceRid,
-                resourceType:  typeOf(event.resourceRid),
+                resourceType:  Foundations.Rid.unpack(event.resourceRid).type,
                 action:        event.action,
                 applicationId: null,
                 detail:        event.detail ?? {},

@@ -15,7 +15,7 @@ export const ontologyStudioApp: App.Definition = {
         },
     },
     to:           '/ontology-studio',
-    inNavigation: true,
+    group:        'Ontology',
     home: {
         tint: '--color-blue-600',
     },

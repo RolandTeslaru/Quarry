@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, StreamableFile } from '@nestjs/common';
 import { Mediaset } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
@@ -16,6 +16,17 @@ const ItemRidParam = new ZodPipe(Item.Rid);
 export class ItemController {
 
     public constructor(private readonly service: ItemService) {}
+
+
+
+    @Post('items/by-rid')
+    @HttpCode(200)
+    public async getMany(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.GetMany.Request)) body: API.GetMany.Request,
+    ): Promise<API.GetMany.Response> {
+        return { items: await this.service.getManyByRid(principal, body.rids) };
+    }
 
 
 

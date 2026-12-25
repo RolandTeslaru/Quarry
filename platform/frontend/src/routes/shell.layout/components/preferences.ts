@@ -7,8 +7,8 @@ const THEME_KEY = 'quarry.theme'
 
 export type Theme = 'light' | 'dark'
 
-/** Whether the workspace sidebar is expanded; expanded unless the viewer collapsed it. */
-export function readSidebarExpanded(): boolean {
+/** Whether the Dock is expanded; expanded unless the viewer collapsed it. */
+export function readDockExpanded(): boolean {
     try {
         return localStorage.getItem(EXPANDED_KEY) !== 'false'
     } catch {
@@ -16,7 +16,7 @@ export function readSidebarExpanded(): boolean {
     }
 }
 
-export function writeSidebarExpanded(expanded: boolean): void {
+export function writeDockExpanded(expanded: boolean): void {
     write(EXPANDED_KEY, String(expanded))
 }
 

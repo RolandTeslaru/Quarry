@@ -100,7 +100,7 @@ export class IdentityService {
 
         return new SignJWT(claims)
             .setProtectedHeader({ alg: 'HS256' })
-            .setSubject(Foundations.Rid.parse(userRid).locator)
+            .setSubject(Foundations.Rid.unpack(userRid).locator)
             .setAudience('authenticated')
             .setIssuedAt()
             .setExpirationTime(Math.floor((Date.now() + USER_TOKEN_TTL_MS) / 1000))

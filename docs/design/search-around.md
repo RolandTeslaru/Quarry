@@ -1,8 +1,10 @@
 # Search Around: research
 
 _Research, 2026-12-07. What Palantir's Search Around does, how fast it is, what could express it, and what we'd build
-instead: **Branch out** and **Wayfinder** in **Constellation**, on ProximaDB. Nothing here is built yet; Object Explorer
-and Constellation exist as app shells only._
+in **Constellation** using ProximaDB. The graph searches described here are proposals._
+
+Constellation implements [Explore Around](ontology-query.md#9-explore-around) through Wayfinder on the live
+PostgreSQL generations. The ProximaDB proposal below remains research.
 
 ## 1. Why
 

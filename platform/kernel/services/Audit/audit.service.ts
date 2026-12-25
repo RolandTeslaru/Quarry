@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Propagation, TransactionHost } from '@nestjs-cls/transactional';
 import type { z } from 'zod';
-import { Audit, Platform } from '@quarry/shared/domain';
+import { Audit, Foundations, Platform } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { AuditRepository, type NewEvent } from './audit.repository';
@@ -36,7 +36,7 @@ export class AuditService {
 
 
     // A denial must survive the caller's rollback, and a failed audit must preserve the refusal.
-    public async recordDenied(principal: Principal, resourceRid: string, action: string): Promise<void> {
+    public async recordDenied(principal: Principal, resourceRid: Foundations.Rid, action: string): Promise<void> {
 
         if (principal.type === 'service')
             return;

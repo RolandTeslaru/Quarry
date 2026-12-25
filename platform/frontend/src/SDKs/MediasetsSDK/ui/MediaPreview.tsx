@@ -10,12 +10,20 @@ const PdfPreview = lazy(() => import('./PdfPreview'))
 
 
 
-export function MediaPreview({ item }: { item: Mediaset.Item }) {
+interface Props {
+    item:  Mediaset.Item
+    // The one a PDF opens at.
+    page?: Mediaset.Item.Page
+}
+
+
+
+export function MediaPreview({ item, page = 1 }: Props) {
 
     const type = item.metadata.mimeType
 
     if (type.startsWith('image/') || type.startsWith('audio/') || type.startsWith('video/') || type === 'application/pdf')
-        return <Original key={item.rid} item={item} />
+        return <Original key={item.rid} item={item} page={page} />
 
     return (
         <div className='flex flex-col items-center gap-4'>
@@ -27,7 +35,7 @@ export function MediaPreview({ item }: { item: Mediaset.Item }) {
 
 
 
-function Original({ item }: { item: Mediaset.Item }) {
+function Original({ item, page }: Required<Props>) {
 
     const [, [request]] = MediasetsSDK.useWith(
         () => null,
@@ -44,7 +52,7 @@ function Original({ item }: { item: Mediaset.Item }) {
     if (renderPdf && request.data) {
         return (
             <Suspense fallback={<Spinner className='size-6' role='status' aria-label='Opening PDF' />}>
-                <PdfPreview file={request.data} />
+                <PdfPreview file={request.data} initialPage={page} />
             </Suspense>
         )
     }
@@ -61,5 +69,5 @@ function Original({ item }: { item: Mediaset.Item }) {
     if (type.startsWith('video/'))
         return <video controls src={url} className='max-h-full max-w-full' aria-label={item.logicalPath} />
 
-    return <iframe title={item.logicalPath} src={url} className='size-full border-0' />
+    return <iframe title={item.logicalPath} src={`${url}#page=${page}`} className='size-full border-0' />
 }

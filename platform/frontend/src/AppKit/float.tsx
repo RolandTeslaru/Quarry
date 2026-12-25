@@ -16,12 +16,27 @@ function Overlay({ className, ...props }: ComponentProps<'div'>) {
         <SafeArea
             data-slot='app-overlay'
             className={cn(
-                // Clear of the shell's sidebar by a gap, as the panels are of each other. A floating nav is a
+                // Clear of the Dock by a gap, as the panels are of each other. A floating nav is a
                 // step slimmer than the flat one: it's over the canvas, not part of the frame.
                 `pointer-events-none relative grid h-full min-h-0 gap-y-surface-gap pr-surface-gap *:pointer-events-auto
-                pl-[calc(var(--shell-sidebar-width)+var(--surface-gap))] [--app-nav-height:--spacing(12)]
+                pl-[calc(var(--dock-width)+var(--surface-gap))] [--app-nav-height:--spacing(12)]
                 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)]
                 [grid-template-areas:'nav_nav_nav'_'left_content_right']`,
+                className,
+            )}
+            {...props}
+        />
+    )
+}
+
+/** The top row, when the nav is only as wide as what it holds. Clicks beside it reach the background. */
+function Header({ className, ...props }: ComponentProps<'div'>) {
+    return (
+        <div
+            data-slot='app-header'
+            className={cn(
+                `pointer-events-none! flex items-center gap-3 [grid-area:nav]
+                *:pointer-events-auto *:data-[slot=app-nav]:min-w-0`,
                 className,
             )}
             {...props}
@@ -54,6 +69,7 @@ function RightSidebar({ className, ...props }: ComponentProps<'div'>) {
 /** `App.Float`: an app's parts floating over its background, as Lineage Explorer's over its graph. */
 export const Float = {
     Overlay,
+    Header,
     Nav: Object.assign(NavRoot, NAV_PARTS),
     RightSidebar,
     Toolbar,

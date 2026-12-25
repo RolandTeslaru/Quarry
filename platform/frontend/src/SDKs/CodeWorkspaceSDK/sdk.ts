@@ -48,11 +48,9 @@ export class CodeWorkspaceSDKImpl extends BaseSDK<CodeWorkspaceSDK.State> {
 
     public readonly useStore: BaseSDK.Store<CodeWorkspaceSDK.State> = createWithEqualityFn(
         immer<CodeWorkspaceSDK.State>(() => ({
-            templates: {},
-            workspaces: {},
+            workspace: null,
             checkRuns: {},
-            checkRunHistory: {},
-            openWorkspaceRid: null,
+            checkRunHistory: null,
         })),
         shallow,
     )
@@ -81,13 +79,15 @@ export class CodeWorkspaceSDKImpl extends BaseSDK<CodeWorkspaceSDK.State> {
             queryFn: () => this.actions.workspace.get(rid),
         }),
 
-        /** The user's session on the workspace: started (or reused) by the code worker. */
         /** The workspace's newest check runs — the Checks tab; older pages through `actions.checkRun.loadOlder`. */
         checkRuns: (rid: CodeWorkspace.Rid) => ({
             queryKey: ['code-workspace', 'check-runs', rid] as const,
             queryFn: () => this.actions.checkRun.list(rid),
+            // The store drops the runs when the workspace closes: opening it again must read them again.
+            gcTime: 0,
         }),
 
+        /** The user's session on the workspace: started (or reused) by the code worker. */
         session: (rid: CodeWorkspace.Rid) => ({
             queryKey: ['code-workspace', 'session', rid] as const,
             queryFn: () => this.actions.session.open(rid),
@@ -103,11 +103,9 @@ export class CodeWorkspaceSDKImpl extends BaseSDK<CodeWorkspaceSDK.State> {
 
     public override cleanup(): void {
         this.setState({
-            templates: {},
-            workspaces: {},
+            workspace: null,
             checkRuns: {},
-            checkRunHistory: {},
-            openWorkspaceRid: null,
+            checkRunHistory: null,
         })
     }
 }
@@ -117,13 +115,12 @@ export const CodeWorkspaceSDK = SDK.get<CodeWorkspaceSDKImpl>('CodeWorkspace')
 export namespace CodeWorkspaceSDK {
 
     export type State = {
-        templates:  Record<CodeWorkspace.Template.Id, CodeWorkspace.Template>
-        workspaces: Record<CodeWorkspace.Rid, CodeWorkspace>
-        checkRuns:  Record<CI.Check.Run.Rid, CI.Check.Run>
-        /** Each workspace's loaded check runs, newest first (order matters: a list), and the next page's cursor. */
-        checkRunHistory: Record<CodeWorkspace.Rid, { rids: CI.Check.Run.Rid[]; nextBefore: CI.Check.Run.Rid | null }>
-        /** The workspace whose page is open (the route sets it); its check runs are followed live. */
-        openWorkspaceRid: CodeWorkspace.Rid | null
+        /** The workspace whose page is open (the route opens it); its check runs are followed live. */
+        workspace: CodeWorkspace | null
+        /** The open workspace's, by rid: live events look them up. */
+        checkRuns: Record<CI.Check.Run.Rid, CI.Check.Run>
+        /** The open workspace's loaded check runs, newest first (order matters: a list), and the next page's cursor. */
+        checkRunHistory: { rids: CI.Check.Run.Rid[]; nextBefore: CI.Check.Run.Rid | null } | null
     }
 
     export type Actions = CodeWorkspaceActions
