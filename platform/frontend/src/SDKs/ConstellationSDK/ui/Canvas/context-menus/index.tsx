@@ -38,7 +38,7 @@ export function CanvasContextMenu({ children }: Props) {
     return (
         <ContextMenu.Root>
             <ContextMenu.Trigger asChild onContextMenu={handleContextMenu}>{children}</ContextMenu.Trigger>
-            <ContextMenu.Content className='w-64'>
+            <ContextMenu.Content>
                 {target.type === 'node' && <NodeMenuItems />}
                 {target.type === 'edge' && <EdgeMenuItems edgeId={target.id} />}
                 {target.type === 'pane' && <PaneMenuItems />}

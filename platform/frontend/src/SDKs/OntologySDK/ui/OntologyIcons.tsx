@@ -71,7 +71,8 @@ function TypeGlyph({ ui, size = 20, className, solid = false }: Props & { solid?
             glyph={{
                 icon,
                 tile: solid ? accent.solid : accent.tile,
-                base: solid ? 'fill-white' : 'fill-current',
+                // Its own colour, not the svg's: menus recolour the svgs in their items.
+                base: solid ? 'fill-white' : cn('fill-current', accent.text),
             }}
             size={size}
             className={cn(accent.text, className)}

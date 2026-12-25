@@ -28,44 +28,53 @@ export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    // The selected objects become the start of a new search.
-    public async openFromSelection(): Promise<void> {
+    public update(changes: Partial<Wayfinder.Search>): void {
+        this.sdk.setState(({ view }) => {
+            Object.assign(view.search.search, changes)
+        })
+    }
 
-        const constellation = this.sdk.state.constellation!
 
-        const starts        = this.sdk.selectors.getSelectedObjects(constellation)
-        const objectTypeRid = OObject.getTypeRid(starts[0])
 
-        this.setTraversing(true)
+    public startHere(): Promise<void> {
+        return this.placeSelection((search, objects) => {
 
-        try {
-            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(objectTypeRid))
+            const [first, ...others] = search.steps
+            const sameType = search.start.types.length === 1 && search.start.types[0] === objects.types[0]
 
-            if (this.sdk.state.constellation!.meta.rid !== constellation.meta.rid)
-                return
+            return {
+                ...search,
+                start: objects,
+                steps: [sameType ? first : Wayfinder.clearLinks(first), ...others],
+            }
+        })
+    }
 
-            const keys   = starts.map(start => OObject.getPrimaryKey(start))
-            const filter = Wayfinder.createKeyFilter(objectType, objectType.primaryKey, keys)
 
-            this.sdk.actions.view.setDetails(null)
 
-            this.open(Wayfinder.createSearch({
-                types:   [objectTypeRid],
-                filters: [{
-                    ...filter,
-                    on: 'object',
-                }],
-            }))
-        }
-        catch (error) {
-            this.log.error('search from the selection failed', describeError(error))
-            NotificationSDK.toast.error("Couldn't start the search", {
-                description: errorMessage(error),
-            })
-        }
-        finally {
-            this.setTraversing(false)
-        }
+    public addStepHere(): Promise<void> {
+        return this.placeSelection((search, objects) => ({
+            ...search,
+            steps: Wayfinder.insertStep(search.steps, {
+                ...Wayfinder.createStep(),
+                ...objects,
+            }),
+        }))
+    }
+
+
+
+    public endHere(): Promise<void> {
+        return this.placeSelection((search, objects) => ({
+            ...search,
+            steps: [
+                ...search.steps.slice(0, -1),
+                {
+                    ...Wayfinder.createStep(),
+                    ...objects,
+                },
+            ],
+        }))
     }
 
 
@@ -99,6 +108,52 @@ export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
         catch (error) {
             this.log.error('follow failed', describeError(error))
             NotificationSDK.toast.error("Couldn't follow the links", {
+                description: errorMessage(error),
+            })
+        }
+        finally {
+            this.setTraversing(false)
+        }
+    }
+
+
+
+    // Puts the selected objects somewhere in the open search, and shows it.
+    private async placeSelection(
+        place: (search: Wayfinder.Search, objects: Wayfinder.Start) => Wayfinder.Search,
+    ): Promise<void> {
+
+        const constellation = this.sdk.state.constellation!
+
+        const selected      = this.sdk.selectors.getSelectedObjects(constellation)
+        const objectTypeRid = OObject.getTypeRid(selected[0])
+
+        this.setTraversing(true)
+
+        try {
+            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(objectTypeRid))
+
+            if (this.sdk.state.constellation!.meta.rid !== constellation.meta.rid)
+                return
+
+            const keys   = selected.map(rid => OObject.getPrimaryKey(rid))
+            const filter = Wayfinder.createKeyFilter(objectType, objectType.primaryKey, keys)
+
+            const objects: Wayfinder.Start = {
+                types:   [objectTypeRid],
+                filters: [{
+                    ...filter,
+                    on: 'object',
+                }],
+            }
+
+            this.sdk.actions.view.setDetails(null)
+
+            this.open(place(this.sdk.state.view.search.search, objects))
+        }
+        catch (error) {
+            this.log.error('placing the selection failed', describeError(error))
+            NotificationSDK.toast.error("Couldn't add to the search", {
                 description: errorMessage(error),
             })
         }

@@ -4,7 +4,7 @@ import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Icon } from '@quarry/standard-ui/icons'
 
 // The point of a row's chevron fits the notch of the next. The first has no notch, the last no point.
-const ROW = `-mb-[7px] flex items-start bg-secondary p-1 pt-2.5 pb-[13px] [--notch:9px] [--point:9px]
+const ROW = `-mb-[5px] flex items-start bg-secondary p-1 pt-2.5 pb-[13px] [--notch:9px] [--point:9px]
     first:pt-1 first:[--notch:0px] last:mb-0 last:pb-1 last:[--point:0px]
     [clip-path:polygon(0_0,calc(50%_-_28px)_0,50%_var(--notch),calc(50%_+_28px)_0,100%_0,100%_calc(100%_-_var(--point)),calc(50%_+_28px)_calc(100%_-_var(--point)),50%_100%,calc(50%_-_28px)_calc(100%_-_var(--point)),0_calc(100%_-_var(--point)))]`
 

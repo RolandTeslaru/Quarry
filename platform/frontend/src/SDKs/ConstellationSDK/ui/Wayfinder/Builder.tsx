@@ -1,10 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { useFieldArray, useForm } from 'react-hook-form'
-import type { z } from 'zod'
-import { zodResolver } from '@hookform/resolvers/zod'
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { PanelStack } from '@quarry/standard-ui/foundations/panelStack'
 import { ConstellationSDK } from '../../sdk'
@@ -17,78 +13,75 @@ import Wayfinder = Ontology.Wayfinder
 
 interface Props {
     relationships: Wayfinder.Relationships
-    search:        Wayfinder.Search
 
     // Beside the search's name.
     children:      ReactNode
 }
 
-const START = 'start'
+// Where the start is among the minimized cards; a step is at its index.
+const START = -1
 
 
 
-export function Builder({ relationships, search, children }: Props) {
+export function Builder({ relationships, children }: Props) {
 
     const { types, hops } = relationships
 
-    const form = useForm<z.input<typeof Wayfinder.Search>, unknown, Wayfinder.Search>({
-        resolver:      zodResolver(Wayfinder.Search),
-        defaultValues: search,
-    })
+    const search = ConstellationSDK.useStore(state => state.view.search.search)
 
-    const steps = useFieldArray({
-        control: form.control,
-        name:    'steps',
-    })
+    const { name, start, steps } = search
+    const { graph, wayfinder }   = ConstellationSDK.actions
 
     // The plan outlives the panel that shows it, which still needs it while sliding away.
     const [plan, setPlan]     = useState<ReturnType<typeof Wayfinder.planPaths> | null>(null)
     const [staged, setStaged] = useState(false)
-    const [saved, setSaved]   = useState(false)
+    const [saved, setSaved]   = useState<Wayfinder.Search | null>(null)
+
+    const [startMissing, setStartMissing] = useState(false)
 
     // Kept here so that a step stays minimized after staging and coming back.
-    const [minimized, setMinimized] = useState<ReadonlySet<string>>(new Set())
+    const [minimized, setMinimized] = useState<ReadonlySet<number>>(new Set())
 
-    const choices = Wayfinder.getStepHops(hops, form.watch() as Wayfinder.Search)
+    const choices = Wayfinder.getStepHops(hops, search)
 
-    function toggleMinimized(id: string) {
+    function toggleMinimized(position: number) {
         const next = new Set(minimized)
 
-        if (next.has(id))
-            next.delete(id)
+        if (next.has(position))
+            next.delete(position)
         else
-            next.add(id)
+            next.add(position)
 
         setMinimized(next)
     }
 
-    function removeStep(index: number) {
-        const remaining = Wayfinder.removeStep(hops, form.getValues() as Wayfinder.Search, index)
-
-        steps.remove(index)
-
-        // Set in place: replacing the array would give every step a new identity.
-        for (const [position, step] of remaining.entries())
-            form.setValue(`steps.${position}`, step, { shouldDirty: true })
+    function changeStep(index: number, step: Wayfinder.Step) {
+        wayfinder.update({ steps: steps.map((current, position) => position === index ? step : current) })
     }
 
-    function stage(values: Wayfinder.Search) {
-        if (!values.start.types.length) {
-            form.setError('start', { message: 'Choose what to start from.' })
-            return
-        }
+    function removeStep(index: number) {
+        const others = [...minimized].filter(position => position !== index)
 
-        setPlan(Wayfinder.planPaths(hops, values.start, values.steps))
+        setMinimized(new Set(others.map(position => position > index ? position - 1 : position)))
+        wayfinder.update({ steps: Wayfinder.removeStep(hops, search, index) })
+    }
+
+    function stage() {
+        setStartMissing(!start.types.length)
+
+        if (!start.types.length)
+            return
+
+        setPlan(Wayfinder.planPaths(hops, start, steps))
         setStaged(true)
     }
 
-    function save(values: Wayfinder.Search) {
+    function save() {
         const { searches } = ConstellationSDK.state.constellation!
-        const others = searches.filter(item => item.name !== values.name)
+        const others = searches.filter(item => item.name !== name)
 
-        ConstellationSDK.actions.graph.setSearches([...others, values])
-        form.reset(values)
-        setSaved(true)
+        graph.setSearches([...others, search])
+        setSaved(search)
     }
 
     function renderPanel(index: number) {
@@ -103,105 +96,81 @@ export function Builder({ relationships, search, children }: Props) {
             )
 
         return (
-            <Form.Root {...form}>
-                <form className='flex min-h-0 flex-1 flex-col' onSubmit={form.handleSubmit(stage)}>
-                    <div className='flex shrink-0 items-start gap-1 border-b p-2'>
-                        <Form.Field
-                            control={form.control}
-                            name='name'
-                            render={({ field }) => (
-                                <Form.Item className='min-w-0 flex-1'>
-                                    <Form.Control>
-                                        <Input {...field} aria-label='Search name' size='sm' />
-                                    </Form.Control>
-                                    <Form.Message />
-                                </Form.Item>
-                            )}
+            <div className='flex min-h-0 flex-1 flex-col'>
+                <div className='flex shrink-0 items-start gap-1 border-b p-2'>
+                    <Input
+                        aria-label='Search name'
+                        size='sm'
+                        maxLength={100}
+                        value={name}
+                        onChange={event => wayfinder.update({ name: event.target.value })}
+                    />
+                    <Button
+                        variant='minimal'
+                        icon='bookmark'
+                        aria-label='Save search in graph'
+                        disabled={!name.trim()}
+                        onClick={save}
+                    />
+                    {children}
+                </div>
+
+                <div className='surface-content min-h-0 flex-1 overflow-y-auto p-3'>
+                    {saved === search && (
+                        <p role='status' className='type-secondary mb-3'>Search added to this graph.</p>
+                    )}
+
+                    <Node
+                        title='Start'
+                        summary={getSummary(start, types)}
+                        flagClassName='text-emerald-500'
+                        minimized={minimized.has(START)}
+                        onToggle={() => toggleMinimized(START)}
+                    >
+                        <ObjectFilters
+                            types={types}
+                            include={rid => types[rid] !== undefined}
+                            value={start}
+                            onChange={start => wayfinder.update({ start })}
                         />
+                    </Node>
+                    {startMissing && !start.types.length && (
+                        <p role='alert' className='mt-1 type-secondary text-destructive'>Choose what to start from.</p>
+                    )}
+
+                    {steps.map((step, index) => (
+                        <StepCard
+                            key={index}
+                            types={types}
+                            hops={choices[index]}
+                            index={index}
+                            length={steps.length}
+                            minimized={minimized.has(index)}
+                            value={step}
+                            onChange={step => changeStep(index, step)}
+                            onRemove={() => removeStep(index)}
+                            onToggle={() => toggleMinimized(index)}
+                        />
+                    ))}
+
+                    <div className='mt-4 flex justify-center'>
                         <Button
-                            variant='minimal'
-                            icon='bookmark'
-                            aria-label='Save search in graph'
-                            onClick={form.handleSubmit(save)}
-                        />
-                        {children}
-                    </div>
-
-                    <div className='surface-content min-h-0 flex-1 overflow-y-auto p-3'>
-                        {saved && !form.formState.isDirty && (
-                            <p role='status' className='type-secondary mb-3'>Search added to this graph.</p>
-                        )}
-                        <Form.Field
-                            control={form.control}
-                            name='start'
-                            render={({ field }) => {
-                                const start = field.value as Wayfinder.Start
-
-                                return (
-                                    <Form.Item className='block'>
-                                        <Node
-                                            title='Start'
-                                            summary={getSummary(start, types)}
-                                            flagClassName='text-emerald-500'
-                                            minimized={minimized.has(START)}
-                                            onToggle={() => toggleMinimized(START)}
-                                        >
-                                            <ObjectFilters
-                                                types={types}
-                                                include={rid => types[rid] !== undefined}
-                                                value={start}
-                                                onChange={field.onChange}
-                                            />
-                                        </Node>
-                                        <Form.Message className='mt-1' />
-                                    </Form.Item>
-                                )
-                            }}
-                        />
-
-                        {steps.fields.map((step, index) => (
-                            <Form.Field
-                                key={step.id}
-                                control={form.control}
-                                name={`steps.${index}`}
-                                render={({ field }) => (
-                                    <Form.Item className='block'>
-                                        <StepCard
-                                            types={types}
-                                            hops={choices[index]}
-                                            index={index}
-                                            length={steps.fields.length}
-                                            minimized={minimized.has(step.id)}
-                                            value={field.value as Wayfinder.Step}
-                                            onChange={field.onChange}
-                                            onRemove={() => removeStep(index)}
-                                            onToggle={() => toggleMinimized(step.id)}
-                                        />
-                                        <Form.Message />
-                                    </Form.Item>
-                                )}
-                            />
-                        ))}
-
-                        <div className='mt-4 flex justify-center'>
-                            <Button
-                                size='sm'
-                                icon='plus'
-                                disabled={steps.fields.length >= Wayfinder.MAX_DEPTH}
-                                onClick={() => steps.append(Wayfinder.createStep())}
-                            >
-                                Add step
-                            </Button>
-                        </div>
-                    </div>
-
-                    <div className='shrink-0 border-t p-2'>
-                        <Button type='submit' intent='primary' icon='path-search' className='w-full'>
-                            Stage query
+                            size='sm'
+                            icon='plus'
+                            disabled={steps.length >= Wayfinder.MAX_DEPTH}
+                            onClick={() => wayfinder.update({ steps: [...steps, Wayfinder.createStep()] })}
+                        >
+                            Add step
                         </Button>
                     </div>
-                </form>
-            </Form.Root>
+                </div>
+
+                <div className='shrink-0 border-t p-2'>
+                    <Button intent='primary' icon='path-search' className='w-full' onClick={stage}>
+                        Stage query
+                    </Button>
+                </div>
+            </div>
         )
     }
 

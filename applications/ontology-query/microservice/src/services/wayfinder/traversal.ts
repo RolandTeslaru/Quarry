@@ -82,6 +82,7 @@ export function getConnection(row: ObjectRepository.Match, hop: Hop.Details, ind
     return {
         start,
         end,
+        hop,
         link,
     };
 }

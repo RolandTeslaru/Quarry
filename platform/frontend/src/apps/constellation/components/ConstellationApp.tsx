@@ -139,21 +139,10 @@ function Workspace() {
                             onSelect={type => actions.setEdgeType(type)}
                         />
                         <App.Float.Toolbar.Item
-                            icon='path-search'
-                            label='Wayfinder'
-                            onClick={() => view.setSidebar(true)}
-                        />
-                        <App.Float.Toolbar.Item
                             icon='group-objects'
                             label='Group'
                             disabled={selected.size < 2 || types.size > 1}
                             onClick={() => actions.group(selection)}
-                        />
-                        <App.Float.Toolbar.Item
-                            icon='trash'
-                            label='Remove'
-                            disabled={!selection.length}
-                            onClick={() => actions.remove(selection)}
                         />
                     </App.Float.Toolbar.Root>
 

@@ -7,6 +7,7 @@ import { Icon } from '../icons'
 import { FloatingPointer } from './floatingPointer'
 import {
     menuContentClasses,
+    menuIconClasses,
     menuItemClasses,
     menuCheckableItemClasses,
     menuSubTriggerClasses,
@@ -14,6 +15,7 @@ import {
     menuLabelClasses,
     menuSeparatorClasses,
     menuShortcutClasses,
+    SUBMENU_OFFSET,
 } from './menu.styles'
 
 namespace DropdownMenu {
@@ -113,12 +115,12 @@ function StaticItem({ className, ...rest }: DropdownMenu.StaticItem) {
             data-slot='dropdown-menu-static-item'
             className={cn(
                 `border border-transparent
-         gap-1.5 rounded-sm px-1.5 py-1 text-sm
+         gap-2 rounded-sm px-1.5 py-1 text-sm
          relative flex items-center select-none
-         [&_svg:not([class*='size-'])]:size-4
+         [&_svg:where([data-icon]):not([class*='size-'])]:size-4
          [&_svg]:pointer-events-none
          [&_svg]:shrink-0
-         [&_svg]:text-accent-foreground/80`,
+         ${menuIconClasses}`,
                 className,
             )}
             {...rest}
@@ -219,6 +221,7 @@ function SubContent({ className, ...rest }: DropdownMenu.SubContent) {
         <DropdownMenuPrimitive.Portal>
             <DropdownMenuPrimitive.SubContent
                 data-slot='dropdown-menu-sub-content'
+                {...SUBMENU_OFFSET}
                 className={cn(
                     menuSubContentClasses,
                     'origin-(--radix-dropdown-menu-content-transform-origin)',

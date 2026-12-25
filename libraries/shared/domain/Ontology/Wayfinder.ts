@@ -239,6 +239,41 @@ export namespace Wayfinder {
 
 
 
+    // The steps with one more, just before the last: that's the end.
+    export function insertStep(steps: Step[], step: Step): Step[] {
+
+        const end = steps.length - 1
+
+        const shifted = steps.map(step => {
+            const { skipThrough, repeatFrom } = step
+
+            return {
+                ...step,
+                skipThrough: skipThrough === end ? end + 1 : skipThrough,
+                repeatFrom:  repeatFrom === end ? end + 1 : repeatFrom,
+            }
+        })
+
+        return [
+            ...shifted.slice(0, end),
+            step,
+            clearLinks(shifted[end]),
+        ]
+    }
+
+
+
+    // Its links were chosen for the objects before it: with others there, it follows any.
+    export function clearLinks(step: Step): Step {
+        return {
+            ...step,
+            hops:    [],
+            filters: step.filters.filter(filter => filter.on === "object"),
+        }
+    }
+
+
+
     export function createStep(): Step {
         return {
             hops:     [],

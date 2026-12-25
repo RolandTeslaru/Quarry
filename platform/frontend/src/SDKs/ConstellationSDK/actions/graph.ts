@@ -107,6 +107,19 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
+    // Everything on the canvas of the types already selected.
+    public selectSameType(): void {
+
+        const { nodes, selection } = this.sdk.state.constellation!
+
+        const types    = new Set(selection.map(id => OObject.getTypeRid(nodes[id].objectRid)))
+        const sameType = Object.values(nodes).filter(node => types.has(OObject.getTypeRid(node.objectRid)))
+
+        this.select(sameType.map(node => node.rid))
+    }
+
+
+
     // Every object a canvas edge joins: a group has several.
     public selectEndpoints(edgeId: Graph.Edge.Id): void {
 

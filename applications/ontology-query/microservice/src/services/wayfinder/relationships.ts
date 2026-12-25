@@ -22,6 +22,7 @@ export interface Relationship {
 export interface Connection {
     start: OObject.Rid;
     end:   OObject.Rid;
+    hop:   Hop.Details;
     link:  Link;
 }
 

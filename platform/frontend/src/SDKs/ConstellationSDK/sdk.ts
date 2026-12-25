@@ -137,7 +137,7 @@ export namespace ConstellationSDK {
         sidebar:      boolean
         // What the drawer shows: a relationship, or the selected objects.
         details:      Graph.Edge.Id | 'selection' | null
-        // The search in the Wayfinder. A new id starts its form over.
+        // The search open in the Wayfinder, as it's edited. A new id starts its panel over.
         search:       { id: number; search: Ontology.Wayfinder.Search }
         // How many times the graph was laid out: it's fitted again after each.
         arrangements: number

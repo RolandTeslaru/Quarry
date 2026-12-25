@@ -91,17 +91,22 @@ export class WayfinderService {
         const graph     = await this.getGraph(principal, sources);
         const relations = graph.relations.filter(({ hop }) => sources.has(hop.source));
 
+        const { connections, partial } = await getConnections(graph, relations, starts);
+
+        // Only the hops that lead somewhere from these objects.
+        const followed = new Set(connections.map(({ hop }) => Hop.getKey(hop)));
+        const hops     = relations.map(({ hop }) => hop).filter(hop => followed.has(Hop.getKey(hop)));
+
         const types: Wayfinder.Neighbors['types'] = {};
 
-        for (const { hop } of relations)
+        for (const hop of hops)
             types[hop.target] = graph.types[hop.target];
 
-        const result = await getLinks(graph, relations, starts);
-
         return {
-            ...result,
-            hops: relations.map(relation => relation.hop),
+            links: uniqueLinks(connections.map(({ link }) => link)),
+            hops,
             types,
+            partial,
         };
     }
 

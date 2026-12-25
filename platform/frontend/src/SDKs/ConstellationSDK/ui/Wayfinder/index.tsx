@@ -13,7 +13,7 @@ import { WayfinderSkeleton } from './WayfinderSkeleton'
 
 export function WayfinderPanel() {
 
-    const { id, search } = ConstellationSDK.useStore(state => state.view.search)
+    const id = ConstellationSDK.useStore(state => state.view.search.id)
 
     const [listing, setListing] = useState(false)
 
@@ -47,11 +47,7 @@ export function WayfinderPanel() {
             )}
 
             {relationships.data && (
-                <Builder
-                    key={id}
-                    relationships={relationships.data}
-                    search={search}
-                >
+                <Builder key={id} relationships={relationships.data}>
                     <Popover.Root open={listing} onOpenChange={setListing}>
                         <Popover.Trigger asChild>
                             <Button variant='minimal' endIcon='caret-down'>Saved</Button>

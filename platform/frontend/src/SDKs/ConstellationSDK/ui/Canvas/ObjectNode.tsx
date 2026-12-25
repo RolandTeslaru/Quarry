@@ -30,7 +30,7 @@ export const ObjectNode = memo(function ObjectNode({ data, selected }: NodeProps
     const name = count ? type?.name : title ?? Ontology.Object.getPrimaryKey(objectRid)
 
     return (
-        <div className='flex w-40 flex-col items-center gap-1.5'>
+        <div className='relative flex w-40 flex-col items-center gap-1.5'>
             <Handle type='target' position={Position.Left} className={HANDLE} />
             <div className={cn('relative', count && 'mb-3')}>
                 {count && (
@@ -59,6 +59,10 @@ export const ObjectNode = memo(function ObjectNode({ data, selected }: NodeProps
             >
                 {name}
             </div>
+            {/* The box React Flow draws around nodes selected by dragging. */}
+            {selected && (
+                <div className='pointer-events-none absolute -inset-2 rounded-lg border border-primary/30 bg-primary/8' />
+            )}
             <Handle type='source' position={Position.Right} className={HANDLE} />
         </div>
     )

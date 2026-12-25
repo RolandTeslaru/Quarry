@@ -4,8 +4,7 @@ import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { Icon } from '@quarry/standard-ui/icons'
 import { LAYOUTS } from '@/components/Graph/layouts'
 import { ConstellationSDK } from '../../../sdk'
-
-const MOD = /Mac|iPad|iPhone/.test(navigator.platform) ? '⌘' : 'Ctrl'
+import { formatShortcut } from '../keyBindings'
 
 
 
@@ -29,7 +28,7 @@ export function PaneMenuItems() {
             <ContextMenu.Item disabled={isEmpty} onSelect={() => actions.graph.selectAll()}>
                 <Icon name='select' />
                 Select all
-                <ContextMenu.Shortcut className='pl-3 tracking-normal'>{MOD}+A</ContextMenu.Shortcut>
+                <ContextMenu.Shortcut className='pl-3 tracking-normal'>{formatShortcut('Mod+A')}</ContextMenu.Shortcut>
             </ContextMenu.Item>
             <ContextMenu.Item disabled={isEmpty} onSelect={() => actions.view.fit()}>
                 <Icon name='zoom-to-fit' />
@@ -40,13 +39,13 @@ export function PaneMenuItems() {
                 <ContextMenu.SubTrigger disabled={isEmpty} icon={<Icon name='layout-auto' />}>
                     Layout
                 </ContextMenu.SubTrigger>
-                <ContextMenu.SubContent className='w-64'>
+                <ContextMenu.SubContent>
                     {Foundations.getKeys(LAYOUTS).map(layout => (
                         <ContextMenu.Item key={layout} onSelect={() => actions.graph.arrange(layout)}>
                             <Icon name={LAYOUTS[layout].icon} />
                             {LAYOUTS[layout].label}
                             {layout === 'left-to-right' && (
-                                <ContextMenu.Shortcut className='pl-3 tracking-normal'>Shift+F</ContextMenu.Shortcut>
+                                <ContextMenu.Shortcut className='pl-3 tracking-normal'>{formatShortcut('Shift+F')}</ContextMenu.Shortcut>
                             )}
                         </ContextMenu.Item>
                     ))}
@@ -56,12 +55,12 @@ export function PaneMenuItems() {
             <ContextMenu.Item disabled={!canUndo} onSelect={() => actions.history.undo()}>
                 <Icon name='undo' />
                 Undo
-                <ContextMenu.Shortcut className='pl-3 tracking-normal'>{MOD}+Z</ContextMenu.Shortcut>
+                <ContextMenu.Shortcut className='pl-3 tracking-normal'>{formatShortcut('Mod+Z')}</ContextMenu.Shortcut>
             </ContextMenu.Item>
             <ContextMenu.Item disabled={!canRedo} onSelect={() => actions.history.redo()}>
                 <Icon name='redo' />
                 Redo
-                <ContextMenu.Shortcut className='pl-3 tracking-normal'>{MOD}+Shift+Z</ContextMenu.Shortcut>
+                <ContextMenu.Shortcut className='pl-3 tracking-normal'>{formatShortcut('Mod+Shift+Z')}</ContextMenu.Shortcut>
             </ContextMenu.Item>
         </>
     )

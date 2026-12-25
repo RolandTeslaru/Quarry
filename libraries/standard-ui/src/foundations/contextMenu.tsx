@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as ContextMenuPrimitive from '@radix-ui/react-context-menu'
 import { cn } from '../utils/cn'
 import { Icon } from '../icons'
+import { menuIconClasses, SUBMENU_OFFSET } from './menu.styles'
 
 namespace ContextMenuComponents {
     export type Root = React.ComponentProps<typeof ContextMenuPrimitive.Root>
@@ -62,14 +63,14 @@ function Content({ className, ...rest }: ContextMenuComponents.Content) {
             <ContextMenuPrimitive.Content
                 data-slot='context-menu-content'
                 className={cn(
-                    `bg-popover/80 text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out
+                    `bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out
           data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95
           data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2
           data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2
           z-50 max-h-(--radix-context-menu-content-available-height) min-w-[8rem]
           origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto
           rounded-lg border border-popover-border p-1
-          shadow-xl backdrop-blur-sm
+          shadow-xl
           dark:shadow-black/50
           light:shadow-neutral-950/50`,
                     className,
@@ -90,15 +91,15 @@ function SubTrigger({ className, inset, children, icon, ...rest }: ContextMenuCo
         border border-transparent
 
         data-[state=open]:bg-accent
-        gap-1.5 rounded-sm px-1.5 py-1 text-sm
-        [&_svg:not([class*='size-'])]:size-4
+        gap-2 rounded-sm px-1.5 py-1 text-sm
+        [&_svg:where([data-icon]):not([class*='size-'])]:size-4
         flex cursor-default items-center outline-hidden select-none
         data-[disabled]:pointer-events-none
         data-[disabled]:opacity-50
         data-[inset]:pl-8
         [&_svg]:pointer-events-none
         [&_svg]:shrink-0
-        [&_svg]:text-accent-foreground`,
+        ${menuIconClasses}`,
                 className,
             )}
             {...rest}
@@ -115,12 +116,13 @@ function SubContent({ className, ...rest }: ContextMenuComponents.SubContent) {
         <ContextMenuPrimitive.Portal>
             <ContextMenuPrimitive.SubContent
                 data-slot='context-menu-sub-content'
+                {...SUBMENU_OFFSET}
                 className={cn(
-                    `bg-popover/80 text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out
+                    `bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out
            data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95
            data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2
            data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-[8rem]
-           origin-(--radix-context-menu-content-transform-origin) backdrop-blur-md
+           origin-(--radix-context-menu-content-transform-origin)
            overflow-hidden rounded-lg border border-popover-border p-1 shadow-lg`,
                     className,
                 )}
@@ -162,15 +164,15 @@ function Item({
         data-[variant=warning]:focus:text-yellow-500
         data-[variant=warning]:focus:bg-yellow-500/10
         data-[variant=warning]:*:[svg]:text-yellow-500
-        gap-1.5 rounded-sm px-1.5 py-1 text-sm
-        [&_svg:not([class*='size-'])]:size-4 group/context-menu-item
+        gap-2 rounded-sm px-1.5 py-1 text-sm
+        [&_svg:where([data-icon]):not([class*='size-'])]:size-4 group/context-menu-item
         relative flex items-center outline-hidden select-none
         data-[disabled]:pointer-events-none
         data-[disabled]:opacity-50
         data-[inset]:pl-8
         [&_svg]:pointer-events-none
         [&_svg]:shrink-0
-        [&_svg]:text-accent-foreground`,
+        ${menuIconClasses}`,
                 preventClose && 'pointer-events-none!',
                 className,
             )}
@@ -192,8 +194,8 @@ function CheckboxItem({ className, children, checked, ...rest }: ContextMenuComp
         py-1 pr-2 pl-8 text-sm outline-hidden select-none
         data-[disabled]:pointer-events-none data-[disabled]:opacity-50
         [&_svg]:pointer-events-none [&_svg]:shrink-0
-        [&_svg:not([class*='size-'])]:size-4
-        [&_svg]:text-accent-foreground`,
+        [&_svg:where([data-icon]):not([class*='size-'])]:size-4
+        ${menuIconClasses}`,
                 className,
             )}
             checked={checked}
@@ -220,8 +222,8 @@ function RadioItem({ className, children, ...rest }: ContextMenuComponents.Radio
         data-[disabled]:pointer-events-none data-[disabled]:opacity-50
         [&_svg]:pointer-events-none
         [&_svg]:shrink-0
-        [&_svg:not([class*='size-'])]:size-4
-        [&_svg]:text-accent-foreground`,
+        [&_svg:where([data-icon]):not([class*='size-'])]:size-4
+        ${menuIconClasses}`,
                 className,
             )}
             {...rest}

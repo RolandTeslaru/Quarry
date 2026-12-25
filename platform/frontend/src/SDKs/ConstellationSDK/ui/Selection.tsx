@@ -148,9 +148,9 @@ export function Selection({ graph }: Props) {
                     intent='primary'
                     icon='path-search'
                     disabled={types.size > 1}
-                    onClick={() => void ConstellationSDK.actions.wayfinder.openFromSelection()}
+                    onClick={() => void ConstellationSDK.actions.wayfinder.startHere()}
                 >
-                    Search from here
+                    Start from here
                 </Button>
             </div>
         </>

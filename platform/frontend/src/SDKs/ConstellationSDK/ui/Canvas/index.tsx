@@ -11,6 +11,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useDocumentTheme } from '@quarry/standard-ui/foundations/theme'
 import { Icon } from '@quarry/standard-ui/icons'
+import { cn } from '@quarry/standard-ui/utils/cn'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ConstellationSDK } from '../../sdk'
 import { getGraphRequest } from '../../selectors'
@@ -45,6 +46,8 @@ export function ConstellationCanvas() {
     const visible     = useExpansion(nodeDrivers, expansion, !isLoading)
     const initialized = useNodesInitialized()
     const theme       = useDocumentTheme()
+
+    const selectedCount = nodeDrivers.filter(driver => driver.selected).length
 
     // Before paint, so the canvas never shows a frame behind the SDK. While new objects load, it keeps what it had.
     useLayoutEffect(() => {
@@ -91,7 +94,11 @@ export function ConstellationCanvas() {
                     nodes={visible}
                     edges={edgeDrivers}
                     colorMode={theme}
-                    className='[--xy-background-color:var(--surface-board)]'
+                    className={cn(
+                        '[--xy-background-color:var(--surface-board)]',
+                        // Around one node, it would only double the node's own box.
+                        selectedCount === 1 && '[&_[class*=nodesselection-rect]]:after:hidden!',
+                    )}
                     {...canvasProps}
                     {...callbacks}
                 >
