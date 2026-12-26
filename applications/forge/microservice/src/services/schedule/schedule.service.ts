@@ -98,8 +98,8 @@ export class ScheduleService implements OnApplicationBootstrap {
 
 
 
-    public async list(principal: Principal, query: API.Schedule.List.Query): Promise<Schedule[]> {
-        return this.repository.list(principal, query);
+    public async list(principal: Principal, request: API.Schedule.List.Request): Promise<API.Schedule.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 
@@ -227,7 +227,7 @@ export class ScheduleService implements OnApplicationBootstrap {
         let firing: Schedule.Firing;
 
         try {
-            const request = API.CreateBuild.Request.parse({
+            const request = API.Build.Create.Request.parse({
                 target:          schedule.target,
                 forceBuild:      schedule.forceBuild,
                 failureStrategy: schedule.failureStrategy,

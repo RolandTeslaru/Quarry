@@ -1,14 +1,14 @@
+import { useIsFetching } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { CodeWorkspaceIllustration, Icon } from '@quarry/standard-ui/icons'
-import type { CodeWorkspace } from '@quarry/shared/domain'
+import { CodeWorkspace, type Library } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { CodeWorkspaceSDK } from '@/SDKs/CodeWorkspaceSDK/sdk'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { DataListView } from '@/components/DataListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
@@ -28,48 +28,31 @@ export const Route = createFileRoute('/_shell/code-workspaces/')({
     component: CodeWorkspacesHome,
 })
 
-/**
- * Code Workspaces' home: one workspaces table, two tabs — the ones you opened
- * recently, newest first, or every one you can see.
- */
+/** Code Workspaces' home: the workspaces you opened recently, newest first, or every one you can see. */
 function CodeWorkspacesHome() {
     const navigate = useNavigate()
     const view: HomeView = Route.useSearch().view ?? 'recent'
 
-    const [, [workspacesRequest, templatesRequest]] = CodeWorkspaceSDK.useWith(
-        () => null,
-        query => [query.workspaces, query.templates],
-    )
+    // Here, not in its tab: its search is in the toolbar.
+    const workspaces = DataListView.useList(CodeWorkspace.API.List.Request)
 
-    const [, [recentsRequest]] = AuditSDK.useWith(
-        () => null,
-        query => [{ ...query.recents('code-workspaces'), enabled: view === 'recent' }],
-    )
+    const { queryKey } = view === 'all'
+        ? CodeWorkspaceSDK.query.workspaces
+        : AuditSDK.query.recents('code-workspaces')
 
-    const all       = workspacesRequest.data?.workspaces ?? []
-    const templates = templatesRequest.data?.templates ?? {}
+    const fetching = useIsFetching({ queryKey }) > 0
 
-    // Recents are library rows; the table needs the workspaces themselves (their template) — by rid.
-    const workspaceByRid = Object.fromEntries(all.map(workspace => [workspace.rid, workspace]))
-
-    const workspaces = view === 'all'
-        ? all
-        : (recentsRequest.data?.recents ?? []).flatMap(recent => workspaceByRid[recent.resource.rid] ?? [])
-
-    // The open tab's list.
-    const listRequest = view === 'all' ? workspacesRequest : recentsRequest
-    const pending = listRequest.isPending || workspacesRequest.isPending
-    const loaded = listRequest.isSuccess && workspacesRequest.isSuccess
-
+    // Recent isn't searched: going back to it clears the search.
     function openView(next: string) {
+        if (next === 'recent')
+            workspaces.search('')
+
         void navigate({ to: '/code-workspaces', search: next === 'all' ? { view: 'all' } : {} })
     }
 
-    function refresh() {
-        void workspacesRequest.refetch()
-
-        if (view === 'recent')
-            void recentsRequest.refetch()
+    function openResults(query: string) {
+        if (query && view === 'recent')
+            openView('all')
     }
 
     return (
@@ -95,54 +78,66 @@ function CodeWorkspacesHome() {
                             variant='minimal'
                             icon='refresh'
                             aria-label='Refresh'
-                            loading={listRequest.isFetching || workspacesRequest.isFetching}
-                            onClick={refresh}
+                            loading={fetching}
+                            onClick={() => void CodeWorkspaceSDK.invalidate({ queryKey })}
                         />
                         <Home.Actions>
+                            <DataListView.Search
+                                list={workspaces}
+                                placeholder='Search workspaces…'
+                                className='w-56'
+                                onSearch={openResults}
+                            />
                             <Button intent='success' icon='plus' onClick={() => CodeWorkspaceSDK.dialogs.workspace.openCreate()}>
                                 New workspace
                             </Button>
                         </Home.Actions>
                     </Home.Toolbar>
 
-                    <div className='flex flex-col gap-3 px-6 py-5'>
-                        <ErrorNotice error={listRequest.error ?? workspacesRequest.error ?? templatesRequest.error} />
-
-                        {pending && <Spinner className='size-6' role='status' aria-label='Loading' />}
-
-                        {loaded && workspaces.length === 0 && (
-                            <p className='text-sm text-muted-foreground'>
-                                {view === 'all' ? 'No workspaces yet. Create one with New workspace.' : 'Nothing opened yet. Workspaces you open show up here.'}
-                            </p>
+                    <Home.Body>
+                        {view === 'recent' && (
+                            <Home.Recents menu={workspace => <WorkspaceMenu workspace={workspace} />} />
                         )}
-
-                        {workspaces.length > 0 && <WorkspacesTable workspaces={workspaces} templates={templates} />}
-                    </div>
+                        {view === 'all' && <WorkspacesView list={workspaces} />}
+                    </Home.Body>
                 </Tabs.Root>
             </Home.Content>
         </Home.Root>
     )
 }
 
-interface WorkspacesTableProps {
-    workspaces: CodeWorkspace[]
-    templates:  CodeWorkspace.API.ListTemplates.Response['templates']
+const COLUMNS: DataListView.Column<CodeWorkspace.API.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'Template', className: 'w-48' },
+    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-44' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
+]
+
+interface WorkspacesViewProps {
+    list: DataListView.List<CodeWorkspace.API.List.Request>
 }
 
-/** Workspaces, with their template and when they last changed — the same table for both tabs. */
-function WorkspacesTable({ workspaces, templates }: WorkspacesTableProps) {
+/** Every workspace the user can see, with its template and when it last changed. */
+function WorkspacesView({ list }: WorkspacesViewProps) {
     const navigate = useNavigate()
 
+    const [, [request, templatesRequest]] = CodeWorkspaceSDK.useWith(
+        () => null,
+        query => [query.workspacePage(list.params), query.templates],
+    )
+
+    const templates = templatesRequest.data?.templates ?? {}
+
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-48'>Template</ListView.Column>
-                <ListView.Column className='w-44'>Last updated</ListView.Column>
-                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {workspaces.map(workspace => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Table
+                onCard
+                aria-label='All workspaces'
+                items={request.data?.workspaces}
+                columns={COLUMNS}
+                empty='No workspaces yet. Create one with New workspace.'
+            >
+                {workspace => (
                     <ListView.Row key={workspace.rid} onClick={() => void navigate(resourceRoute(workspace.type, workspace.rid))}>
                         <ListView.Cell>
                             <span className='flex min-w-0 items-center gap-2'>
@@ -157,14 +152,16 @@ function WorkspacesTable({ workspaces, templates }: WorkspacesTableProps) {
                             <WorkspaceMenu workspace={workspace} />
                         </ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }
 
 interface WorkspaceMenuProps {
-    workspace: CodeWorkspace
+    workspace: Library.Resource.Base
 }
 
 /** What a row offers: opening it, renaming it, and trashing it. */

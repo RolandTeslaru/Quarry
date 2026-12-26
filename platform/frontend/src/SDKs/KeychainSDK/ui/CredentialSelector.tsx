@@ -23,12 +23,12 @@ interface Props {
  *   <CredentialSelector templateId={definition.credentialTemplateId} value={rid} onValueChange={setRid} />
  */
 export function CredentialSelector({ templateId, value, onValueChange, id, disabled, className }: Props) {
-    const [[credentials, template], [credentialsRequest, templatesRequest]] = KeychainSDK.useWith(
-        state => [state.credentials, state.templates[templateId]],
-        query => [query.credentials, query.templates],
+    const [template, [credentialsRequest, templatesRequest]] = KeychainSDK.useWith(
+        state => state.templates[templateId],
+        query => [query.credentialsOf(templateId), query.templates],
     )
 
-    const matching = credentials.filter(credential => credential.templateId === templateId)
+    const credentials = credentialsRequest.data ?? []
 
     // Open in our hands: it closes before Keychain's dialog opens over it.
     const [open, setOpen] = useState(false)
@@ -37,7 +37,7 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
 
     const placeholder = pending
         ? 'Loading credentials…'
-        : matching.length === 0 ? `No ${template.displayName} credential yet` : 'Choose a credential…'
+        : credentials.length === 0 ? `No ${template.displayName} credential yet` : 'Choose a credential…'
 
     function create() {
         setOpen(false)
@@ -58,7 +58,7 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
             {/* Radix renders the list while closed too; it needs the template, so not before it's loaded. */}
             {!pending && (
                 <Select.Content>
-                    {matching.map(credential => (
+                    {credentials.map(credential => (
                         <Select.Item key={credential.rid} value={credential.rid}>
                             <span className='flex items-center gap-2'>
                                 {isBrandIconName(template.icon) && <Icon name={template.icon} />}
@@ -67,7 +67,7 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
                         </Select.Item>
                     ))}
 
-                    {matching.length > 0 && <Select.Separator />}
+                    {credentials.length > 0 && <Select.Separator />}
 
                     <Button variant='minimal' icon='plus' className='w-full justify-start' onClick={create}>
                         Create new {template.displayName} credential

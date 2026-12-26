@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import { Holocron, Ontology } from '@quarry/shared/domain'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
@@ -7,30 +8,26 @@ import { AsyncEventQueueHandler } from '@/SDKs/RealtimeSDK/EventQueue'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import type { OntologySDKImpl } from '../sdk'
 
-import Meta = Ontology.API.ObjectType.Meta
-
-// A picker's page: enough to fill its list and start scrolling.
-const META_PAGE_SIZE = 50
+import API = Ontology.API.ObjectType
 
 /** `OntologySDK.actions.objectType` */
 export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
 
     protected readonly log = log.withContext('Ontology.Actions.ObjectType')
 
-    /** A page of object types as meta, by name, matching `query`: a picker's list. */
-    public listMeta(query: string, offset: number): Promise<Meta.List.Response> {
-        return Meta.list(api, {
-            query,
-            offset,
-            limit: META_PAGE_SIZE,
-        })
+    /** A page of object types as meta, matching `query`. */
+    public list(request: z.input<typeof API.List.Request>): Promise<API.List.Response> {
+        return API.list(api, request)
     }
 
 
 
     /** These object types as meta, by RID: what a list of links or actions names. */
     public async getMetas(rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>> {
-        const { objectTypes } = await Meta.getMany(api, { rids })
+        if (rids.length === 0)
+            return {}
+
+        const { objectTypes } = await API.Meta.getMany(api, { rids })
 
         return objectTypes
     }

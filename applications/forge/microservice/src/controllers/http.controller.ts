@@ -23,24 +23,25 @@ export class ForgeController {
     @Post('builds')
     public async createBuild(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.CreateBuild.Request)) body: API.CreateBuild.Request,
-    ): Promise<API.CreateBuild.Response> {
+        @Body(new ZodPipe(API.Build.Create.Request)) body: API.Build.Create.Request,
+    ): Promise<API.Build.Create.Response> {
         return this.forge.startBuild(principal, body);
     }
 
-    @Get('builds')
+    @Post('builds/list')
+    @HttpCode(200)
     public async listBuilds(
         @CurrentPrincipal() principal: Principal.User,
-        @Query(new ZodPipe(API.ListBuilds.Query)) query: API.ListBuilds.Query,
-    ): Promise<API.ListBuilds.Response> {
-        return this.forge.builds.list(principal, query);
+        @Body(new ZodPipe(API.Build.List.Request)) body: API.Build.List.Request,
+    ): Promise<API.Build.List.Response> {
+        return this.forge.builds.list(principal, body);
     }
 
     @Get('builds/:rid')
     public async getBuild(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', BuildRidParam) rid: Forge.Build.Rid,
-    ): Promise<API.GetBuild.Response> {
+    ): Promise<API.Build.Get.Response> {
         return this.forge.getBuild(principal, rid);
     }
 
@@ -49,7 +50,7 @@ export class ForgeController {
     public async cancelBuild(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', BuildRidParam) rid: Forge.Build.Rid,
-    ): Promise<API.CancelBuild.Response> {
+    ): Promise<API.Build.Cancel.Response> {
         return this.forge.cancelBuild(principal, rid);
     }
 
@@ -58,16 +59,16 @@ export class ForgeController {
     @HttpCode(200)
     public async getStaleness(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.GetStaleness.Request)) body: API.GetStaleness.Request,
-    ): Promise<API.GetStaleness.Response> {
+        @Body(new ZodPipe(API.Recipe.GetStaleness.Request)) body: API.Recipe.GetStaleness.Request,
+    ): Promise<API.Recipe.GetStaleness.Response> {
         return { staleness: await this.staleness.get(principal, body.datasetRids, [body.branch]) };
     }
 
     @Get('recipes/current')
     public async getCurrentRecipe(
         @CurrentPrincipal() principal: Principal.User,
-        @Query(new ZodPipe(API.GetCurrentRecipe.Query)) query: API.GetCurrentRecipe.Query,
-    ): Promise<API.GetCurrentRecipe.Response> {
+        @Query(new ZodPipe(API.Recipe.GetCurrent.Query)) query: API.Recipe.GetCurrent.Query,
+    ): Promise<API.Recipe.GetCurrent.Response> {
         return { recipe: await this.recipes.forResource.get(principal, query.datasetRid, [query.branch]) };
     }
 }

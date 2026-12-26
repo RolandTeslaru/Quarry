@@ -110,8 +110,20 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         }
     }
 
-    public async getTrash(): Promise<Library.API.Resource.Trash.Response> {
-        return Library.API.Resource.getTrash(api)
+    /** The whole trash, so selecting all of it means all: only a huge one takes more than one request. */
+    public async getTrash(): Promise<Library.Resource.Base[]> {
+        const resources: Library.Resource.Base[] = []
+
+        let offset: number | null = 0
+
+        while (offset !== null) {
+            const page: Library.API.Resource.ListTrash.Response = await Library.API.Resource.listTrash(api, { offset })
+
+            resources.push(...page.resources)
+            offset = page.nextOffset
+        }
+
+        return resources
     }
 
     /** Back where they were, with everything under them: in every list, path and lineage read again. */
@@ -156,17 +168,27 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         }
     }
 
-    public async getChildren(rid: Library.Resource.Rid): Promise<Library.API.Resource.Children.Response> {
-        const data = await Library.API.Resource.children(api, rid)
+    /** A whole folder: the explorer shows it without pages, and only a huge one takes more than one request. */
+    public async getChildren(rid: Library.Resource.Rid): Promise<Library.Resource.Base[]> {
+        const children: Library.Resource.Base[] = []
+
+        let offset: number | null = 0
+
+        while (offset !== null) {
+            const page: Library.API.Resource.ListChildren.Response = await Library.API.Resource.listChildren(api, rid, { offset })
+
+            children.push(...page.children)
+            offset = page.nextOffset
+        }
 
         this.sdk.setState(state => {
-            state.children[rid] = data.children.map(resource => resource.rid)
+            state.children[rid] = children.map(resource => resource.rid)
 
-            for (const resource of data.children)
+            for (const resource of children)
                 state.resources[resource.rid] = resource
         })
 
-        return data
+        return children
     }
 
     public async getPath(rid: Library.Resource.Rid): Promise<Library.API.Resource.Path.Response> {

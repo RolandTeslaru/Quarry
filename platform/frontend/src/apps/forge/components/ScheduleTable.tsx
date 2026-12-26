@@ -3,34 +3,58 @@ import { Badge } from '@quarry/standard-ui/foundations/Badge'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Icon } from '@quarry/standard-ui/icons'
-import type { Forge } from '@quarry/shared/domain'
+import { Forge } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { getTriggerLabel } from '@/SDKs/ForgeSDK/ui/scheduleTriggers'
+import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
+import { Empty } from '@/components/Empty'
 import { ListView } from '@/components/ListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { TargetResource } from './BuildTable'
 
-interface ScheduleTableProps {
-    schedules: Forge.Schedule[]
-}
+const COLUMNS: DataListView.Column<Forge.API.Schedule.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'Fires', className: 'w-44' },
+    { label: 'Builds' },
+    { label: 'Last fired', className: 'w-44' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
+]
 
 /**
- * Schedules by name, a paused one marked: when each fires, what it builds, how its last firing went, and what it
- * offers. A schedule has no page: its row opens its editor, if the editor can build its target (see ScheduleMenu).
+ * The schedules the user can see, a paused one marked: when each fires, what it builds, how its last firing went, and
+ * what it offers. A schedule has no page: its row opens its editor, if the editor can build its target (see
+ * ScheduleMenu).
  */
-export function ScheduleTable({ schedules }: ScheduleTableProps) {
+export function ScheduleTable() {
+    const list = DataListView.useList(Forge.API.Schedule.List.Request)
+
+    const [, [request]] = ForgeSDK.useWith(
+        () => null,
+        query => [query.schedulePage(list.params)],
+    )
+
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-44'>Fires</ListView.Column>
-                <ListView.Column>Builds</ListView.Column>
-                <ListView.Column className='w-44'>Last fired</ListView.Column>
-                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {schedules.map(schedule => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Toolbar>
+                <DataListView.Search placeholder='Search schedules…' />
+            </DataListView.Toolbar>
+
+            <DataListView.Table
+                onCard
+                aria-label='Schedules'
+                items={request.data?.schedules}
+                columns={COLUMNS}
+                empty={
+                    <Empty
+                        icon='calendar'
+                        title='No schedules yet'
+                        description='A schedule builds datasets on its own: at set times, or when other datasets change.'
+                        action={<Button icon='plus' onClick={() => ForgeSDK.dialogs.schedule.openCreate()}>New schedule</Button>}
+                    />
+                }
+            >
+                {schedule => (
                     <ListView.Row
                         key={schedule.rid}
                         onClick={schedule.target.type === 'connecting' ? undefined : () => ForgeSDK.dialogs.schedule.openEdit(schedule)}
@@ -57,9 +81,11 @@ export function ScheduleTable({ schedules }: ScheduleTableProps) {
                             <ScheduleMenu schedule={schedule} />
                         </ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }
 

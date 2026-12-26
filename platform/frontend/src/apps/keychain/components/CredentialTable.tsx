@@ -5,26 +5,46 @@ import { Icon } from '@quarry/standard-ui/icons'
 import type { Keychain } from '@quarry/shared/domain'
 import { KeychainSDK } from '@/SDKs/KeychainSDK/sdk'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
+import { Empty } from '@/components/Empty'
 import { ListView } from '@/components/ListView'
 
+const COLUMNS: DataListView.Column<Keychain.API.Credential.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'Credential type', className: 'w-48' },
+    { label: 'Updated', sort: 'updatedAt', direction: 'desc', className: 'w-56' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
+]
+
 interface CredentialTableProps {
-    credentials: Keychain.Credential[]
-    templates:   KeychainSDK.State['templates']
-    onEdit:      (credential: Keychain.Credential) => void
+    list:      DataListView.List<Keychain.API.Credential.List.Request>
+    templates: KeychainSDK.State['templates']
+    onEdit:    (credential: Keychain.Credential) => void
 }
 
-export function CredentialTable({ credentials, templates, onEdit }: CredentialTableProps) {
+export function CredentialTable({ list, templates, onEdit }: CredentialTableProps) {
+    const [, [request]] = KeychainSDK.useWith(
+        () => null,
+        query => [query.credentialPage(list.params)],
+    )
+
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-48'>Credential type</ListView.Column>
-                <ListView.Column className='w-56'>Updated</ListView.Column>
-                <ListView.Column className='w-14'><span className='sr-only'>Actions</span></ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {credentials.map(credential => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Table
+                onCard
+                aria-label='Credentials'
+                items={request.data?.credentials}
+                columns={COLUMNS}
+                empty={
+                    <Empty
+                        icon='key'
+                        title='A secure home for your connections'
+                        description='Add a credential to connect a source. Viewers can use it without revealing its values.'
+                    />
+                }
+            >
+                {credential => (
                     <ListView.Row key={credential.rid}>
                         <ListView.Cell className='font-medium'>{credential.name}</ListView.Cell>
                         <ListView.Cell>
@@ -39,9 +59,11 @@ export function CredentialTable({ credentials, templates, onEdit }: CredentialTa
                             />
                         </ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }
 

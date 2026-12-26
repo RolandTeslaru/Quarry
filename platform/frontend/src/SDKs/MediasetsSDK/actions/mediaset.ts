@@ -17,8 +17,8 @@ export class MediasetActions extends ActionGroup<MediasetsSDKImpl> {
 
 
 
-    public list(): Promise<API.List.Response> {
-        return API.list(api)
+    public list(request: API.List.Request): Promise<API.List.Response> {
+        return API.list(api, request)
     }
 
 

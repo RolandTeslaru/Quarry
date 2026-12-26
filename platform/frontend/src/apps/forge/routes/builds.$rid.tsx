@@ -106,7 +106,7 @@ function BuildRoute() {
     )
 }
 
-type Recipes = Forge.API.GetBuild.Response['recipes']
+type Recipes = Forge.API.Build.Get.Response['recipes']
 
 interface SidebarProps {
     build:    Forge.Build

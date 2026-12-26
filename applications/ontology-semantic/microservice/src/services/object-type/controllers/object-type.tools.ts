@@ -22,7 +22,7 @@ export class ObjectTypeTools {
 
     @Tool({
         name:         MCP.Tool.Name.parse('quarry_ontology_list_object_types'),
-        description:  'Find object types across projects by name. Use nextOffset as offset to continue.',
+        description:  'Find and sort object types across projects. Use nextOffset as offset to continue.',
         inputSchema:  Tools.List.Request,
         outputSchema: Tools.List.Response,
         annotations:  { readOnlyHint: true },
@@ -32,7 +32,7 @@ export class ObjectTypeTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { objectTypes, nextOffset } = await this.objectTypes.listMeta(principal, request);
+        const { objectTypes, nextOffset } = await this.objectTypes.list(principal, request);
 
         return {
             objectTypes: objectTypes.map(type => ({

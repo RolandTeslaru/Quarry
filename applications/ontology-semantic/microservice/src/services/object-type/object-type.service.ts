@@ -90,27 +90,17 @@ export class ObjectTypeService {
 
 
 
+    // Every live one the principal can read, in full: finding a path needs them all.
     @Transactional()
-    public async list(principal: Principal): Promise<API.List.Response> {
-
-        const objectTypes = await this.repository.list(principal);
-
-        return { objectTypes };
+    public async getAll(principal: Principal): Promise<ObjectType[]> {
+        return this.repository.getAll(principal);
     }
 
 
 
     @Transactional()
-    public async listMeta(principal: Principal, query: API.Meta.List.Query): Promise<API.Meta.List.Response> {
-
-        const rows        = await this.repository.listMeta(principal, query);
-        const objectTypes = rows.slice(0, query.limit);
-        const hasMore     = rows.length > query.limit;
-
-        return {
-            objectTypes,
-            nextOffset: hasMore ? query.offset + objectTypes.length : null,
-        };
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 

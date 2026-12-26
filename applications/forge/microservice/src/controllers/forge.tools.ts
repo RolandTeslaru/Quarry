@@ -81,8 +81,8 @@ export class ForgeTools {
 
     @Tool({
         name:         MCP.Tool.Name.parse('quarry_forge_list_builds'),
-        description:  'Find recent builds, newest first. Filter by output resource or schedule RID. '
-                    + 'Pass nextBefore as before for older builds.',
+        description:  'Find builds, newest first. Filter by status, output resource RIDs or schedule RID. '
+                    + 'Pass nextOffset as offset for older builds.',
         inputSchema:  Tools.ListBuilds.Request,
         outputSchema: Tools.ListBuilds.Response,
         annotations:  { readOnlyHint: true },
@@ -92,11 +92,11 @@ export class ForgeTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.ListBuilds.Response> {
 
-        const { builds, nextBefore } = await this.forge.builds.list(principal, request);
+        const { builds, nextOffset } = await this.forge.builds.list(principal, request);
 
         return {
             builds: builds.map(getBuildSummary),
-            nextBefore,
+            nextOffset,
         };
     }
 

@@ -54,22 +54,27 @@ export class GraphActions extends ActionGroup<LineageExplorerSDKImpl> {
         }
     }
 
-    /** A resource already on the canvas stays where it is. */
-    public async addResource(resource: Library.Resource.Base): Promise<void> {
+    /** Those already on the canvas stay where they are. */
+    public async addResources(resources: Library.Resource.Base[]): Promise<void> {
         const document = this.sdk.document
 
-        if (this.sdk.selectors.node.has(document, LineageExplorer.Graph.Node.getRid(resource.rid)))
+        const added = resources.filter(resource =>
+            !this.sdk.selectors.node.has(document, LineageExplorer.Graph.Node.getRid(resource.rid)),
+        )
+
+        if (added.length === 0)
             return
 
         try {
             this.sdk.setDocument(d => {
-                d.reducers.resource.add(d, resource, this.sdk.getNodeSizes())
+                for (const resource of added)
+                    d.reducers.resource.add(d, resource, this.sdk.getNodeSizes())
             })
 
             await this.refreshEdges()
         } catch (error) {
-            this.log.error('add resource failed', describeError(error))
-            NotificationSDK.toast.error("Couldn't add the resource", { description: errorMessage(error) })
+            this.log.error('add resources failed', describeError(error))
+            NotificationSDK.toast.error("Couldn't add to the canvas", { description: errorMessage(error) })
 
             throw error
         }

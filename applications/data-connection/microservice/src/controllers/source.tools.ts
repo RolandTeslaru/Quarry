@@ -60,17 +60,11 @@ export class SourceTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { definitionId, offset, limit } = request;
-
-        const sources = await this.dataConnection.sources.list(principal, {
-            definitionId,
-            offset,
-            limit: limit + 1,
-        });
+        const { sources, nextOffset } = await this.dataConnection.sources.list(principal, request);
 
         return {
-            sources:    sources.slice(0, limit).map(getSourceEntry),
-            nextOffset: sources.length > limit ? offset + limit : null,
+            sources: sources.map(getSourceEntry),
+            nextOffset,
         };
     }
 

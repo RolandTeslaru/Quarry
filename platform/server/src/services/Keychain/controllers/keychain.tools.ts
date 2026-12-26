@@ -28,18 +28,15 @@ export class KeychainTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { templateId } = request;
-
-        const credentials = await this.keychain.list(principal, templateId);
-        const page        = MCP.Page.select(credentials, request);
+        const { credentials, nextOffset } = await this.keychain.list(principal, request);
 
         return {
-            credentials: page.items.map(credential => ({
+            credentials: credentials.map(credential => ({
                 rid:        credential.rid,
                 name:       credential.name,
                 templateId: credential.templateId,
             })),
-            nextOffset: page.nextOffset,
+            nextOffset,
         };
     }
 }

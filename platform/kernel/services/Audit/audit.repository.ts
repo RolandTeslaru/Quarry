@@ -5,10 +5,18 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { Audit, Foundations, Identity, type Library, Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json, type Table } from '@quarry/platform-kernel/db/table';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 import { DurableQueueHandle, InjectDurableQueue } from '@quarry/platform-kernel/infra/durable';
+
+import Pagination = Foundations.Pagination;
+
+const RECENT_SORTS = {
+    openedAt: sql`latest.at`,
+    name:     sql`lower(r.name)`,
+};
 
 /**
  * The `audit` schema: access events, append-only. Reads, opens and refusals arrive through the outbox
@@ -145,36 +153,52 @@ export class AuditRepository extends Repository<AuditDB.Tables> {
     @Repository.Operation({ accepts: ['user'] })
     public async recents(
         principal: Principal.User,
-        query:     { application: Platform.Application.Id; limit: number },
-    ): Promise<Audit.AccessEvent.Recent[]> {
+        request:   Audit.API.AccessEvent.Recents.Request,
+    ): Promise<Audit.API.AccessEvent.Recents.Response> {
+
+        const { application, query, sort, offset, limit } = request;
 
         const latest = this.trx
             .selectFrom('audit.access_event')
             .distinctOn('resource_rid')
             .select(['resource_rid', 'at'])
             .where('user_rid', '=', principal.userRid)
-            .where('application_id', '=', query.application)
+            .where('application_id', '=', application)
             .where('action', '=', 'open')
             .orderBy('resource_rid')
             .orderBy('at', 'desc')
             .as('latest');
 
-        const rows = await this.trx
+        let matches = this.trx
             .selectFrom(latest)
             .innerJoin('library.resource as r', 'r.rid', 'latest.resource_rid')
             .leftJoin('library.resource as parent', 'parent.rid', 'r.parent_rid')
             .selectAll('r')
             .select(['latest.at as opened_at', 'parent.name as parent_name'])
-            .where(isLive('r.rid'))
-            .orderBy('latest.at', 'desc')
-            .limit(query.limit)
+            .where(isLive('r.rid'));
+
+        if (query)
+            matches = matches.where('r.name', 'ilike', getContainsPattern(query));
+
+        const rows = await matches
+            .orderBy(RECENT_SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
             .execute();
 
-        return rows.map((row) => Audit.AccessEvent.Recent.parse({
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        const recents = items.map(row => Audit.AccessEvent.Recent.parse({
             resource:   LibraryDB.Resource.toBase(LibraryDB.Resource.Row.parse(row)),
             parentName: row.parent_name,
             openedAt:   row.opened_at,
         }));
+
+        return {
+            recents,
+            nextOffset,
+        };
     }
 
 

@@ -1,4 +1,5 @@
-import type { Platform } from '@quarry/shared/domain'
+import type { Audit, Platform } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
@@ -22,10 +23,16 @@ export class AuditSDKImpl extends BaseSDK<AuditSDK.State> {
     public readonly actions: AuditSDK.Actions = new AuditActions(this)
 
     public override readonly query = {
-        /** The user's latest opens in one app, newest first. */
+        /** Every list of what the user opened in one app: the key prefix to invalidate after an open. */
         recents: (application: Platform.Application.Id) => ({
             queryKey: ['audit', 'recents', application] as const,
-            queryFn: () => this.actions.recents(application),
+        }),
+
+        /** A page of what the user opened in one app. The last page stays until the next one is in. */
+        recentPage: (request: Audit.API.AccessEvent.Recents.Request) => ({
+            queryKey:        ['audit', 'recents', request.application, 'page', request] as const,
+            queryFn:         () => this.actions.recents(request),
+            placeholderData: keepPreviousData,
         }),
     }
 

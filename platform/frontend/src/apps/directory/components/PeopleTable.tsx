@@ -1,28 +1,43 @@
 import { useNavigate } from '@tanstack/react-router'
 import type { Identity } from '@quarry/shared/domain'
+import { IdentitySDK } from '@/SDKs/IdentitySDK/sdk'
 import { UserAvatar } from '@/SDKs/IdentitySDK/ui/UserAvatar'
+import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { WORKSPACE_ROLE_LABELS } from '../constants'
 
-interface PeopleTableProps {
-    users: Identity.User[]
+const COLUMNS: DataListView.Column<Identity.API.Users.List.Request>[] = [
+    { label: 'Name', sort: 'displayName' },
+    { label: 'Email', sort: 'email', className: 'w-60' },
+    { label: 'Role', className: 'w-28' },
+    { label: 'Member since', sort: 'createdAt', direction: 'desc', className: 'w-44' },
+]
+
+interface Props {
+    list:         DataListView.List<Identity.API.Users.List.Request>
+    'aria-label': string
 }
 
-/** People by name; a row opens their profile. */
-export function PeopleTable({ users }: PeopleTableProps) {
+/** The workspace's people, or its internal accounts; a row opens their profile. */
+export function PeopleTable({ list, 'aria-label': label }: Props) {
     const navigate = useNavigate()
 
+    const [, [request]] = IdentitySDK.useWith(
+        () => null,
+        query => [query.userPage(list.params)],
+    )
+
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-48'>Email</ListView.Column>
-                <ListView.Column className='w-28'>Role</ListView.Column>
-                <ListView.Column className='w-44'>Member since</ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {users.map(user => (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Table
+                onCard
+                aria-label={label}
+                items={request.data?.users}
+                columns={COLUMNS}
+                empty='Nobody here yet.'
+            >
+                {user => (
                     <ListView.Row key={user.rid} onClick={() => void navigate({ to: '/directory/users/$rid', params: { rid: user.rid } })}>
                         <ListView.Cell>
                             <span className='flex min-w-0 items-center gap-2'>
@@ -37,8 +52,10 @@ export function PeopleTable({ users }: PeopleTableProps) {
                         </ListView.Cell>
                         <ListView.Cell secondary><DateTime value={user.createdAt} /></ListView.Cell>
                     </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }

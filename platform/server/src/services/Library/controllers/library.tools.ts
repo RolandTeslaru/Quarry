@@ -84,11 +84,13 @@ export class LibraryTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.ListChildren.Response> {
 
-        const children              = await this.library.children(principal, request.rid);
-        const { items, nextOffset } = MCP.Page.select(children, request);
+        const { children, nextOffset } = await this.library.listChildren(principal, request.rid, {
+            ...request,
+            includeHidden: false,
+        });
 
         return {
-            children: items.map(getEntry),
+            children: children.map(getEntry),
             nextOffset,
         };
     }
@@ -316,11 +318,10 @@ export class LibraryTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.ListTrash.Response> {
 
-        const resources             = await this.trash.list(principal);
-        const { items, nextOffset } = MCP.Page.select(resources, request);
+        const { resources, nextOffset } = await this.trash.list(principal, request);
 
         return {
-            items: items.map(getEntry),
+            items: resources.map(getEntry),
             nextOffset,
         };
     }

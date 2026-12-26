@@ -1,4 +1,5 @@
 import type { Identity } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
@@ -24,6 +25,13 @@ export class IdentitySDKImpl extends BaseSDK<IdentitySDK.State> {
             queryFn: () => this.actions.getUsers(),
             staleTime: 5 * 60_000,
         },
+
+        /** A page of the workspace's people, or of Quarry's own accounts. The last page stays until the next one is in. */
+        userPage: (request: Identity.API.Users.List.Request) => ({
+            queryKey:        ['identity', 'users', 'page', request] as const,
+            queryFn:         () => this.actions.list(request),
+            placeholderData: keepPreviousData,
+        }),
     }
 
     /** Nothing of its own: users live in the query cache, cleared with it. */

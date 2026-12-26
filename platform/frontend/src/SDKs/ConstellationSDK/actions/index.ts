@@ -4,6 +4,7 @@ import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { api, describeError, errorMessage } from '@/SDKs/api'
 import type { AuditSDKImpl } from '@/SDKs/AuditSDK/sdk'
+import { getEveryPage } from '@/SDKs/core/pages'
 import type { LibrarySDKImpl } from '@/SDKs/LibrarySDK/sdk'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
 import { getEdges, getNodes } from '../selectors'
@@ -16,6 +17,9 @@ import { WayfinderActions } from './wayfinder'
 import API = Constellation.API
 
 const AUTOSAVE_DELAY_MS = 3_000
+
+// The most the server gives at once.
+const MAX_PAGE_SIZE = 100
 
 export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
@@ -47,8 +51,17 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public list(): Promise<API.List.Response> {
-        return API.list(api)
+    public list(request: API.List.Request): Promise<API.List.Response> {
+        return API.list(api, request)
+    }
+
+
+
+    public async getAll(): Promise<Constellation.Meta[]> {
+
+        const pages = await getEveryPage(offset => API.list(api, { limit: MAX_PAGE_SIZE, offset }))
+
+        return pages.flatMap(page => page.constellations)
     }
 
 

@@ -77,7 +77,7 @@ export class PipelineService {
             throw new ConflictException(`${objectType.apiName} has no pipeline to start`);
 
         // Only datasets go stale, so an unforced build would skip the object type's generation job.
-        const request = Forge.API.CreateBuild.Request.parse({
+        const request = Forge.API.Build.Create.Request.parse({
             forceBuild: true,
             target: {
                 type:         'manual',

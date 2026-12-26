@@ -1,18 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
-import { type Dataset, Forge, type Identity, Library } from '@quarry/shared/domain';
+import { type Dataset, Forge, Foundations, type Identity, Library } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { requireAffected } from '@quarry/platform-kernel/db/errors';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-resource';
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { ForgeDB } from '../../forge.db';
 
-import API      = Forge.API;
-import Schedule = Forge.Schedule;
-import Resource = Library.Resource;
+import API        = Forge.API;
+import Pagination = Foundations.Pagination;
+import Resource   = Library.Resource;
+import Schedule   = Forge.Schedule;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 /** What a schedule's definition is: what creating sets and replacing changes. */
 export type ScheduleDefinition = API.Schedule.Replace.Request;
@@ -82,23 +89,38 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
 
 
 
-    // The live schedules the principal can read, by name; with a resource, those that build it or fire on it.
+    // The live schedules the principal can read; with a resource, those that build it or fire on it.
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal, filter: API.Schedule.List.Query): Promise<Schedule[]> {
-        let query = this.selectJoined()
-            .where(isLive('r.rid'))
-            .orderBy(eb => eb.fn('lower', ['r.name']));
+    public async list(principal: Principal, request: API.Schedule.List.Request): Promise<API.Schedule.List.Response> {
 
-        if (filter.resourceRid)
-            query = query.where(eb => eb.or([
-                sql<boolean>`s.target -> 'resourceRids' ? ${filter.resourceRid}`,
-                sql<boolean>`s.trigger -> 'datasetRids' ? ${filter.resourceRid}`,
+        const { query, sort, resourceRid, offset, limit } = request;
+
+        let matches = this.selectJoined()
+            .where(isLive('r.rid'));
+
+        if (query)
+            matches = matches.where('r.name', 'ilike', getContainsPattern(query));
+
+        if (resourceRid)
+            matches = matches.where(eb => eb.or([
+                sql<boolean>`s.target -> 'resourceRids' ? ${resourceRid}`,
+                sql<boolean>`s.trigger -> 'datasetRids' ? ${resourceRid}`,
             ]));
 
-        const rows = await query.execute();
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
+            .execute();
 
-        return rows.map(ForgeDB.Schedule.fromJoined);
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            schedules: items.map(ForgeDB.Schedule.fromJoined),
+            nextOffset,
+        };
     }
 
 

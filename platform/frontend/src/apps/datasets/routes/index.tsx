@@ -1,31 +1,60 @@
+import { useIsFetching } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
+import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { DatasetIllustration } from '@quarry/standard-ui/icons'
+import { Dataset } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
+import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { DataListView } from '@/components/DataListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { number } from '@/utils/format'
+import { datasetsApp } from '../definition'
 import { VersionHistory } from '../components/VersionHistory'
 
+/** The home's tabs: Recent is the default; All datasets lives in `?view=all`. */
+type HomeView = 'recent' | 'all'
+
+interface DatasetsSearch {
+    view?: Exclude<HomeView, 'recent'>
+}
+
 export const Route = createFileRoute('/_shell/datasets/')({
+    validateSearch: (search: Record<string, unknown>): DatasetsSearch =>
+        search.view === 'all' ? { view: 'all' } : {},
     component: DatasetsHome,
 })
 
-/** The dataset app's home: every dataset the user can see. */
+/** The dataset app's home: the datasets you opened recently, newest first, or every one you can see. */
 function DatasetsHome() {
     const navigate = useNavigate()
+    const view: HomeView = Route.useSearch().view ?? 'recent'
 
-    const [, [datasetsRequest]] = DatasetsSDK.useWith(
-        () => null,
-        query => [query.datasets],
-    )
+    // Here, not in its tab: its search is in the toolbar.
+    const datasets = DataListView.useList(Dataset.API.List.Request)
 
-    const datasets = datasetsRequest.data?.datasets ?? []
+    const { queryKey } = view === 'all'
+        ? DatasetsSDK.query.datasets
+        : AuditSDK.query.recents(datasetsApp.id)
+
+    const fetching = useIsFetching({ queryKey }) > 0
+
+    // Recent isn't searched: going back to it clears the search.
+    function openView(next: string) {
+        if (next === 'recent')
+            datasets.search('')
+
+        void navigate({ to: '/datasets', search: next === 'all' ? { view: 'all' } : {} })
+    }
+
+    function openResults(query: string) {
+        if (query && view === 'recent')
+            openView('all')
+    }
 
     return (
         <Home.Root>
@@ -40,56 +69,85 @@ function DatasetsHome() {
             </Home.Header>
 
             <Home.Content>
-                <Home.Section title='Recently opened'>
-                    <Home.Recents />
-                </Home.Section>
-
-                <Home.Section
-                    title='All datasets'
-                    meta={<>{number(datasets.length)} you can see</>}
-                    actions={
+                <Tabs.Root value={view} onValueChange={openView} className='gap-0'>
+                    <Home.Toolbar>
+                        <Tabs.List aria-label='Datasets home'>
+                            <Tabs.Trigger value='recent'>Recent</Tabs.Trigger>
+                            <Tabs.Trigger value='all'>All datasets</Tabs.Trigger>
+                        </Tabs.List>
                         <Button
                             variant='minimal'
                             icon='refresh'
-                            aria-label='Refresh datasets'
-                            loading={datasetsRequest.isFetching}
-                            onClick={() => void datasetsRequest.refetch()}
+                            aria-label='Refresh'
+                            loading={fetching}
+                            onClick={() => void DatasetsSDK.invalidate({ queryKey })}
                         />
-                    }
-                >
-                    <ErrorNotice error={datasetsRequest.error} />
+                        <Home.Actions>
+                            <DataListView.Search
+                                list={datasets}
+                                placeholder='Search datasets…'
+                                className='w-56'
+                                onSearch={openResults}
+                            />
+                            <Button intent='success' icon='plus' onClick={() => DatasetsSDK.dialogs.dataset.openCreateFromFile()}>
+                                New dataset
+                            </Button>
+                        </Home.Actions>
+                    </Home.Toolbar>
 
-                    {datasetsRequest.isPending && <Spinner className='size-6' role='status' aria-label='Loading' />}
-
-                    {datasetsRequest.isSuccess && datasets.length === 0 && (
-                        <p className='text-sm text-muted-foreground'>No datasets yet. Upload a file into a folder in the Library.</p>
-                    )}
-
-                    {datasets.length > 0 && (
-                        <ListView.Root onCard>
-                            <ListView.Header>
-                                <ListView.Column>Name</ListView.Column>
-                                <ListView.Column className='w-36'>Latest version</ListView.Column>
-                                <ListView.Column className='w-56'>Last updated</ListView.Column>
-                            </ListView.Header>
-                            <ListView.Body>
-                                {datasets.map(dataset => (
-                                    <ListView.Row key={dataset.rid} onClick={() => void navigate(resourceRoute(dataset.type, dataset.rid))}>
-                                        <ListView.Cell>
-                                            <span className='flex min-w-0 items-center gap-2'>
-                                                <ResourceIcon type={dataset.type} size='sm' />
-                                                <span className='truncate'>{dataset.name}</span>
-                                            </span>
-                                        </ListView.Cell>
-                                        <ListView.Cell secondary>{number(dataset.lastSequence)}</ListView.Cell>
-                                        <ListView.Cell secondary><DateTime value={dataset.updatedAt} /></ListView.Cell>
-                                    </ListView.Row>
-                                ))}
-                            </ListView.Body>
-                        </ListView.Root>
-                    )}
-                </Home.Section>
+                    <Home.Body>
+                        {view === 'recent' && <Home.Recents />}
+                        {view === 'all' && <DatasetsView list={datasets} />}
+                    </Home.Body>
+                </Tabs.Root>
             </Home.Content>
         </Home.Root>
+    )
+}
+
+const COLUMNS: DataListView.Column<Dataset.API.List.Request>[] = [
+    { label: 'Name', sort: 'name' },
+    { label: 'Latest version', className: 'w-36' },
+    { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-56' },
+]
+
+interface DatasetsViewProps {
+    list: DataListView.List<Dataset.API.List.Request>
+}
+
+/** Every dataset the user can see, with its latest version and when it last changed. */
+function DatasetsView({ list }: DatasetsViewProps) {
+    const navigate = useNavigate()
+
+    const [, [request]] = DatasetsSDK.useWith(
+        () => null,
+        query => [query.datasetPage(list.params)],
+    )
+
+    return (
+        <DataListView.Root list={list} request={request}>
+            <DataListView.Table
+                onCard
+                aria-label='All datasets'
+                items={request.data?.datasets}
+                columns={COLUMNS}
+                empty='No datasets yet. Upload a file with New dataset.'
+            >
+                {dataset => (
+                    <ListView.Row key={dataset.rid} onClick={() => void navigate(resourceRoute(dataset.type, dataset.rid))}>
+                        <ListView.Cell>
+                            <span className='flex min-w-0 items-center gap-2'>
+                                <ResourceIcon type={dataset.type} size='sm' />
+                                <span className='truncate'>{dataset.name}</span>
+                            </span>
+                        </ListView.Cell>
+                        <ListView.Cell secondary>{number(dataset.lastSequence)}</ListView.Cell>
+                        <ListView.Cell secondary><DateTime value={dataset.updatedAt} /></ListView.Cell>
+                    </ListView.Row>
+                )}
+            </DataListView.Table>
+
+            <DataListView.Pagination />
+        </DataListView.Root>
     )
 }

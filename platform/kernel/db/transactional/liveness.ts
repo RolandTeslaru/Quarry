@@ -6,8 +6,8 @@ import { Library } from '@quarry/shared/domain';
 import { db } from '../pool';
 
 // Whether library resources are live — they exist, aren't trashed, and no
-// ancestor is. Asks `library.is_live`, which sees the whole tree whatever the
-// user may see (RLS). Infrastructure, not a repository: @Repository.Operation checks
+// ancestor is. Asks `library.is_live` and `library.trashed_resources`, which see the
+// whole tree whatever the user may see (RLS). Infrastructure, not a repository: @Repository.Operation checks
 // liveness before every method, so it can't go through one.
 
 /** Which of these RIDs are live. One query for any number, in the caller's transaction. */
@@ -21,8 +21,12 @@ export async function liveResources(trx: QueryExecutorProvider, rids: Library.Re
     return new Set(rows.map((row) => row.rid));
 }
 
-/** `library.is_live(<column>)` — for queries that list resources and must drop dead ones. */
-export const isLive = (column: string) => sql<boolean>`library.is_live(${sql.ref(column)})`;
+/**
+ * For queries that list resources and must drop dead ones: the trash is read once per query, not checked for every row.
+ * The column has to be a resource that exists, so join library.resource.
+ */
+export const isLive = (column: string) =>
+    sql<boolean>`${sql.ref(column)} not in (select library.trashed_resources())`;
 
 /** 404 unless every RID is live: exists, isn't trashed, and no ancestor is. Gatekeeper's asserts ask it. */
 export async function assertLive(rids: Iterable<Library.Resource.Rid>): Promise<void> {

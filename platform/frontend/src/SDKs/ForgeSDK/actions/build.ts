@@ -6,36 +6,19 @@ import { AsyncEventQueueHandler } from '@/SDKs/RealtimeSDK/EventQueue'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import type { ForgeSDKImpl } from '../sdk'
 
-const PAGE_SIZE = 20
-
 /** `ForgeSDK.actions.build` */
 export class BuildActions extends ActionGroup<ForgeSDKImpl> {
 
     protected readonly log = log.withContext('Forge.Actions.Build')
 
-    /** A page of builds, newest first: those older than `before`. */
-    public async list(before?: Forge.Build.Rid): Promise<Forge.API.ListBuilds.Response> {
-        return Forge.API.listBuilds(api, {
-            before,
-            limit: PAGE_SIZE,
-        })
-    }
-
-    /** A page of one dataset's builds, newest first: those older than `before`. */
-    public async listForDataset(
-        datasetRid: Dataset.Rid,
-        before?:    Forge.Build.Rid,
-    ): Promise<Forge.API.ListBuilds.Response> {
-        return Forge.API.listBuilds(api, {
-            resourceRid: datasetRid,
-            before,
-            limit: PAGE_SIZE,
-        })
+    /** A page of builds: those that match its search and filters. */
+    public list(request: Forge.API.Build.List.Request): Promise<Forge.API.Build.List.Response> {
+        return Forge.API.Build.list(api, request)
     }
 
     /** One build, and its jobs. */
-    public async get(rid: Forge.Build.Rid): Promise<Forge.API.GetBuild.Response> {
-        const data = await Forge.API.getBuild(api, rid)
+    public async get(rid: Forge.Build.Rid): Promise<Forge.API.Build.Get.Response> {
+        const data = await Forge.API.Build.get(api, rid)
 
         this.sdk.setState(state => {
             state.buildJobs[rid] = data.jobs
@@ -76,14 +59,14 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
     /** Starts a build of the dataset on main: whatever its current recipe says — only if it's out of date, unless forced. */
     public async start(datasetRid: Dataset.Rid, forceBuild = false): Promise<Forge.Build> {
         try {
-            const { build } = await Forge.API.createBuild(api, {
+            const { build } = await Forge.API.Build.create(api, {
                 branch:           Foundations.MAIN_BRANCH,
                 fallbackBranches: [],
                 target:           { type: 'manual', resourceRids: [datasetRid] },
                 forceBuild,
             })
 
-            await this.sdk.invalidate(this.sdk.query.datasetBuilds(datasetRid))
+            await this.sdk.invalidate(this.sdk.query.builds)
 
             return build
         }

@@ -168,12 +168,15 @@ export class LibraryService {
 
 
     // Hidden ones only if asked; 404 if the parent itself can't be seen.
-    public async children(principal: Principal, parentRid: Resource.Rid, includeHidden = false): Promise<Resource.Base[]> {
+    public async listChildren(
+        principal: Principal,
+        parentRid: Resource.Rid,
+        request:   Library.API.Resource.ListChildren.Request,
+    ): Promise<Library.API.Resource.ListChildren.Response> {
+
         await this.get(principal, parentRid);
 
-        const rows = await this.repository.children(principal, parentRid, includeHidden);
-
-        return rows.map(LibraryDB.Resource.toBase);
+        return this.repository.listChildren(principal, parentRid, request);
     }
 
 

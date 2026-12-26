@@ -1,15 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { sql } from 'kysely';
-import { Forge } from '@quarry/shared/domain';
+import { Forge, Foundations } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { ForgeDB } from '../../forge.db';
 
-import API   = Forge.API;
-import Build = Forge.Build;
-import Job   = Forge.Job;
+import API        = Forge.API;
+import Build      = Forge.Build;
+import Job        = Forge.Job;
+import Pagination = Foundations.Pagination;
+
+const SORTS = {
+    createdAt: sql`created_at`,
+};
 
 /** A build as created: the database fills in its status, who and when. */
 export type NewBuild = Omit<Build, 'status' | 'createdBy' | 'createdAt' | 'finishedAt'>;
@@ -53,30 +58,38 @@ export class BuildRepository extends Repository<ForgeDB.Tables> {
 
 
 
-    // Newest first, older than `before`; with a resource, only builds targeting it; with a schedule, only those it
-    // started. Paging by the last build seen keeps the pages still while new builds start.
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal, filter: API.ListBuilds.Query): Promise<Build[]> {
-        let query = this.trx
+    public async list(principal: Principal, request: API.Build.List.Request): Promise<API.Build.List.Response> {
+
+        const { sort, statuses, resourceRids, scheduleRid, offset, limit } = request;
+
+        let matches = this.trx
             .selectFrom('forge.build')
-            .selectAll()
-            .orderBy('created_at', 'desc')
-            .orderBy('rid', 'desc')
-            .limit(filter.limit);
+            .selectAll();
 
-        if (filter.resourceRid)
-            query = query.where(sql<boolean>`target -> 'resourceRids' ? ${filter.resourceRid}`);
+        if (statuses.length > 0)
+            matches = matches.where('status', 'in', statuses);
 
-        if (filter.scheduleRid)
-            query = query.where('schedule_rid', '=', filter.scheduleRid);
+        if (resourceRids.length > 0)
+            matches = matches.where(sql<boolean>`target -> 'resourceRids' ?| ${resourceRids}::text[]`);
 
-        if (filter.before)
-            query = query.where(sql<boolean>`(created_at, rid) < (select created_at, rid from forge.build where rid = ${filter.before})`);
+        if (scheduleRid)
+            matches = matches.where('schedule_rid', '=', scheduleRid);
 
-        const rows = await query.execute();
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('rid', sort.direction)
+            .offset(offset)
+            .limit(limit + 1)
+            .execute();
 
-        return rows.map(ForgeDB.Build.toDomain);
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            builds: items.map(ForgeDB.Build.toDomain),
+            nextOffset,
+        };
     }
 
 

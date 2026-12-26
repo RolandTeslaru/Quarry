@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { Dossier, type Platform } from '@quarry/shared/domain';
+import { sql } from 'kysely';
+import { Dossier, Foundations, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { json } from '@quarry/platform-kernel/db/table';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
@@ -9,7 +11,13 @@ import { EnsureResource } from '@quarry/platform-kernel/services/Library/ensure-
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { DossierDB } from './dossier.db';
 
-import API = Dossier.API;
+import API        = Dossier.API;
+import Pagination = Foundations.Pagination;
+
+const SORTS = {
+    name:      sql`lower(resource.name)`,
+    updatedAt: sql`resource.updated_at`,
+};
 
 @Injectable()
 export class DossierRepository extends Repository<DossierDB.Tables> {
@@ -44,17 +52,32 @@ export class DossierRepository extends Repository<DossierDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal): Promise<Dossier.Meta[]> {
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
 
-        const rows = await this.trx
+        const { query, sort, offset, limit } = request;
+
+        let matches = this.trx
             .selectFrom('dossier.dossier as dossier')
             .innerJoin('library.resource as resource', 'resource.rid', 'dossier.rid')
             .selectAll('resource')
-            .where(isLive('resource.rid'))
-            .orderBy('resource.name')
+            .where(isLive('resource.rid'));
+
+        if (query)
+            matches = matches.where('resource.name', 'ilike', getContainsPattern(query));
+
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('resource.rid')
+            .offset(offset)
+            .limit(limit + 1)
             .execute();
 
-        return rows.map(DossierDB.toMeta);
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+
+        return {
+            dossiers: items.map(DossierDB.toMeta),
+            nextOffset,
+        };
     }
 
 

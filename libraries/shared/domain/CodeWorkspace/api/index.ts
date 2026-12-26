@@ -1,10 +1,14 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Application } from "../../Platform/Application"
 import { Dataset as DatasetD } from "../../Dataset/Dataset"
 import { Resource as ResourceD } from "../../Library/Resource"
+import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { Template as TemplateD } from "../Template"
 import { Workspace as WorkspaceD } from "../Workspace"
+
+import Pagination = Foundations.Pagination
 
 /** Code Workspaces' HTTP surface — mirrors code-workspace.controller. */
 export namespace API {
@@ -16,9 +20,15 @@ export namespace API {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Workspaces the caller can discover, across projects — the app's home. */
+    /** A page of the workspaces the caller can discover, across projects — the app's home. */
     export namespace List {
-        export const Response = z.object({ workspaces: WorkspaceD.Schema.array() })
+        export const Request = ResourceAPI.List.Request
+        export type  Request = ResourceAPI.List.Request
+
+        export const Response = z.object({
+            workspaces: WorkspaceD.Schema.array(),
+            nextOffset: Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -71,8 +81,8 @@ export namespace API {
         return ListTemplates.Response.parse(data)
     }
 
-    export async function list(api: AxiosInstance): Promise<List.Response> {
-        const { data } = await api.get("/api/code-workspaces")
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/code-workspaces/list", req)
         return List.Response.parse(data)
     }
 

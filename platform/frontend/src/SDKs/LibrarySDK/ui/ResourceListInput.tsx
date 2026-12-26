@@ -10,25 +10,24 @@ interface Props {
     onChange:  (rids: Library.Resource.Rid[]) => void
     /** What may be chosen — passed to the selector. */
     accept:    LibrarySelector.Accept | readonly LibrarySelector.Accept[]
-    /** The add button's label: "Add dataset". */
+    /** The add button's label: "Add datasets". */
     addLabel:  string
     disabled?: boolean
 }
 
 /**
  * A form field for choosing several Library resources: one row each, as its path, with a remove button; the add
- * button opens the Library selector for one more. A resource chosen twice is kept once.
+ * button opens the Library selector with these ticked.
  *
- *   <ResourceListInput value={rids} onChange={setRids} accept='dataset' addLabel='Add dataset' />
+ *   <ResourceListInput value={rids} onChange={setRids} accept='dataset' addLabel='Add datasets' />
  */
 export function ResourceListInput({ value, onChange, accept, addLabel, disabled }: Props) {
     function add() {
         LibrarySDK.dialogs.resource.openSelector({
             accept,
-            onSelect: resource => {
-                if (!value.includes(resource.rid))
-                    onChange([...value, resource.rid])
-            },
+            multiple:         true,
+            initialSelection: value,
+            onSelect:         onChange,
         })
     }
 

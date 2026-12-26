@@ -39,15 +39,17 @@ export class ExplorationActions extends ActionGroup<LineageExplorerSDKImpl> {
         this.sdk.history.getState().clear()
     }
 
-    public list(): Promise<LineageExplorer.API.Exploration.List.Response> {
-        return LineageExplorer.API.Exploration.list(api)
+    public list(
+        request: LineageExplorer.API.Exploration.List.Request,
+    ): Promise<LineageExplorer.API.Exploration.List.Response> {
+        return LineageExplorer.API.Exploration.list(api, request)
     }
 
     public async create(request: LineageExplorer.API.Exploration.Create.Request): Promise<LineageExplorer.Exploration> {
         try {
             const { exploration } = await LineageExplorer.API.Exploration.create(api, request)
 
-            void this.sdk.invalidate(this.sdk.query.listExplorations)
+            void this.sdk.invalidate(this.sdk.query.explorations)
 
             return exploration
         } catch (error) {

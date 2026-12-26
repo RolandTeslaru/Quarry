@@ -144,18 +144,19 @@ export class TabularWriteRepository extends Repository<TabularDB.Tables> {
     @Transactional(TabularDatabase.connectionName)
     @Repository.Operation({ accepts: ['service'] })
     public async prepareTable(
-        principal:        Principal.Service,
-        family:           TableFamily,
-        generation:       number,
-        primaryKeyColumn: Ontology.Property.ApiName,
-        catchUpEdits:     Ontology.Edit[],
-        lookupColumns:    Ontology.Property.ApiName[],
+        principal:     Principal.Service,
+        family:        TableFamily,
+        generation:    number,
+        objectType:    Pick<Ontology.ObjectType, 'primaryKey' | 'titleProperty' | 'properties'>,
+        catchUpEdits:  Ontology.Edit[],
+        lookupColumns: Ontology.Property.ApiName[],
     ): Promise<void> {
 
         const tableName = TabularDB.getTableName(family.resourceRid, generation);
 
-        await this.applyEditsTo(tableName, primaryKeyColumn, catchUpEdits);
+        await this.applyEditsTo(tableName, objectType.primaryKey, catchUpEdits);
         await this.createPgLookupIndexes(tableName, lookupColumns);
+        await this.createTitleIndex(tableName, objectType);
 
         await sql`analyze ${sql.id(OBJECTS, tableName)}`.execute(this.trx);
 
@@ -333,6 +334,28 @@ export class TabularWriteRepository extends Repository<TabularDB.Tables> {
                 .on(tableName)
                 .column(column)
                 .execute();
+    }
+
+
+
+    // What lists a type's objects by title without reading them all.
+    private async createTitleIndex(
+        tableName:  string,
+        objectType: Pick<Ontology.ObjectType, 'primaryKey' | 'titleProperty' | 'properties'>,
+    ): Promise<void> {
+
+        const { primaryKey, titleProperty, properties } = objectType;
+
+        // How a date reads as text depends on the session, so Postgres won't index it.
+        if (['date', 'timestamp'].includes(properties[titleProperty].type))
+            return;
+
+        const name = TabularDB.getTitleIndexName(tableName, titleProperty);
+
+        await sql`
+            create index ${sql.id(name)} on ${sql.id(OBJECTS, tableName)}
+                (${TabularDB.getTitleOrder(objectType)}, (${sql.id(primaryKey)}::text))
+        `.execute(this.trx);
     }
 
 

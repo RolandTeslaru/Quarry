@@ -177,7 +177,7 @@ describe('builds run in Kubes jobs', () => {
 
     /** The build's jobs now, by the name of the recipe each runs. */
     async function jobsByRecipe(buildRid: Forge.Build.Rid, recipes: Record<string, Forge.Recipe>): Promise<{ build: Forge.Build; jobs: Record<string, Forge.Job> }> {
-        const found = await Forge.API.getBuild(forge, buildRid);
+        const found = await Forge.API.Build.get(forge, buildRid);
         const jobs: Record<string, Forge.Job> = {};
 
         for (const [name, recipe] of Object.entries(recipes))
@@ -188,11 +188,11 @@ describe('builds run in Kubes jobs', () => {
         return { build: found.build, jobs };
     }
 
-    async function finished(buildRid: Forge.Build.Rid): Promise<Forge.API.GetBuild.Response> {
-        let found = await Forge.API.getBuild(forge, buildRid);
+    async function finished(buildRid: Forge.Build.Rid): Promise<Forge.API.Build.Get.Response> {
+        let found = await Forge.API.Build.get(forge, buildRid);
 
         await waitFor(async () => {
-            found = await Forge.API.getBuild(forge, buildRid);
+            found = await Forge.API.Build.get(forge, buildRid);
 
             return found.build.status !== 'running';
         }, BUILD_DONE_MS, () => `the build didn't finish:\n${log}`);
@@ -305,7 +305,7 @@ describe('builds run in Kubes jobs', () => {
         ]);
 
         const { build } = await harness.build(user, [datasets.a, datasets.f]);
-        const outcome = await Forge.API.cancelBuild(forge, build.rid).then(() => 'canceled', (error: unknown) => getRefusal(error).message);
+        const outcome = await Forge.API.Build.cancel(forge, build.rid).then(() => 'canceled', (error: unknown) => getRefusal(error).message);
 
         // Give the runner time to try to finish whatever it had claimed.
         await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -339,10 +339,10 @@ describe('builds run in Kubes jobs', () => {
         const [job] = Object.values(jobs);
 
         await harness.claimJob(job);        // null if the runner took it first
-        await Forge.API.cancelBuild(forge, build.rid).catch(() => undefined);
+        await Forge.API.Build.cancel(forge, build.rid).catch(() => undefined);
 
         const finished = await harness.get(ForgeService).finishJob(job.rid, { attempt: 1, status: 'succeeded', failure: null });
-        const { job: after } = await Forge.API.getJob(forge, job.rid);
+        const { job: after } = await Forge.API.Job.get(forge, job.rid);
 
         if (after.status === 'canceled')
             expect(finished).toBeNull();

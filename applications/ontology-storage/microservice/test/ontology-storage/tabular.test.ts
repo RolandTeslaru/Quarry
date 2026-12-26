@@ -49,6 +49,14 @@ const COLUMNS = { id: 'string', name: 'string', manager: 'string', age: 'integer
 
 const ID = 'id' as Ontology.Property.ApiName;
 
+const OBJECT_TYPE = {
+    primaryKey:    ID,
+    titleProperty: 'name' as Ontology.Property.ApiName,
+    properties:    Object.fromEntries(
+        Object.entries(COLUMNS).map(([name, type]) => [name, { type }]),
+    ) as Ontology.ObjectType['properties'],
+};
+
 describe('the tabular index', () => {
 
     let app:     INestApplicationContext;
@@ -139,17 +147,17 @@ describe('the tabular index', () => {
         await tabular.dropTableAndLoginRole(SYSTEM, family, 1);
     });
 
-    it('prepares a generation to go live: its link keys indexed, its loader dropped', async () => {
+    it('prepares a generation to go live: its link keys and titles indexed, its loader dropped', async () => {
         const family = newFamily();
         const tableName = await tabular.createTable(SYSTEM, family, 1, ID, COLUMNS);
 
         await tabular.createLoaderRole(SYSTEM, family, 1);
-        await tabular.prepareTable(SYSTEM, family, 1, ID, [], ['manager' as Ontology.Property.ApiName]);
+        await tabular.prepareTable(SYSTEM, family, 1, OBJECT_TYPE, [], ['manager' as Ontology.Property.ApiName]);
 
         const { rows: indexes } = await sql<{ indexname: string }>`
             select indexname from pg_indexes where schemaname = 'objects' and tablename = ${tableName} order by indexname`.execute(owner);
 
-        expect(indexes.map((index) => index.indexname)).toEqual([TabularDB.getLookupIndexName(tableName, 'manager' as Ontology.Property.ApiName), `${tableName}_pkey`]);
+        expect(indexes.map((index) => index.indexname)).toEqual([TabularDB.getLookupIndexName(tableName, 'manager' as Ontology.Property.ApiName), `${tableName}_pkey`, TabularDB.getTitleIndexName(tableName, OBJECT_TYPE.titleProperty)]);
         expect(await roleExists(`load_${tableName}`)).toBe(false);
     });
 

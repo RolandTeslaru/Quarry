@@ -1,6 +1,9 @@
 import { z } from "zod"
-import type { Foundations } from "../Foundations"
+import { Foundations } from "../Foundations"
 import * as SkillMod from "./Skill"
+
+import Pagination = Foundations.Pagination
+
 
 
 export namespace MCP {
@@ -23,13 +26,10 @@ export namespace MCP {
 
     export namespace Page {
 
-        export const Request = z.object({
-            offset: z.number().int().nonnegative().default(0),
-            limit:  z.number().int().min(1).max(100).default(20),
-        })
+        export const Request = Pagination.Offset.generateSchema({ limit: 20 })
         export type Request = z.infer<typeof Request>
 
-        export const NextOffset = z.number().int().nonnegative().nullable()
+        export const NextOffset = Pagination.Offset.Next
 
 
 

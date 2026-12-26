@@ -8,7 +8,7 @@ import { ListView } from '@/components/ListView'
 import { RESOURCE_TYPE_LABELS } from '@/routes/shell.layout/components/apps'
 import { matchesQuery, useLibraryExplorer, type ViewSize } from '../root'
 import { LibraryContextMenu } from '../context-menus'
-import { ItemCard, ItemRow } from './items'
+import { ItemCard, ItemRow, type Tick } from './items'
 import { SIZE_STYLES } from './sizes'
 
 // Sections in this order; anything else the server lists comes after.
@@ -83,7 +83,7 @@ interface ItemsProps extends Props {
 }
 
 function Items({ resources, pending, error, onRetry, emptyText, size = 'default', className }: ItemsProps) {
-    const { setCwd, onItemClick, isItemDisabled, searchQuery, showAs } = useLibraryExplorer()
+    const { setCwd, onItemClick, isItemDisabled, ticked, searchQuery, showAs } = useLibraryExplorer()
 
     function open(resource: Library.Resource.Base) {
         if (Library.Resource.CONTAINERS.includes(resource.type)) {
@@ -93,6 +93,17 @@ function Items({ resources, pending, error, onRetry, emptyText, size = 'default'
         }
 
         onItemClick?.(resource)
+    }
+
+    // Projects and folders open on a click, so they aren't ticked.
+    function getTick(resource: Library.Resource.Base): Tick | undefined {
+        if (!ticked)
+            return undefined
+
+        if (Library.Resource.CONTAINERS.includes(resource.type) || isItemDisabled?.(resource))
+            return 'none'
+
+        return ticked.has(resource.rid) ? 'on' : 'off'
     }
 
     if (pending && resources.length === 0)
@@ -136,6 +147,7 @@ function Items({ resources, pending, error, onRetry, emptyText, size = 'default'
                                     resource={resource}
                                     size={size}
                                     disabled={isItemDisabled?.(resource) ?? false}
+                                    tick={getTick(resource)}
                                     onOpen={() => open(resource)}
                                 />
                             ))}
@@ -162,6 +174,7 @@ function Items({ resources, pending, error, onRetry, emptyText, size = 'default'
                                     resource={resource}
                                     size={size}
                                     disabled={isItemDisabled?.(resource) ?? false}
+                                    tick={getTick(resource)}
                                     onOpen={() => open(resource)}
                                 />
                             ))}

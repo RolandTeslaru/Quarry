@@ -1,15 +1,12 @@
+import { useIsFetching } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Table } from '@quarry/standard-ui/foundations/table'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import { Badge } from '@quarry/standard-ui/foundations/Badge'
 import { KeychainIllustration } from '@quarry/standard-ui/icons'
-import type { Keychain } from '@quarry/shared/domain'
+import { Keychain } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { KeychainSDK } from '@/SDKs/KeychainSDK/sdk'
-import { Empty } from '@/components/Empty'
+import { DataListView } from '@/components/DataListView'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { dateTime, number } from '@/utils/format'
 import { CredentialTable } from '../components/CredentialTable'
 import { CipherWheels } from '../components/CipherWheels'
 
@@ -19,15 +16,15 @@ export const Route = createFileRoute('/_shell/keychain/')({
 
 /** The Keychain app: every credential the user can see; create one, or edit its values. */
 function KeychainApp() {
-    const [credentials, [credentialsRequest]] = KeychainSDK.useWith(
-        state => state.credentials,
-        query => [query.credentials],
-    )
+    // Here, not in the table: its search is in the toolbar.
+    const credentials = DataListView.useList(Keychain.API.Credential.List.Request)
 
     const [templates, [templatesRequest]] = KeychainSDK.useWith(
         state => state.templates,
         query => [query.templates],
     )
+
+    const fetching = useIsFetching({ queryKey: KeychainSDK.query.credentials.queryKey }) > 0
 
     function openEditor(credential: Keychain.Credential) {
         const template = templates[credential.templateId]
@@ -51,49 +48,33 @@ function KeychainApp() {
             </Home.Header>
 
             <Home.Content>
-                <Home.Section
-                    title='Credentials'
-                    meta={<>{number(credentials.length)} you can see</>}
-                    actions={
-                        <>
-                            <Button
-                                variant='minimal'
-                                icon='refresh'
-                                aria-label='Refresh credentials'
-                                loading={credentialsRequest.isFetching}
-                                onClick={() => void credentialsRequest.refetch()}
-                            />
-                            <Button
-                                intent='success'
-                                icon='plus'
-                                disabled={Object.keys(templates).length === 0}
-                                onClick={() => KeychainSDK.dialogs.credential.openGallery()}
-                            >
-                                New credential
-                            </Button>
-                        </>
-                    }
-                >
-                    <ErrorNotice error={credentialsRequest.error ?? templatesRequest.error} />
+                <Home.Toolbar>
+                    <h2 className='type-section-title'>Credentials</h2>
+                    <Button
+                        variant='minimal'
+                        icon='refresh'
+                        aria-label='Refresh'
+                        loading={fetching}
+                        onClick={() => void KeychainSDK.invalidate(KeychainSDK.query.credentials)}
+                    />
+                    <Home.Actions>
+                        <DataListView.Search list={credentials} placeholder='Search credentials…' className='w-56' />
+                        <Button
+                            intent='success'
+                            icon='plus'
+                            disabled={Object.keys(templates).length === 0}
+                            onClick={() => KeychainSDK.dialogs.credential.openGallery()}
+                        >
+                            New credential
+                        </Button>
+                    </Home.Actions>
+                </Home.Toolbar>
 
-                    {credentialsRequest.isPending && <Spinner className='size-6' role='status' aria-label='Loading' />}
+                <Home.Body>
+                    <ErrorNotice error={templatesRequest.error} />
 
-                    {credentialsRequest.isSuccess && credentials.length === 0 && (
-                        <Empty
-                            icon='key'
-                            title='A secure home for your connections'
-                            description='Add a credential to connect a source. Viewers can use it without revealing its values.'
-                        />
-                    )}
-
-                    {credentials.length > 0 && (
-                        <CredentialTable
-                            credentials={credentials}
-                            templates={templates}
-                            onEdit={openEditor}
-                        />
-                    )}
-                </Home.Section>
+                    <CredentialTable list={credentials} templates={templates} onEdit={openEditor} />
+                </Home.Body>
             </Home.Content>
         </Home.Root>
     )

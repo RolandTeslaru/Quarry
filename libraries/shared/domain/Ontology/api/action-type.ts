@@ -1,8 +1,12 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
+import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { ActionType as ActionTypeD } from "../ActionType"
 import { ObjectType as ObjectTypeD } from "../ObjectType"
+
+import Pagination = Foundations.Pagination
 
 
 // Action types, at /api/ontology/action-types. Mirrors Ontology's ActionTypeController. An object type's own are
@@ -31,11 +35,17 @@ export namespace ActionType {
 
 
 
-    // Every live action type the caller can read, by name.
+    // A page of the live action types the caller can read. The query is looked for in their name or API name.
     export namespace List {
+
+        export const Request = ResourceAPI.List.Request.extend({
+            objectTypeRid: ObjectTypeD.Rid.optional(),      // only those that write it
+        })
+        export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
             actionTypes: ActionTypeD.Schema.array(),
+            nextOffset:  Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
     }
@@ -70,8 +80,8 @@ export namespace ActionType {
         return Create.Response.parse(data)
     }
 
-    export async function list(api: AxiosInstance): Promise<List.Response> {
-        const { data } = await api.get("/api/ontology/action-types")
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/ontology/action-types/list", req)
         return List.Response.parse(data)
     }
 

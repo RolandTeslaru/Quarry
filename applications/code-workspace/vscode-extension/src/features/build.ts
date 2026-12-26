@@ -71,7 +71,7 @@ export async function buildTransform(quarry: Quarry, uri: vscode.Uri | undefined
                 return
 
             const resourceRids = await getOutputRids(api, transform)
-            const { build } = await Forge.API.createBuild(api, { branch, target: { type: 'manual', resourceRids } })
+            const { build } = await Forge.API.Build.create(api, { branch, target: { type: 'manual', resourceRids } })
 
             progress.report({ message: 'running…' })
 
@@ -147,7 +147,7 @@ async function getOutputRids(api: AxiosInstance, transform: CodeWorkspace.Transf
  */
 async function waitForBuild(api: AxiosInstance, buildRid: Forge.Build.Rid, cancellation: vscode.CancellationToken): Promise<boolean> {
     while (!cancellation.isCancellationRequested) {
-        const { build, jobs } = await Forge.API.getBuild(api, buildRid)
+        const { build, jobs } = await Forge.API.Build.get(api, buildRid)
 
         if (build.status === 'succeeded')
             return true

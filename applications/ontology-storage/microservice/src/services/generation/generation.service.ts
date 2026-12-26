@@ -103,7 +103,7 @@ export class GenerationService {
                 GENERATIONS,
                 family,
                 open.generation,
-                objectType.primaryKey,
+                objectType,
                 catchUpEdits,
                 lookupColumns,
             );

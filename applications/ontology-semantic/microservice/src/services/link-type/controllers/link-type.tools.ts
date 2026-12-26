@@ -22,7 +22,7 @@ export class LinkTypeTools {
 
     @Tool({
         name:         MCP.Tool.Name.parse('quarry_ontology_list_link_types'),
-        description:  'List links for one or all types. Follow either side with quarry_ontology_get_object_type.',
+        description:  'List links, all or by the object types they use. Follow either side with quarry_ontology_get_object_type.',
         inputSchema:  Tools.List.Request,
         outputSchema: Tools.List.Response,
         annotations:  { readOnlyHint: true },
@@ -32,16 +32,10 @@ export class LinkTypeTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { objectTypeRid } = request;
-
-        const { linkTypes } = objectTypeRid
-            ? await this.linkTypes.listForObjectType(principal, objectTypeRid)
-            : await this.linkTypes.list(principal);
-
-        const { items, nextOffset } = MCP.Page.select(linkTypes, request);
+        const { linkTypes, nextOffset } = await this.linkTypes.list(principal, request);
 
         return {
-            linkTypes: items.map(type => ({
+            linkTypes: linkTypes.map(type => ({
                 rid:   type.rid,
                 name:  type.name,
                 sides: type.sides,

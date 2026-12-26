@@ -63,12 +63,9 @@ export class AuditService {
 
     public recents(
         principal: Principal.User,
-        query:     {
-            application: Platform.Application.Id;
-            limit:       number;
-        },
-    ): Promise<Audit.AccessEvent.Recent[]> {
-        return this.repository.recents(principal, query);
+        request:   Audit.API.AccessEvent.Recents.Request,
+    ): Promise<Audit.API.AccessEvent.Recents.Response> {
+        return this.repository.recents(principal, request);
     }
 
 

@@ -14,11 +14,14 @@ const SIZES: Record<ListViewSize, { head: string, text: string, row: string }> =
     sm:      { head: 'type-secondary', text: 'text-xs', row: 'h-6' },
 }
 
-const SizeContext = createContext<ListViewSize>('default')
+interface ListViewContextValue {
+    size:   ListViewSize
+    // On a card the stripe is a translucent dark (--list-stripe), as the card is already the page stripe's colour; a
+    // list inside a striped row darkens again.
+    onCard: boolean
+}
 
-// On a card the stripe is a translucent dark (--list-stripe), as the card is already the page stripe's colour; a list
-// inside a striped row darkens again.
-const OnCardContext = createContext(false)
+const ListViewContext = createContext<ListViewContextValue>({ size: 'default', onCard: false })
 
 // In a Group, the group carries the stripe and the rounding, not each row.
 const GroupContext = createContext(false)
@@ -58,11 +61,9 @@ interface RootProps extends ComponentProps<'table'> {
  */
 function Root({ size = 'default', onCard = false, className, ...props }: RootProps) {
     return (
-        <SizeContext.Provider value={size}>
-            <OnCardContext.Provider value={onCard}>
-                <Table.Root className={cn('table-fixed', className)} {...props} />
-            </OnCardContext.Provider>
-        </SizeContext.Provider>
+        <ListViewContext value={{ size, onCard }}>
+            <Table.Root className={cn('table-fixed', className)} {...props} />
+        </ListViewContext>
     )
 }
 
@@ -77,7 +78,8 @@ function Header({ children }: { children: React.ReactNode }) {
 // A plain cell, not Table.Head, whose column-header role is smaller than the values. Every column after the
 // first draws a short line at its left: a divider, not a full-height rule.
 function Column({ className, ...props }: ComponentProps<'th'>) {
-    const size = SIZES[useContext(SizeContext)]
+    const { size }      = useContext(ListViewContext)
+    const { row, head } = SIZES[size]
 
     return (
         <th
@@ -85,8 +87,8 @@ function Column({ className, ...props }: ComponentProps<'th'>) {
                 'relative px-2 text-left text-muted-foreground',
                 '[&:not(:first-child)]:before:absolute [&:not(:first-child)]:before:inset-y-1.5 [&:not(:first-child)]:before:left-0',
                 '[&:not(:first-child)]:before:w-px [&:not(:first-child)]:before:bg-border',
-                size.row,
-                size.head,
+                row,
+                head,
                 className,
             )}
             {...props}
@@ -100,10 +102,10 @@ function Body(props: ComponentProps<'tbody'>) {
 
 // Its own tbody: groups alternate as rows do, counted among the tbodies (the header's thead left out).
 function Group({ className, ...props }: ComponentProps<'tbody'>) {
-    const onCard = useContext(OnCardContext)
+    const { onCard } = useContext(ListViewContext)
 
     return (
-        <GroupContext.Provider value={true}>
+        <GroupContext value={true}>
             <tbody
                 className={cn(
                     onCard ? '[&:nth-of-type(even)>tr>td]:bg-list-stripe' : '[&:nth-of-type(odd)>tr>td]:surface',
@@ -115,7 +117,7 @@ function Group({ className, ...props }: ComponentProps<'tbody'>) {
                 )}
                 {...props}
             />
-        </GroupContext.Provider>
+        </GroupContext>
     )
 }
 
@@ -126,8 +128,8 @@ interface RowProps extends ComponentProps<'tr'> {
 
 // The cells carry the stripe and the hover, as a row can't round its ends.
 function Row({ disabled = false, striped = true, onClick, className, ...props }: RowProps) {
-    const onCard = useContext(OnCardContext)
-    const inGroup = useContext(GroupContext)
+    const { onCard } = useContext(ListViewContext)
+    const inGroup    = useContext(GroupContext)
 
     return (
         <Table.Row
@@ -192,11 +194,12 @@ interface CellProps extends ComponentProps<'td'> {
 }
 
 function Cell({ secondary = false, className, ...props }: CellProps) {
-    const size = SIZES[useContext(SizeContext)]
+    const { size }      = useContext(ListViewContext)
+    const { row, text } = SIZES[size]
 
     return (
         <Table.Cell
-            className={cn('truncate px-2 py-0', size.row, size.text, secondary && 'text-muted-foreground', className)}
+            className={cn('truncate px-2 py-0', row, text, secondary && 'text-muted-foreground', className)}
             {...props}
         />
     )

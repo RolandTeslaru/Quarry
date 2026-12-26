@@ -9,7 +9,7 @@ export namespace MCP {
 
     export namespace List {
 
-        export const Request = McpD.Page.Request.extend(API.List.Request.shape)
+        export const Request = API.List.Request
         export type Request = z.infer<typeof Request>
 
         export const Response = z.object({

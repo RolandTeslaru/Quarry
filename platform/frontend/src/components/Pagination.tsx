@@ -22,6 +22,7 @@ export function Pagination({ offset, limit, nextOffset, onPage, className }: Pro
 
     return (
         <nav
+            data-slot='pagination'
             aria-label='Result pages'
             aria-busy={loading}
             className={cn('flex items-center justify-center gap-3 border-t py-2', className)}

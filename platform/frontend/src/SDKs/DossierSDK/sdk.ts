@@ -1,5 +1,6 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Dossier } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
@@ -36,11 +37,18 @@ export class DossierSDKImpl extends BaseSDK<DossierSDK.State> {
 
 
     public override readonly query = {
+        /** Every list of dossiers: the key prefix to invalidate after a write. */
         dossiers: {
-            queryKey:  ['dossier', 'dossiers'] as const,
-            queryFn:   () => this.actions.list(),
-            staleTime: 0,
+            queryKey: ['dossier', 'dossiers'] as const,
         },
+
+        /** A page of the dossiers the user can see. The last page stays until the next one is in. */
+        dossierPage: (request: Dossier.API.List.Request) => ({
+            queryKey:        ['dossier', 'dossiers', 'page', request] as const,
+            queryFn:         () => this.actions.list(request),
+            staleTime:       0,
+            placeholderData: keepPreviousData,
+        }),
 
         dossier: (rid: Dossier.Rid) => ({
             queryKey:  ['dossier', 'dossier', rid] as const,

@@ -30,8 +30,8 @@ export class DatasetActions extends ActionGroup<DatasetsSDKImpl> {
         return data
     }
 
-    public list(): Promise<Dataset.API.List.Response> {
-        return Dataset.API.list(api)
+    public list(request: Dataset.API.List.Request): Promise<Dataset.API.List.Response> {
+        return Dataset.API.list(api, request)
     }
 
     public async get(rid: Dataset.Rid): Promise<Dataset.API.Get.Response> {

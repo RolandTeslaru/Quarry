@@ -14,6 +14,8 @@ type LibraryExplorerContextValue = ViewOptionsState & {
     /** A non-container resource was chosen (opened, or picked in a picker). */
     onItemClick?:       (resource: Library.Resource.Base) => void
     isItemDisabled?:    (resource: Library.Resource.Base) => boolean
+    /** Choosing several: items are ticked, not opened, and these are. */
+    ticked?:            ReadonlySet<Library.Resource.Rid>
     searchQuery:        string
     setSearchQuery:     (value: string) => void
     treeSearchQuery:    string
@@ -41,6 +43,7 @@ interface Props {
     setCwd:          (cwd: Cwd) => void
     onItemClick?:    (resource: Library.Resource.Base) => void
     isItemDisabled?: (resource: Library.Resource.Base) => boolean
+    ticked?:         ReadonlySet<Library.Resource.Rid>
     children:        ReactNode
 }
 
@@ -49,7 +52,7 @@ interface Props {
  * param on the page, local state in a picker), what happens on a choice, the
  * view's and tree's search text, and how the view shows the items (kept under `storageKey`).
  */
-export function Root({ storageKey, cwd, setCwd, onItemClick, isItemDisabled, children }: Props) {
+export function Root({ storageKey, cwd, setCwd, onItemClick, isItemDisabled, ticked, children }: Props) {
     const [searchQuery, setSearchQuery]         = useState('')
     const [treeSearchQuery, setTreeSearchQuery] = useState('')
 
@@ -66,6 +69,7 @@ export function Root({ storageKey, cwd, setCwd, onItemClick, isItemDisabled, chi
         setCwd: openFolder,
         onItemClick,
         isItemDisabled,
+        ticked,
         searchQuery,
         setSearchQuery,
         treeSearchQuery,
@@ -74,9 +78,9 @@ export function Root({ storageKey, cwd, setCwd, onItemClick, isItemDisabled, chi
     }
 
     return (
-        <LibraryExplorerContext.Provider value={value}>
+        <LibraryExplorerContext value={value}>
             {children}
-        </LibraryExplorerContext.Provider>
+        </LibraryExplorerContext>
     )
 }
 

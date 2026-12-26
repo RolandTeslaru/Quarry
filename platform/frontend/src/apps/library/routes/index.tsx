@@ -1,10 +1,12 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { FolderIllustration } from '@quarry/standard-ui/icons'
-import type { Library } from '@quarry/shared/domain'
+import { Audit, type Library } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { LibraryExplorer } from '@/SDKs/LibrarySDK/ui/LibraryExplorer'
+import { DataListView } from '@/components/DataListView'
 import { resourceDialog, resourceRoute } from '@/routes/shell.layout/components/apps'
+import { libraryApp } from '../definition'
 import { ProjectCards } from '../components/ProjectCards'
 import { CardCatalogue } from '../components/CardCatalogue'
 
@@ -38,6 +40,9 @@ interface LibraryHomeProps {
 /** The Library's home: every project you can see, and — a tab away — what you opened recently. */
 function LibraryHome({ view }: LibraryHomeProps) {
     const navigate = useNavigate()
+
+    // Here, not in its tab: its search is in the toolbar.
+    const recents = DataListView.useList(Audit.API.AccessEvent.Recents.Request, { application: libraryApp.id })
 
     function openProject(rid: Library.Resource.Rid | null) {
         if (rid)
@@ -78,8 +83,11 @@ function LibraryHome({ view }: LibraryHomeProps) {
                                 <Tabs.Trigger value='projects'>Projects</Tabs.Trigger>
                                 <Tabs.Trigger value='recents'>Recents</Tabs.Trigger>
                             </Tabs.List>
-                            {view === 'projects' && <LibraryExplorer.View.SearchInput className='ml-auto w-56' />}
-                            <Home.Actions className={view === 'projects' ? 'ml-0' : undefined}>
+                            <Home.Actions>
+                                {view === 'projects' && <LibraryExplorer.View.SearchInput className='w-56' />}
+                                {view === 'recents' && (
+                                    <DataListView.Search list={recents} placeholder='Search recently opened…' className='w-56' />
+                                )}
                                 <LibraryExplorer.View.CreateBtn />
                             </Home.Actions>
                         </Home.Toolbar>
@@ -89,7 +97,9 @@ function LibraryHome({ view }: LibraryHomeProps) {
                         </Tabs.Content>
 
                         <Tabs.Content value='recents'>
-                            <Home.Recents className='p-6' />
+                            <Home.Body>
+                                <Home.Recents list={recents} />
+                            </Home.Body>
                         </Tabs.Content>
                     </Tabs.Root>
                 </Home.Content>

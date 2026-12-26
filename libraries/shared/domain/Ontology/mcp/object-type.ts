@@ -17,8 +17,8 @@ export namespace ObjectType {
 
     export namespace List {
 
-        export const Request = MCP.Page.Request.extend({
-            query: API.Meta.List.Query.shape.query.describe("Match part of the name or API name, ignoring case."),
+        export const Request = API.List.Request.extend({
+            query: API.List.Request.shape.query.describe("Match part of the name or API name, ignoring case."),
         })
         export type Request = z.infer<typeof Request>
 

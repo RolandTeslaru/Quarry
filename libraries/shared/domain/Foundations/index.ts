@@ -6,6 +6,7 @@ import * as BranchMod from "./Branch"
 import * as ApiNameMod from "./ApiName"
 import * as RecordsMod from "./Records"
 import * as PaginationMod from "./Pagination"
+import * as SortMod from "./Sort"
 
 /** Types every service depends on. */
 export namespace Foundations {
@@ -27,6 +28,9 @@ export namespace Foundations {
 
     /** `Foundations.Pagination.Offset` for ranked results, `.Cursor` for lists that grow at the top. */
     export import Pagination = PaginationMod.Pagination
+
+    /** `Foundations.Sort.generateSchema(["name", "updatedAt"])`: what a list can be ordered by. */
+    export import Sort = SortMod.Sort
 
     export const MAIN_BRANCH = BranchMod.MAIN_BRANCH
 

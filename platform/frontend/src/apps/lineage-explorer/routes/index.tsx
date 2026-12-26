@@ -1,16 +1,13 @@
+import { useIsFetching } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
-import type { Library } from '@quarry/shared/domain'
+import { LineageExplorer } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { LineageExplorerSDK } from '@/SDKs/LineageExplorerSDK/sdk'
-import { ErrorNotice } from '@/components/ErrorNotice'
-import { ResourceIcon } from '@/components/ResourceIcon'
-import { DateTime } from '@/components/DateTime'
-import { ListView } from '@/components/ListView'
-import { resourceRoute } from '@/routes/shell.layout/components/apps'
+import { DataListView } from '@/components/DataListView'
+import { ResourceTable } from '@/components/ResourceTable'
 import { lineageExplorerApp } from '../definition'
 import { LiftedPath } from '../components/LiftedPath'
 
@@ -32,24 +29,26 @@ function LineageExplorerHome() {
     const navigate = useNavigate()
     const view: HomeView = Route.useSearch().view ?? 'recent'
 
-    const [, [explorationsRequest]] = LineageExplorerSDK.useWith(
-        () => null,
-        query => [{ ...query.listExplorations, enabled: view === 'all' }],
-    )
+    // Here, not in its tab: its search is in the toolbar.
+    const explorations = DataListView.useList(LineageExplorer.API.Exploration.List.Request)
 
-    const [, [recentsRequest]] = AuditSDK.useWith(
-        () => null,
-        query => [{ ...query.recents(lineageExplorerApp.id), enabled: view === 'recent' }],
-    )
+    const { queryKey } = view === 'all'
+        ? LineageExplorerSDK.query.explorations
+        : AuditSDK.query.recents(lineageExplorerApp.id)
 
-    const listRequest = view === 'all' ? explorationsRequest : recentsRequest
+    const fetching = useIsFetching({ queryKey }) > 0
 
-    const explorations: Library.Resource.Base[] = view === 'all'
-        ? explorationsRequest.data?.explorations ?? []
-        : (recentsRequest.data?.recents ?? []).map(recent => recent.resource)
-
+    // Recent isn't searched: going back to it clears the search.
     function openView(next: string) {
+        if (next === 'recent')
+            explorations.search('')
+
         void navigate({ to: '/lineage-explorer', search: next === 'all' ? { view: 'all' } : {} })
+    }
+
+    function openResults(query: string) {
+        if (query && view === 'recent')
+            openView('all')
     }
 
     return (
@@ -72,62 +71,50 @@ function LineageExplorerHome() {
                             variant='minimal'
                             icon='refresh'
                             aria-label='Refresh'
-                            loading={listRequest.isFetching}
-                            onClick={() => void listRequest.refetch()}
+                            loading={fetching}
+                            onClick={() => void LineageExplorerSDK.invalidate({ queryKey })}
                         />
                         <Home.Actions>
+                            <DataListView.Search
+                                list={explorations}
+                                placeholder='Search explorations…'
+                                className='w-56'
+                                onSearch={openResults}
+                            />
                             <Button intent='success' icon='plus' onClick={() => LineageExplorerSDK.dialogs.exploration.openCreate()}>
                                 New exploration
                             </Button>
                         </Home.Actions>
                     </Home.Toolbar>
 
-                    <div className='flex flex-col gap-3 px-6 py-5'>
-                        <ErrorNotice error={listRequest.error} />
-
-                        {listRequest.isPending && <Spinner className='size-6' role='status' aria-label='Loading' />}
-
-                        {listRequest.isSuccess && explorations.length === 0 && (
-                            <p className='text-sm text-muted-foreground'>
-                                {view === 'all' ? 'No explorations yet. Start one with New exploration.' : 'Nothing opened yet. Explorations you open show up here.'}
-                            </p>
-                        )}
-
-                        {explorations.length > 0 && <ExplorationsTable explorations={explorations} />}
-                    </div>
+                    <Home.Body>
+                        {view === 'recent' && <Home.Recents />}
+                        {view === 'all' && <ExplorationsView list={explorations} />}
+                    </Home.Body>
                 </Tabs.Root>
             </Home.Content>
         </Home.Root>
     )
 }
 
-interface ExplorationsTableProps {
-    explorations: Library.Resource.Base[]
+interface ExplorationsViewProps {
+    list: DataListView.List<LineageExplorer.API.Exploration.List.Request>
 }
 
-/** Explorations, and when they last changed — the same table for both tabs. */
-function ExplorationsTable({ explorations }: ExplorationsTableProps) {
-    const navigate = useNavigate()
+/** Every exploration the user can see. */
+function ExplorationsView({ list }: ExplorationsViewProps) {
+    const [, [request]] = LineageExplorerSDK.useWith(
+        () => null,
+        query => [query.explorationPage(list.params)],
+    )
 
     return (
-        <ListView.Root onCard>
-            <ListView.Header>
-                <ListView.Column>Name</ListView.Column>
-                <ListView.Column className='w-56'>Last updated</ListView.Column>
-            </ListView.Header>
-            <ListView.Body>
-                {explorations.map(exploration => (
-                    <ListView.Row key={exploration.rid} onClick={() => void navigate(resourceRoute(exploration.type, exploration.rid))}>
-                        <ListView.Cell>
-                            <span className='flex min-w-0 items-center gap-2'>
-                                <ResourceIcon type={exploration.type} size='sm' />
-                                <span className='truncate'>{exploration.name}</span>
-                            </span>
-                        </ListView.Cell>
-                        <ListView.Cell secondary><DateTime value={exploration.updatedAt} /></ListView.Cell>
-                    </ListView.Row>
-                ))}
-            </ListView.Body>
-        </ListView.Root>
+        <ResourceTable
+            list={list}
+            request={request}
+            resources={request.data?.explorations}
+            noun='explorations'
+            empty='No explorations yet. Start one with New exploration.'
+        />
     )
 }

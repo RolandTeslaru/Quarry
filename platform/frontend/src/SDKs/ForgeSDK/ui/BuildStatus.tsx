@@ -9,7 +9,7 @@ interface BuildStatusLook {
 }
 
 /** How each build status shows: its badge. */
-const BUILD_STATUSES: Record<Forge.Build.Status, BuildStatusLook> = {
+export const BUILD_STATUSES: Record<Forge.Build.Status, BuildStatusLook> = {
     running:   { label: 'Running',   icon: 'time',    variant: 'active' },
     succeeded: { label: 'Succeeded', icon: 'tick',    variant: 'success' },
     failed:    { label: 'Failed',    icon: 'error',   variant: 'destructive' },

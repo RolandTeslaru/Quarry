@@ -1,4 +1,5 @@
 import type { ObjectExplorer } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
@@ -28,11 +29,18 @@ export class ObjectExplorerSDKImpl extends BaseSDK<ObjectExplorerSDK.State> {
 
 
     public override readonly query = {
+        /** Every list of explorations: the key prefix to invalidate after a write. */
         explorations: {
-            queryKey:  ['object-explorer', 'explorations'] as const,
-            queryFn:   () => this.actions.exploration.list(),
-            staleTime: 0,
+            queryKey: ['object-explorer', 'explorations'] as const,
         },
+
+        /** A page of the explorations the user can see. The last page stays until the next one is in. */
+        explorationPage: (request: ObjectExplorer.API.Exploration.List.Request) => ({
+            queryKey:        ['object-explorer', 'explorations', 'page', request] as const,
+            queryFn:         () => this.actions.exploration.list(request),
+            staleTime:       0,
+            placeholderData: keepPreviousData,
+        }),
     }
 
 

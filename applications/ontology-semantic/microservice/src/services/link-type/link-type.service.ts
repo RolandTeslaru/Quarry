@@ -135,29 +135,16 @@ export class LinkTypeService {
 
 
     @Transactional()
-    public async search(principal: Principal, request: API.Search.Request): Promise<API.Search.Response> {
-
-        const { offset, limit } = request;
-
-        const rows      = await this.repository.search(principal, request);
-        const linkTypes = rows.slice(0, limit);
-        const hasMore   = rows.length > limit;
-
-        return {
-            linkTypes,
-            nextOffset: hasMore ? offset + linkTypes.length : null,
-        };
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
+        return this.repository.list(principal, request);
     }
 
 
 
-    // Every live link type the principal can read, by name.
+    // Every live one the principal can read: finding a path needs them all.
     @Transactional()
-    public async list(principal: Principal): Promise<API.List.Response> {
-
-        const linkTypes = await this.repository.list(principal);
-
-        return { linkTypes };
+    public async getAll(principal: Principal): Promise<LinkType[]> {
+        return this.repository.getAll(principal);
     }
 
 

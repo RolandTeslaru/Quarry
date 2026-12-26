@@ -1,26 +1,55 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useIsFetching } from '@tanstack/react-query'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
+import { Tabs } from '@quarry/standard-ui/foundations/tabs'
+import { ObjectExplorer } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
+import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { ObjectExplorerSDK } from '@/SDKs/ObjectExplorerSDK/sdk'
-import { ErrorNotice } from '@/components/ErrorNotice'
+import { DataListView } from '@/components/DataListView'
 import { ResourceTable } from '@/components/ResourceTable'
+import { objectExplorerApp } from '../definition'
 import { FilterPath } from '../components/FilterPath'
 
+/** The home's tabs: Recent is the default; All explorations lives in `?view=all`. */
+type HomeView = 'recent' | 'all'
+
+interface ObjectExplorerSearch {
+    view?: Exclude<HomeView, 'recent'>
+}
+
 export const Route = createFileRoute('/_shell/object-explorer/')({
+    validateSearch: (search: Record<string, unknown>): ObjectExplorerSearch =>
+        search.view === 'all' ? { view: 'all' } : {},
     component: ObjectExplorerHome,
 })
 
-
-
+/** Object Explorer's home: the explorations you opened recently, newest first, or every one you can see. */
 function ObjectExplorerHome() {
+    const navigate = useNavigate()
+    const view: HomeView = Route.useSearch().view ?? 'recent'
 
-    const [, [explorationsRequest]] = ObjectExplorerSDK.useWith(
-        () => null,
-        query => [query.explorations],
-    )
+    // Here, not in its tab: its search is in the toolbar.
+    const explorations = DataListView.useList(ObjectExplorer.API.Exploration.List.Request)
 
-    const explorations = explorationsRequest.data?.explorations
+    const { queryKey } = view === 'all'
+        ? ObjectExplorerSDK.query.explorations
+        : AuditSDK.query.recents(objectExplorerApp.id)
+
+    const fetching = useIsFetching({ queryKey }) > 0
+
+    // Recent isn't searched: going back to it clears the search.
+    function openView(next: string) {
+        if (next === 'recent')
+            explorations.search('')
+
+        void navigate({ to: '/object-explorer', search: next === 'all' ? { view: 'all' } : {} })
+    }
+
+    function openResults(query: string) {
+        if (query && view === 'recent')
+            openView('all')
+    }
 
     return (
         <Home.Root>
@@ -32,49 +61,60 @@ function ObjectExplorerHome() {
             </Home.Header>
 
             <Home.Content>
-                <Home.Toolbar>
-                    <Home.Actions>
-                        <Button
-                            intent='success'
-                            icon='plus'
-                            onClick={() => ObjectExplorerSDK.dialogs.exploration.openCreate()}
-                        >
-                            New object exploration
-                        </Button>
-                    </Home.Actions>
-                </Home.Toolbar>
-
-                <Home.Section title='Recently opened'>
-                    <Home.Recents />
-                </Home.Section>
-
-                <Home.Section
-                    title='All explorations'
-                    actions={
+                <Tabs.Root value={view} onValueChange={openView} className='gap-0'>
+                    <Home.Toolbar>
+                        <Tabs.List aria-label='Object Explorer home'>
+                            <Tabs.Trigger value='recent'>Recent</Tabs.Trigger>
+                            <Tabs.Trigger value='all'>All explorations</Tabs.Trigger>
+                        </Tabs.List>
                         <Button
                             variant='minimal'
                             icon='refresh'
-                            aria-label='Refresh explorations'
-                            loading={explorationsRequest.isFetching}
-                            onClick={() => void explorationsRequest.refetch()}
+                            aria-label='Refresh'
+                            loading={fetching}
+                            onClick={() => void ObjectExplorerSDK.invalidate({ queryKey })}
                         />
-                    }
-                >
-                    <ErrorNotice error={explorationsRequest.error} />
+                        <Home.Actions>
+                            <DataListView.Search
+                                list={explorations}
+                                placeholder='Search explorations…'
+                                className='w-56'
+                                onSearch={openResults}
+                            />
+                            <Button intent='success' icon='plus' onClick={() => ObjectExplorerSDK.dialogs.exploration.openCreate()}>
+                                New object exploration
+                            </Button>
+                        </Home.Actions>
+                    </Home.Toolbar>
 
-                    {explorationsRequest.isPending && (
-                        <Skeleton className='h-24 w-full' aria-label='Loading explorations' />
-                    )}
-
-                    {explorations?.length === 0 && (
-                        <p className='type-secondary'>No explorations yet.</p>
-                    )}
-
-                    {explorations && explorations.length > 0 && (
-                        <ResourceTable resources={explorations} />
-                    )}
-                </Home.Section>
+                    <Home.Body>
+                        {view === 'recent' && <Home.Recents />}
+                        {view === 'all' && <ExplorationsView list={explorations} />}
+                    </Home.Body>
+                </Tabs.Root>
             </Home.Content>
         </Home.Root>
+    )
+}
+
+interface ExplorationsViewProps {
+    list: DataListView.List<ObjectExplorer.API.Exploration.List.Request>
+}
+
+/** Every exploration the user can see. */
+function ExplorationsView({ list }: ExplorationsViewProps) {
+    const [, [request]] = ObjectExplorerSDK.useWith(
+        () => null,
+        query => [query.explorationPage(list.params)],
+    )
+
+    return (
+        <ResourceTable
+            list={list}
+            request={request}
+            resources={request.data?.explorations}
+            noun='explorations'
+            empty='No explorations yet. Start one with New object exploration.'
+        />
     )
 }

@@ -1,16 +1,11 @@
-import { useRef, useState } from 'react'
-import { useInfiniteQuery, useIsFetching } from '@tanstack/react-query'
+import { useIsFetching } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { AnvilIllustration, Icon, type IconName } from '@quarry/standard-ui/icons'
 import { Home } from '@/AppKit'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
-import { Empty } from '@/components/Empty'
-import { ErrorNotice } from '@/components/ErrorNotice'
-import { Pagination } from '@/components/Pagination'
 import { BuildTable } from '../components/BuildTable'
 import { ScheduleTable } from '../components/ScheduleTable'
 import { BuildOrder } from '../components/BuildOrder'
@@ -109,85 +104,12 @@ function ForgeApp() {
                         </Home.Actions>
                     </Home.Toolbar>
 
-                    <div className='flex flex-col gap-3 px-6 py-5'>
-                        {view === 'builds' && <BuildsView />}
-                        {view === 'schedules' && <SchedulesView />}
-                    </div>
+                    <Home.Body>
+                        {view === 'builds' && <BuildTable />}
+                        {view === 'schedules' && <ScheduleTable />}
+                    </Home.Body>
                 </Tabs.Root>
             </Home.Content>
         </Home.Root>
     )
-}
-
-/** The builds the user can see, newest first, a page at a time. */
-function BuildsView() {
-    const buildsRequest = useInfiniteQuery(ForgeSDK.query.builds)
-
-    const [page, setPage] = useState(0)
-    const tableRef        = useRef<HTMLDivElement>(null)
-
-    if (buildsRequest.isPending)
-        return <Spinner className='size-6' role='status' aria-label='Loading' />
-
-    if (buildsRequest.error)
-        return <ErrorNotice error={buildsRequest.error} />
-
-    const { pages } = buildsRequest.data
-    const { builds, nextBefore } = pages[page]
-
-    if (builds.length === 0)
-        return (
-            <Empty
-                icon='build'
-                title='No builds yet'
-                description='Build a dataset and it shows here: what it built, and how it went.'
-            />
-        )
-
-    async function openPage(next: number) {
-        if (next === pages.length) {
-            const { isError } = await buildsRequest.fetchNextPage()
-
-            if (isError)
-                return
-        }
-
-        setPage(next)
-        tableRef.current?.scrollIntoView()
-    }
-
-    return (
-        <div ref={tableRef} className='scroll-mt-16'>
-            <BuildTable builds={builds} />
-            <Pagination
-                offset={page}
-                limit={1}
-                nextOffset={buildsRequest.isFetchingNextPage ? undefined : nextBefore && page + 1}
-                onPage={openPage}
-            />
-        </div>
-    )
-}
-
-/** The schedules the user can see, by name. */
-function SchedulesView() {
-    const [, [schedulesRequest]] = ForgeSDK.useWith(() => null, query => [query.schedules])
-
-    if (schedulesRequest.isPending)
-        return <Spinner className='size-6' role='status' aria-label='Loading' />
-
-    if (schedulesRequest.error)
-        return <ErrorNotice error={schedulesRequest.error} />
-
-    if (schedulesRequest.data.length === 0)
-        return (
-            <Empty
-                icon='calendar'
-                title='No schedules yet'
-                description='A schedule builds datasets on its own: at set times, or when other datasets change.'
-                action={<Button icon='plus' onClick={() => ForgeSDK.dialogs.schedule.openCreate()}>New schedule</Button>}
-            />
-        )
-
-    return <ScheduleTable schedules={schedulesRequest.data} />
 }

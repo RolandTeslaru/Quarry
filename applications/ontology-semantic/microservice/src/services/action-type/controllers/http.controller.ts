@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Ontology } from '@quarry/shared/domain';
 import { CurrentPrincipal } from '@quarry/platform-kernel/auth/current-principal';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
@@ -30,10 +30,14 @@ export class ActionTypeController {
 
 
 
-    @Get('action-types')
-    public list(@CurrentPrincipal() principal: Principal.User): Promise<API.ActionType.List.Response> {
+    @Post('action-types/list')
+    @HttpCode(200)
+    public list(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.ActionType.List.Request)) body: API.ActionType.List.Request,
+    ): Promise<API.ActionType.List.Response> {
 
-        return this.actionTypes.list(principal);
+        return this.actionTypes.list(principal, body);
     }
 
 

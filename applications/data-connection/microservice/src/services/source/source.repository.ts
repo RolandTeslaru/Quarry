@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { DataConnection, Keychain, Library, type Platform } from '@quarry/shared/domain';
+import { sql } from 'kysely';
+import { DataConnection, Foundations, Keychain, Library, type Platform } from '@quarry/shared/domain';
 import { Principal } from '@quarry/platform-kernel/auth/principal';
+import { getContainsPattern } from '@quarry/platform-kernel/db/like';
 import { AllowTrashed, Repository, isLive } from '@quarry/platform-kernel/db/transactional';
 import { json } from '@quarry/platform-kernel/db/table';
 import { AuditRepository } from '@quarry/platform-kernel/services/Audit/audit.repository';
@@ -10,9 +12,15 @@ import { ResourceRepository } from '@quarry/platform-kernel/services/Library/res
 import { DataConnectionDB } from '../../data-connection.db';
 
 import API        = DataConnection.API.Source;
-import Source     = DataConnection.Source;
 import Credential = Keychain.Credential;
+import Pagination = Foundations.Pagination;
 import Resource   = Library.Resource;
+import Source     = DataConnection.Source;
+
+const SORTS = {
+    name:      sql`lower(r.name)`,
+    updatedAt: sql`r.updated_at`,
+};
 
 @Injectable()
 export class SourceRepository extends Repository<DataConnectionDB.Tables> {
@@ -108,31 +116,33 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async list(principal: Principal, query: API.List.Query): Promise<Source[]> {
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
 
-        const { definitionId, offset, limit } = query;
+        const { query, sort, definitionId, offset, limit } = request;
 
-        let sources = this.trx
+        let matches = this.trx
             .selectFrom('data_connection.source as s')
             .innerJoin('library.resource as r', 'r.rid', 's.rid')
             .selectAll('r')
             .select(['s.rid as source_rid', 's.definition_id', 's.config', 's.credential_rid', 's.output_folder_rid'])
-            .where(isLive('r.rid'))
-            .orderBy('r.name')
-            .orderBy('s.rid');
+            .where(isLive('r.rid'));
 
-        if (definitionId !== undefined)
-            sources = sources.where('s.definition_id', '=', definitionId);
+        if (query)
+            matches = matches.where('r.name', 'ilike', getContainsPattern(query));
 
-        if (offset !== undefined)
-            sources = sources.offset(offset);
+        if (definitionId)
+            matches = matches.where('s.definition_id', '=', definitionId);
 
-        if (limit !== undefined)
-            sources = sources.limit(limit);
+        const rows = await matches
+            .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('r.rid')
+            .offset(offset)
+            .limit(limit + 1)
+            .execute();
 
-        const rows = await sources.execute();
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
 
-        return rows.map(({ source_rid, definition_id, config, credential_rid, output_folder_rid, ...resource }) => {
+        const sources = items.map(({ source_rid, definition_id, config, credential_rid, output_folder_rid, ...resource }) => {
             const source = {
                 rid:  source_rid,
                 type: 'source' as const,
@@ -144,6 +154,11 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
 
             return DataConnectionDB.Source.toDomain(source, resource);
         });
+
+        return {
+            sources,
+            nextOffset,
+        };
     }
 
 

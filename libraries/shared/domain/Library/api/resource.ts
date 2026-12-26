@@ -1,10 +1,23 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Resource as ResourceD } from "../Resource"
 import { Application } from "../../Platform/Application"
 
+import Pagination = Foundations.Pagination
+import Sort       = Foundations.Sort
+
 /** Operations that work on any library resource, whatever its type. */
 export namespace Resource {
+
+    /** A page of one type's resources, those whose name has `query`: what each app's own list asks. */
+    export namespace List {
+        export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
+            query: z.string().trim().default(""),
+            sort:  Sort.generateSchema(["name", "updatedAt"]).default({ by: "name", direction: "asc" }),
+        })
+        export type  Request = z.infer<typeof Request>
+    }
 
     export namespace Get {
         export const Response = z.object({ resource: ResourceD.Base })
@@ -45,12 +58,17 @@ export namespace Resource {
         export type  Response = z.infer<typeof Response>
     }
 
-    export namespace Children {
-        /** includeHidden: hidden children too, for "Show hidden items". */
-        export const Request = z.object({ includeHidden: z.stringbool().default(false) })
+    /** What's directly in a folder or project. Nearly all of them fit in one page. */
+    export namespace ListChildren {
+        export const Request = Pagination.Offset.generateSchema({ limit: 500, max: 1000 }).extend({
+            includeHidden: z.stringbool().default(false),       // for "Show hidden items"
+        })
         export type  Request = z.infer<typeof Request>
 
-        export const Response = z.object({ children: ResourceD.Base.array() })
+        export const Response = z.object({
+            children:   ResourceD.Base.array(),
+            nextOffset: Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -65,8 +83,14 @@ export namespace Resource {
     }
 
     /** The resources trashed themselves (not what's under them), newest first. */
-    export namespace Trash {
-        export const Response = z.object({ resources: ResourceD.Base.array() })
+    export namespace ListTrash {
+        export const Request = Pagination.Offset.generateSchema({ limit: 500, max: 1000 })
+        export type  Request = z.infer<typeof Request>
+
+        export const Response = z.object({
+            resources:  ResourceD.Base.array(),
+            nextOffset: Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -122,9 +146,13 @@ export namespace Resource {
         return Path.Response.parse(data)
     }
 
-    export async function children(api: AxiosInstance, rid: ResourceD.Rid, req: Partial<Children.Request> = {}): Promise<Children.Response> {
+    export async function listChildren(
+        api: AxiosInstance,
+        rid: ResourceD.Rid,
+        req: Partial<ListChildren.Request> = {},
+    ): Promise<ListChildren.Response> {
         const { data } = await api.get(`/api/resources/${rid}/children`, { params: req })
-        return Children.Response.parse(data)
+        return ListChildren.Response.parse(data)
     }
 
     /** Turns a flag on (`hidden`: out of listings). Write on the resource, as a rename. */
@@ -148,9 +176,9 @@ export namespace Resource {
         await api.post(`/api/resources/${rid}/trash`)
     }
 
-    export async function getTrash(api: AxiosInstance): Promise<Trash.Response> {
-        const { data } = await api.get("/api/resources/trash")
-        return Trash.Response.parse(data)
+    export async function listTrash(api: AxiosInstance, req: Partial<ListTrash.Request> = {}): Promise<ListTrash.Response> {
+        const { data } = await api.get("/api/resources/trash", { params: req })
+        return ListTrash.Response.parse(data)
     }
 
     export async function restore(api: AxiosInstance, req: Restore.Request): Promise<void> {

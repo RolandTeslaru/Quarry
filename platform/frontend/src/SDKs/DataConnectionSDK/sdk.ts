@@ -1,4 +1,5 @@
 import type { DataConnection } from '@quarry/shared/domain'
+import { keepPreviousData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
@@ -34,12 +35,18 @@ export class DataConnectionSDKImpl extends BaseSDK<DataConnectionSDK.State> {
             staleTime: DEFINITIONS_STALE_TIME,
         },
 
-        /** Every source the user can see — Data Connection's home; cache only. */
+        /** Every list of sources: the key prefix to invalidate after a write. */
         sources: {
             queryKey: ['data-connection', 'sources'] as const,
-            queryFn: () => this.actions.source.list(),
-            staleTime: 0,
         },
+
+        /** A page of the sources the user can see. The last page stays until the next one is in. */
+        sourcePage: (request: DataConnection.API.Source.List.Request) => ({
+            queryKey:        ['data-connection', 'sources', 'page', request] as const,
+            queryFn:         () => this.actions.source.list(request),
+            staleTime:       0,
+            placeholderData: keepPreviousData,
+        }),
 
         source: (rid: DataConnection.Source.Rid) => ({
             queryKey: ['data-connection', 'source', rid] as const,

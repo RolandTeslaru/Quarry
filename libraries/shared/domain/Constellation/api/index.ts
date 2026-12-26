@@ -1,8 +1,11 @@
 import { z } from "zod"
 import type { AxiosInstance } from "axios"
+import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
 import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { Constellation } from "../Constellation"
+
+import Pagination = Foundations.Pagination
 
 export namespace API {
 
@@ -17,7 +20,13 @@ export namespace API {
 
     export namespace List {
 
-        export const Response = z.object({ constellations: Constellation.Meta.Schema.array() })
+        export const Request = ResourceAPI.List.Request
+        export type  Request = ResourceAPI.List.Request
+
+        export const Response = z.object({
+            constellations: Constellation.Meta.Schema.array(),
+            nextOffset:     Pagination.Offset.Next,
+        })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -64,8 +73,8 @@ export namespace API {
 
 
 
-    export async function list(api: AxiosInstance): Promise<List.Response> {
-        const { data } = await api.get("/api/constellations")
+    export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
+        const { data } = await api.post("/api/constellations/list", req)
 
         return List.Response.parse(data)
     }

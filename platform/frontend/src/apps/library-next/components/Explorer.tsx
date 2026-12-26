@@ -80,7 +80,7 @@ function ExplorerLayout({ view }: { view: View }) {
 
             {view === 'recents' && (
                 <App.Content>
-                    <Home.Recents className='p-4' />
+                    <Home.Recents search onCard={false} className='p-4' />
                 </App.Content>
             )}
 

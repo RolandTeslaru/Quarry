@@ -1,7 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Library } from '@quarry/shared/domain';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { DataConnectionHarness } from '../support/data-connection-fixtures';
+
+const FIRST_PAGE = Library.API.Resource.ListChildren.Request.parse({});
 
 /**
  * Syncs: creating one, with its output dataset and its recipe, published by its source, listing and deleting them.
@@ -83,7 +86,7 @@ describe('syncs', () => {
 
         it("refuses a config the integration doesn't accept: 400, and creates no dataset", async () => {
             const { source, projectRid } = await harness.createSource(user);
-            const before = await harness.library.children(user, projectRid);
+            const before = await harness.library.listChildren(user, projectRid, FIRST_PAGE);
 
             await expect(harness.syncs.create(user, source.rid, {
                 name:     'Bad',
@@ -92,7 +95,7 @@ describe('syncs', () => {
                 output:   { parentRid: projectRid, name: 'Never' },
             })).rejects.toBeInstanceOf(BadRequestException);
 
-            expect(await harness.library.children(user, projectRid)).toEqual(before);
+            expect(await harness.library.listChildren(user, projectRid, FIRST_PAGE)).toEqual(before);
         });
 
         it('refuses a second sync into an existing name — the dataset name is taken: 409', async () => {

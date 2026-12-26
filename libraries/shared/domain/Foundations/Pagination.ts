@@ -1,5 +1,4 @@
 import { z } from "zod"
-import type { Rid } from "./Rid"
 
 /** A list, a page at a time. Its last page has no next one: null. */
 export namespace Pagination {
@@ -24,6 +23,17 @@ export namespace Pagination {
             limit:  generateLimit(limits),
             offset: z.coerce.number<number>().int().nonnegative().default(0),
         })
+        export type Page = z.infer<ReturnType<typeof generateSchema>>
+
+
+
+        // From rows read one past the page: if that one came back, there's a next page.
+        export function toPage<T>(rows: readonly T[], { offset, limit }: Page) {
+            return {
+                items:      rows.slice(0, limit),
+                nextOffset: rows.length > limit ? offset + limit : null,
+            }
+        }
     }
 
 
@@ -31,9 +41,9 @@ export namespace Pagination {
     /** Continues before the last item seen: for lists that grow at the top. New items don't shift its pages. */
     export namespace Cursor {
 
-        export const generateSchema = <T extends z.ZodType<Rid>>(rid: T, limits: Limits = {}) => z.object({
+        export const generateSchema = <T extends z.ZodType>(id: T, limits: Limits = {}) => z.object({
             limit:  generateLimit(limits),
-            before: rid.optional(),
+            before: id.optional(),
         })
     }
 }
