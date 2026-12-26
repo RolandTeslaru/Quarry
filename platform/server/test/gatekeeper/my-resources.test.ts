@@ -30,8 +30,10 @@ describe('gatekeeper.my_resources', () => {
     ];
     const all = resources.map(([rid]) => rid);
 
+    let creator: UserRid;
+
     beforeAll(async () => {
-        const creator = await createUser('admin');
+        creator = await createUser('admin');
 
         for (const [rid, type, parentRid] of resources)
             await sql`
@@ -59,6 +61,16 @@ describe('gatekeeper.my_resources', () => {
             values (${rid}, ${userRid}, ${role})`.execute(db());
     }
 
+    // Themselves, as viewer, in their own transaction: what RLS allows them.
+    async function grantAs(userRid: UserRid, rid: Rid): Promise<void> {
+        await db().transaction().execute(async trx => {
+            await sql`select set_config('role', 'quarry_user', true), set_config('app.user_rid', ${userRid}, true)`.execute(trx);
+            await sql`
+                insert into gatekeeper.role_grant (resource_rid, user_rid, role)
+                values (${rid}, ${userRid}, 'viewer')`.execute(trx);
+        });
+    }
+
     async function grantThroughGroup(userRid: UserRid, rid: Rid, role: Gatekeeper.Role.Name): Promise<void> {
         const groupRid = Identity.Group.createRid();
 
@@ -84,8 +96,7 @@ describe('gatekeeper.my_resources', () => {
                        array(select rid from unnest(${all}::text[]) rid
                               where gatekeeper.can(rid, action) order by rid) as each,
                        array(select rid from unnest(${all}::text[]) rid
-                              where (select gatekeeper.i_am_admin())
-                                 or rid in (select gatekeeper.my_resources(action)) order by rid) as together
+                              where rid in (select gatekeeper.my_resources(action)) order by rid) as together
                   from unnest(${ACTIONS}::text[]) action`.execute(trx);
 
             const seen = await sql<{ rid: Rid }>`
@@ -151,14 +162,38 @@ describe('gatekeeper.my_resources', () => {
 
 
 
-    it('gives an admin everything, and nothing once deactivated', async () => {
+    it('gives an admin only what they are granted', async () => {
         const userRid = await createUser('admin');
 
-        expect((await ask(userRid)).may.manage).toEqual(new Set(all));
-
-        await sql`update identity."user" set deactivated_at = now() where rid = ${userRid}`.execute(db());
-
         expect((await ask(userRid)).seen.size).toBe(0);
+
+        await grant(userRid, folder, 'viewer');
+
+        const { may, seen } = await ask(userRid);
+
+        expect(may.read).toEqual(new Set([folder, inside, dataset]));
+        expect(may.write.size).toBe(0);
+        expect(seen).toEqual(new Set([folder, inside, dataset]));
+    });
+
+
+
+    it('makes a project its creator’s', async () => {
+        const { may } = await ask(creator);
+
+        expect(may.manage).toEqual(new Set(all));
+    });
+
+
+
+    it('lets an admin manage the grants on anything, and no one else', async () => {
+        const admin  = await createUser('admin');
+        const member = await createUser();
+
+        await expect(grantAs(admin, elsewhere)).resolves.not.toThrow();
+        expect((await ask(admin)).seen).toEqual(new Set([elsewhere]));
+
+        await expect(grantAs(member, elsewhere)).rejects.toThrow('row-level security');
     });
 
 
@@ -196,6 +231,8 @@ describe('gatekeeper.my_resources', () => {
         expect(asMember.may.read).toEqual(new Set([dataset]));
         expect(asMember.may.write.size).toBe(0);
         expect(asMember.seen).toEqual(new Set([inside, dataset]));
+
+        await grant(admin, project, 'owner');
 
         const asAdmin = await ask(admin, scope);
 

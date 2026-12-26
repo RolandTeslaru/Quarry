@@ -134,4 +134,5 @@ VALUES (
     'ri.library.main.project.00000000-0000-7000-8000-000000000001',
     'ri.identity.main.user.00000000-0000-7000-8000-000000000001',
     'owner'
-);
+)
+ON CONFLICT DO NOTHING;     -- gatekeeper/005 grants a project's creator, where it ran first

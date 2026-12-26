@@ -25,7 +25,7 @@ export class ProjectService {
 
 
 
-    // RLS lets only workspace admins insert one (gatekeeper.md §10).
+    // RLS lets only workspace admins insert one; a trigger makes them its owner (gatekeeper/005_admins_need_grants.sql).
     public async create(principal: Principal, request: API.Create.Request): Promise<Project> {
         const row = await this.repository.insert(principal, {
             rid:         Project.createRid(),
