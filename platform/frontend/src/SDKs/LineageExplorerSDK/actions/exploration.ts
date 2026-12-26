@@ -3,20 +3,47 @@ import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { api, describeError, errorMessage } from '@/SDKs/api'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
-import type { LineageExplorerSDKImpl } from '../sdk'
+import { hasSameContent, type LineageExplorerSDKImpl } from '../sdk'
+
+const AUTOSAVE_DELAY_MS = 3_000
 
 /** `LineageExplorerSDK.actions.exploration` */
 export class ExplorationActions extends ActionGroup<LineageExplorerSDKImpl> {
 
     protected readonly log = log.withContext('LineageExplorer.Actions.Exploration')
 
-    /** The exploration's page opening — its route's loader, on enter. One request: its graph, the open recorded (audit). */
-    public async open(rid: LineageExplorer.Exploration.Rid, application: Platform.Application.Id): Promise<LineageExplorer.API.Exploration.Open.Response> {
+    private timer?: ReturnType<typeof setTimeout>
+
+    private saving: Promise<void> | null = null
+
+    /** The exploration's page opening — its route's loader. One request: its graph, the open recorded (audit). */
+    public async open(
+        rid:         LineageExplorer.Exploration.Rid,
+        application: Platform.Application.Id,
+        abortSignal: AbortSignal,
+    ): Promise<LineageExplorer.API.Exploration.Open.Response> {
+        await this.flush()
+
         const response = await LineageExplorer.API.Exploration.open(api, rid, { application })
 
-        this.sdk.setState(state => {
-            state.document = LineageExplorer.Document.create(response.exploration, response.graph)
-        })
+        const resources = Object.values(response.graph.nodes).map(node => node.libraryResource)
+        const definitions = await this.sdk.actions.graph.getDefinitions(resources)
+
+        const { document } = this.sdk.state
+
+        // A failed save leaves the local draft available when the exploration reopens.
+        if (document?.exploration.rid !== rid || !document.isDirty) {
+            // The previous one can still have changed while this one loaded.
+            await this.flush()
+
+            // Another one was opened since, and must not be replaced by this one.
+            abortSignal.throwIfAborted()
+
+            this.sdk.setState(state => {
+                state.document = LineageExplorer.Document.create(response.exploration, response.graph, definitions)
+                state.expandedFrom = null
+            })
+        }
 
         // Opening isn't a step: nothing to undo yet.
         this.sdk.history.getState().clear()
@@ -24,19 +51,6 @@ export class ExplorationActions extends ActionGroup<LineageExplorerSDKImpl> {
         void AuditSDK.invalidate(AuditSDK.query.recents(application))
 
         return response
-    }
-
-    /** Its page closed (the route's onLeave) — only if it's still the open one. */
-    public close(rid: LineageExplorer.Exploration.Rid): void {
-        // Switching explorations can enter the new one before leaving the old: never close the newer.
-        if (this.sdk.state.document?.exploration.rid !== rid)
-            return
-
-        this.sdk.setState(state => {
-            state.document = null
-        })
-
-        this.sdk.history.getState().clear()
     }
 
     public list(
@@ -60,29 +74,77 @@ export class ExplorationActions extends ActionGroup<LineageExplorerSDKImpl> {
         }
     }
 
-    /** Saves the open exploration's canvas. */
-    public async save(): Promise<LineageExplorer.Exploration> {
-        const document = this.sdk.document
-        const nodes = this.sdk.selectors.exploration.getSavedNodes(document)
+    public scheduleSave(): void {
+        clearTimeout(this.timer)
+
+        this.timer = setTimeout(() => void this.flush(), AUTOSAVE_DELAY_MS)
+    }
+
+    /** Saves now what the timer would save later. */
+    public async flush(): Promise<void> {
+        clearTimeout(this.timer)
+
+        // Each write replaces the whole canvas. Finish the previous one before taking the next snapshot.
+        while (this.saving)
+            await this.saving
+
+        const { document } = this.sdk.state
+
+        if (!document?.isDirty)
+            return
+
+        const saving = this.save(document)
+
+        this.saving = saving
 
         try {
-            const { exploration } = await LineageExplorer.API.Exploration.save(api, document.exploration.rid, {
-                nodes,
+            await saving
+        } finally {
+            if (this.saving === saving)
+                this.saving = null
+        }
+    }
+
+    public cleanup(): void {
+        clearTimeout(this.timer)
+
+        this.saving = null
+    }
+
+    // The document as it was when the save began: by the end, it can have changed or another can be open.
+    private async save(document: LineageExplorer.Document): Promise<void> {
+        const { rid } = document.exploration
+
+        try {
+            const { exploration } = await LineageExplorer.API.Exploration.save(api, rid, {
+                nodes:    this.sdk.selectors.exploration.getSavedNodes(document),
                 legend:   document.legend,
                 edgeType: document.edgeType,
                 branch:   document.branch,
             })
 
-            this.sdk.setDocument(d => {
-                d.reducers.exploration.markSaved(d, exploration)
-            })
-
-            return exploration
+            if (hasSameContent(this.sdk.state, { document })) {
+                this.sdk.setDocument(d => {
+                    d.reducers.exploration.markSaved(d, exploration)
+                })
+            }
         } catch (error) {
-            this.log.error('save failed', describeError(error))
-            NotificationSDK.toast.error("Couldn't save the exploration", { description: errorMessage(error) })
+            const retry = () => {
+                const isOpen = this.sdk.state.document?.exploration.rid === rid
 
-            throw error
+                // Once another one has replaced it, this is the only copy of what wasn't saved.
+                return isOpen ? this.flush() : this.save(document)
+            }
+
+            this.log.error('save failed', describeError(error))
+            NotificationSDK.toast.error("Couldn't save the exploration", {
+                id:          `save-${rid}`,
+                description: errorMessage(error),
+                action: {
+                    label:   'Retry',
+                    onClick: () => void retry(),
+                },
+            })
         }
     }
 }

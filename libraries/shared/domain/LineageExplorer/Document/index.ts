@@ -1,4 +1,6 @@
 import type { Resource } from "../../Library/Resource"
+import type { LinkType } from "../../Ontology/LinkType"
+import type { ObjectType } from "../../Ontology/ObjectType"
 import type { Graph as GraphDomain } from "../../Graph/Graph"
 import type { Exploration } from "../Exploration"
 import type { Legend } from "../Legend"
@@ -21,6 +23,12 @@ export interface Document extends GraphDomain.Document<Graph.Node, Graph.Edge> {
     /** The branch the edges are read on. */
     branch: Exploration["branch"]
 
+    /** What the Ontology says of the types among the nodes. Read with the edges, never saved. */
+    definitions: Document.Definitions
+
+    /** The selected nodes. Never saved, and selecting isn't an edit. */
+    selection: Graph.Node.Rid[]
+
     reducers:  Document.Reducers
     selectors: Document.Selectors
 }
@@ -33,10 +41,18 @@ export namespace Document {
     export const reducers  = lineageExplorerReducers
     export const selectors = lineageExplorerSelectors
 
+    export interface Definitions {
+        /** Their icons and colours. */
+        objectTypes: Record<ObjectType.Rid, ObjectType.Meta>
+
+        /** Which object types each one joins. */
+        linkTypes: Record<Resource.Rid, LinkType>
+    }
+
     /** Which way to read lineage from a node: what feeds it, or what it feeds. */
     export type Direction = "upstream" | "downstream"
 
-    export function create(exploration: Exploration, graph: Graph): Document {
+    export function create(exploration: Exploration, graph: Graph, definitions: Definitions): Document {
         const { nodes, legend, edgeType, branch, ...meta } = exploration
 
         const hiddenNodes: Exploration["nodes"] = {}
@@ -54,6 +70,8 @@ export namespace Document {
             legend,
             edgeType,
             branch,
+            definitions,
+            selection:   [],
             reducers,
             selectors,
         }

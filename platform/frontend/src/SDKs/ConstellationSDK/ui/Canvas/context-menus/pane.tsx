@@ -3,8 +3,8 @@ import { Foundations } from '@quarry/shared/domain'
 import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { Icon } from '@quarry/standard-ui/icons'
 import { LAYOUTS } from '@/components/Graph/layouts'
+import { formatShortcut } from '@/components/Graph/shortcuts'
 import { ConstellationSDK } from '../../../sdk'
-import { formatShortcut } from '../keyBindings'
 
 
 

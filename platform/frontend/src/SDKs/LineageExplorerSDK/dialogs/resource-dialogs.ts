@@ -1,10 +1,10 @@
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { LineageExplorerSDK } from '../sdk'
 
-/** Datasets and sources from the Library, onto the canvas: the toolbar's Add and the empty canvas's. */
+/** Datasets, sources and object types from the Library, onto the canvas: the toolbar's Add and the empty canvas's. */
 export function openAddResourceDialog() {
     LibrarySDK.dialogs.resource.openSelector({
-        accept:   ['dataset', 'source'],
+        accept:   ['dataset', 'source', 'object-type'],
         multiple: true,
         onSelect: rids => {
             const { resources } = LibrarySDK.state

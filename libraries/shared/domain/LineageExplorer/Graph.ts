@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { Lineage } from "../Library/Lineage"
 import { Resource } from "../Library/Resource"
+import type { LinkType } from "../Ontology/LinkType"
 import { Graph as GraphDomain } from "../Graph/Graph"
 import type { Exploration } from "./Exploration"
 
@@ -43,6 +44,11 @@ export namespace Graph {
         })
     }
     export type Edge = z.infer<typeof Edge.Schema>
+
+    /** The link types between two object types, drawn as one line. */
+    export interface Connection extends GraphDomain.Edge {
+        linkTypes: LinkType[]
+    }
 
     export const Schema = GraphDomain.generateSchema(Node.Schema, Edge.Schema)
 

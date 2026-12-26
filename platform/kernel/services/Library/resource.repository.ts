@@ -263,7 +263,7 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
         if (values.parentRid && !(await this.isLiveAndVisible(values.parentRid)))
             throw new NotFoundException('Not found');
 
-        return this.trx
+        await this.trx
             .insertInto('library.resource')
             .values({
                 rid:         values.rid,
@@ -274,7 +274,13 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
                 flags:       Library.Resource.getFlagsOn(values.flags ?? {}),
                 created_by:  Principal.actorOf(principal),
             })
-            .returningAll()
+            .execute();
+
+        // Not `returning`: a project is its creator's to see only once the insert's trigger has granted it to them.
+        return this.trx
+            .selectFrom('library.resource')
+            .selectAll()
+            .where('rid', '=', values.rid)
             .executeTakeFirstOrThrow();
     }
 

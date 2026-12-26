@@ -1,27 +1,9 @@
-import { Foundations } from '@quarry/shared/domain'
+import { getShortcut } from '@/components/Graph/shortcuts'
 import { ConstellationSDK } from '../../sdk'
-
-const IS_MAC = /Mac|iPad|iPhone/.test(navigator.platform)
-
-// In the order macOS writes them.
-const MAC_MODIFIERS = {
-    Alt:   '⌥',
-    Shift: '⇧',
-    Mod:   '⌘',
-}
-
-// Where keys already mean something else.
-const IGNORED = 'input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox], [role=combobox]'
 
 
 
 export function handleKeyDown(event: KeyboardEvent): void {
-
-    if (event.defaultPrevented || event.repeat)
-        return
-
-    if (event.target instanceof Element && event.target.closest(IGNORED))
-        return
 
     const { actions, dialogs, state } = ConstellationSDK
     const { nodes, selection }        = state.constellation!
@@ -93,42 +75,4 @@ export function handleKeyDown(event: KeyboardEvent): void {
     }
 
     event.preventDefault()
-}
-
-
-
-// A shortcut as its platform writes it: 'Mod+Alt+S' is ⌥⌘S on a Mac, Ctrl+Alt+S elsewhere.
-export function formatShortcut(shortcut: string): string {
-
-    if (!IS_MAC)
-        return shortcut.replace('Mod', 'Ctrl')
-
-    const keys = shortcut.split('+')
-    const key  = keys.at(-1)
-
-    const modifiers = Foundations.getKeys(MAC_MODIFIERS)
-        .filter(modifier => keys.includes(modifier))
-        .map(modifier => MAC_MODIFIERS[modifier])
-
-    return modifiers.join('') + (key === 'Delete' ? '⌫' : key)
-}
-
-
-
-function getShortcut(event: KeyboardEvent) {
-
-    const keys: string[] = []
-
-    if (event.metaKey || event.ctrlKey)
-        keys.push('Mod')
-
-    if (event.altKey)
-        keys.push('Alt')
-
-    if (event.shiftKey)
-        keys.push('Shift')
-
-    keys.push(event.code.replace(/^Key/, ''))
-
-    return keys.join('+')
 }

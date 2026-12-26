@@ -21,13 +21,16 @@ import { handleKeyDown } from './keyBindings'
 import type { NodeDriver } from './ObjectNode'
 import { canvasProps, createCanvasCallbacks } from './props'
 import type { EdgeDriver } from './RelationshipEdge'
-import { useExpansion } from './useExpansion'
+
+
+// One object, so the canvas isn't worked out again on every render.
+const NO_EXPANSION: ConstellationSDK.Expansion = {}
 
 
 
 export function ConstellationCanvas() {
 
-    const { nodes, edges, selection, expansion, edgeType } = ConstellationSDK.useStore(state => state.constellation!)
+    const { nodes, edges, selection, expansion = NO_EXPANSION, edgeType } = ConstellationSDK.useStore(state => state.constellation!)
 
     const [details, arrangements] = ConstellationSDK.useStore(({ view }) => [view.details, view.arrangements] as const)
 
@@ -43,7 +46,6 @@ export function ConstellationCanvas() {
 
     const [callbacks] = useState(() => createCanvasCallbacks(setNodeDrivers))
 
-    const visible     = useExpansion(nodeDrivers, expansion, !isLoading)
     const initialized = useNodesInitialized()
     const theme       = useDocumentTheme()
 
@@ -52,13 +54,13 @@ export function ConstellationCanvas() {
     // Before paint, so the canvas never shows a frame behind the SDK. While new objects load, it keeps what it had.
     useLayoutEffect(() => {
         if (!isLoading)
-            setNodeDrivers(drivers => reconcileNodeDrivers(drivers, nodes, selection, graph))
-    }, [nodes, selection, graph, isLoading, setNodeDrivers])
+            setNodeDrivers(drivers => reconcileNodeDrivers(drivers, nodes, selection, expansion, graph))
+    }, [nodes, selection, expansion, graph, isLoading, setNodeDrivers])
 
     useLayoutEffect(() => {
         if (!isLoading)
-            setEdgeDrivers(drivers => reconcileEdgeDrivers(drivers, nodes, details, edgeType, graph))
-    }, [nodes, details, edgeType, graph, isLoading, setEdgeDrivers])
+            setEdgeDrivers(drivers => reconcileEdgeDrivers(drivers, nodes, details, edgeType, expansion, graph))
+    }, [nodes, details, edgeType, expansion, graph, isLoading, setEdgeDrivers])
 
     // Fits the graph when it changes size, when it's laid out, and when the space for it does.
     useEffect(() => {
@@ -91,7 +93,8 @@ export function ConstellationCanvas() {
         <CanvasContextMenu>
             <div className='h-full'>
                 <ReactFlow<NodeDriver, EdgeDriver>
-                    nodes={visible}
+                    ref={ConstellationSDK.runtime.canvas}
+                    nodes={nodeDrivers}
                     edges={edgeDrivers}
                     colorMode={theme}
                     className={cn(

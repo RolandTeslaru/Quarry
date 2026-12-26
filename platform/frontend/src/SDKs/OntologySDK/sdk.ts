@@ -117,7 +117,7 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
         /** Every link type that uses this object type, on either side or as the intermediary. */
         linkTypesUsing: (rid: Ontology.ObjectType.Rid) => ({
             queryKey:  ['ontology', 'linkTypes', 'using', rid] as const,
-            queryFn:   () => this.actions.linkType.getAllUsing(rid),
+            queryFn:   () => this.actions.linkType.getAllUsing([rid]),
             staleTime: TYPES_STALE_TIME,
         }),
         /** A page of link types. The last page stays until the next one is in. */

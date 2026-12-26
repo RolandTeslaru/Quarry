@@ -19,7 +19,7 @@ export const legendSelectors: LegendSelectors = {
     getResourceTypeCounts: (d) => {
         const counts: Partial<Record<Resource.Type, number>> = {}
 
-        for (const node of Object.values(d.nodes)) {
+        for (const node of d.selectors.canvas.getNodes(d)) {
             const type = node.libraryResource.type
 
             counts[type] = (counts[type] ?? 0) + 1
@@ -31,7 +31,7 @@ export const legendSelectors: LegendSelectors = {
     getStalenessCounts: (d, staleness) => {
         const counts: Partial<Record<Legend.Staleness.Key, number>> = {}
 
-        for (const node of Object.values(d.nodes)) {
+        for (const node of d.selectors.canvas.getNodes(d)) {
             const key = Legend.Staleness.getKey(node.libraryResource, staleness)
 
             counts[key] = (counts[key] ?? 0) + 1

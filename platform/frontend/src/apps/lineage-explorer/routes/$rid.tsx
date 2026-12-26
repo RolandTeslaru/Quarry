@@ -17,20 +17,25 @@ export const Route = createFileRoute('/_shell/lineage-explorer/$rid')({
             return { rid: parsed.data }
         },
     },
-    // Entering opens the exploration: its graph, read now, becomes the current one, and the audit `open` is recorded.
-    loader: async ({ params, cause }) => {
-        if (cause === 'enter')
-            await orNotFound(LineageExplorerSDK.actions.exploration.open(params.rid, lineageExplorerApp.id))
+    // Opens the exploration: its graph, read now, becomes the current one, and the audit `open` is recorded.
+    loader: async ({ params, cause, abortController }) => {
+        // Going from one exploration straight to another is a 'stay'.
+        if (cause === 'enter' || LineageExplorerSDK.state.document?.exploration.rid !== params.rid)
+            await orNotFound(LineageExplorerSDK.actions.exploration.open(params.rid, lineageExplorerApp.id, abortController.signal))
     },
     // Its SDK imported here, not at the top: onLeave stays in the main bundle with the route tree. The loader
     // loaded it already.
-    onLeave: async match => {
+    onLeave: async () => {
         const { LineageExplorerSDK } = await import('@/SDKs/LineageExplorerSDK/sdk')
 
-        LineageExplorerSDK.actions.exploration.close(match.params.rid)
+        await LineageExplorerSDK.actions.exploration.flush()
     },
-    preloadStaleTime: 0,
-    component: ExplorationRoute,
+    pendingComponent: App.Pending,
+    pendingMs:        0,
+    // The page renders what the loader opened, so neither a hover nor an earlier visit can stand in for it.
+    preload:          false,
+    gcTime:           0,
+    component:        ExplorationRoute,
 })
 
 function ExplorationRoute() {

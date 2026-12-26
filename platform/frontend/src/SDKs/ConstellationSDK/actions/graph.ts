@@ -250,6 +250,7 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
         const selected    = new Set(selection.map(id => getCanvasRid(nodes[id])))
 
         this.setPositions(arrange(layout, layoutNodes, canvasEdges, selected))
+        this.sdk.actions.view.slideFrom(nodes)
 
         this.sdk.setState(state => {
             state.view.arrangements++

@@ -19,7 +19,7 @@ export function LineageToolbar() {
     ], shallow)
 
     return (
-        <App.Float.Toolbar.Root aria-label='Canvas tools'>
+        <App.Float.Toolbar.Root aria-label='Canvas tools' className='pointer-events-auto'>
             <App.Float.Toolbar.Item icon='plus' label='Add' onClick={() => LineageExplorerSDK.dialogs.resource.openAdd()} />
             <LayoutMenu disabled={isEmpty} onSelect={layout => LineageExplorerSDK.actions.graph.arrange(layout)} />
             <App.Float.Toolbar.Group label='Undo/redo'>

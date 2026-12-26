@@ -1,8 +1,9 @@
 import { BaseEdge, useInternalNode, type EdgeProps, type InternalNode } from '@xyflow/react'
 import { getEdgePath, getHorizontalSides, getVerticalSides, type Box } from '@/components/Graph/edges'
-import type { EdgeDriver, NodeDriver } from './drivers'
+import type { LineageEdgeDriver } from './drivers'
+import type { NodeDriver } from './Node'
 
-export function LineageEdge({ id, source, target, markerEnd, style, data }: EdgeProps<EdgeDriver>) {
+export function LineageEdge({ id, source, target, markerEnd, style, data }: EdgeProps<LineageEdgeDriver>) {
     const sourceNode = useInternalNode<NodeDriver>(source)
     const targetNode = useInternalNode<NodeDriver>(target)
 
@@ -22,7 +23,7 @@ export function LineageEdge({ id, source, target, markerEnd, style, data }: Edge
     return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />
 }
 
-function getBox(node: InternalNode<NodeDriver>): Box {
+export function getBox(node: InternalNode<NodeDriver>): Box {
     const { x, y } = node.internals.positionAbsolute
     const { width = 0, height = 0 } = node.measured
 

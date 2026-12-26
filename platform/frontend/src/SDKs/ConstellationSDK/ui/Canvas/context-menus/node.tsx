@@ -2,10 +2,10 @@ import { Ontology } from '@quarry/shared/domain'
 import { Badge } from '@quarry/standard-ui/foundations/Badge'
 import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { Icon } from '@quarry/standard-ui/icons'
+import { formatShortcut } from '@/components/Graph/shortcuts'
 import { number } from '@/utils/format'
 import { ConstellationSDK } from '../../../sdk'
 import { getCanvasRid } from '../../../selectors'
-import { formatShortcut } from '../keyBindings'
 import { Relationships } from './relationships'
 
 

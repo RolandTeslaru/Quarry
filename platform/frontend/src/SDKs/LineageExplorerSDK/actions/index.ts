@@ -4,6 +4,7 @@ import { ExplorationActions } from './exploration'
 import { GraphActions } from './graph'
 import { HistoryActions } from './history'
 import { LegendActions } from './legend'
+import { ViewActions } from './view'
 
 /** `LineageExplorerSDK.actions`: its groups, by what they act on. */
 export class LineageExplorerActions extends ActionGroup<LineageExplorerSDKImpl> {
@@ -17,4 +18,6 @@ export class LineageExplorerActions extends ActionGroup<LineageExplorerSDKImpl> 
     public readonly legend = new LegendActions(this.sdk)
 
     public readonly history = new HistoryActions(this.sdk)
+
+    public readonly view = new ViewActions(this.sdk)
 }

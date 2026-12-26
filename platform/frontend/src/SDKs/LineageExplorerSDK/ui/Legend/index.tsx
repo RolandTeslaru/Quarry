@@ -1,5 +1,6 @@
 import type { LineageExplorer } from '@quarry/shared/domain'
 import { Select } from '@quarry/standard-ui/foundations/select'
+import { Icon } from '@quarry/standard-ui/icons'
 import { App } from '@/AppKit'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { LineageExplorerSDK } from '../../sdk'
@@ -29,6 +30,7 @@ export function LineageLegend() {
                 <Select.Content>
                     {LEGEND_TYPES.map(legendType => (
                         <Select.Item key={legendType} value={legendType}>
+                            <Icon name={LEGENDS[legendType].icon} />
                             {LEGENDS[legendType].label}
                         </Select.Item>
                     ))}
@@ -47,7 +49,7 @@ export function LineageLegend() {
 
                     return (
                         <li key={key} className='flex min-w-0 items-center gap-2 text-xs'>
-                            <span className='size-3 shrink-0 rounded-xs' style={{ backgroundColor: `var(${entry.tint})` }} />
+                            <span className='size-3 shrink-0 rounded-xs border' style={{ backgroundColor: `var(${entry.tint})` }} />
                             <span className='truncate'>
                                 {entry.label} <span className='text-muted-foreground'>({counts[key]})</span>
                             </span>

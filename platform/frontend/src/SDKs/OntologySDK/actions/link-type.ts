@@ -38,16 +38,16 @@ export class LinkTypeActions extends ActionGroup<OntologySDKImpl> {
         }
     }
 
-    /** Every link type that uses this object type, on either side or as the intermediary. */
-    public async getAllUsing(objectTypeRid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
+    /** Every link type that uses one of these object types, on either side or as the intermediary. */
+    public async getAllUsing(objectTypeRids: Ontology.ObjectType.Rid[]): Promise<Ontology.LinkType[]> {
         const linkTypes: Ontology.LinkType[] = []
 
         let offset: number | null = 0
 
         while (offset !== null) {
             const page: API.List.Response = await this.list({
-                objectTypeRids: [objectTypeRid],
-                limit:          MAX_PAGE_SIZE,
+                objectTypeRids,
+                limit: MAX_PAGE_SIZE,
                 offset,
             })
 

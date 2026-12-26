@@ -1,6 +1,6 @@
 import { getViewportForBounds } from '@xyflow/react'
-import type { Graph } from '@quarry/shared/domain'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
+import { prefersReducedMotion, SLIDE_MS, slideNodes } from '@/components/Graph/slide'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
 import { getCanvasNodes } from '../selectors'
 
@@ -8,7 +8,7 @@ const FIT = {
     minZoom:    0.1,
     maxZoom:    1.15,
     padding:    0.16,
-    durationMs: 300,
+    durationMs: SLIDE_MS,
 }
 
 export class ViewActions extends ActionGroup<ConstellationSDKImpl> {
@@ -42,29 +42,10 @@ export class ViewActions extends ActionGroup<ConstellationSDKImpl> {
         if (!reactFlow || !area)
             return
 
-        const { nodes, expansion } = this.sdk.state.constellation!
-
-        const canvasNodes = getCanvasNodes(nodes)
-
-        // To the destinations, even when React Flow is still drawing the nodes at their origins.
-        const destinations = reactFlow.getNodes().map(node => {
-            const id       = node.id as Graph.Node.Rid
-            const internal = reactFlow.getInternalNode(id)
-
-            if (!expansion?.[id] || !internal || !canvasNodes[id])
-                return node
-
-            return {
-                ...internal,
-                internals: {
-                    ...internal.internals,
-                    positionAbsolute: canvasNodes[id].position,
-                },
-            }
-        })
+        const { constellation, view } = this.sdk.state
 
         const { x, y, zoom } = getViewportForBounds(
-            reactFlow.getNodesBounds(destinations),
+            reactFlow.getNodesBounds(reactFlow.getNodes()),
             area.clientWidth,
             area.clientHeight,
             FIT.minZoom,
@@ -72,7 +53,8 @@ export class ViewActions extends ActionGroup<ConstellationSDKImpl> {
             FIT.padding,
         )
 
-        const animate = expansion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        // Not when it opens: only once something has moved.
+        const animate = (constellation!.expansion || view.arrangements > 0) && !prefersReducedMotion()
 
         void reactFlow.setViewport({
             x: x + area.offsetLeft,
@@ -80,6 +62,17 @@ export class ViewActions extends ActionGroup<ConstellationSDKImpl> {
             zoom,
         }, {
             duration: animate ? FIT.durationMs : 0,
+        })
+    }
+
+
+
+    public slideFrom(previous: ConstellationSDK.OpenConstellation['nodes']): void {
+        // The canvas has taken the new positions by the next frame.
+        window.requestAnimationFrame(() => {
+            const { nodes } = this.sdk.state.constellation!
+
+            slideNodes(this.sdk.runtime.canvas.current, getCanvasNodes(previous), getCanvasNodes(nodes))
         })
     }
 }

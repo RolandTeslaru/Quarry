@@ -1,9 +1,17 @@
+import type { CSSProperties } from 'react'
 import { BaseEdge, useInternalNode, type Edge, type EdgeProps, type InternalNode } from '@xyflow/react'
 import type { Constellation } from '@quarry/shared/domain'
 import { getEdgePath, getHorizontalSides, getVerticalSides, type Box } from '@/components/Graph/edges'
+import { EDGE_ENTER } from '@/components/Graph/slide'
 import type { NodeDriver } from './ObjectNode'
 
-export type EdgeDriver = Edge<{ type: Constellation['edgeType'] }, 'relationship'>
+type Data = {
+    type:     Constellation['edgeType']
+    /** How long its objects wait before they slide in, if they're new. */
+    delayMs?: number
+}
+
+export type EdgeDriver = Edge<Data, 'relationship'>
 
 // The icon is at the top of its node, and an edge stops just short of it.
 const ICON_CENTER = 28
@@ -23,9 +31,6 @@ export function RelationshipEdge(props: EdgeProps<EdgeDriver>) {
     const targetNode = useInternalNode<NodeDriver>(target)
 
     if (!data || !sourceNode?.measured.width || !targetNode?.measured.width)
-        return null
-
-    if (sourceNode.style?.opacity === 0 || targetNode.style?.opacity === 0)
         return null
 
     const a = getBox(sourceNode)
@@ -49,24 +54,31 @@ export function RelationshipEdge(props: EdgeProps<EdgeDriver>) {
         labelY = y - 90
     }
 
+    const isNew = data.delayMs !== undefined
+
     return (
-        <BaseEdge
-            id={id}
-            path={path}
-            markerEnd={markerEnd}
-            label={label}
-            labelX={labelX}
-            labelY={labelY}
-            labelStyle={{
-                fill:     'var(--muted-foreground)',
-                fontSize: 11,
-            }}
-            labelBgStyle={{ fill: 'var(--surface-board)' }}
-            style={{
-                stroke:      selected ? 'var(--primary)' : 'var(--muted-foreground)',
-                strokeWidth: selected ? 2 : 1.25,
-            }}
-        />
+        <g
+            className={isNew ? EDGE_ENTER : undefined}
+            style={isNew ? { '--delay': `${data.delayMs}ms` } as CSSProperties : undefined}
+        >
+            <BaseEdge
+                id={id}
+                path={path}
+                markerEnd={markerEnd}
+                label={label}
+                labelX={labelX}
+                labelY={labelY}
+                labelStyle={{
+                    fill:     'var(--muted-foreground)',
+                    fontSize: 11,
+                }}
+                labelBgStyle={{ fill: 'var(--surface-board)' }}
+                style={{
+                    stroke:      selected ? 'var(--primary)' : 'var(--muted-foreground)',
+                    strokeWidth: selected ? 2 : 1.25,
+                }}
+            />
+        </g>
     )
 }
 

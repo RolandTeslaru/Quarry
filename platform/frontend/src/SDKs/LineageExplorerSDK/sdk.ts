@@ -1,3 +1,4 @@
+import { createRef } from 'react'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
@@ -9,10 +10,13 @@ import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import { BaseSDK } from '../core/BaseSDK'
 import { LineageExplorerActions } from './actions'
 import { _createLineageExplorerDialogs_, type _LineageExplorerSDKDialogs } from './dialogs'
-import type { EdgeDriver, NodeDriver } from './ui/Canvas/drivers'
+import type { EdgeDriver } from './ui/Canvas/drivers'
+import type { NodeDriver } from './ui/Canvas/Node'
 
 // Snapshots share everything unchanged (Immer), so a long history stays cheap.
 const HISTORY_LIMIT = 50
+
+type Step = Pick<LineageExplorerSDK.State, 'document'>
 
 @SDK('LineageExplorer')
 export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
@@ -20,19 +24,13 @@ export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
     private readonly store = createWithEqualityFn(
         temporal(
             immer<LineageExplorerSDK.State>(() => ({
-                document: null,
+                document:     null,
+                expandedFrom: null,
             })),
             {
                 limit:      HISTORY_LIMIT,
                 partialize: state => ({ document: state.document }),
-                // A step is a change to the nodes, the legend, how edges are drawn or the branch. The edges themselves
-                // are left out: they're read again after nodes change, and undoing brings back the edges they had.
-                // Saving is left out too.
-                equality:   (past, current) =>
-                    past.document?.nodes === current.document?.nodes &&
-                    past.document?.legend === current.document?.legend &&
-                    past.document?.edgeType === current.document?.edgeType &&
-                    past.document?.branch === current.document?.branch,
+                equality:   hasSameContent,
             },
         ),
         shallow,
@@ -45,6 +43,9 @@ export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
 
     // Mutable, not reactive: what the canvas hands over, read in actions.
     public readonly runtime = {
+        canvas:    createRef<HTMLDivElement>(),
+        // The part of the canvas that nothing covers, which the graph is fitted into.
+        viewport:  createRef<HTMLDivElement>(),
         reactFlow: null as ReactFlowInstance<NodeDriver, EdgeDriver> | null,
     }
 
@@ -81,13 +82,19 @@ export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
         return document
     }
 
+    /** Every edit goes through here, so every edit is autosaved. */
     public setDocument(recipe: (document: LineageExplorer.Document) => void): void {
+        const previous = this.state
+
         this.setState(state => {
             if (!state.document)
                 throw new Error('No exploration is open')
 
             recipe(state.document)
         })
+
+        if (!hasSameContent(previous, this.state))
+            this.actions.exploration.scheduleSave()
     }
 
     // `const`, so a selector returning `[a, b]` is typed as that tuple, not as an array of either.
@@ -120,24 +127,26 @@ export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
         return sizes
     }
 
-    // The canvas owns its selection, so it's read from there.
-    public getSelection(): Set<Graph.Node.Rid> {
-        const selection = new Set<Graph.Node.Rid>()
-
-        for (const node of this.runtime.reactFlow?.getNodes() ?? [])
-            if (node.selected)
-                selection.add(node.id as Graph.Node.Rid)
-
-        return selection
-    }
-
     public override cleanup(): void {
+        this.actions.exploration.cleanup()
         this.setState({
-            document: null,
+            document:     null,
+            expandedFrom: null,
         })
 
         this.history.getState().clear()
     }
+}
+
+/**
+ * What's saved, and what's a step to undo: the nodes, the legend, how edges are drawn and the branch. Not the edges
+ * themselves: they're read again after nodes change, and undoing brings back the edges they had. Nor the selection.
+ */
+export function hasSameContent(past: Step, current: Step): boolean {
+    return past.document?.nodes === current.document?.nodes
+        && past.document?.legend === current.document?.legend
+        && past.document?.edgeType === current.document?.edgeType
+        && past.document?.branch === current.document?.branch
 }
 
 export const LineageExplorerSDK = SDK.get<LineageExplorerSDKImpl>('LineageExplorer')
@@ -145,8 +154,11 @@ export const LineageExplorerSDK = SDK.get<LineageExplorerSDKImpl>('LineageExplor
 export namespace LineageExplorerSDK {
 
     export type State = {
-        /** The open exploration's page: opened by its route, edited on the canvas until it's saved. */
+        /** The open exploration's page: opened by its route, and saved as it's edited. It stays after the page is left. */
         document: LineageExplorer.Document | null
+
+        /** Where the last expanded node was: the nodes it brought in slide out from there. Not undone. */
+        expandedFrom: Graph.Node['position'] | null
     }
 
     export type Selectors = LineageExplorer.Document.Selectors

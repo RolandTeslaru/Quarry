@@ -1,7 +1,7 @@
-import { Button } from '@quarry/standard-ui/foundations/button'
+import { useEffect } from 'react'
+import { ReactFlowProvider } from '@xyflow/react'
 import type { LineageExplorer } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
-import { useTask } from '@/hooks/useTask'
 import { LineageExplorerSDK } from '@/SDKs/LineageExplorerSDK/sdk'
 import { LineageBranchSelect } from '@/SDKs/LineageExplorerSDK/ui/BranchSelect'
 import { LineageCanvas } from '@/SDKs/LineageExplorerSDK/ui/Canvas'
@@ -22,16 +22,39 @@ export function ExplorationApp({ rid }: Props) {
     if (openRid !== rid)
         return null
 
-    return <Exploration rid={rid} />
+    return (
+        <ReactFlowProvider>
+            <Exploration rid={rid} />
+        </ReactFlowProvider>
+    )
 }
 
 function Exploration({ rid }: Props) {
     const [isDirty, isLegendVisible] = LineageExplorerSDK.useDocument(d => [d.isDirty, d.legend.isVisible])
 
-    // The action reports its own failure; the task only drives the button's pending state.
-    const [saveTask, withSaveTask] = useTask()
+    useEffect(() => {
+        function onVisibilityChange() {
+            if (document.visibilityState === 'hidden')
+                void LineageExplorerSDK.actions.exploration.flush()
+        }
 
-    const save = withSaveTask(() => LineageExplorerSDK.actions.exploration.save())
+        function beforeUnload(event: BeforeUnloadEvent) {
+            if (!LineageExplorerSDK.state.document?.isDirty)
+                return
+
+            void LineageExplorerSDK.actions.exploration.flush()
+            event.preventDefault()
+            event.returnValue = ''
+        }
+
+        document.addEventListener('visibilitychange', onVisibilityChange)
+        window.addEventListener('beforeunload', beforeUnload)
+
+        return () => {
+            document.removeEventListener('visibilitychange', onVisibilityChange)
+            window.removeEventListener('beforeunload', beforeUnload)
+        }
+    }, [])
 
     return (
         <>
@@ -51,15 +74,18 @@ function Exploration({ rid }: Props) {
 
                         <App.Float.Nav.End>
                             <LineageBranchSelect />
-
-                            <Button intent='primary' icon='floppy-disk' loading={saveTask.pending} disabled={!isDirty} onClick={save}>
-                                Save
-                            </Button>
                         </App.Float.Nav.End>
                     </App.Float.Nav>
+
+                    {/* Outside the bar, which would otherwise change width with every edit. */}
+                    {isDirty && <span className='mt-surface-gap type-secondary'>Unsaved</span>}
                 </App.Float.Header>
 
-                <LineageToolbar />
+                {/* Over the legend's column too: the graph is wide, and the legend no taller than the toolbar. */}
+                <div className='pointer-events-none! flex min-w-0 flex-col [grid-column:content-start/right-end] [grid-row:2]'>
+                    <LineageToolbar />
+                    <div ref={LineageExplorerSDK.runtime.viewport} className='min-h-0 flex-1' />
+                </div>
 
                 {isLegendVisible && <LineageLegend />}
             </App.Float.Overlay>

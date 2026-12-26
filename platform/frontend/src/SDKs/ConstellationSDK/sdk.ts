@@ -53,6 +53,7 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 
     // Mutable, not reactive.
     public readonly runtime = {
+        canvas:    createRef<HTMLDivElement>(),
         // The part of the canvas that nothing covers, which the graph is fitted into.
         viewport:  createRef<HTMLDivElement>(),
         reactFlow: null as ReactFlowInstance<NodeDriver, EdgeDriver> | null,
