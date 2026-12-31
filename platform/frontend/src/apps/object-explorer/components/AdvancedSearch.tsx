@@ -144,7 +144,7 @@ export function AdvancedSearch({ active, sidebar, types, selected, loading, erro
                 </div>
 
                 {(data || results.isLoading) && (
-                    <Pagination
+                    <Pagination.Nav
                         {...submitted.page}
                         nextOffset={data?.nextOffset}
                         onPage={setPage}

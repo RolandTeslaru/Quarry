@@ -3,6 +3,7 @@ import { keepPreviousData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
+import type { z } from 'zod'
 import { BaseSDK } from '../core/BaseSDK'
 import { DatasetsActions } from './actions'
 import { _createDatasetsDialogs_, type _DatasetsSDKDialogs } from './dialogs'
@@ -70,12 +71,10 @@ export class DatasetsSDKImpl extends BaseSDK<DatasetsSDK.State> {
         }),
 
         /** The dataset's transactions, newest first, a page at a time as the history scrolls. */
-        history: (rid: Dataset.Rid) => ({
-            queryKey:         ['datasets', 'history', rid] as const,
-            queryFn:          ({ pageParam }: { pageParam: number }) => this.actions.dataset.getHistory(rid, pageParam),
-            initialPageParam: 0,
-            getNextPageParam: (page: Dataset.API.GetHistory.Response) => page.nextOffset,
-            staleTime:        0,
+        history: (rid: Dataset.Rid, query: z.input<typeof Dataset.API.GetHistory.Query> = {}) => ({
+            queryKey:  ['datasets', 'history', rid, query] as const,
+            queryFn:   () => this.actions.dataset.getHistory(rid, query),
+            staleTime: 0,
         }),
 
         /** One raw file, under the preview's key: whatever refreshes the preview refreshes it. */

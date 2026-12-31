@@ -1,7 +1,7 @@
 import { Form } from '@quarry/standard-ui/foundations/form'
 import type { Ontology } from '@quarry/shared/domain'
 import { ChoiceList } from '../../ui/ChoiceList'
-import { ObjectTypePicker } from '../../ui/ObjectTypePicker'
+import { ObjectTypePickerDropdown, ObjectTypeSelectBox } from '../../ui/ObjectTypePickerDropdown'
 import { KINDS, type ActionTypeForm, type Kind } from './constants'
 
 interface Props {
@@ -18,10 +18,12 @@ export function ActionTypeStep({ form, onSelectObjectType, onSelectKind }: Props
                 <Form.Item>
                     <Form.Label help='The kind of object this action creates, changes or deletes.'>Object type</Form.Label>
                     <Form.Control>
-                        <ObjectTypePicker
+                        <ObjectTypePickerDropdown
                             value={field.value ?? ''}
                             onChange={onSelectObjectType}
-                        />
+                        >
+                            <ObjectTypeSelectBox value={field.value ?? ''} />
+                        </ObjectTypePickerDropdown>
                     </Form.Control>
                     <Form.Message />
                 </Form.Item>

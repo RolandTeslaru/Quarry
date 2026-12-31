@@ -465,7 +465,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
                 )}
 
                 {listing && (page || results.isPlaceholderData) && !objects.pending && (
-                    <Pagination
+                    <Pagination.Nav
                         className='col-start-2 gap-1 border-0 py-0 @max-[32rem]:col-start-1 @max-[32rem]:justify-start'
                         limit={request.page.limit}
                         offset={selectionPage?.offset ?? request.page.offset}

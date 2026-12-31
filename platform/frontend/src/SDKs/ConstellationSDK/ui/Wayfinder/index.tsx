@@ -6,7 +6,7 @@ import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ConstellationSDK } from '../../sdk'
 import { Builder } from './Builder'
-import { SavedSearches } from './SavedSearches'
+import { SavedSearchPopover } from './SavedSearchPopover'
 import { WayfinderSkeleton } from './WayfinderSkeleton'
 
 
@@ -53,7 +53,7 @@ export function WayfinderPanel() {
                             <Button variant='minimal' endIcon='caret-down'>Saved</Button>
                         </Popover.Trigger>
                         <Popover.Content align='end' className='w-72 p-0'>
-                            <SavedSearches onOpen={openSaved} />
+                            <SavedSearchPopover onOpen={openSaved} />
                         </Popover.Content>
                     </Popover.Root>
                     <Button variant='minimal' icon='plus' aria-label='New search' onClick={() => ConstellationSDK.actions.wayfinder.open()} />

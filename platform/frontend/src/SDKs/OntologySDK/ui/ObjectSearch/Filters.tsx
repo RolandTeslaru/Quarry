@@ -11,7 +11,7 @@ import { cn } from '@quarry/standard-ui/utils/cn'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { number } from '@/utils/format'
-import { ObjectTypePicker } from '../ObjectTypePicker'
+import { ObjectTypePickerDropdown } from '../ObjectTypePickerDropdown'
 import { PropertyTypeIcon } from '../PropertyTypeIcon'
 import { PropertyFilter, valueLabel } from './PropertyFilter'
 import { TypeOptions } from './TypeOptions'
@@ -305,7 +305,7 @@ export function FilterEditor(props: EditorProps) {
         const first = request.filters[0]
 
         return (
-            <ObjectTypePicker
+            <ObjectTypePickerDropdown
                 multiple
                 side={side}
                 value={first?.type === 'objectType' ? first.rids : []}
@@ -316,7 +316,7 @@ export function FilterEditor(props: EditorProps) {
                     : undefined}
             >
                 {children}
-            </ObjectTypePicker>
+            </ObjectTypePickerDropdown>
         )
     }
 

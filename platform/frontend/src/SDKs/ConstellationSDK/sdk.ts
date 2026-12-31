@@ -80,19 +80,12 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
         },
 
         /** A page of the constellations the user can see. The last page stays until the next one is in. */
-        constellationPage: (request: Constellation.API.List.Request) => ({
+        list: (request: Constellation.API.List.Request) => ({
             queryKey:        ['constellation', 'constellations', 'page', request] as const,
             queryFn:         () => this.actions.list(request),
             staleTime:       0,
             placeholderData: keepPreviousData,
         }),
-
-        /** All of them, by name: what a graph can take a saved search from. */
-        allConstellations: {
-            queryKey:  ['constellation', 'constellations', 'all'] as const,
-            queryFn:   () => this.actions.getAll(),
-            staleTime: 0,
-        },
 
         constellation: (rid: Constellation.Rid) => ({
             queryKey:  ['constellation', 'constellation', rid] as const,

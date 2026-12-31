@@ -1,6 +1,6 @@
 import type { Ontology } from '@quarry/shared/domain'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
-import { ObjectTypePicker } from '@/SDKs/OntologySDK/ui/ObjectTypePicker'
+import { ObjectTypePickerDropdown } from '@/SDKs/OntologySDK/ui/ObjectTypePickerDropdown'
 import { DataListView } from '@/components/DataListView'
 import { number } from '@/utils/format'
 
@@ -29,9 +29,9 @@ export function ObjectTypeFilter({ label, value, onChange }: Props) {
 
     return (
         <DataListView.Filter label={label} active={value.length > 0} onClear={() => onChange([])}>
-            <ObjectTypePicker multiple value={value} onChange={onChange}>
+            <ObjectTypePickerDropdown multiple value={value} onChange={onChange}>
                 <DataListView.FilterButton label={label}>{text}</DataListView.FilterButton>
-            </ObjectTypePicker>
+            </ObjectTypePickerDropdown>
         </DataListView.Filter>
     )
 }

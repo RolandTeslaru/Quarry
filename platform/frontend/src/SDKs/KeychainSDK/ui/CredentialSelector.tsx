@@ -3,6 +3,8 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, isBrandIconName } from '@quarry/standard-ui/icons'
 import type { Keychain } from '@quarry/shared/domain'
+import { Pagination } from '@/components/Pagination'
+import { ErrorNotice } from '@/components/ErrorNotice'
 import { KeychainSDK } from '../sdk'
 
 interface Props {
@@ -23,21 +25,35 @@ interface Props {
  *   <CredentialSelector templateId={definition.credentialTemplateId} value={rid} onValueChange={setRid} />
  */
 export function CredentialSelector({ templateId, value, onValueChange, id, disabled, className }: Props) {
-    const [template, [credentialsRequest, templatesRequest]] = KeychainSDK.useWith(
-        state => state.templates[templateId],
-        query => [query.credentialsOf(templateId), query.templates],
-    )
 
-    const credentials = credentialsRequest.data ?? []
-
-    // Open in our hands: it closes before Keychain's dialog opens over it.
     const [open, setOpen] = useState(false)
 
-    const pending = credentialsRequest.isPending || templatesRequest.isPending
+    const [template, [templates, selected]] = KeychainSDK.useWith(
+        state => state.templates[templateId],
+        query => [
+            query.templates,
+            query.credential.get(value),
+        ],
+    )
 
-    const placeholder = pending
-        ? 'Loading credentials…'
-        : credentials.length === 0 ? `No ${template.displayName} credential yet` : 'Choose a credential…'
+    const credentials = Pagination.useScroll(
+        offset => KeychainSDK.query.credential.list({ templateId, offset }),
+        { enabled: open },
+    )
+
+    const pending = templates.isPending || selected.isLoading
+
+    // The list only loads when opened, so until then there's no count.
+    const count = credentials.data && credentials.data.pages[0].credentials.length
+
+    let placeholder = 'Choose a credential…'
+
+    if (templates.isError || selected.isError)
+        placeholder = 'Could not load credential'
+    else if (pending)
+        placeholder = 'Loading credentials…'
+    else if (count === 0)
+        placeholder = `No ${template.displayName} credential yet`
 
     function create() {
         setOpen(false)
@@ -53,21 +69,33 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
             disabled={disabled || pending}
         >
             <Select.Trigger id={id} size='default' className={className}>
-                <Select.Value placeholder={placeholder} />
+                <Select.Value placeholder={placeholder}>
+                    {selected.data && selected.data.name}
+                </Select.Value>
             </Select.Trigger>
-            {/* Radix renders the list while closed too; it needs the template, so not before it's loaded. */}
-            {!pending && (
-                <Select.Content>
-                    {credentials.map(credential => (
-                        <Select.Item key={credential.rid} value={credential.rid}>
-                            <span className='flex items-center gap-2'>
-                                {isBrandIconName(template.icon) && <Icon name={template.icon} />}
-                                {credential.name}
-                            </span>
-                        </Select.Item>
-                    ))}
 
-                    {credentials.length > 0 && <Select.Separator />}
+            {/* Radix mounts closed content too, before the template has loaded. */}
+            {!pending && templates.isSuccess && (
+                <Select.Content>
+                    <ErrorNotice error={selected.error} />
+
+                    <Pagination.QueryResult
+                        request={credentials}
+                        skeleton={<p className='px-2 py-1.5 type-secondary'>Loading credentials…</p>}
+                    >
+                        {({ pages }) => pages
+                            .flatMap(page => page.credentials)
+                            .map(({ rid, name }) => (
+                                <Select.Item key={rid} value={rid}>
+                                    <span className='flex items-center gap-2'>
+                                        {isBrandIconName(template.icon) && <Icon name={template.icon} />}
+                                        {name}
+                                    </span>
+                                </Select.Item>
+                            ))}
+                    </Pagination.QueryResult>
+
+                    {!!count && <Select.Separator />}
 
                     <Button variant='minimal' icon='plus' className='w-full justify-start' onClick={create}>
                         Create new {template.displayName} credential

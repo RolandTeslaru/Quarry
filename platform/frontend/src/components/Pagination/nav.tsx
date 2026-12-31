@@ -12,7 +12,7 @@ interface Props {
 
 
 
-export function Pagination({ offset, limit, nextOffset, onPage, className }: Props) {
+export function Nav({ offset, limit, nextOffset, onPage, className }: Props) {
 
     if (!offset && nextOffset === null)
         return null

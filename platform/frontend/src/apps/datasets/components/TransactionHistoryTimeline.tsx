@@ -1,13 +1,10 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { Button } from '@quarry/standard-ui/foundations/button'
 import { NonIdealState } from '@quarry/standard-ui/foundations/nonIdealState'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Catalog, Dataset } from '@quarry/shared/domain'
+import { Pagination } from '@/components/Pagination'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
-import { ErrorNotice } from '@/components/ErrorNotice'
-import { NextPage } from '@/components/NextPage'
 import { ago, dateTime, fileSize, number } from '@/utils/format'
 
 type Entry = Dataset.API.GetHistory.Entry
@@ -35,71 +32,93 @@ const SKELETON_ROWS = [0, 1, 2, 3, 4, 5]
  * in the preview; the newest one is "latest", which follows new commits.
  */
 export function TransactionHistoryTimeline({ rid, selected, onSelect }: Props) {
-    const historyRequest = useInfiniteQuery(DatasetsSDK.query.history(rid))
 
-    if (historyRequest.isPending)
-        return <HistorySkeleton />
-
-    if (historyRequest.isError) {
-        return (
-            <div className='flex flex-col gap-2 p-3'>
-                <ErrorNotice error={historyRequest.error} />
-                <Button onClick={() => void historyRequest.refetch()}>Try again</Button>
-            </div>
-        )
-    }
-
-    const pages   = historyRequest.data.pages
-    const entries = pages.flatMap(page => page.transactions)
-    const views   = getActingViews(pages.flatMap(page => page.views))
-
-    if (entries.length === 0)
-        return <NonIdealState icon='history' iconSize={28} description='No transactions yet' />
-
-    const latest = entries.find(entry => entry.transaction.status === 'committed')?.transaction.sequence ?? null
-    const shown  = selected ?? latest
-
-    function select(sequence: Dataset.Sequence) {
-        onSelect(sequence === latest ? undefined : sequence)
-    }
+    const request = Pagination.useScroll(offset => DatasetsSDK.query.history(rid, { offset }))
 
     return (
-        <div className='flex flex-col'>
-            <ol aria-label='Transactions' className='flex flex-col py-1'>
-                {entries.map((entry, index) => (
-                    <HistoryRow
-                        key={entry.transaction.rid}
-                        entry={entry}
-                        view={entry.transaction.sequence === null ? undefined : views[entry.transaction.sequence]}
-                        lineAbove={index > 0 && entries[index - 1].transaction.type !== 'snapshot'}
-                        lineBelow={index < entries.length - 1 || historyRequest.hasNextPage}
-                        selected={entry.transaction.sequence !== null && entry.transaction.sequence === shown}
-                        onSelect={select}
-                    />
-                ))}
-            </ol>
-
-            <NextPage request={historyRequest} />
-        </div>
+        <Pagination.QueryResult request={request} skeleton={<HistorySkeleton />}>
+            {({ pages }) => (
+                <HistoryList
+                    pages={pages}
+                    hasOlder={request.hasNextPage}
+                    selected={selected}
+                    onSelect={onSelect}
+                />
+            )}
+        </Pagination.QueryResult>
     )
 }
 
 
+
+interface HistoryListProps extends Omit<Props, 'rid'> {
+    pages:    Dataset.API.GetHistory.Response[]
+    hasOlder: boolean
+}
+
+
+
+function HistoryList({ pages, hasOlder, selected, onSelect }: HistoryListProps) {
+
+    const entries = pages.flatMap(page => page.transactions)
+    const views   = getActingViews(pages.flatMap(page => page.views))
+
+    if (!entries.length)
+        return <NonIdealState icon='history' iconSize={28} description='No transactions yet' />
+
+    const latest = getLatestSequence(entries)
+    const shown  = selected ?? latest
+
+    function select(sequence: Dataset.Sequence) {
+        if (sequence === latest)
+            onSelect(undefined)
+        else
+            onSelect(sequence)
+    }
+
+    return (
+        <ol aria-label='Transactions' className='flex flex-col py-1'>
+            {entries.map((entry, index) => {
+                const { rid, sequence } = entry.transaction
+
+                return (
+                    <HistoryRow
+                        key={rid}
+                        entry={entry}
+                        views={views}
+                        lineAbove={index > 0 && entries[index - 1].transaction.type !== 'snapshot'}
+                        lineBelow={index < entries.length - 1 || hasOlder}
+                        selected={sequence !== null && sequence === shown}
+                        onSelect={select}
+                    />
+                )
+            })}
+        </ol>
+    )
+}
+
+
+
 interface HistoryRowProps {
     entry:     Entry
-    view:      Dataset.View | undefined
+    views:     Record<number, Dataset.View>
     lineAbove: boolean
     lineBelow: boolean
     selected:  boolean
     onSelect:  (sequence: Dataset.Sequence) => void
 }
 
-function HistoryRow({ entry, view, lineAbove, lineBelow, selected, onSelect }: HistoryRowProps) {
+function HistoryRow({ entry, views, lineAbove, lineBelow, selected, onSelect }: HistoryRowProps) {
     const { transaction } = entry
 
     const sequence = transaction.sequence
     const snapshot = transaction.type === 'snapshot'
     const at       = transaction.finishedAt ?? transaction.startedAt
+
+    let view: Dataset.View | undefined
+
+    if (sequence !== null)
+        view = views[sequence]
 
     return (
         <li>
@@ -187,6 +206,18 @@ function HistorySkeleton() {
             ))}
         </div>
     )
+}
+
+
+
+// The newest committed version. Open transactions come before it.
+function getLatestSequence(entries: Entry[]): Dataset.Sequence | null {
+
+    for (const { transaction } of entries)
+        if (transaction.status === 'committed')
+            return transaction.sequence
+
+    return null
 }
 
 

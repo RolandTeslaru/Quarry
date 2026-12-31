@@ -2,6 +2,7 @@ import { keepPreviousData, type InfiniteData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
+import type { z } from 'zod'
 import { SDK } from '@quarry/standard-ui/SDKs/SDKManager'
 import type { Ontology } from '@quarry/shared/domain'
 import { BaseSDK } from '../core/BaseSDK'
@@ -13,14 +14,11 @@ import { _createOntologyDialogs_, type _OntologySDKDialogs } from './dialogs'
 const TYPES_STALE_TIME        = 0
 const INITIALIZATION_POLL_MS = 2_000
 
-// A picker's page: enough to fill its list and start scrolling. A link type is up to four rows of it.
-const META_PAGE_SIZE             = 50
-const LINK_TYPE_SEARCH_PAGE_SIZE = 10
-
 // Reopening a scrolled list would otherwise fetch each of its pages again.
 const LINK_TYPE_SEARCH_STALE_TIME = 5 * 60_000
 
-type MetaPages = InfiniteData<Ontology.API.ObjectType.List.Response>
+type ObjectTypePage  = Ontology.API.ObjectType.List.Response
+type ObjectTypePages = ObjectTypePage | InfiniteData<ObjectTypePage>
 
 @SDK('Ontology')
 export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
@@ -41,38 +39,13 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
         objectTypes: {
             queryKey: ['ontology', 'objectTypes'] as const,
         },
-        // A picker's list, a page at a time as it scrolls; under objectTypes' key, so a create refreshes it.
-        objectTypeMetas: (search: string) => ({
-            queryKey:         ['ontology', 'objectTypes', 'meta', search] as const,
-            queryFn:          ({ pageParam }: { pageParam: number }) => {
-                return this.actions.objectType.list({
-                    query:  search,
-                    limit:  META_PAGE_SIZE,
-                    offset: pageParam,
-                })
-            },
-            initialPageParam: 0,
-            refetchInterval:  ({ state }: { state: { data?: MetaPages } }) => {
-                const pending = state.data?.pages.some(page =>
-                    page.objectTypes.some(type => type.initialization === 'pending'),
-                )
-
-                return pending ? INITIALIZATION_POLL_MS : false
-            },
-            getNextPageParam: (page: Ontology.API.ObjectType.List.Response) => page.nextOffset,
-            staleTime:        TYPES_STALE_TIME,
-        }),
         /** A page of object types. The last page stays until the next one is in. */
-        objectTypePage: (request: Ontology.API.ObjectType.List.Request) => ({
+        objectTypePage: (request: z.input<typeof Ontology.API.ObjectType.List.Request>) => ({
             queryKey:        ['ontology', 'objectTypes', 'page', request] as const,
             queryFn:         () => this.actions.objectType.list(request),
             staleTime:       TYPES_STALE_TIME,
             placeholderData: keepPreviousData,
-            refetchInterval: ({ state }: { state: { data?: Ontology.API.ObjectType.List.Response } }) => {
-                const pending = state.data?.objectTypes.some(type => type.initialization === 'pending')
-
-                return pending ? INITIALIZATION_POLL_MS : false
-            },
+            refetchInterval: ({ state }: { state: { data?: ObjectTypePages } }) => getPollInterval(state.data),
         }),
         /** These object types as meta, by RID: the ones a list of link or action types names. */
         objectTypeMetasByRid: (rids: Ontology.ObjectType.Rid[]) => ({
@@ -127,20 +100,11 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
             staleTime:       TYPES_STALE_TIME,
             placeholderData: keepPreviousData,
         }),
-        // A picker's list, a page at a time as it scrolls; under linkTypes' key, so a create refreshes it.
-        linkTypeSearch: (search: string, objectTypeRids: Ontology.ObjectType.Rid[]) => ({
-            queryKey:         ['ontology', 'linkTypes', 'search', search, objectTypeRids] as const,
-            queryFn:          ({ pageParam }: { pageParam: number }) => {
-                return this.actions.linkType.list({
-                    query:  search,
-                    objectTypeRids,
-                    limit:  LINK_TYPE_SEARCH_PAGE_SIZE,
-                    offset: pageParam,
-                })
-            },
-            initialPageParam: 0,
-            getNextPageParam: (page: Ontology.API.LinkType.List.Response) => page.nextOffset,
-            staleTime:        LINK_TYPE_SEARCH_STALE_TIME,
+        // A picker's page: without the object types they join, which linkTypePage fetches too.
+        linkTypeSearch: (request: z.input<typeof Ontology.API.LinkType.List.Request>) => ({
+            queryKey:  ['ontology', 'linkTypes', 'search', request] as const,
+            queryFn:   () => this.actions.linkType.list(request),
+            staleTime: LINK_TYPE_SEARCH_STALE_TIME,
         }),
         /** One link type. */
         linkType: (rid: Ontology.LinkType.Rid) => ({
@@ -163,6 +127,23 @@ export class OntologySDKImpl extends BaseSDK<OntologySDK.State> {
 
     public override cleanup(): void {}
 }
+
+// Refetches while a type is still initializing, on a table's one page or a scrolled list's pages.
+function getPollInterval(data: ObjectTypePages | undefined): number | false {
+
+    if (!data)
+        return false
+
+    const pages = 'pages' in data ? data.pages : [data]
+
+    const pending = pages.some(page => {
+        return page.objectTypes.some(type => type.initialization === 'pending')
+    })
+
+    return pending ? INITIALIZATION_POLL_MS : false
+}
+
+
 
 export const OntologySDK = SDK.get<OntologySDKImpl>('Ontology')
 

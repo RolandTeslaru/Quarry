@@ -26,7 +26,7 @@ interface CredentialTableProps {
 export function CredentialTable({ list, templates, onEdit }: CredentialTableProps) {
     const [, [request]] = KeychainSDK.useWith(
         () => null,
-        query => [query.credentialPage(list.params)],
+        query => [query.credential.list(list.params)],
     )
 
     return (

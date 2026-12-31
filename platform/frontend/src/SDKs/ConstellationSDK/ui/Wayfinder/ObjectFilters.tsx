@@ -1,6 +1,6 @@
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { ObjectTypePicker } from '@/SDKs/OntologySDK/ui/ObjectTypePicker'
+import { ObjectTypePickerDropdown } from '@/SDKs/OntologySDK/ui/ObjectTypePickerDropdown'
 import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { FilterButton, FilterList, FilterRow } from './FilterList'
 import { StepFilters } from './StepFilters'
@@ -41,14 +41,14 @@ export function ObjectFilters({ types, include, value, onChange }: Props) {
 
     if (!target)
         return (
-            <ObjectTypePicker {...picker}>
+            <ObjectTypePickerDropdown {...picker}>
                 <Button size='xs' variant='minimal' icon='filter' className='m-1 self-start'>Filter by type</Button>
-            </ObjectTypePicker>
+            </ObjectTypePickerDropdown>
         )
 
     const typeRow = (
         <FilterRow name='Type' onRemove={() => changeTypes([])}>
-            <ObjectTypePicker {...picker}>
+            <ObjectTypePickerDropdown {...picker}>
                 <FilterButton
                     name='Type'
                     condition={`is ${getTypeNames(value.types, types)}`}
@@ -56,7 +56,7 @@ export function ObjectFilters({ types, include, value, onChange }: Props) {
                         <ObjectTypeIcon key={rid} ui={types[rid].ui} size={18} />
                     ))}
                 />
-            </ObjectTypePicker>
+            </ObjectTypePickerDropdown>
         </FilterRow>
     )
 

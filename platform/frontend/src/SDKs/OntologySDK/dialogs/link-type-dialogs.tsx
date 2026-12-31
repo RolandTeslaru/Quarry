@@ -18,7 +18,7 @@ import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ObjectTypeIcon } from '../ui/OntologyIcons'
 import { ChoiceList } from '../ui/ChoiceList'
-import { ObjectTypePicker } from '../ui/ObjectTypePicker'
+import { ObjectTypePickerDropdown, ObjectTypeSelectBox } from '../ui/ObjectTypePickerDropdown'
 import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '../sdk'
@@ -411,10 +411,12 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                     <Form.Item>
                         <Form.Label help={side === 'from' ? FROM_HELP : TO_HELP}>{side === 'from' ? 'From' : 'To'}</Form.Label>
                         <Form.Control>
-                            <ObjectTypePicker
+                            <ObjectTypePickerDropdown
                                 value={field.value ?? ''}
                                 onChange={rid => void selectObjectType(side, rid)}
-                            />
+                            >
+                                <ObjectTypeSelectBox value={field.value ?? ''} />
+                            </ObjectTypePickerDropdown>
                         </Form.Control>
                         <Form.Message />
                     </Form.Item>
@@ -525,7 +527,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                     <Form.Item>
                         <Form.Label help='An object type between the two, with a property for each side’s key. Use one when a link has facts of its own, like a role and its dates.'>Intermediary object type</Form.Label>
                         <Form.Control>
-                            <ObjectTypePicker
+                            <ObjectTypePickerDropdown
                                 value={field.value}
                                 onChange={rid => onSelectBacking({
                                     kind:          'object',
@@ -535,7 +537,9 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
                                         to:   '',
                                     },
                                 })}
-                            />
+                            >
+                                <ObjectTypeSelectBox value={field.value} />
+                            </ObjectTypePickerDropdown>
                         </Form.Control>
                         <Form.Message />
                     </Form.Item>

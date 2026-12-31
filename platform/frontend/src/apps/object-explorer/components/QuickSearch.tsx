@@ -163,7 +163,7 @@ export function QuickSearch({ request, results, types, selection, sidebar }: Pro
                         </Card.Content>
 
                         {data && (
-                            <Pagination
+                            <Pagination.Nav
                                 {...page}
                                 nextOffset={loading ? undefined : data.nextOffset}
                                 onPage={setPage}

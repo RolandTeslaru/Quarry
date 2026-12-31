@@ -105,7 +105,7 @@ interface ConstellationsViewProps {
 function ConstellationsView({ list }: ConstellationsViewProps) {
     const [, [request]] = ConstellationSDK.useWith(
         () => null,
-        query => [query.constellationPage(list.params)],
+        query => [query.list(list.params)],
     )
 
     return (

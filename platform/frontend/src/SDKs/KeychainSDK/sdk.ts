@@ -3,6 +3,7 @@ import { keepPreviousData } from '@tanstack/react-query'
 import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
+import type { z } from 'zod'
 import { BaseSDK } from '../core/BaseSDK'
 import { KeychainActions } from './actions'
 import { _createKeychainDialogs_, type _KeychainSDKDialogs } from './dialogs'
@@ -30,18 +31,19 @@ export class KeychainSDKImpl extends BaseSDK<KeychainSDK.State> {
             queryKey: ['keychain', 'credentials'] as const,
         },
 
-        /** A page of the credentials the user can see. The last page stays until the next one is in. */
-        credentialPage: (request: Keychain.API.Credential.List.Request) => ({
-            queryKey:        ['keychain', 'credentials', 'page', request] as const,
-            queryFn:         () => this.actions.credential.list(request),
-            placeholderData: keepPreviousData,
-        }),
+        credential: {
+            list: (request: z.input<typeof Keychain.API.Credential.List.Request>) => ({
+                queryKey:        ['keychain', 'credentials', 'page', request] as const,
+                queryFn:         () => this.actions.credential.list(request),
+                placeholderData: keepPreviousData,
+            }),
 
-        /** Every credential of one template, by name: a source form's picker. */
-        credentialsOf: (templateId: Keychain.Credential.Template.Id) => ({
-            queryKey: ['keychain', 'credentials', 'of', templateId] as const,
-            queryFn:  () => this.actions.credential.getAllOf(templateId),
-        }),
+            get: (rid: Keychain.Credential.Rid | null) => ({
+                queryKey: ['keychain', 'credentials', 'one', rid] as const,
+                queryFn:  () => this.actions.credential.get(rid!),
+                enabled:  rid !== null,
+            }),
+        },
 
         templates: {
             queryKey: ['keychain', 'templates'] as const,

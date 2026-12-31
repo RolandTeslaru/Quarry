@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import { Dataset, type Library, type Platform } from '@quarry/shared/domain'
 import { api } from '@/SDKs/api'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
@@ -53,8 +54,8 @@ export class DatasetActions extends ActionGroup<DatasetsSDKImpl> {
     }
 
     /** A page of the dataset's transactions, newest first, with the views holding from them. */
-    public getHistory(rid: Dataset.Rid, offset: number): Promise<Dataset.API.GetHistory.Response> {
-        return Dataset.API.getHistory(api, rid, { offset })
+    public getHistory(rid: Dataset.Rid, query: z.input<typeof Dataset.API.GetHistory.Query>): Promise<Dataset.API.GetHistory.Response> {
+        return Dataset.API.getHistory(api, rid, query)
     }
 
     /** One raw file on its own: rows for Parquet and CSV, text for JSON. */

@@ -1,13 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { UseInfiniteQueryResult } from '@tanstack/react-query'
-import { Spinner } from '@quarry/standard-ui/foundations/spinner'
 
 interface Props {
-    request: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFetchingNextPage' | 'fetchNextPage'>
+    request:  Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFetchingNextPage' | 'fetchNextPage'>
+    skeleton: ReactNode
 }
 
-/** A paged list's end: scrolled into view, it loads the next page, if there is one, and spins while it does. */
-export function NextPage({ request }: Props) {
+/** A paged list's end: scrolled into view, it loads the next page, with the skeleton in its place. */
+export function NextPageLoader({ request, skeleton }: Props) {
     const ref = useRef<HTMLDivElement>(null)
 
     const { hasNextPage, isFetchingNextPage, fetchNextPage } = request
@@ -25,8 +25,8 @@ export function NextPage({ request }: Props) {
     }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
     return (
-        <div ref={ref} className='flex min-h-2 shrink-0 justify-center py-1'>
-            {isFetchingNextPage && <Spinner className='size-4' role='status' aria-label='Loading more' />}
+        <div ref={ref} className='min-h-2 shrink-0'>
+            {isFetchingNextPage && skeleton}
         </div>
     )
 }

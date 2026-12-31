@@ -294,7 +294,7 @@ function Pages() {
         nextOffset = null
 
     return (
-        <Pagination
+        <Pagination.Nav
             limit={list.params.limit}
             offset={list.params.offset}
             nextOffset={nextOffset}

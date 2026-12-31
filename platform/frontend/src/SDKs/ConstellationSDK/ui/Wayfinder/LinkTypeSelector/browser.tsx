@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
 import { Ontology } from '@quarry/shared/domain'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
+import { Pagination } from '@/components/Pagination'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { LinkTypeList, type Row } from './list'
 import { Preview } from './preview'
@@ -10,6 +10,7 @@ import Wayfinder = Ontology.Wayfinder
 import Hop       = Ontology.Wayfinder.Hop
 
 const SEARCH_DELAY = 200
+const PAGE_SIZE    = 10     // a link type can take up to four rows
 
 interface Props {
     types:    Wayfinder.Relationships['types']
@@ -29,7 +30,12 @@ export function LinkTypeBrowser({ types, hops, chosen, onToggle }: Props) {
     const [sources] = useState(() => [...new Set(hops.map(hop => hop.source))].sort())
 
     const listRef = useRef<HTMLDivElement>(null)
-    const request = useInfiniteQuery(OntologySDK.query.linkTypeSearch(search, sources))
+    const request = Pagination.useScroll(offset => OntologySDK.query.linkTypeSearch({
+        query:          search,
+        objectTypeRids: sources,
+        limit:          PAGE_SIZE,
+        offset,
+    }))
 
     const linkTypes = request.data?.pages.flatMap(page => page.linkTypes) ?? []
 
