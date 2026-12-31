@@ -5,7 +5,7 @@ import type { OntologyActions } from './actions'
 
 import API         = Ontology.API
 import OObject     = Ontology.Object
-import Quicksearch = Ontology.Quicksearch
+import Quicksearch = Ontology.Query.Quicksearch
 
 // Types change from other tabs and users: always refetched on mount.
 const TYPES_STALE_TIME       = 0
@@ -126,7 +126,7 @@ export function getOntologyQueries(actions: OntologyActions) {
                 staleTime: 0,
             }),
 
-            runSql: (request: Ontology.Query.Request) => ({
+            runSql: (request: Ontology.Query.SQL.Request) => ({
                 queryKey:             ['ontology', 'query', request] as const,
                 queryFn:              () => actions.object.runSql(request),
                 enabled:              Boolean(request.sql),

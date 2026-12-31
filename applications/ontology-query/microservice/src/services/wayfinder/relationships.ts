@@ -131,14 +131,15 @@ export function getLinkMap(tables: OntologyStorageService.Tables, linkTypes: Lin
     const reachable = getReachableTypes(starts, available);
     const types: Wayfinder.Graph['types'] = {};
 
-    for (const { rid, name, ui } of Object.values(objectTypes)) {
-        if (!reachable.has(rid))
+    for (const objectType of Object.values(objectTypes)) {
+        if (!reachable.has(objectType.rid))
             continue;
 
-        types[rid] = {
-            rid,
-            name,
-            ui,
+        const { properties, description, ...meta } = objectType;
+
+        types[objectType.rid] = {
+            ...meta,
+            propertyCount: Object.keys(properties).length,
         };
     }
 

@@ -1,52 +1,23 @@
 import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
 import type { OntologyStorageService } from '@quarry/ontology-storage-microservice';
-import { getPrimaryKeys, type ObjectRepository } from '../../object.repository';
+import { getPrimaryKeys } from '../../object.repository';
+import { getRouteQuery } from '../../query/graph';
+import type { WayfinderRepository } from './wayfinder.repository';
 import type { Connection, getLinkMap, Relationship } from './relationships';
 
 import Link    = Ontology.Link;
 import Hop     = Ontology.Wayfinder.Hop;
 import OObject = Ontology.Object;
 
-export interface Graph extends Omit<ReturnType<typeof getLinkMap>, 'links'> {
-    tables: OntologyStorageService.Tables;
-    match:  (queries: GQL.Query[]) => ReturnType<ObjectRepository['match']>;
+export interface ConnectionQuery {
+    hop:   Hop.Details;
+    query: GQL.Query;
 }
 
-
-
-// The objects along a route are n0, n1, …; the intermediary between n0 and n1 is m0.
-export function getRouteQuery(route: Relationship[]): GQL.Query {
-
-    const names = ['n0'];
-    const paths: GQL.Path[] = [];
-
-    let path = gql.path().node('n0', route[0].hop.source);
-
-    for (const [index, { hop, incoming, outgoing, opposite }] of route.entries()) {
-        const target = `n${index + 1}`;
-
-        // A polymorphic intermediary represents this link only when both endpoint keys resolve.
-        if (opposite)
-            paths.push(gql.path().node(`n${index}`).out(undefined, opposite.label).node(`other${index}`, opposite.type));
-
-        if (incoming && hop.intermediary) {
-            names.push(`m${index}`);
-            path = path.in(undefined, incoming).node(`m${index}`, hop.intermediary);
-        }
-        else if (incoming) {
-            path = path.in(undefined, incoming).node(target, hop.target);
-        }
-
-        if (outgoing)
-            path = path.out(undefined, outgoing).node(target, hop.target);
-
-        names.push(target);
-    }
-
-    const ids = names.map(name => gql.as(gql.fn.elementId(name), name));
-
-    return gql.match(path, ...paths).return(ids);
+export interface Graph extends ReturnType<typeof getLinkMap> {
+    tables: OntologyStorageService.Tables;
+    match:  (queries: GQL.Query[]) => ReturnType<WayfinderRepository['match']>;
 }
 
 
@@ -57,7 +28,7 @@ function hasId(variable: string, keys: Set<Ontology.Object.PK>): GQL.Expression.
 
 
 
-export function getConnection(row: ObjectRepository.Match, hop: Hop.Details, index: number): Connection {
+export function getConnection(row: WayfinderRepository.Match, hop: Hop.Details, index: number): Connection {
 
     const start = OObject.createRid(hop.source, row[`n${index}`]);
     const end   = OObject.createRid(hop.target, row[`n${index + 1}`]);
@@ -89,8 +60,7 @@ export function getConnection(row: ObjectRepository.Match, hop: Hop.Details, ind
 
 
 
-export async function getConnections(
-    graph:     Graph,
+export function getConnectionQueries(
     relations: Relationship[],
     starts:    Iterable<OObject.Rid>,
     within?:   OObject.Rid[],
@@ -99,8 +69,7 @@ export async function getConnections(
     const sources = getPrimaryKeys(starts);
     const targets = within && getPrimaryKeys(within);
 
-    const queries: GQL.Query[]   = [];
-    const hops:    Hop.Details[] = [];
+    const queries: ConnectionQuery[] = [];
 
     for (const relation of relations) {
         const { hop } = relation;
@@ -114,14 +83,24 @@ export async function getConnections(
         if (targets)
             query = query.where(hasId('n1', targets[hop.target]));
 
-        queries.push(query);
-        hops.push(hop);
+        queries.push({
+            query,
+            hop,
+        });
     }
 
-    const { rows, partial } = await graph.match(queries);
+    return queries;
+}
+
+
+
+export async function getConnections(graph: Graph, starts: Iterable<OObject.Rid>, within?: OObject.Rid[]) {
+
+    const queries = getConnectionQueries(graph.relations, starts, within);
+    const { rows, partial } = await graph.match(queries.map(entry => entry.query));
 
     return {
-        connections: rows.map(({ row, query }) => getConnection(row, hops[query], 0)),
+        connections: rows.map(({ row, query }) => getConnection(row, queries[query].hop, 0)),
         partial,
     };
 }

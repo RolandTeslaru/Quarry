@@ -5,7 +5,7 @@ import { matchesSearch } from '@/hooks/useSearch'
 import { useTask } from '@/hooks/useTask'
 
 import OObject     = Ontology.Object
-import Quicksearch = Ontology.Quicksearch
+import Quicksearch = Ontology.Query.Quicksearch
 
 const PAGE_SIZE = 100
 

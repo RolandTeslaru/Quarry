@@ -2,6 +2,7 @@ import * as OntologyMod     from "./Ontology"
 import * as ViewMod         from "./View"
 import * as ObjectTypeMod   from "./ObjectType"
 import * as ObjectMod       from "./Object"
+import * as GroupMod        from "./Group"
 import * as PropertyMod     from "./Property"
 import * as LinkTypeMod     from "./LinkType"
 import * as LinkMod         from "./Link"
@@ -15,7 +16,6 @@ import * as NamingMod       from "./Naming"
 import * as DurableEventMod from "./durable-event"
 import * as ApiMod          from "./api"
 import * as McpMod          from "./mcp"
-import * as QuicksearchMod  from "./Quicksearch"
 import * as QueryMod        from "./Query"
 import * as WayfinderMod    from "./Wayfinder"
 
@@ -28,6 +28,7 @@ export namespace Ontology {
     export import View       = ViewMod.View
     export import ObjectType = ObjectTypeMod.ObjectType
     export import Object     = ObjectMod.Object
+    export import Group      = GroupMod.Group
     export import Property   = PropertyMod.Property
     export import LinkType   = LinkTypeMod.LinkType
     export import Link       = LinkMod.Link
@@ -39,9 +40,8 @@ export namespace Ontology {
     export import Validation = ValidationMod.Validation
     export import Naming     = NamingMod.Naming
 
-    export import Quicksearch = QuicksearchMod.Quicksearch
-    export import Query       = QueryMod.Query
-    export import Wayfinder   = WayfinderMod.Wayfinder
+    export import Query     = QueryMod.Query
+    export import Wayfinder = WayfinderMod.Wayfinder
 
     export import DurableEvent = DurableEventMod.DurableEvent
     export import API          = ApiMod.API

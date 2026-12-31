@@ -32,7 +32,7 @@ export function ExplorationApp() {
     const search = route.useSearch()
     const { tab = 'quick', text = '', filters = [], sort, offset = 0 } = search
 
-    const request: Ontology.Quicksearch.Request = {
+    const request: Ontology.Query.Quicksearch.Request = {
         text,
         filters,
         sort,

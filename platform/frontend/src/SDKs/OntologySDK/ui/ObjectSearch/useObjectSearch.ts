@@ -4,7 +4,7 @@ import { OntologySDK } from '../../sdk'
 
 
 
-export function useObjectSearch(request: Ontology.Quicksearch.Request, scope?: Ontology.Quicksearch.Filter) {
+export function useObjectSearch(request: Ontology.Query.Quicksearch.Request, scope?: Ontology.Query.Filter) {
 
     // Keep the type catalog subscribed while the next page or search is loading.
     const results = useQuery({

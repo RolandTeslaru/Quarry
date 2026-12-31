@@ -2,7 +2,7 @@ import { z } from "zod"
 import { Constellation as ConstellationResource } from "../Constellation/Constellation"
 import { Resource as LibraryResource } from "../Library/Resource"
 import { Item as MediaItem } from "../Mediaset/Item"
-import { Object as OntologyObject } from "../Ontology/Object"
+import { Object as OObject } from "../Ontology/Object"
 
 export namespace Document {
 
@@ -40,7 +40,7 @@ export namespace Document {
         export namespace Object {
             export const Schema = Base.extend({
                 type:  z.literal("objectMention"),
-                attrs: z.object({ rid: OntologyObject.Rid }),
+                attrs: z.object({ rid: OObject.Rid }),
             })
         }
         export type Object = z.infer<typeof Object.Schema>

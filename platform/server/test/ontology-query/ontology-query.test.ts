@@ -13,12 +13,16 @@ import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { OntologyQueryService } from '@quarry/ontology-query-microservice';
 import { MainServerHarness } from '../support/main-server-fixtures';
 
+import Wayfinder   = Ontology.API.Wayfinder;
+import Quicksearch = Ontology.Query.Quicksearch;
+import SQL         = Ontology.Query.SQL;
 
 
-function getType(apiName: string, parentRid: Library.Project.Rid) {
+
+function getType(apiName: string, parentRid: Library.Project.Rid, columns = ['id', 'firstName', 'lastName', 'city']) {
 
     const properties = Object.fromEntries(
-        ['id', 'firstName', 'lastName', 'city'].map(name => [
+        columns.map(name => [
             name,
             {
                 displayName: name,
@@ -51,9 +55,45 @@ function getType(apiName: string, parentRid: Library.Project.Rid) {
         },
         backingDatasetRid: Dataset.createRid(),
         primaryKey:        'id',
-        titleProperty:     'firstName',
+        titleProperty:     columns[1],
         properties,
     });
+}
+
+
+
+function getLinkType(source: Ontology.ObjectType, target: Ontology.ObjectType, property = 'id') {
+    return Ontology.LinkType.Schema.parse({
+        ...target,
+        type: 'link-type',
+        rid:  Ontology.LinkType.createRid(),
+        sides: {
+            from: {
+                objectTypeRid: source.rid,
+                displayName:   target.name,
+                apiName:       target.apiName.toLowerCase(),
+            },
+            to: {
+                objectTypeRid: target.rid,
+                displayName:   source.name,
+                apiName:       source.apiName.toLowerCase(),
+            },
+        },
+        backing: {
+            kind: 'foreign-key',
+            foreignKey: {
+                side: 'from',
+                property,
+            },
+            oneToOne: property === 'id',
+        },
+    });
+}
+
+
+
+function mockLinkTypes(semantic: OntologySemanticService, linkTypes: Ontology.LinkType[]) {
+    return vi.spyOn(semantic.linkTypes, 'getAll').mockResolvedValue(linkTypes);
 }
 
 
@@ -66,6 +106,7 @@ describe('Ontology Query reads on the tabular index', () => {
     let person:    Ontology.ObjectType;
     let pilot:     Ontology.ObjectType;
     let aircraft:  Ontology.ObjectType;
+    let flights:   Ontology.ObjectType;
 
     beforeAll(async () => {
 
@@ -81,6 +122,7 @@ describe('Ontology Query reads on the tabular index', () => {
         person   = getType('Person', project.rid);
         pilot    = getType('Pilot', project.rid);
         aircraft = getType('Aircraft', project.rid);
+        flights  = getType('Flight', project.rid, ['id', 'captain', 'copilot']);
 
         const storage  = harness.get(OntologyStorageService);
         const semantic = harness.get(OntologySemanticService);
@@ -93,7 +135,7 @@ describe('Ontology Query reads on the tabular index', () => {
         const owner = new Kysely({ dialect: new PostgresDialect({ pool }) });
 
         try {
-            for (const objectType of objectTypes) {
+            for (const objectType of [...objectTypes, flights]) {
                 await sql`
                     insert into library.resource (rid, type, name, parent_rid, created_by)
                     values (${objectType.rid}, 'object-type', ${objectType.name}, ${project.rid}, ${principal.userRid})
@@ -104,10 +146,20 @@ describe('Ontology Query reads on the tabular index', () => {
 
                 const opened = await storage.generations.open(objectType, Forge.Job.createRid(), vi.fn());
 
-                await sql`
-                    insert into ${sql.id(opened.schema, opened.table)} (id, "firstName", "lastName", city)
-                    values ('P-1', 'Elena', 'Ionescu', 'Bucharest'), ('P-2', 'Elena', 'Marin', 'Paris')
-                `.execute(owner);
+                const table = sql.id(opened.schema, opened.table);
+
+                if (objectType.rid === flights.rid) {
+                    await sql`
+                        insert into ${table} (id, captain, copilot)
+                        select 'F-' || i, 'P-1', 'P-2' from generate_series(1, 2001) as i
+                    `.execute(owner);
+                }
+                else {
+                    await sql`
+                        insert into ${table} (id, "firstName", "lastName", city)
+                        values ('P-1', 'Elena', 'Ionescu', 'Bucharest'), ('P-2', 'Elena', 'Marin', 'Paris')
+                    `.execute(owner);
+                }
 
                 await executeAsGenerationJob(opened, 'select objects.populate_generation_search()');
 
@@ -127,41 +179,20 @@ describe('Ontology Query reads on the tabular index', () => {
         await harness.stop();
     });
 
+
+
     it('traverses live foreign keys in both directions and respects the readable graph', async () => {
         const semantic = harness.get(OntologySemanticService);
-        const link = Ontology.LinkType.Schema.parse({
-            ...person,
-            type: 'link-type',
-            rid:  Ontology.LinkType.createRid(),
-            sides: {
-                from: {
-                    objectTypeRid: pilot.rid,
-                    displayName:   'Person',
-                    apiName:       'person',
-                },
-                to: {
-                    objectTypeRid: person.rid,
-                    displayName:   'Pilot',
-                    apiName:       'pilot',
-                },
-            },
-            backing: {
-                kind: 'foreign-key',
-                foreignKey: {
-                    side:     'from',
-                    property: 'id',
-                },
-                oneToOne: true,
-            },
-        });
+        const link = getLinkType(pilot, person);
 
-        const links = vi.spyOn(semantic.linkTypes, 'getAll').mockResolvedValue([link]);
+        const links = mockLinkTypes(semantic, [link]);
         const primaryKey = Ontology.Object.PK.parse('P-1');
         const start  = Ontology.Object.createRid(pilot.rid, primaryKey);
         const target = Ontology.Object.createRid(person.rid, primaryKey);
 
         try {
-            const neighbors = await queries.wayfinder.getNeighbors(principal, { starts: [start] });
+            const request = Wayfinder.GetNeighbors.Request.parse({ starts: [start] });
+            const neighbors = await queries.wayfinder.getNeighbors(principal, request);
             const reverse   = await queries.wayfinder.getLinks(principal, {
                 starts: [target],
                 within: [start],
@@ -174,8 +205,14 @@ describe('Ontology Query reads on the tabular index', () => {
             }]);
             expect(reverse.links).toEqual(neighbors.links);
             expect(neighbors).not.toHaveProperty('items');
-            expect(neighbors.types[person.rid]).not.toHaveProperty('properties');
             expect(reverse).not.toHaveProperty('items');
+
+            const meta = neighbors.types[person.rid];
+
+            expect(meta.apiName).toBe(person.apiName);
+            expect(meta.propertyCount).toBe(Object.keys(person.properties).length);
+            expect(meta).not.toHaveProperty('properties');
+            expect(meta).not.toHaveProperty('description');
 
             const graph = await queries.wayfinder.hydrateGraph(principal, {
                 starts: [start, target],
@@ -188,7 +225,7 @@ describe('Ontology Query reads on the tabular index', () => {
                 rid:   target,
                 title: 'Elena',
             });
-            expect(graph.types[person.rid]).not.toHaveProperty('properties');
+            expect(graph.types[person.rid]).toEqual(meta);
 
             const empty = await queries.wayfinder.hydrateGraph(principal, {
                 starts: [],
@@ -228,7 +265,7 @@ describe('Ontology Query reads on the tabular index', () => {
 
             vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([pilot]);
 
-            const restricted = await queries.wayfinder.getNeighbors(principal, { starts: [start] });
+            const restricted = await queries.wayfinder.getNeighbors(principal, request);
 
             expect(restricted.links).toEqual([]);
             expect(restricted.types).toEqual({});
@@ -239,25 +276,94 @@ describe('Ontology Query reads on the tabular index', () => {
         }
     });
 
-    it('excludes unreadable types and unpublished generations from hits, type options and field searches', async () => {
+
+
+    it('intersects shared neighbors by type and key across relationships', async () => {
+        const semantic = harness.get(OntologySemanticService);
+        const links = mockLinkTypes(semantic, [
+            getLinkType(pilot, person),
+            getLinkType(person, person),
+        ]);
+
+        const key    = Ontology.Object.PK.parse('P-1');
+        const source = Ontology.Object.createRid(pilot.rid, key);
+        const target = Ontology.Object.createRid(person.rid, key);
+
+        try {
+            const request = Wayfinder.GetSharedNeighbors.Request.parse({
+                starts: [source, target, source],
+            });
+
+            const result = await queries.wayfinder.getSharedNeighbors(principal, request);
+
+            expect(result.links).toHaveLength(2);
+            expect(result.partial).toBe(false);
+
+            const other = Ontology.Object.createRid(pilot.rid, Ontology.Object.PK.parse('P-2'));
+
+            const disjoint = await queries.wayfinder.getSharedNeighbors(principal, {
+                ...request,
+                starts: [source, other],
+            });
+
+            expect(disjoint.links).toEqual([]);
+        }
+        finally {
+            links.mockRestore();
+        }
+    });
+
+
+
+    it('intersects all connections before applying the traversal limit', async () => {
+        const semantic = harness.get(OntologySemanticService);
+        const links = mockLinkTypes(semantic, [
+            getLinkType(flights, pilot, 'captain'),
+            getLinkType(flights, pilot, 'copilot'),
+        ]);
+
+        const starts = ['P-1', 'P-2'].map(key =>
+            Ontology.Object.createRid(pilot.rid, Ontology.Object.PK.parse(key)),
+        );
+
+        try {
+            vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([flights, pilot]);
+
+            const result = await queries.wayfinder.getSharedNeighbors(principal, { starts });
+
+            expect(result.links).toHaveLength(2000);
+            expect(result.partial).toBe(true);
+        }
+        finally {
+            links.mockRestore();
+        }
+    });
+
+
+
+    it.each([128, 4097])('excludes unreadable types and pages past %i unpublished matches', async count => {
         const semantic = harness.get(OntologySemanticService);
         const owner    = new Pool({ connectionString: requireEnv('HOLOCRON_TABULAR_INDEX_MIGRATION_URL') });
 
         try {
             await owner.query(`
                 insert into objects.search (object_type_rid, generation, primary_key, search_text, fields)
-                values ($1, 2, 'P-1', 'Elena Private', '{"firstName":"Elena","lastName":"Private"}')
-            `, [person.rid]);
+                select $1, 2, 'P-' || i, 'Elena Elena Elena Private', '{"firstName":"Elena","lastName":"Private"}'
+                from generate_series(1, $2::int) i
+            `, [person.rid, count]);
 
             vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([person]);
 
-            const search = Ontology.Quicksearch.Request.parse({ text: 'Elena' });
+            const search = Quicksearch.Request.parse({ text: 'Elena' });
             const result = await queries.quickSearch(principal, search);
 
-            expect(result.objectTypeRids).toEqual([person.rid]);
-            expect(result.items.map(item => Ontology.Object.getPrimaryKey(item.rid))).toEqual(['P-1', 'P-2']);
+            const keys = result.items.map(item => Ontology.Object.getPrimaryKey(item.rid));
 
-            const statement = Ontology.Query.Request.parse({
+            expect(result.objectTypeRids).toEqual([person.rid]);
+            expect(keys.sort()).toEqual(['P-1', 'P-2']);
+            expect(result.nextOffset).toBeNull();
+
+            const statement = SQL.Request.parse({
                 sql: `SELECT p."lastName" FROM "Person" p WHERE p."lastName" &&& 'Private'`,
             });
 
@@ -312,7 +418,7 @@ describe('Ontology Query reads on the tabular index', () => {
         });
 
         const catalog = vi.mocked(semantic.objectTypes.getAll);
-        const request = Ontology.Query.Request.parse({ sql: 'SELECT "lastName" FROM "Person" ORDER BY id' });
+        const request = SQL.Request.parse({ sql: 'SELECT "lastName" FROM "Person" ORDER BY id' });
 
         catalog.mockResolvedValueOnce([current]);
 
@@ -322,18 +428,22 @@ describe('Ontology Query reads on the tabular index', () => {
 
         catalog.mockResolvedValueOnce([current]);
 
-        const missing = Ontology.Query.Request.parse({ sql: 'SELECT "fullName" FROM "Person"' });
+        const missing = SQL.Request.parse({ sql: 'SELECT "fullName" FROM "Person"' });
 
         await expect(queries.query(principal, missing)).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it('matches across properties and keeps separate identities when primary keys coincide', async () => {
-        const first = Ontology.Quicksearch.Request.parse({
+
+
+    it('keeps tied matches in the same order across pages when primary keys coincide', async () => {
+        const all = await queries.quickSearch(principal, Quicksearch.Request.parse({ text: 'elena ionesu' }));
+
+        const first = Quicksearch.Request.parse({
             text: 'elena ionesu',
             page: { limit: 1 },
         });
 
-        const second = Ontology.Quicksearch.Request.parse({
+        const second = Quicksearch.Request.parse({
             text: 'elena ionesu',
             page: {
                 limit:  1,
@@ -346,6 +456,7 @@ describe('Ontology Query reads on the tabular index', () => {
 
         expect(a.items).toHaveLength(1);
         expect(b.items).toHaveLength(1);
+        expect([...a.items, ...b.items]).toEqual(all.items);
         expect(a.nextOffset).toBe(1);
         expect(b.nextOffset).toBeNull();
         expect(Ontology.Object.getTypeRid(a.items[0].rid))
@@ -360,7 +471,7 @@ describe('Ontology Query reads on the tabular index', () => {
         [undefined, ['P-1', 'P-2']],
     ] as const)('lists everything a page at a time without text, sorted by %o', async (sort, only) => {
         const filters = only.length ? [{ type: 'objectType', rids: [person.rid] }] : [];
-        const search  = (page: object) => queries.quickSearch(principal, Ontology.Quicksearch.Request.parse({ filters, sort, page }));
+        const search  = (page: object) => queries.quickSearch(principal, Quicksearch.Request.parse({ filters, sort, page }));
 
         const { items: all } = await search({ limit: 100 });
 
@@ -368,7 +479,7 @@ describe('Ontology Query reads on the tabular index', () => {
         let offset: number | null = 0;
 
         while (offset !== null) {
-            const page: Ontology.Quicksearch.Response = await search({ offset, limit: 1 });
+            const page: Quicksearch.Response = await search({ offset, limit: 1 });
 
             paged.push(...page.items.map(item => item.rid));
             offset = page.nextOffset;
@@ -379,13 +490,13 @@ describe('Ontology Query reads on the tabular index', () => {
     });
 
     it('finds an object whose key has no words by its exact key only', async () => {
-        const { items } = await queries.quickSearch(principal, Ontology.Quicksearch.Request.parse({ text: '!!!' }));
+        const { items } = await queries.quickSearch(principal, Quicksearch.Request.parse({ text: '!!!' }));
 
         expect(items).toEqual([]);
     });
 
     it.each(['', 'Elena'])('counts each applied filter in order for text "%s"', async text => {
-        const filters: Ontology.Quicksearch.Filter[] = [
+        const filters: Ontology.Query.Filter[] = [
             {
                 type: 'objectType',
                 rids: [person.rid],
@@ -415,19 +526,222 @@ describe('Ontology Query reads on the tabular index', () => {
             },
         ]);
 
-        const options = await queries.getFilterValues(principal, {
+        const request = Quicksearch.FilterValues.Request.parse({
             text,
             filters,
-            property: Ontology.Property.ApiName.parse('lastName'),
+            property: 'lastName',
         });
 
-        expect(options.values).toEqual(['Marin']);
+        const options = await queries.getFilterValues(principal, request);
+
+        expect(options).toEqual({
+            items:      ['Marin'],
+            nextOffset: null,
+        });
+    });
+
+
+
+    it('searches property values across pages within the object search', async () => {
+        const request = Quicksearch.FilterValues.Request.parse({
+            text:     'Elena',
+            filters:  [{
+                type: 'objectType',
+                rids: [person.rid],
+            }],
+            property: 'city',
+            page:     { limit: 1 },
+        });
+
+        const first = await queries.getFilterValues(principal, request);
+
+        expect(first).toEqual({
+            items:      ['Bucharest'],
+            nextOffset: 1,
+        });
+
+        const second = await queries.getFilterValues(principal, {
+            ...request,
+            page: {
+                limit:  1,
+                offset: 1,
+            },
+        });
+
+        expect(second).toEqual({
+            items:      ['Paris'],
+            nextOffset: null,
+        });
+
+        const matching = await queries.getFilterValues(principal, {
+            ...request,
+            search: 'ARI',
+        });
+
+        expect(matching).toEqual(second);
+    });
+
+
+
+    it.each(['', 'Elena'])('uses one linked scope for hits, counts and values with text "%s"', async text => {
+        const semantic = harness.get(OntologySemanticService);
+        const link     = getLinkType(pilot, person);
+        const links    = mockLinkTypes(semantic, [link]);
+
+        const key    = Ontology.Object.PK.parse('P-2');
+        const target = Ontology.Object.createRid(person.rid, key);
+
+        const scope = Ontology.Query.Scope.parse({
+            text,
+            filters: [
+                {
+                    type: 'objectType',
+                    rids: [person.rid],
+                },
+                {
+                    type: 'linkedTo',
+                    links: [{
+                        linkTypeRid: link.rid,
+                        direction:   'reverse',
+                    }],
+                    targetScope: {
+                        text: 'Marin',
+                        filters: [{
+                            type: 'objectType',
+                            rids: [pilot.rid],
+                        }],
+                    },
+                },
+            ],
+        });
+
+        try {
+            const hits   = await queries.quickSearch(principal, Quicksearch.Request.parse(scope));
+            const counts = await queries.getFilterCounts(principal, scope);
+
+            const values = await queries.getFilterValues(principal, Quicksearch.FilterValues.Request.parse({
+                ...scope,
+                property: 'city',
+            }));
+
+            expect(hits.items.map(item => item.rid)).toEqual([target]);
+            expect(counts.steps[1]).toEqual({
+                before: 2,
+                after:  1,
+            });
+            expect(values.items).toEqual(['Paris']);
+
+            links.mockResolvedValueOnce([]);
+
+            await expect(queries.quickSearch(principal, Quicksearch.Request.parse(scope)))
+                .rejects.toBeInstanceOf(BadRequestException);
+        }
+        finally {
+            links.mockRestore();
+        }
+    });
+
+
+
+    it('follows directions between objects of the same type and filters the backing object', async () => {
+        const semantic = harness.get(OntologySemanticService);
+        const crew = Ontology.LinkType.Schema.parse({
+            ...getLinkType(pilot, pilot),
+            backing: {
+                kind:          'object',
+                objectTypeRid: flights.rid,
+                foreignKeys: {
+                    from: 'captain',
+                    to:   'copilot',
+                },
+            },
+        });
+
+        const profile = getLinkType(pilot, person);
+        const links   = mockLinkTypes(semantic, [crew, profile]);
+
+        async function search(filter: Ontology.Query.Filter.LinkedTo) {
+            vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([pilot, person, flights]);
+
+            const request = Quicksearch.Request.parse({
+                filters: [
+                    {
+                        type: 'objectType',
+                        rids: [pilot.rid],
+                    },
+                    filter,
+                ],
+            });
+
+            const { items } = await queries.quickSearch(principal, request);
+
+            return items.map(item => Ontology.Object.getPrimaryKey(item.rid)).sort();
+        }
+
+        function crewOn(direction: Ontology.LinkType.Direction, flight: string) {
+            return Ontology.Query.Filter.LinkedTo.parse({
+                type: 'linkedTo',
+                links: [{
+                    linkTypeRid: crew.rid,
+                    direction,
+                }],
+                backingScope: {
+                    filters: [{
+                        type:          'property',
+                        objectTypeRid: flights.rid,
+                        property:      'id',
+                        operator:      'in',
+                        values:        [flight],
+                    }],
+                },
+                targetScope: {},
+            });
+        }
+
+        try {
+            expect(await search(crewOn('forward', 'F-1'))).toEqual(['P-1']);
+            expect(await search(crewOn('reverse', 'F-1'))).toEqual(['P-2']);
+            expect(await search(crewOn('both', 'F-1'))).toEqual(['P-1', 'P-2']);
+            expect(await search(crewOn('both', 'F-0'))).toEqual([]);
+
+            const linked = Ontology.Query.Filter.LinkedTo.parse({
+                type: 'linkedTo',
+                targetScope: {
+                    filters: [
+                        {
+                            type: 'objectType',
+                            rids: [pilot.rid],
+                        },
+                        {
+                            type:  'linkedTo',
+                            links: [{ linkTypeRid: profile.rid }],
+                            targetScope: { text: 'Marin' },
+                        },
+                    ],
+                },
+            });
+
+            expect(await search(linked)).toEqual(['P-1']);
+
+            const backed = crewOn('both', 'F-1');
+
+            expect(await search({
+                ...backed,
+                links: [{
+                    linkTypeRid: profile.rid,
+                    direction:   'both',
+                }],
+            })).toEqual([]);
+        }
+        finally {
+            links.mockRestore();
+        }
     });
 
 
 
     it('keeps the objects another type links to, unless the caller cannot read that type', async () => {
-        const request = Ontology.Quicksearch.Request.parse({
+        const request = Quicksearch.Request.parse({
             filters: [
                 {
                     type: 'objectType',
@@ -469,16 +783,15 @@ describe('Ontology Query reads on the tabular index', () => {
 
 
     it('lists distinct property values only for a single readable live type', async () => {
-        const request: Ontology.Quicksearch.FilterValues.Request = {
-            text:     '',
-            property: Ontology.Property.ApiName.parse('firstName'),
+        const request = Quicksearch.FilterValues.Request.parse({
+            property: 'firstName',
             filters:  [{
                 type: 'objectType',
                 rids: [person.rid],
             }],
-        };
+        });
 
-        expect((await queries.getFilterValues(principal, request)).values).toEqual(['Elena']);
+        expect((await queries.getFilterValues(principal, request)).items).toEqual(['Elena']);
 
         const semantic = harness.get(OntologySemanticService);
         vi.mocked(semantic.objectTypes.getAll).mockResolvedValueOnce([pilot]);
@@ -500,7 +813,7 @@ describe('Ontology Query reads on the tabular index', () => {
         ['%', []],
         ['_', []],
     ] as const)('matches a literal substring "%s" in rows and filter counts', async (value, keys) => {
-        const request = Ontology.Quicksearch.Request.parse({
+        const request = Quicksearch.Request.parse({
             filters: [
                 {
                     type: 'objectType',
@@ -528,8 +841,8 @@ describe('Ontology Query reads on the tabular index', () => {
 
 
 
-    it('returns only the requested facet when a filtered page is beyond the last match', async () => {
-        const request = Ontology.Quicksearch.Request.parse({
+    it('returns an empty page beyond the last filtered match', async () => {
+        const request = Quicksearch.Request.parse({
             text: 'ele',
             filters: [
                 {
@@ -545,30 +858,18 @@ describe('Ontology Query reads on the tabular index', () => {
                 },
             ],
             page: { offset: 10 },
-            facet: {
-                property: 'city',
-                position: 1,
-            },
         });
 
         const result = await queries.quickSearch(principal, request);
 
         expect(result.items).toEqual([]);
         expect(result.nextOffset).toBeNull();
-        expect(result.facet).toEqual([
-            {
-                value: 'Bucharest',
-                count: 1,
-            },
-            {
-                value: 'Paris',
-                count: 1,
-            },
-        ]);
     });
 
+
+
     it('preserves selected columns and applies ParadeDB operators to logical type names', async () => {
-        const request = Ontology.Query.Request.parse({
+        const request = SQL.Request.parse({
             sql: `SELECT "lastName", pdb.score(id) AS score FROM "Person"
                   WHERE "lastName" &&& 'ionesu'::pdb.fuzzy(1) ORDER BY score DESC`,
         });
@@ -588,7 +889,7 @@ describe('Ontology Query reads on the tabular index', () => {
         'SELECT * FROM "Person"; SELECT * FROM "Pilot"',
         'SELECT current_database() FROM "Person"',
     ])('refuses SQL outside the read contract: %s', async statement => {
-        const request = Ontology.Query.Request.parse({ sql: statement });
+        const request = SQL.Request.parse({ sql: statement });
 
         await expect(queries.query(principal, request)).rejects.toBeInstanceOf(BadRequestException);
     });

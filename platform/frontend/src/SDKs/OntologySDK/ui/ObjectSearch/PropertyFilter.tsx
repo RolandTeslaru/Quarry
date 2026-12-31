@@ -15,7 +15,7 @@ import { ListView } from '@/components/ListView'
 import { matchesSearch } from '@/hooks/useSearch'
 import { PropertyTypeIcon } from '../PropertyTypeIcon'
 
-import Quicksearch = Ontology.Quicksearch
+import Quicksearch = Ontology.Query.Quicksearch
 
 interface Props {
     request:    Quicksearch.Request
@@ -23,7 +23,7 @@ interface Props {
     position:   number
     property:   Ontology.Property.ApiName
     onBack?:    () => void
-    onApply:    (filter: Quicksearch.Filter) => void
+    onApply:    (filter: Ontology.Query.Filter) => void
     onCancel:   () => void
 }
 
@@ -34,8 +34,8 @@ export function PropertyFilter({ request, objectType, position, property, onBack
     const { type, displayName } = objectType.properties[property]
     const supportsRange         = type !== 'string' && type !== 'boolean'
 
-    const form = useForm<z.input<typeof Quicksearch.Filter>, unknown, Quicksearch.Filter>({
-        resolver:      zodResolver(Quicksearch.Filter),
+    const form = useForm<z.input<typeof Ontology.Query.Filter.Schema>, unknown, Ontology.Query.Filter>({
+        resolver:      zodResolver(Ontology.Query.Filter.Schema),
         defaultValues: request.filters[position] ?? {
             type:          'property',
             objectTypeRid: objectType.rid,
@@ -197,6 +197,8 @@ function FilterValues({ request, property, position, values, onChange }: ValuesP
             text:    request.text,
             filters: request.filters.slice(0, position),
             property,
+            search:  '',
+            page:    Quicksearch.FilterValues.Request.shape.page.parse({}),
         })],
     )
 
@@ -212,7 +214,7 @@ function FilterValues({ request, property, position, values, onChange }: ValuesP
         )
 
     const selected  = new Set(values)
-    const available = new Set(options.data.values)
+    const available = new Set(options.data.items)
 
     // Keep checked values available when a preceding filter changes.
     for (const value of selected)

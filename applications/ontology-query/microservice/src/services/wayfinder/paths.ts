@@ -1,14 +1,14 @@
 import { BadRequestException } from '@nestjs/common';
 import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
+import { getRoute, getRouteQuery } from '../../query/graph';
 import type { Connection } from './relationships';
-import { getConnection, getConnections, getRouteQuery, uniqueLinks, type Graph } from './traversal';
+import { getConnection, getConnections, uniqueLinks, type Graph } from './traversal';
 
-import Quicksearch = Ontology.Quicksearch;
-import Link        = Ontology.Link;
-import Wayfinder   = Ontology.Wayfinder;
-import Hop         = Ontology.Wayfinder.Hop;
-import OObject     = Ontology.Object;
+import Filter    = Ontology.Query.Filter;
+import Link      = Ontology.Link;
+import Wayfinder = Ontology.Wayfinder;
+import OObject   = Ontology.Object;
 
 
 
@@ -16,19 +16,7 @@ export async function getPaths(graph: Graph, path: Wayfinder.Path) {
 
     const { start, hops } = path;
 
-    const byHop = new Map(graph.relations.map(relation => [
-        Hop.getKey(relation.hop),
-        relation,
-    ]));
-
-    const route = hops.map(hop => {
-        const relation = byHop.get(Hop.getKey(hop));
-
-        if (!relation)
-            throw new BadRequestException('This relationship is unavailable');
-
-        return relation;
-    });
+    const route = getRoute(graph.relations, hops);
 
     const links: Link[] = [];
     const empty = {
@@ -78,7 +66,7 @@ export async function getPaths(graph: Graph, path: Wayfinder.Path) {
 
 
 
-function assertProperty(graph: Graph, rid: Ontology.ObjectType.Rid | undefined, filter: Quicksearch.PropertyFilter) {
+function assertProperty(graph: Graph, rid: Ontology.ObjectType.Rid | undefined, filter: Filter.Property) {
 
     const properties = rid && graph.tables[rid]?.objectType.properties;
 
@@ -88,7 +76,7 @@ function assertProperty(graph: Graph, rid: Ontology.ObjectType.Rid | undefined, 
 
 
 
-function getCondition(variable: string, filter: Quicksearch.PropertyFilter): GQL.Expression.Predicate {
+function getCondition(variable: string, filter: Filter.Property): GQL.Expression.Predicate {
 
     const field = gql.ref(variable, filter.property);
 
@@ -131,7 +119,7 @@ export async function getShortestPaths(graph: Graph, starts: OObject.Rid[]) {
     const links: Link[] = [];
 
     for (let depth = 0; depth < Wayfinder.MAX_DEPTH && frontier.length; depth++) {
-        const result = await getConnections(graph, graph.relations, frontier);
+        const result = await getConnections(graph, frontier);
 
         partial ||= result.partial;
         frontier = [];

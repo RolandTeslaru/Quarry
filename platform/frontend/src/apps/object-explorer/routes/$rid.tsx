@@ -11,8 +11,8 @@ export const Route = createFileRoute('/_shell/object-explorer/$rid')({
     validateSearch: z.object({
         tab:     z.enum(['quick', 'advanced']).optional(),
         text:    z.coerce.string().optional(),
-        filters: Ontology.Quicksearch.Request.shape.filters.unwrap().optional(),
-        sort:    Ontology.Quicksearch.Sort.optional(),
+        filters: Ontology.Query.Scope.shape.filters.unwrap().optional(),
+        sort:    Ontology.Query.Sort.optional(),
         offset:  z.number().int().nonnegative().optional(),
     }),
     params: {

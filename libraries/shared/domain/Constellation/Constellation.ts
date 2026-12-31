@@ -1,10 +1,11 @@
 import { z } from "zod"
 import { Foundations } from "../Foundations"
+import { Group } from "../Ontology/Group"
 import { Link } from "../Ontology/Link"
 import { Wayfinder } from "../Ontology/Wayfinder"
 import { Graph } from "../Graph/Graph"
 import { Resource } from "../Library/Resource"
-import { Object as OntologyObject } from "../Ontology/Object"
+import { Object as OObject } from "../Ontology/Object"
 
 export namespace Constellation {
 
@@ -12,22 +13,17 @@ export namespace Constellation {
     export const Rid = Foundations.Rid.generateSchema("constellation", "constellation")
     export const createRid = () => Foundations.Rid.create("constellation", "constellation")
 
-    // Objects drawn as one node on the canvas: each of them names the group.
-    export namespace Group {
-
-        export const Rid = Graph.Node.generateRid(Foundations.Rid.generateSchema("constellation", "group"))
-        export type  Rid = z.infer<typeof Rid>
-
-        export const createRid = () => Foundations.Rid.create("constellation", "group") as Rid
-    }
-
     export namespace Node {
+
+        export const GroupRid = Graph.Node.generateRid(Group.Rid)
+        export type  GroupRid = z.infer<typeof GroupRid>
+        export const createGroupRid = () => Group.createRid() as GroupRid
 
         export const Schema = Graph.Node
             .generateSchema(Foundations.Rid.generateSchema("constellation", "node"))
             .extend({
-                objectRid: OntologyObject.Rid,
-                groupRid:  Group.Rid.optional(),
+                objectRid: OObject.Rid,
+                groupRid:  GroupRid.optional(),
             })
 
         export type Rid = Node["rid"]

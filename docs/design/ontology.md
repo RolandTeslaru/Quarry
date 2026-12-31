@@ -22,10 +22,15 @@ Five applications work with ontology objects. Their HTTP routes stay under `/api
 | --- | --- |
 | Object type | A Library resource defining how to interpret a backing dataset |
 | Object | An instance identified by an object type and primary key |
+| Group | Objects of one type with static or query-backed membership |
 | Property | A named field mapped to a dataset column |
 | Link type | A bidirectional relationship with a name and cardinality on each side |
 | Action type | Parameters and ordered effects that describe an allowed change |
 | Generation | One physical index built for an object type |
+
+[Ontology.Group](../../libraries/shared/domain/Ontology/Group.ts) describes static membership with object RIDs
+and dynamic membership with a `Query.Scope`. Constellation owns canvas placement and keeps the existing
+`groupRid` on saved nodes. The group schema itself carries no layout or paging state.
 
 ## 2. One ontology per deployment
 

@@ -3,12 +3,12 @@ import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
 
-import Quicksearch = Ontology.Quicksearch
+import Quicksearch = Ontology.Query.Quicksearch
 
 interface Props {
     request:    Quicksearch.Request
     objectType: Ontology.ObjectType | undefined
-    onSort:     (sort?: Quicksearch.Sort) => void
+    onSort:     (sort?: Ontology.Query.Sort) => void
 }
 
 

@@ -1,10 +1,10 @@
 import { z } from "zod"
+import { Filter } from "./Query/Scope"
 import { Link } from "./Link"
 import { LinkType } from "./LinkType"
-import { Object as OntologyObject } from "./Object"
+import { Object as OObject } from "./Object"
 import { ObjectType } from "./ObjectType"
 import { Property } from "./Property"
-import { Quicksearch } from "./Quicksearch"
 
 export namespace Wayfinder {
 
@@ -53,7 +53,7 @@ export namespace Wayfinder {
 
 
     // On the object a step reaches, or on the link's intermediary.
-    export const Condition = Quicksearch.PropertyFilter.and(z.object({
+    export const Condition = Filter.Property.Schema.and(z.object({
         on: z.enum(["object", "link"]),
     }))
     export type Condition = z.infer<typeof Condition>
@@ -86,17 +86,13 @@ export namespace Wayfinder {
     })
     export type Search = z.infer<typeof Search>
 
-    export const Type = ObjectType.Meta.Schema.pick({
-        rid:  true,
-        name: true,
-        ui:   true,
+    const Directions = z.object({
+        types: z.record(ObjectType.Rid, ObjectType.Meta.Schema),
+        hops:  Hop.Details.Schema.array(),
     })
-    export type Type = z.infer<typeof Type>
 
     // Every relationship between the caller's live object types.
-    export const Relationships = z.object({
-        types:       z.record(ObjectType.Rid, Type),
-        hops:        Hop.Details.Schema.array(),
+    export const Relationships = Directions.extend({
         unavailable: z.string().array(),
     })
     export type Relationships = z.infer<typeof Relationships>
@@ -107,14 +103,11 @@ export namespace Wayfinder {
     })
     export type Traversal = z.infer<typeof Traversal>
 
-    export const Neighbors = Traversal.extend({
-        types: z.record(ObjectType.Rid, Type),
-        hops:  Hop.Details.Schema.array(),
-    })
+    export const Neighbors = Traversal.extend(Directions.shape)
     export type Neighbors = z.infer<typeof Neighbors>
 
     export const Graph = Neighbors.extend({
-        items:       OntologyObject.Meta.Schema.array(),
+        items:       OObject.Meta.Schema.array(),
         unavailable: z.string().array(),
     })
     export type Graph = z.infer<typeof Graph>
@@ -124,7 +117,7 @@ export namespace Wayfinder {
     export const Path = z.object({
         start: z.object({
             objectTypeRid: ObjectType.Rid,
-            filters:       Quicksearch.PropertyFilter.array(),
+            filters:       Filter.Property.Schema.array(),
         }),
         hops: Hop.Schema.extend({ filters: Step.shape.filters }).array().min(1).max(MAX_DEPTH),
     })
@@ -143,8 +136,8 @@ export namespace Wayfinder {
     export function createKeyFilter(
         { rid, properties }: Pick<ObjectType, "rid" | "properties">,
         property:            Property.ApiName,
-        keys:                OntologyObject.PK[],
-    ): Extract<Quicksearch.PropertyFilter, { operator: "in" }> {
+        keys:                OObject.PK[],
+    ): Extract<Filter.Property, { operator: "in" }> {
 
         const numeric = properties[property].type === "integer"
 

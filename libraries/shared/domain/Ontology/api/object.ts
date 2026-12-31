@@ -2,8 +2,10 @@ import type { AxiosInstance } from "axios"
 import { z } from "zod"
 import { Object as OObject } from "../Object"
 import { Property } from "../Property"
-import { Quicksearch } from "../Quicksearch"
-import { Query as SQL } from "../Query"
+import { Query as QueryD } from "../Query"
+
+import Quicksearch = QueryD.Quicksearch
+import SQL         = QueryD.SQL
 
 // Objects, at /api/ontology/objects.
 export namespace ObjectAPI {

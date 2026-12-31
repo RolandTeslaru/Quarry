@@ -11,7 +11,8 @@ import { FilterButton, FilterList, FilterRow, FilterRowSkeleton } from './Filter
 
 import Condition   = Ontology.Wayfinder.Condition
 import LinkType    = Ontology.LinkType
-import Quicksearch = Ontology.Quicksearch
+import Filter      = Ontology.Query.Filter
+import Quicksearch = Ontology.Query.Quicksearch
 import OObject     = Ontology.Object
 import Wayfinder   = Ontology.Wayfinder
 
@@ -98,7 +99,7 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
     for (const item of selection.data ?? [])
         objects[item.rid] = item
 
-    const type: Quicksearch.Filter = {
+    const type: Filter = {
         type: 'objectType',
         rids: [rid],
     }
@@ -110,7 +111,7 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
         filters: [type, ...own],
     }
 
-    function change(next: Quicksearch.Filter[]) {
+    function change(next: Filter[]) {
         const conditions = filters.filter(filter => filter.on !== on)
 
         for (const filter of next)
@@ -128,7 +129,7 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
         const current  = position === -1 ? undefined : own[position]
         const others   = own.filter(filter => filter !== current)
 
-        const locked: Quicksearch.Filter[] = [{
+        const locked: Filter[] = [{
             type: 'objectType',
             rids: [references[property]],
         }]
@@ -145,7 +146,7 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
 
         function select(condition: ObjectCondition) {
             const filter = getFilter(objectType, property, condition)
-            const next: Quicksearch.Filter[] = [...others]
+            const next: Filter[] = [...others]
 
             if (filter)
                 next.splice(position === -1 ? next.length : position, 0, filter)
@@ -302,7 +303,7 @@ function getFilter(
     objectType: Ontology.ObjectType,
     property:   Ontology.Property.ApiName,
     condition:  ObjectCondition,
-): Quicksearch.PropertyFilter | null {
+): Filter.Property | null {
 
     if (condition.operator !== 'in')
         return {

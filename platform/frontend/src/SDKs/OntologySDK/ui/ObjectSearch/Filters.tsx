@@ -17,7 +17,7 @@ import { PropertyFilter, valueLabel } from './PropertyFilter'
 import { TypeOptions } from './TypeOptions'
 
 import ObjectType  = Ontology.ObjectType
-import Quicksearch = Ontology.Quicksearch
+import Quicksearch = Ontology.Query.Quicksearch
 
 export interface FilterProps {
     side?:      'left' | 'right'
@@ -25,7 +25,7 @@ export interface FilterProps {
     loading:    boolean
     types:      Record<ObjectType.Rid, ObjectType.Meta> | undefined
     objectType: ObjectType | undefined
-    onChange:   (filters: Quicksearch.Filter[]) => void
+    onChange:   (filters: Ontology.Query.Filter[]) => void
 }
 
 interface Props extends FilterProps {
@@ -133,7 +133,7 @@ export function Filters({ lockedCount = 0, readOnly, backgroundClassName, childr
 interface StepProps extends FilterProps {
     position: number
     locked:   boolean
-    filter:   Quicksearch.Filter
+    filter:   Ontology.Query.Filter
     counts?:  Quicksearch.FilterCounts.Response['steps'][number]
     counting: boolean
     onRemove: () => void
@@ -240,7 +240,7 @@ function FilterStep({ position, locked, filter, counts, counting, onRemove, ...p
 }
 
 interface ReferencedByProps {
-    filter: Extract<Quicksearch.Filter, { type: 'referencedBy' }>
+    filter: Extract<Ontology.Query.Filter, { type: 'referencedBy' }>
 }
 
 
@@ -322,7 +322,7 @@ export function FilterEditor(props: EditorProps) {
 
     const editing = current?.type === 'property' && objectType.properties[current.property] !== undefined
 
-    function handleApply(filter: Quicksearch.Filter) {
+    function handleApply(filter: Ontology.Query.Filter) {
         const next = [...request.filters]
         next[position] = filter
 
@@ -414,7 +414,7 @@ function PropertyOptions({ filterProps, references = {}, onSelectReference }: Pr
 
 
 
-export function describeCondition(filter: Quicksearch.PropertyFilter): string {
+export function describeCondition(filter: Ontology.Query.Filter.Property): string {
     switch (filter.operator) {
         case 'missing':
             return 'is missing'

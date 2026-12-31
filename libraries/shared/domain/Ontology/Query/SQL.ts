@@ -1,10 +1,10 @@
 import { z } from "zod"
-import { Foundations } from "../Foundations"
-import { Property } from "./Property"
+import { Foundations } from "../../Foundations"
+import { Property } from "../Property"
 
 import Pagination = Foundations.Pagination
 
-export namespace Query {
+export namespace SQL {
 
     export const Request = z.strictObject({
         sql:  z.string().trim().min(1).max(32_768),

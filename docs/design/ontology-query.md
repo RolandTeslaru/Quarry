@@ -13,7 +13,7 @@ Each method on `OntologyQueryService` takes the caller's principal and a typed r
 | --- | --- | --- |
 | `quickSearch(principal, request)` | Plain text, ordered filters, sort and page | Matching objects, readable live types and a continuation offset |
 | `getFilterCounts(principal, request)` | Text and applied filters | Object counts before and after each step |
-| `getFilterValues(principal, request)` | Text, preceding filters and property | Distinct non-null property values |
+| `getFilterValues(principal, request)` | Text, preceding filters, property, value search and page | Distinct non-null values and a continuation offset |
 | `query(principal, request)` | A read-only PostgreSQL statement and page | Typed columns, rows and a continuation offset |
 
 **Only `query` accepts SQL.** For `quickSearch`, the server builds parameterized SQL from the request
@@ -25,16 +25,21 @@ Server applications inject `OntologyQueryService` and reach graph operations thr
 owns the contracts. Each controller obtains the principal from the authenticated request and validates
 the body with the matching schema.
 
-The [HTTP client](../../libraries/shared/domain/Ontology/api/query.ts) exposes search and SQL through
-`Ontology.API.Query`. The [Ontology SDK](../../platform/frontend/src/SDKs/OntologySDK/queries.ts) provides
-`query.quickSearch`, `query.filterCounts`, `query.filterValues` and `query.sql`.
+[Ontology.Query](../../libraries/shared/domain/Ontology/Query/index.ts) owns the search and SQL contracts.
+`Query.Scope` describes membership using text and an ordered list of `Query.Filter` values. Quick Search
+adds `Query.Sort` and paging. `Query.SQL` describes a statement and its tabular result.
+`Ontology.Wayfinder` uses the same property filters for traversal steps.
+
+The [HTTP client](../../libraries/shared/domain/Ontology/api/object.ts) exposes search and SQL through
+`Ontology.API.Object`. The [Ontology SDK](../../platform/frontend/src/SDKs/OntologySDK/queries.ts) provides
+`quickSearch`, `getFilterCounts`, `getFilterValues` and `runSql` under `OntologySDK.query.object`.
 
 | Route | Request | Response |
 | --- | --- | --- |
-| `POST /api/ontology/objects/quick-search` | `Ontology.Quicksearch.Request` | `Ontology.Quicksearch.Response` |
-| `POST /api/ontology/objects/quick-search/filter-counts` | `Ontology.Quicksearch.FilterCounts.Request` | `Ontology.Quicksearch.FilterCounts.Response` |
-| `POST /api/ontology/objects/quick-search/filter-values` | `Ontology.Quicksearch.FilterValues.Request` | `Ontology.Quicksearch.FilterValues.Response` |
-| `POST /api/ontology/objects/query` | `Ontology.Query.Request` | `Ontology.Query.Response` |
+| `POST /api/ontology/objects/quick-search` | `Ontology.Query.Quicksearch.Request` | `Ontology.Query.Quicksearch.Response` |
+| `POST /api/ontology/objects/quick-search/filter-counts` | `Ontology.Query.Quicksearch.FilterCounts.Request` | `Ontology.Query.Quicksearch.FilterCounts.Response` |
+| `POST /api/ontology/objects/quick-search/filter-values` | `Ontology.Query.Quicksearch.FilterValues.Request` | `Ontology.Query.Quicksearch.FilterValues.Response` |
+| `POST /api/ontology/objects/query` | `Ontology.Query.SQL.Request` | `Ontology.Query.SQL.Response` |
 
 ## 2. Quick search
 
@@ -128,6 +133,22 @@ Resolve the property and its value type before executing the query.
 | `present` | None | Value is non-null |
 | `missing` | None | Value is null |
 
+A `linkedTo` filter keeps the current object when at least one relationship reaches an object matching
+its required `targetScope`. An empty scope (`{}`) accepts every target. Omit `links` to follow all
+compatible readable relationships, or supply a list of alternatives. Each entry has a `linkTypeRid`
+and a `direction` from `Ontology.LinkType.Direction`. From the current object, `forward` follows
+`from` to `to`, `reverse` follows `to` to `from`, and `both` (the default) allows either.
+
+The Linked to picker loads all matching target types through `objectType.getNeighbors`. Once the
+user selects targets, `linkType.list` pages links between the source and those targets in both
+directions. Both columns use server-side `searchText`. Changing targets clears the link selection.
+
+An optional `backingScope` restricts the intermediary on the very same connection. Only object-backed
+links qualify when it is present. Both scopes accept text and nested filters. For example, a company
+can require a director matching a name in `targetScope` and an active directorship in `backingScope`.
+Only the outer search ranks and pages the results. The picker also uses `referencedBy` when it starts
+from a foreign-key property and a list of conditions on the referencing objects.
+
 Successive steps are combined with AND. PostgreSQL may
 choose the most selective predicate first. For example, `country in [Romania, Austria]` followed by
 `foundedYear >= 2010` keeps companies in either country founded in 2010 or later.
@@ -137,15 +158,11 @@ gives the number of matching objects `before` and `after` applying that filter. 
 with all readable live objects matching the text. Pagination and sort order have no effect on counts.
 
 Filter values require a single readable live type. Pass only the filters preceding the property being
-edited. The response contains up to 100 distinct non-null values in database order, without counts.
+edited. The object search uses `text`. The picker's optional `search` matches a literal substring of the
+property value, ignoring case. The server applies both before paging distinct non-null values in database
+order. The picker follows `nextOffset` as the list scrolls and starts at the first page when the search changes.
 Both filter operations resolve the live generations at read time, so concurrent edits can change
 results between requests.
-
-An optional `facet` names a property and a position in the filter path. Return value counts or numeric/date
-buckets after applying the text and all preceding steps. Each object contributes once to a bucket.
-The optional `facet.interval` groups numbers into buckets of that width or dates by `day`, `month` or `year`.
-Each bucket returns its lower bound as `value` and its `count`. Return up to 100 buckets by descending count.
-Computing the distribution for step two in the example gives the job titles of all eight people in Bucharest.
 
 ### Text matching
 
@@ -161,7 +178,7 @@ opaque strings for exact matches. `vladimir ptin` should match Vladimir Putin an
 
 | `sort.by` | Valid scope | Ordering |
 | --- | --- | --- |
-| `relevance` | Nonempty text | Exact key or full title, then all words exact, then prefix, then fuzzy |
+| `relevance` | Nonempty text | ParadeDB score descending, then search row ID ascending |
 | `title` | All types | Title |
 | `objectType` | All types | Object type name, then title |
 | `property` | Single type | Named property in its native type, nulls last |
@@ -169,10 +186,17 @@ opaque strings for exact matches. `vladimir ptin` should match Vladimir Putin an
 Default to relevance with text and ascending title otherwise. For the other sorts, `direction` is `asc`
 or `desc`. A property sort also requires the property API name.
 
-Within a relevance tier, order mixed types by title. For a single explicitly selected type, use
-ParadeDB relevance within the tier before title. [BM25](https://www.paradedb.com/learn/search-concepts/bm25)
-uses the vocabulary of the shared index. Loading another generation can change those statistics.
-Break remaining ties by object type RID and primary key.
+Each word must match. Exact terms also contribute their [BM25 score](https://www.paradedb.com/learn/search-concepts/bm25)
+alongside fuzzy and prefix matches. A full title or key match has no guaranteed priority. The search
+row ID breaks score ties consistently within an unchanged index. With no searchable words, Quick Search
+compares the literal key or title and orders matches by title. Explicit sorts use the object type RID
+and primary key to break ties.
+
+For relevance, ParadeDB starts with a candidate limit of 64 or enough to cover the offset, page and one
+extra result, whichever is larger. SQL checks readable types, live generations and all scope filters
+before applying the page offset. When the candidate set is full but too few objects qualify, the
+repository quadruples the limit in the same snapshot. Above 4,096 candidates it runs the full query
+with the same ordering. Counts, filter values and nested scopes always use all matches.
 
 ## 3. Advanced query
 
@@ -225,7 +249,7 @@ with a ten-second statement timeout. Only logical type and property names are ac
 
 ## 4. Pagination and consistency
 
-Quick search and SQL use `page.limit` and `page.offset`. Defaults are 25 and 0, with a maximum of
+Quick search, filter values and SQL use `page.limit` and `page.offset`. Defaults are 25 and 0, with a maximum of
 100 rows per page. Apply ordering before pagination. Return `nextOffset = offset + items returned` if
 another page exists, otherwise `null`.
 
@@ -235,40 +259,29 @@ Stable ordering guarantees repeatable pages while the underlying data is unchang
 
 ## 5. Execution and ownership
 
-Ontology Query owns query execution. [Quick search](../../applications/ontology-query/microservice/src/search/quick-search.ts)
-builds predicates, facets and ranked pages. [Advanced query](../../applications/ontology-query/microservice/src/query/query.ts)
-compiles a validated SELECT and returns typed rows. Both run inside the same kind of read transaction.
+[OntologyQueryService](../../applications/ontology-query/microservice/src/ontology-query.service.ts)
+resolves the caller's readable types through Ontology Semantic. Ontology Storage supplies the live
+table and generation of each indexed type. For scopes that follow links, the service also resolves
+the readable relationships.
 
-```mermaid
-flowchart TD
-    A["OntologyQueryService.quickSearch"] --> C["Resolve readable types and properties through Ontology Semantic"]
-    B["OntologyQueryService.query"] --> C
-    X["WayfinderService.getNeighbors"] --> C
-    C -->|Search and SQL| D["Storage resolves live generations"]
-    C -->|Wayfinder| G["Storage looks up published graph components"]
-    D --> E["Storage opens a read-only tabular transaction"]
-    G --> E
-    E --> H["Ontology Query executes SQL or parameterized GQL"]
-    H --> F[("PostgreSQL with pg_search and graph")]
-```
+[ScopeCompiler](../../applications/ontology-query/microservice/src/scope/compiler.ts) turns an
+`Ontology.Query.Scope` into a parameterized SQL `SELECT`. Each row identifies an object by its type RID
+and primary key. A caller can use that query as a subquery without executing a search or fetching IDs
+into memory. A scope without text reads the typed tables. Full-text matches use the shared index and
+must match both the readable type and its live generation.
 
-1. **Ontology Query** resolves the caller's scope. It uses the same readable types and properties for matching,
-   ordering, facets and returned values. A readable type without a committed generation contributes
-   no matches, even when explicitly selected. Other selected live types still match. Property filters,
-   sorting by a property and facets require a single live type. Inaccessible types remain unavailable.
-2. **Ontology Storage** locks live generations for search and SQL. Ontology Query uses the current property
-   definitions from Semantic and the table of each type's latest committed generation.
-3. [`storage.withReadTransaction`](../../applications/ontology-storage/microservice/src/ontology-storage.service.ts)
-   passes the transaction, bound table references and generation numbers to Ontology Query. Storage owns
-   the connection, read role, isolation and timeout.
-4. Quick Search matches the shared index and joins the exact set of readable (type RID, live generation)
-   pairs. Only an explicit facet request groups matches and counts values.
-   A property filter, sort or facet joins the selected type's table for native column semantics.
-   Quick Search groups page references by type, reads full rows in one query and restores page order.
-   Wayfinder retrieves object instances through pgGraph by their node identities.
-5. The workspace and tabular databases have separate transactions. Search and SQL hold shared advisory
-   locks on the readable families during the tabular read. Graph reads pin published projections during
-   a repeatable-read transaction. The graph worker can publish a replacement while a reader finishes.
+The compiler uses the same predicates for nested target and backing scopes. GQL resolves the
+[relationship paths](../../applications/ontology-query/microservice/src/scope/links.ts).
+An `EXISTS` predicate tests both scopes on the same connection, so several qualifying links still
+produce one matching object. Only the outer search requests relevance scores.
+
+[ObjectRepository](../../applications/ontology-query/microservice/src/object.repository.ts) orders
+and pages matching objects. Filter values project one property before taking distinct values.
+Filter counts use the compiler's ordered predicates to count all prefixes in one statement.
+
+[Advanced query](../../applications/ontology-query/microservice/src/query/select.ts) compiles
+a user-supplied SELECT separately. Both paths execute through the read-only, repeatable-read
+[object database](../../applications/ontology-query/microservice/src/object.database.ts).
 
 While a replacement builds, full-text matches still reflect the previous generation. Object Explorer
 and Constellation use Holocron's status to warn that results may be stale. A query that references a
@@ -315,7 +328,7 @@ space for the projection and the migration holds write locks on the source table
   eight and one. The same filters with empty text return all 12 captains.
 - A typo can match a name split across properties. Matching the first name alone is insufficient.
 - With a page size of two, all 12 Bucharest matches appear exactly once across six pages on unchanged data.
-- Removing access to a type removes its RID, rows and facets from the next search.
+- Removing access to a type removes its RID and rows from the next search.
 - A response never mixes two generations of one type. A failed replacement leaves the old results available.
 - The example SQL returns three grouped rows. A write or a reference to a physical table is rejected.
 
@@ -352,30 +365,28 @@ The [Wayfinder client](../../libraries/shared/domain/Ontology/api/wayfinder.ts) 
 flag. Neighbor discovery also supplies directions for the starting types and display metadata for
 their targets. Neither operation loads full object instances.
 
-A canvas uses `hydrateGraph` to resolve its saved references into [`Ontology.Object.Meta`](../../libraries/shared/domain/Ontology/Object.ts)
-values. Each contains `object` (the type RID and primary key) and `title`. The GQL projection reads the
-title property directly. The graph only includes types and directions reachable from its starting
-objects. Object details and property histograms request full instances separately
-through `getObjects`. The property picker loads a type definition when its submenu opens.
+A canvas uses `hydrateGraph` to resolve its saved references into [object summaries](../../libraries/shared/domain/Ontology/Object.ts).
+The server checks the saved links against the live graph in the same index transaction.
 
 | Method | Route suffix | Behavior |
 | --- | --- | --- |
 | `hydrateGraph` | `graph` | Resolve titles, recheck saved links and return graph directions and display metadata. |
-| `getObjects` | `objects` | Load full instances for the requested references only. |
-| `getNeighbors` | `neighbors` | Follow both directions from the starting objects. |
+| `getNeighbors` | `neighbors` | Follow readable relationships in both directions. |
 | `getLinks` | `links` | Restrict destinations to the objects in `within`. |
-| `getSharedNeighbors` | `shared-neighbors` | Keep links to objects reachable in one hop from every start. |
+| `getSharedNeighbors` | `shared-neighbors` | Find destinations reached from every distinct start, across relationships. |
 | `getShortestPaths` | `shortest-paths` | Search breadth first between two objects, keeping the first parent per visited object. |
-| `getPaths` | `paths` | Return complete matches for a chain of hops. Each hop can constrain the destination, intermediary and destination keys. |
+| `getPaths` | `paths` | Return matches for a chain of hops with filters on destinations and intermediaries. |
 
-`OntologySDK.query.wayfinder.neighbors({ starts })` groups the returned links by relationship and
-counts distinct destinations per direction. The sidebar and context menu share that query.
+Constellation groups the returned links by relationship and counts distinct destinations per direction.
+Neighbor and link traversals return up to 2,000 matches and flag incomplete results with `partial`.
+For shared neighbors, PostgreSQL intersects destinations across all distinct starts before applying
+that limit. Both starts and destinations are identified by object type and primary key.
 
 The [shared planner](../../libraries/shared/domain/Ontology/Wayfinder.ts) uses directions and type RIDs to
 expand alternatives, optional steps, skips and repeated sections. Constellation binds named values
 such as `$city` and submits one path at a time. Each path gets its own read-only database snapshot.
-Planning limits are 12 hops, 100 paths and 5,000 queued branches. Each expansion or planned path
-returns at most 2,000 matches. A partial response cannot establish that no path exists.
+Planning limits are 12 hops, 100 paths and 5,000 queued branches. Each shortest-path expansion or
+planned path returns at most 2,000 matches. A partial response cannot establish that no path exists.
 
 ### Projection lifetime
 

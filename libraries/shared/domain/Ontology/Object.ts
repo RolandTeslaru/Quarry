@@ -4,7 +4,7 @@ import { ObjectType } from "./ObjectType"
 import { Property } from "./Property"
 
 // One thing of an object type: a row of its backing dataset, with its edits applied.
-export namespace OntologyObject {
+export namespace OObject {
 
     // Its primary key's value, always as text: `bmwseries4`, `1042`. Another value is another object.
     export const PK = z.string().min(1).brand("Object.PK")
@@ -63,14 +63,14 @@ export namespace OntologyObject {
 
     export namespace Meta {
 
-        export const Schema = OntologyObject.Schema.pick({
+        export const Schema = OObject.Schema.pick({
             rid:   true,
             title: true,
         })
     }
     export type Meta = z.infer<typeof Meta.Schema>
 }
-export type OntologyObject = z.infer<typeof OntologyObject.Schema>
+export type OObject = z.infer<typeof OObject.Schema>
 
 // Not declared as `Object`: that would hide the built-in one in this file's CommonJS output, which then fails to load.
-export { OntologyObject as Object }
+export { OObject as Object }

@@ -84,8 +84,8 @@ export function LinkTypeList({ ref, request, types, rows, activeIndex, chosen, o
 interface HopRowProps {
     index:    number
     name:     string
-    source:   Wayfinder.Type
-    target:   Wayfinder.Type
+    source:   Ontology.ObjectType.Meta
+    target:   Ontology.ObjectType.Meta
     active:   boolean
     checked:  boolean
     onActive: () => void

@@ -81,7 +81,14 @@ function Backing({ types, linkType }: { types: Props['types']; linkType: LinkTyp
 
 
 
-function TypeRow({ label, type }: { label: string; type: Wayfinder.Type | undefined }) {
+interface TypeRowProps {
+    label: string
+    type:  Ontology.ObjectType.Meta | undefined
+}
+
+
+
+function TypeRow({ label, type }: TypeRowProps) {
     return (
         <div className='flex min-h-8 items-center gap-2 px-2.5 py-1 text-sm'>
             <span className='type-secondary w-12 shrink-0'>{label}</span>

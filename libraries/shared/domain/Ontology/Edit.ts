@@ -3,7 +3,7 @@ import { Foundations } from "../Foundations"
 import { User } from "../Identity/User"
 import { ActionType } from "./ActionType"
 // Not under its own name: that would hide the built-in Object in this file.
-import { Object as OntologyObject } from "./Object"
+import { Object as OObject } from "./Object"
 import { ObjectType } from "./ObjectType"
 import { Property } from "./Property"
 
@@ -38,7 +38,7 @@ export namespace Edit {
         sequence:      Sequence,
         actionTypeRid: ActionType.Rid,                                 // the action type that wrote it
         objectTypeRid: ObjectType.Rid,
-        primaryKey:    OntologyObject.PK,                              // the object it changes
+        primaryKey:    OObject.PK,                                     // the object it changes
         kind:          Kind,
         properties:    z.record(Property.ApiName, Property.Value),     // what it sets: empty for a delete
         createdBy:     User.Rid,                                       // who ran the action

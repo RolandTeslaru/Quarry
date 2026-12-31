@@ -28,7 +28,7 @@ type TriggerProps = Pick<
 >
 
 interface InputProps extends TriggerProps {
-    filters?:     Ontology.Quicksearch.Filter[]
+    filters?:     Ontology.Query.Filter[]
     placeholder?: string
     className?:   string
 }

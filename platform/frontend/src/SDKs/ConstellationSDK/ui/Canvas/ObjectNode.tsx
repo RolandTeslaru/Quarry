@@ -7,7 +7,7 @@ import { DEFAULT_OBJECT_TYPE_UI, ObjectInstanceIcon } from '@/SDKs/OntologySDK/u
 
 type Data = {
     objectRid: Ontology.Object.Rid
-    type?:     Ontology.Wayfinder.Type
+    type?:     Ontology.ObjectType.Meta
     title?:    string
     /** How many objects a group holds. */
     count?:    number

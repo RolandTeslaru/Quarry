@@ -17,7 +17,7 @@ import { Pagination } from '@/components/Pagination'
 import { SchemaBrowser } from './SchemaBrowser'
 
 import ObjectType = Ontology.ObjectType
-import Query      = Ontology.Query
+import SQL        = Ontology.Query.SQL
 
 interface Props {
     active:   boolean
@@ -32,12 +32,12 @@ interface Props {
 
 export function AdvancedSearch({ active, sidebar, types, selected, loading, error }: Props) {
 
-    const form = useForm<z.input<typeof Query.Request>, unknown, Query.Request>({
-        resolver:      zodResolver(Query.Request),
+    const form = useForm<z.input<typeof SQL.Request>, unknown, SQL.Request>({
+        resolver:      zodResolver(SQL.Request),
         defaultValues: { sql: '' },
     })
 
-    const [submitted, setSubmitted] = useState<Query.Request>({
+    const [submitted, setSubmitted] = useState<SQL.Request>({
         sql:  '',
         page: FIRST_PAGE,
     })
@@ -50,7 +50,7 @@ export function AdvancedSearch({ active, sidebar, types, selected, loading, erro
     if (!active)
         return null
 
-    function run(request: Query.Request) {
+    function run(request: SQL.Request) {
         if (request.sql === submitted.sql && submitted.page.offset === 0)
             void results.refetch()
         else

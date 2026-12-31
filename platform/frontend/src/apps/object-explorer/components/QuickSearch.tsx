@@ -16,7 +16,8 @@ import { Pagination } from '@/components/Pagination'
 import { ObjectResults } from './ObjectResults'
 import { SortMenu } from './SortMenu'
 
-import Quicksearch = Ontology.Quicksearch
+import Filter      = Ontology.Query.Filter
+import Quicksearch = Ontology.Query.Quicksearch
 import ObjectType  = Ontology.ObjectType
 
 const route = getRouteApi('/_shell/object-explorer/$rid')
@@ -60,7 +61,7 @@ export function QuickSearch({ request, results, types, selection, sidebar }: Pro
         })
     }
 
-    function setFilters(next: Quicksearch.Filter[]) {
+    function setFilters(next: Filter[]) {
         const changedType = next[0] !== filters[0]
 
         void navigate({
@@ -72,7 +73,7 @@ export function QuickSearch({ request, results, types, selection, sidebar }: Pro
         })
     }
 
-    function setSort(value?: Quicksearch.Sort) {
+    function setSort(value?: Ontology.Query.Sort) {
         void navigate({
             search: previous => ({
                 ...previous,

@@ -5,7 +5,8 @@ import type { OntologySDKImpl } from '../sdk'
 
 import API         = Ontology.API.Object
 import OObject     = Ontology.Object
-import Quicksearch = Ontology.Quicksearch
+import Quicksearch = Ontology.Query.Quicksearch
+import SQL         = Ontology.Query.SQL
 
 export class ObjectActions extends ActionGroup<OntologySDKImpl> {
 
@@ -35,7 +36,7 @@ export class ObjectActions extends ActionGroup<OntologySDKImpl> {
 
 
 
-    public runSql(request: Ontology.Query.Request): Promise<Ontology.Query.Response> {
+    public runSql(request: SQL.Request): Promise<SQL.Response> {
         return API.runSql(api, request)
     }
 

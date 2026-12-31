@@ -7,6 +7,7 @@ import { ObjectDatabase } from './object.database';
 import { ObjectRepository } from './object.repository';
 import { OntologyQueryService } from './ontology-query.service';
 import { WayfinderController } from './services/wayfinder/controllers/http.controller';
+import { WayfinderRepository } from './services/wayfinder/wayfinder.repository';
 import { WayfinderService } from './services/wayfinder/wayfinder.service';
 
 @Module({
@@ -20,6 +21,7 @@ import { WayfinderService } from './services/wayfinder/wayfinder.service';
         ObjectDatabase,
         ObjectRepository,
         OntologyQueryService,
+        WayfinderRepository,
         WayfinderService,
     ],
     exports: [OntologyQueryService],

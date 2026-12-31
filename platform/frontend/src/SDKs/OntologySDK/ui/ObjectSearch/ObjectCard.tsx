@@ -7,7 +7,7 @@ import { InspectorProperties } from './ObjectInspector'
 
 interface Props {
     item: Ontology.Object.Meta
-    type: Ontology.Wayfinder.Type
+    type: Ontology.ObjectType.Meta
 }
 
 

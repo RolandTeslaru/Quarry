@@ -25,7 +25,8 @@ import { useObjectSearch } from '../ui/ObjectSearch/useObjectSearch'
 import { getSelectionPage, useObjectSelection } from '../ui/ObjectSearch/useObjectSelection'
 
 import OObject     = Ontology.Object
-import Quicksearch = Ontology.Quicksearch
+import Filter      = Ontology.Query.Filter
+import Quicksearch = Ontology.Query.Quicksearch
 
 const SIDEBAR = `min-w-0 shrink-0 overflow-hidden p-0
     transition-[filter,width]! duration-200! ease-out! motion-reduce:transition-none!`
@@ -81,7 +82,7 @@ interface ConditionSelection {
 
 type Options = (SingleSelection | MultipleSelection | ConditionSelection) & {
     actionLabel?: string
-    filters?:     Quicksearch.Filter[]
+    filters?:     Filter[]
 }
 
 interface Props {
@@ -226,7 +227,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
         }))
     }
 
-    function filter(filters: Quicksearch.Filter[]) {
+    function filter(filters: Filter[]) {
         setRequest(previous => ({
             ...previous,
             filters,

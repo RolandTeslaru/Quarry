@@ -172,7 +172,7 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
         this.sdk.actions.edit(constellation => {
             const members  = Array.from(nodeRids, nodeRid => constellation.nodes[nodeRid])
-            const groupRid = Constellation.Group.createRid()
+            const groupRid = Constellation.Node.createGroupRid()
             const position = { ...members[0].position }
 
             for (const member of members) {
@@ -383,11 +383,11 @@ function createGroupRids(objects: Iterable<OObject.Rid>) {
         counts[objectTypeRid] = (counts[objectTypeRid] ?? 0) + 1
     }
 
-    const groupRids: Record<Ontology.ObjectType.Rid, Constellation.Group.Rid> = {}
+    const groupRids: Record<Ontology.ObjectType.Rid, Constellation.Node.GroupRid> = {}
 
     for (const objectTypeRid of Object.keys(counts))
         if (counts[objectTypeRid] > MAX_UNGROUPED_OBJECTS)
-            groupRids[objectTypeRid] = Constellation.Group.createRid()
+            groupRids[objectTypeRid] = Constellation.Node.createGroupRid()
 
     return groupRids
 }

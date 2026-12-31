@@ -6,8 +6,8 @@ import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { OntologyQueryService } from '../ontology-query.service';
 
 import API         = Ontology.API.Object;
-import Quicksearch = Ontology.Quicksearch;
-import Query       = Ontology.Query;
+import Quicksearch = Ontology.Query.Quicksearch;
+import SQL         = Ontology.Query.SQL;
 
 @Controller('ontology/objects')
 export class OntologyQueryController {
@@ -53,8 +53,8 @@ export class OntologyQueryController {
     @HttpCode(200)
     public query(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(Query.Request)) body: Query.Request,
-    ): Promise<Query.Response> {
+        @Body(new ZodPipe(SQL.Request)) body: SQL.Request,
+    ): Promise<SQL.Response> {
         return this.ontologyQuery.query(principal, body);
     }
 
