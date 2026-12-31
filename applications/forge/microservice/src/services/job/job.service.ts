@@ -53,7 +53,7 @@ export class JobService {
         const recipes = await this.recipes.getMany(principal, recipeRids);
         const builtWith: Record<Dataset.Rid, BuiltWith> = {};
 
-        for (const datasetRid of Object.keys(committers) as Dataset.Rid[]) {
+        for (const datasetRid of Object.keys(committers)) {
             const job = jobs[committers[datasetRid]];
 
             if (job)

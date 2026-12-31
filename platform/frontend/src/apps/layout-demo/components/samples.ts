@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { IconName } from '@quarry/standard-ui/icons'
-import { Foundations, type Library } from '@quarry/shared/domain'
+import type { Library } from '@quarry/shared/domain'
 import { WORKSPACE_TABS } from '@/apps/code-workspaces/constants'
 
 const objectViews = {
@@ -14,7 +14,7 @@ export const views = {
     ...objectViews,
 }
 
-export const View = z.enum(Foundations.getKeys(views))
+export const View = z.enum(Object.keys(views))
 export type View = z.infer<typeof View>
 
 interface Resource {
@@ -28,14 +28,14 @@ export const workspace: Resource = {
     name:  'transformations',
     type:  'workspace',
     path:  ['Library', 'OSINT'],
-    views: Foundations.getKeys(WORKSPACE_TABS),
+    views: Object.keys(WORKSPACE_TABS),
 }
 
 export const objectType: Resource = {
     name:  'Intermediary',
     type:  'object-type',
     path:  ['Library', 'OSINT', 'Object Types'],
-    views: Foundations.getKeys(objectViews),
+    views: Object.keys(objectViews),
 }
 
 

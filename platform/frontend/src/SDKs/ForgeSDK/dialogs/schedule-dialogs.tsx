@@ -9,7 +9,7 @@ import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { Select } from '@quarry/standard-ui/foundations/select'
 import { Textarea } from '@quarry/standard-ui/foundations/textarea'
-import { Dataset, Forge, Foundations, Library } from '@quarry/shared/domain'
+import { Dataset, Forge, Library } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ResourceListInput } from '@/SDKs/LibrarySDK/ui/ResourceListInput'
@@ -26,7 +26,7 @@ const CUSTOM = 'custom'
 type Repeat = SchedulePreset | typeof CUSTOM
 
 // Custom first only for z.enum, which needs a first element: the menu lists it last.
-const REPEATS: [Repeat, ...Repeat[]] = [CUSTOM, ...Foundations.getKeys(SCHEDULE_PRESETS)]
+const REPEATS: [Repeat, ...Repeat[]] = [CUSTOM, ...Object.keys(SCHEDULE_PRESETS)]
 
 // The browser's own zone first: where "03:00" most likely means the user's 03:00.
 const LOCAL_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone

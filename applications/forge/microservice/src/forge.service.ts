@@ -136,7 +136,7 @@ export class ForgeService {
             jobs[job.rid] = job;
 
         // Every recipe in its plan: one per job.
-        const recipes = await this.recipes.getMany(principal, Foundations.getKeys(build.plan.children));
+        const recipes = await this.recipes.getMany(principal, Object.keys(build.plan.children));
 
         return {
             build,

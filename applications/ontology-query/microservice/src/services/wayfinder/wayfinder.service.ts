@@ -35,7 +35,7 @@ export class WayfinderService {
         const objectTypes = await this.semantic.objectTypes.getAll(principal);
 
         const tables     = await this.storage.getLiveTables(objectTypes);
-        const everywhere = Object.keys(tables) as ObjectType.Rid[];
+        const everywhere = Object.keys(tables);
 
         const { types, relations, unavailable } = getLinkMap(tables, linkTypes, everywhere);
 

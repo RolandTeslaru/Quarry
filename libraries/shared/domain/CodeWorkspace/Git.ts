@@ -30,5 +30,5 @@ export namespace Git {
     export const getMovedHeads = (before: Heads, after: Heads): Heads =>
         Object.fromEntries(
             Object.entries(after).filter(([branch, commit]) => before[branch] !== commit),
-        ) as Heads
+        )
 }

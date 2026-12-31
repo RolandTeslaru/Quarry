@@ -21,7 +21,7 @@ export const layoutReducers: LayoutReducers = {
         },
 
         setPositions: (d, positions) => {
-            for (const rid of Object.keys(positions) as Graph.Node.Rid[])
+            for (const rid of Object.keys(positions))
                 layoutReducers.node.setPosition(d, rid, positions[rid])
         },
     },

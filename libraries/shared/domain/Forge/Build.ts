@@ -44,7 +44,7 @@ export namespace Build {
         export function getParents(plan: Plan, node: Recipe.Rid): Recipe.Rid[] {
             const parents: Recipe.Rid[] = []
 
-            for (const parent of Object.keys(plan.children) as Recipe.Rid[])
+            for (const parent of Object.keys(plan.children))
                 if (plan.children[parent].includes(node))
                     parents.push(parent)
 

@@ -51,7 +51,7 @@ export namespace Lineage {
         export function create(resources: Record<Resource.Rid, Resource.Base>, edges: Edge[]): Graph {
             const graph: Graph = { resources, edges, parentsOf: {}, childrenOf: {} }
 
-            for (const rid of Object.keys(resources) as Resource.Rid[]) {
+            for (const rid of Object.keys(resources)) {
                 graph.parentsOf[rid] = []
                 graph.childrenOf[rid] = []
             }
@@ -95,13 +95,13 @@ export namespace Lineage {
             const distances: Record<Resource.Rid, number | null> = {}
             let changed = true
 
-            for (const rid of Object.keys(graph.resources) as Resource.Rid[])
+            for (const rid of Object.keys(graph.resources))
                 distances[rid] = reasons[rid].length > 0 ? 0 : null
 
             while (changed) {
                 changed = false
 
-                for (const rid of Object.keys(graph.resources) as Resource.Rid[]) {
+                for (const rid of Object.keys(graph.resources)) {
                     if (distances[rid] === 0)
                         continue
 

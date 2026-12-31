@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Foundations } from '@quarry/shared/domain'
 import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Menubar } from '@quarry/standard-ui/foundations/menubar'
@@ -91,7 +90,7 @@ export function ClassicLayout() {
 
             <App.LeftSidebar className='flex-row overflow-hidden'>
                 <App.LeftNav>
-                    {Foundations.getKeys(PANELS).map(id => (
+                    {Object.keys(PANELS).map(id => (
                         <App.LeftNav.Item
                             key={id}
                             icon={PANELS[id].icon}

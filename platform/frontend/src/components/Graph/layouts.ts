@@ -456,7 +456,7 @@ function getRanks(positions: Positions, direction: Direction): Graph.Node.Rid[][
     const { rank, line } = AXES[direction]
     const ranks: Record<number, Graph.Node.Rid[]> = {}
 
-    for (const rid of Object.keys(positions) as Graph.Node.Rid[]) {
+    for (const rid of Object.keys(positions)) {
         const start = positions[rid][rank]
 
         ranks[start] ??= []

@@ -114,7 +114,7 @@ export class RecipeRepository extends Repository<ForgeDB.Tables> {
                     changes.push({ datasetRid, branch, producerRid, recipeRid: recipe.rid });
             }
 
-        for (const outputRid of Object.keys(previous) as Resource.Rid[]) {
+        for (const outputRid of Object.keys(previous)) {
             const before = previous[outputRid].outputs[outputRid];
 
             if (before.kind === 'dataset' && !outputRids.has(outputRid))

@@ -2,12 +2,12 @@ import type { Architecture } from '@quarry/shared/domain'
 import type { IconName } from '@quarry/standard-ui/icons'
 import { App } from '@/AppKit'
 import { ArchitectureSDK } from '../../sdk'
-import { LAYOUTS, type SchemaMapLayout } from '../SchemaMap/layouts'
+import { LAYOUTS } from '../SchemaMap/layouts'
 import { SPACING_STEPS, type SpacingAxis } from '../SchemaMap/spacing'
 
 type Kind = Architecture.SchemaMap.Reference.Kind
 
-const LAYOUT_NAMES = Object.keys(LAYOUTS) as SchemaMapLayout[]
+const LAYOUT_NAMES = Object.keys(LAYOUTS)
 
 const KINDS: Record<Kind, { label: string; icon: IconName }> = {
     'foreign-key': { label: 'Foreign keys', icon: 'key' },
@@ -15,14 +15,14 @@ const KINDS: Record<Kind, { label: string; icon: IconName }> = {
     'rid':         { label: 'RID references with no foreign key (dotted)', icon: 'link' },
 }
 
-const KIND_NAMES = Object.keys(KINDS) as Kind[]
+const KIND_NAMES = Object.keys(KINDS)
 
 const AXES: Record<SpacingAxis, string> = {
     horizontal: 'Horizontal spacing',
     vertical:   'Vertical spacing',
 }
 
-const AXIS_NAMES = Object.keys(AXES) as SpacingAxis[]
+const AXIS_NAMES = Object.keys(AXES)
 
 const SPACING_OPTIONS = SPACING_STEPS.map(step => ({
     value: String(step),

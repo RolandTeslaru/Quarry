@@ -16,7 +16,7 @@ import { OBJECT_TYPE_PAGES, type ObjectTypePage } from '../constants'
 import { ontologyStudioApp } from '../definition'
 
 // The sidebar's order.
-const PAGE_IDS = Object.keys(OBJECT_TYPE_PAGES) as ObjectTypePage[]
+const PAGE_IDS = Object.keys(OBJECT_TYPE_PAGES)
 
 interface ObjectTypeSearch {
     page?: Exclude<ObjectTypePage, 'overview'>

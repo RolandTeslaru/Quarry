@@ -67,7 +67,7 @@ export const findCredentialTemplate = (id: Keychain.Credential.Template.Id): Cre
 
 /** A record with each value mapped, the keys kept. */
 const mapValues = <K extends string, V, W>(record: Readonly<Record<K, V>>, map: (value: V) => W): Record<K, W> =>
-    Object.fromEntries(Object.entries<V>(record).map(([key, value]) => [key, map(value)])) as Record<K, W>;
+    Object.fromEntries(Object.entries(record).map(([key, value]) => [key, map(value)]));
 
 /**
  * What the API sends: every definition and template as JSON (their zod Configs

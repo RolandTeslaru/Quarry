@@ -72,10 +72,10 @@ export namespace Recipe {
     })
 
     /** The resources the recipe writes, whatever their kind. */
-    export const getOutputs = (recipe: Pick<Recipe, "outputs">) => Object.keys(recipe.outputs) as Resource.Rid[]
+    export const getOutputs = (recipe: Pick<Recipe, "outputs">) => Object.keys(recipe.outputs)
 
     /** The resources the recipe needs, whatever their kind. */
-    export const getInputs = (recipe: Pick<Recipe, "inputs">) => Object.keys(recipe.inputs) as Resource.Rid[]
+    export const getInputs = (recipe: Pick<Recipe, "inputs">) => Object.keys(recipe.inputs)
 
     /** The datasets the recipe reads: what its plan, its staleness, its lineage and its computation go by. */
     export function getDatasetInputs(recipe: Pick<Recipe, "inputs">): Dataset.Rid[] {

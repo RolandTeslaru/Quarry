@@ -187,7 +187,7 @@ export namespace Validation {
 
             const health = getMappingHealth(definition, context)
 
-            for (const key of Object.keys(health) as (keyof MappingHealth)[]) {
+            for (const key of Object.keys(health)) {
                 if (health[key] === "missing-column")
                     problems.push(`${key}: not there, or the side's object type has no primary key`)
 

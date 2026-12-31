@@ -16,7 +16,7 @@ export const nodeReducers: NodeReducers = {
     remove: (d, rid) => {
         delete d.nodes[rid]
 
-        for (const id of Object.keys(d.edges) as Graph.Edge.Id[]) {
+        for (const id of Object.keys(d.edges)) {
             const edge = d.edges[id]
 
             if (edge.sourceRid === rid || edge.targetRid === rid)

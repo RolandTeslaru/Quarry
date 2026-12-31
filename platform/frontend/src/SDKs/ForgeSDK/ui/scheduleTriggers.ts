@@ -1,4 +1,4 @@
-import { Foundations, type Forge } from '@quarry/shared/domain'
+import type { Forge } from '@quarry/shared/domain'
 
 /** The times a schedule offers, as docs/design/schedules.md §3 lists them: each writes its cron. */
 export const SCHEDULE_PRESETS = {
@@ -19,7 +19,7 @@ export const SCHEDULE_EVENTS: Record<Forge.Schedule.Trigger.Event, string> = {
 
 /** The preset that writes this cron, if one does. */
 export function getPreset(cron: string): SchedulePreset | undefined {
-    return Foundations.getKeys(SCHEDULE_PRESETS).find(preset => SCHEDULE_PRESETS[preset].cron === cron)
+    return Object.keys(SCHEDULE_PRESETS).find(preset => SCHEDULE_PRESETS[preset].cron === cron)
 }
 
 /** When it fires, as people say it: "Every day at 03:00 · Europe/Bucharest", "When 2 datasets are updated". */

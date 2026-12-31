@@ -55,9 +55,8 @@ function PreviewPanel() {
         )
     }
 
-    const outputs = Object.keys(state.transform.outputs)
-    // The chosen output while the transform still has it; else its first.
-    const selected = tab !== null && (tab === LOGS_TAB || outputs.includes(tab)) ? tab : outputs[0] ?? LOGS_TAB
+    const outputs  = Object.keys(state.transform.outputs)
+    const selected = getSelectedTab(tab, outputs)
 
     return (
         // One row, the panel's height: the page never scrolls — the left column and the table each do, on their own.
@@ -70,6 +69,21 @@ function PreviewPanel() {
         </div>
     )
 }
+
+
+
+// The chosen output can disappear when the transform changes. Then the first tab is shown.
+function getSelectedTab(chosen: string | null, outputs: string[]): string {
+
+    const tabs = [...outputs, LOGS_TAB]
+
+    if (chosen !== null && tabs.includes(chosen))
+        return chosen
+
+    return tabs[0]
+}
+
+
 
 interface ColumnProps {
     state:    PreviewMessage.ToPage

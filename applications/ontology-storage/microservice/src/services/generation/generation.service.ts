@@ -133,7 +133,7 @@ export class GenerationService {
     // A type without a live generation receives its queued edits on the first build.
     public async applyEdits(objectTypes: Record<ObjectType.Rid, ObjectType>, edits: Edit[]): Promise<void> {
 
-        const objectTypeRids = Foundations.getKeys(objectTypes);
+        const objectTypeRids = Object.keys(objectTypes);
         const families       = objectTypeRids.map(getFamily);
 
         await this.withLock(families, async () => {

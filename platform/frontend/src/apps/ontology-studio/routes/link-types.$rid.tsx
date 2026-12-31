@@ -13,7 +13,7 @@ import { LINK_TYPE_PAGES, type LinkTypePage } from '../constants'
 import { ontologyStudioApp } from '../definition'
 
 // The sidebar's order.
-const PAGE_IDS = Object.keys(LINK_TYPE_PAGES) as LinkTypePage[]
+const PAGE_IDS = Object.keys(LINK_TYPE_PAGES)
 
 interface LinkTypeSearch {
     page?: Exclude<LinkTypePage, 'overview'>

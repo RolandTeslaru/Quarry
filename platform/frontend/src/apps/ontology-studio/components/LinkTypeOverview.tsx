@@ -16,7 +16,7 @@ import { PropertyRoles, TypeCard } from './TypeCard'
 import LinkType = Ontology.LinkType
 
 // The join methods, in the order Foundry offers them.
-const BACKING_KINDS = Object.keys(BACKING_LABELS) as LinkType.Backing['kind'][]
+const BACKING_KINDS = Object.keys(BACKING_LABELS)
 
 /** What each join method means, under the choice. */
 const BACKING_DESCRIPTIONS: Record<LinkType.Backing['kind'], string> = {

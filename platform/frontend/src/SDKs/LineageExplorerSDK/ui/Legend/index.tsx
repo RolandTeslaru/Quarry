@@ -7,7 +7,7 @@ import { LineageExplorerSDK } from '../../sdk'
 import { LEGENDS } from './legends'
 import { useStaleness } from './useStaleness'
 
-const LEGEND_TYPES = Object.keys(LEGENDS) as LineageExplorer.Legend.Type[]
+const LEGEND_TYPES = Object.keys(LEGENDS)
 
 /** The key to the nodes' colours, and what they're coloured by: a panel at the right, toggled from the nav. */
 export function LineageLegend() {

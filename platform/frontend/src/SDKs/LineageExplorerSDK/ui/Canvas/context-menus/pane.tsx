@@ -1,5 +1,4 @@
 import { useStore } from 'zustand'
-import { Foundations } from '@quarry/shared/domain'
 import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { Icon } from '@quarry/standard-ui/icons'
 import { LAYOUTS } from '@/components/Graph/layouts'
@@ -40,7 +39,7 @@ export function PaneMenuItems() {
                     Layout
                 </ContextMenu.SubTrigger>
                 <ContextMenu.SubContent>
-                    {Foundations.getKeys(LAYOUTS).map(layout => (
+                    {Object.keys(LAYOUTS).map(layout => (
                         <ContextMenu.Item key={layout} onSelect={() => actions.graph.arrange(layout)}>
                             <Icon name={LAYOUTS[layout].icon} />
                             {LAYOUTS[layout].label}

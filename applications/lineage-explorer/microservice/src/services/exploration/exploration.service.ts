@@ -58,7 +58,7 @@ export class ExplorationService {
         if (!exploration)
             throw new NotFoundException('Not found');
 
-        const nodeRids = Object.keys(exploration.nodes) as Library.Resource.Rid[];
+        const nodeRids = Object.keys(exploration.nodes);
         const { resources, edges } = await this.library.lineage.getGraph(principal, nodeRids, exploration.branch);
 
         return {

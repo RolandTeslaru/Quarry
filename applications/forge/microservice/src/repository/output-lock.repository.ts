@@ -25,7 +25,7 @@ export class OutputLockRepository extends Repository<ForgeDB.Tables> {
         build:     Pick<Build, 'rid' | 'branch'>,
         writers:   Record<Resource.Rid, Job.Rid>,
     ): Promise<void> {
-        const resourceRids = Object.keys(writers) as Resource.Rid[];
+        const resourceRids = Object.keys(writers);
 
         if (resourceRids.length === 0)
             return;

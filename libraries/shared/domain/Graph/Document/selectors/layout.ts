@@ -30,7 +30,7 @@ export const layoutSelectors: LayoutSelectors = {
     getSize: (sizes, rid) => sizes[rid] ?? ESTIMATED_SIZE,
 
     getPositionBelow: (d, sizes) => {
-        const rids = Object.keys(d.nodes) as Graph.Node.Rid[]
+        const rids = Object.keys(d.nodes)
 
         if (rids.length === 0)
             return { x: 0, y: 0 }

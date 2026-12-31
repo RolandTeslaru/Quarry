@@ -88,7 +88,7 @@ export class StalenessService {
     ): Promise<Set<Dataset.Rid>> {
 
         const producers = this.getProducers(recipes);
-        const datasets  = Object.keys(producers) as Dataset.Rid[];
+        const datasets  = Object.keys(producers);
         const staleness = await this.get(principal, datasets, branches);
         const rebuild   = new Set<Dataset.Rid>();
 

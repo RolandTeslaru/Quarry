@@ -161,7 +161,7 @@ export class DatasetRepository extends Repository<DatasetsDB.Tables> {
         branch:    Foundations.Branch,
     ): Promise<Record<Dataset.Rid, string | null>> {
 
-        const rids = Foundations.getKeys(columns);
+        const rids = Object.keys(columns);
         const live = await liveResources(this.trx, rids);
 
         if (rids.some(rid => !live.has(rid)))

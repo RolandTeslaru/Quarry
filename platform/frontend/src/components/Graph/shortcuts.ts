@@ -1,5 +1,3 @@
-import { Foundations } from '@quarry/shared/domain'
-
 const IS_MAC = /Mac|iPad|iPhone/.test(navigator.platform)
 
 // In the order macOS writes them.
@@ -50,7 +48,7 @@ export function formatShortcut(shortcut: string): string {
     const keys = shortcut.split('+')
     const key  = keys.at(-1)
 
-    const modifiers = Foundations.getKeys(MAC_MODIFIERS)
+    const modifiers = Object.keys(MAC_MODIFIERS)
         .filter(modifier => keys.includes(modifier))
         .map(modifier => MAC_MODIFIERS[modifier])
 

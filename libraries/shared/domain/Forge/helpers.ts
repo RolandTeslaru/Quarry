@@ -43,7 +43,7 @@ export function createPlan(recipes: Record<Recipe.Rid, Recipe>): Build.Plan {
     const parentsLeft: Record<Recipe.Rid, number> = {}
 
     // Children as arrays, as forge.build.plan stores them; a recipe with no parent is a root.
-    for (const rid of Object.keys(recipes) as Recipe.Rid[]) {
+    for (const rid of Object.keys(recipes)) {
         plan.children[rid] = [...children[rid]]
         parentsLeft[rid] = 0
 
@@ -52,7 +52,7 @@ export function createPlan(recipes: Record<Recipe.Rid, Recipe>): Build.Plan {
     }
 
     // How many parents each recipe waits for.
-    for (const rid of Object.keys(recipes) as Recipe.Rid[])
+    for (const rid of Object.keys(recipes))
         for (const child of children[rid])
             parentsLeft[child]++
 
@@ -76,7 +76,7 @@ export function createPlan(recipes: Record<Recipe.Rid, Recipe>): Build.Plan {
     const neverReached: Recipe.Rid[] = []
 
     // One never reached is on a cycle, or waits on one.
-    for (const rid of Object.keys(recipes) as Recipe.Rid[])
+    for (const rid of Object.keys(recipes))
         if (!reached.has(rid))
             neverReached.push(rid)
 

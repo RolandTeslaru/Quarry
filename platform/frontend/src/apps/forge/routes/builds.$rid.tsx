@@ -4,7 +4,7 @@ import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
 import { Card } from '@quarry/standard-ui/foundations/card'
 import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { Forge, Foundations, Identity, type Library } from '@quarry/shared/domain'
+import { Forge, type Library } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
@@ -354,7 +354,7 @@ function JobPage({ build, job, recipe }: JobPageProps) {
                     <Detail label='Finished'><DateTime value={job.finishedAt} /></Detail>
                     <Detail label='Duration'>{job.startedAt ? <JobDuration job={job} /> : '—'}</Detail>
                     <Detail label='Writes'>
-                        {recipe ? <ResourceLinks rids={Foundations.getKeys(recipe.outputs)} /> : '—'}
+                        {recipe ? <ResourceLinks rids={Object.keys(recipe.outputs)} /> : '—'}
                     </Detail>
                     <Detail label='Reads'>
                         {recipe && Forge.Recipe.getDatasetInputs(recipe).length > 0 ? <ResourceLinks rids={Forge.Recipe.getDatasetInputs(recipe)} /> : '—'}
@@ -380,7 +380,7 @@ function JobName({ recipe }: { recipe: Forge.Recipe | undefined }) {
     if (!recipe)
         return 'Job'
 
-    return <ResourceNames rids={Foundations.getKeys(recipe.outputs)} />
+    return <ResourceNames rids={Object.keys(recipe.outputs)} />
 }
 
 /** From its start: to its end, or to now, every second, while it runs. */

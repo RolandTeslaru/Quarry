@@ -191,7 +191,7 @@ export class LinkTypeService {
         holders:   Record<ObjectType.Rid, ObjectType>,
     ): Promise<LinkType.ForeignKey[]> {
 
-        const links = await this.repository.listUsingMany(principal, Foundations.getKeys(holders));
+        const links = await this.repository.listUsingMany(principal, Object.keys(holders));
         const keys  = links
             .flatMap(LinkType.getForeignKeys)
             .filter(key => holders[key.holderRid]);

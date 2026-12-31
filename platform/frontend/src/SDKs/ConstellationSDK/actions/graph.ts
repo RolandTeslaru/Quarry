@@ -1,4 +1,4 @@
-import { Constellation, Foundations, Graph, Ontology } from '@quarry/shared/domain'
+import { Constellation, Graph, Ontology } from '@quarry/shared/domain'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { arrange, getRankBlock, type Layout } from '@/components/Graph/layouts'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
@@ -81,7 +81,7 @@ export class GraphActions extends ActionGroup<ConstellationSDKImpl> {
 
 
     public selectAll(): void {
-        this.select(Foundations.getKeys(this.sdk.state.constellation!.nodes))
+        this.select(Object.keys(this.sdk.state.constellation!.nodes))
     }
 
 
@@ -385,7 +385,7 @@ function createGroupRids(objects: Iterable<OObject.Rid>) {
 
     const groupRids: Record<Ontology.ObjectType.Rid, Constellation.Group.Rid> = {}
 
-    for (const objectTypeRid of Foundations.getKeys(counts))
+    for (const objectTypeRid of Object.keys(counts))
         if (counts[objectTypeRid] > MAX_UNGROUPED_OBJECTS)
             groupRids[objectTypeRid] = Constellation.Group.createRid()
 

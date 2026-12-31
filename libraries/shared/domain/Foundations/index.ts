@@ -1,10 +1,10 @@
+import "./Records"
 import * as RidMod   from "./Rid"
 import * as UuidMod  from "./uuidv7"
 import * as QueueMod from "./Queue"
 import * as SweepMod from "./Sweep"
 import * as BranchMod from "./Branch"
 import * as ApiNameMod from "./ApiName"
-import * as RecordsMod from "./Records"
 import * as PaginationMod from "./Pagination"
 import * as SortMod from "./Sort"
 
@@ -35,6 +35,4 @@ export namespace Foundations {
     export const MAIN_BRANCH = BranchMod.MAIN_BRANCH
 
     export const uuidv7 = UuidMod.uuidv7
-
-    export const getKeys = RecordsMod.getKeys
 }

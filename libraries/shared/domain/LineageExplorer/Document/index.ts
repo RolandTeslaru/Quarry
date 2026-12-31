@@ -57,7 +57,7 @@ export namespace Document {
 
         const hiddenNodes: Exploration["nodes"] = {}
 
-        for (const rid of Object.keys(nodes) as Resource.Rid[])
+        for (const rid of Object.keys(nodes))
             if (!(Graph.Node.getRid(rid) in graph.nodes))
                 hiddenNodes[rid] = nodes[rid]
 
