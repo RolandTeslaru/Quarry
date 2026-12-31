@@ -21,7 +21,7 @@ interface Props {
 export function DatasetPreview({ rid, sequence }: Props) {
     const [, [previewRequest, versionRequest]] = DatasetsSDK.useWith(
         () => null,
-        query => [query.preview(rid, sequence), query.version(rid, sequence)],
+        query => [query.dataset.preview(rid, sequence), query.dataset.getVersion(rid, sequence)],
     )
 
     const preview = previewRequest.data
@@ -150,7 +150,7 @@ interface RawFileContentProps {
 function RawFileContent({ rid, path }: RawFileContentProps) {
     const [, [fileRequest]] = DatasetsSDK.useWith(
         () => null,
-        query => [query.filePreview(rid, path)],
+        query => [query.dataset.previewFile(rid, path)],
     )
 
     const content = fileRequest.data

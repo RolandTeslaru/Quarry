@@ -25,8 +25,8 @@ export class SyncActions extends ActionGroup<DataConnectionSDKImpl> {
             const { sync } = await DataConnection.API.Sync.create(api, sourceRid, request)
 
             await Promise.all([
-                this.sdk.invalidate(this.sdk.query.syncs(sourceRid)),
-                LibrarySDK.invalidate(LibrarySDK.query.children(request.output.parentRid)),
+                this.sdk.invalidate(this.sdk.query.sync.list(sourceRid)),
+                LibrarySDK.invalidate(LibrarySDK.query.resource.listChildren(request.output.parentRid)),
             ]) 
 
             return sync
@@ -42,7 +42,7 @@ export class SyncActions extends ActionGroup<DataConnectionSDKImpl> {
     public async delete(sync: DataConnection.Sync): Promise<void> {
         try {
             await DataConnection.API.Sync.remove(api, sync.sourceRid, sync.rid)
-            await this.sdk.invalidate(this.sdk.query.syncs(sync.sourceRid))
+            await this.sdk.invalidate(this.sdk.query.sync.list(sync.sourceRid))
         }
         catch (error) {
             this.log.error('delete failed', describeError(error))

@@ -34,13 +34,15 @@ export class ObjectExplorerSDKImpl extends BaseSDK<ObjectExplorerSDK.State> {
             queryKey: ['object-explorer', 'explorations'] as const,
         },
 
-        /** A page of the explorations the user can see. The last page stays until the next one is in. */
-        explorationPage: (request: ObjectExplorer.API.Exploration.List.Request) => ({
-            queryKey:        ['object-explorer', 'explorations', 'page', request] as const,
-            queryFn:         () => this.actions.exploration.list(request),
-            staleTime:       0,
-            placeholderData: keepPreviousData,
-        }),
+        exploration: {
+            /** A page of the explorations the user can see. The last page stays until the next one is in. */
+            list: (request: ObjectExplorer.API.Exploration.List.Request) => ({
+                queryKey:        ['object-explorer', 'explorations', 'page', request] as const,
+                queryFn:         () => this.actions.exploration.list(request),
+                staleTime:       0,
+                placeholderData: keepPreviousData,
+            }),
+        },
     }
 
 

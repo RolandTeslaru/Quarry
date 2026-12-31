@@ -17,7 +17,7 @@ export function BuildResourceFilter({ value, onChange }: Props) {
 
     const [resource] = LibrarySDK.useWith(
         state => first && state.resources[first],
-        query => first ? [query.path(first)] : [],
+        query => first ? [query.resource.getPath(first)] : [],
     )
 
     let text: string | undefined

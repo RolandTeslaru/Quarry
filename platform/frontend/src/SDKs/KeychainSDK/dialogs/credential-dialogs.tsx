@@ -69,7 +69,7 @@ interface GalleryProps {
 function CredentialGallery({ parentRid, dialog }: GalleryProps) {
     const [templates, [templatesRequest]] = KeychainSDK.useWith(
         state => state.templates,
-        query => [query.templates],
+        query => [query.credential.listTemplates],
     )
 
     const items = Object.values(templates).map(template => ({

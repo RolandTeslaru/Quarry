@@ -21,7 +21,7 @@ const DEFAULT_LIMIT = 30
 export function ResourceBreadcrumbs({ rid, root, limit = DEFAULT_LIMIT }: Props) {
     const [path, [pathRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, rid),
-        query => [query.path(rid)],
+        query => [query.resource.getPath(rid)],
     )
 
     const resource = path.at(-1)

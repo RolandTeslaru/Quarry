@@ -362,7 +362,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
 
     const [, [versionRequest]] = DatasetsSDK.useWith(
         () => null,
-        query => (joinDatasetRid ? [query.version(joinDatasetRid)] : []),
+        query => (joinDatasetRid ? [query.dataset.getVersion(joinDatasetRid)] : []),
     )
 
     const getObjectType = (rid: string | undefined) => objectTypes[rid as Ontology.ObjectType.Rid] as Ontology.ObjectType | undefined

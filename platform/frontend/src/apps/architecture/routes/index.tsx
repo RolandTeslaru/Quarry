@@ -15,7 +15,7 @@ export const Route = createFileRoute('/_shell/architecture/')({
 
 /** Architecture's home: the database's schema map, read from it on each visit. */
 function ArchitectureHome() {
-    const [, [schemaMapRequest]] = ArchitectureSDK.useWith(() => null, query => [query.schemaMap])
+    const [, [schemaMapRequest]] = ArchitectureSDK.useWith(() => null, query => [query.schemaMap.get])
 
     const schemaMap = schemaMapRequest.data?.schemaMap
 

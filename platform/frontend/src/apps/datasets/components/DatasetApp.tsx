@@ -30,7 +30,7 @@ export function DatasetApp({ rid }: Props) {
 
     const [dataset, [datasetRequest, versionRequest, previewRequest]] = DatasetsSDK.useWith(
         state => state.datasets[rid],
-        query => [query.dataset(rid), query.version(rid), query.preview(rid, sequence)],
+        query => [query.dataset.get(rid), query.dataset.getVersion(rid), query.dataset.preview(rid, sequence)],
     )
 
     const version = versionRequest.data?.version
@@ -40,10 +40,10 @@ export function DatasetApp({ rid }: Props) {
         void datasetRequest.refetch()
         void versionRequest.refetch()
         void previewRequest.refetch()
-        void DatasetsSDK.invalidate(DatasetsSDK.query.history(rid))
-        void DatasetsSDK.invalidate(DatasetsSDK.query.latestTransaction(rid))
-        void ForgeSDK.invalidate(ForgeSDK.query.currentRecipe(rid))
-        void ForgeSDK.invalidate(ForgeSDK.query.staleness([rid], Foundations.MAIN_BRANCH))
+        void DatasetsSDK.invalidate(DatasetsSDK.query.dataset.getHistory(rid))
+        void DatasetsSDK.invalidate(DatasetsSDK.query.dataset.getLatestTransaction(rid))
+        void ForgeSDK.invalidate(ForgeSDK.query.recipe.getCurrent(rid))
+        void ForgeSDK.invalidate(ForgeSDK.query.recipe.getStaleness([rid], Foundations.MAIN_BRANCH))
     }
 
     return (

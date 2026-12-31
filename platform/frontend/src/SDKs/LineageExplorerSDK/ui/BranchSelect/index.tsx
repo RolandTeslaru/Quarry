@@ -10,7 +10,7 @@ export function LineageBranchSelect() {
     const branch = LineageExplorerSDK.useDocument(d => d.branch)
     const [, [branchesRequest]] = LibrarySDK.useWith(
         () => null,
-        query => [query.lineageBranches],
+        query => [query.lineage.getBranches],
     )
 
     // The action reports its own failure; the task only drives the select's pending state.

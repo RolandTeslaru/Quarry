@@ -50,8 +50,8 @@ export class MediasetActions extends ActionGroup<MediasetsSDKImpl> {
             state.mediasets[rid] = data.mediaset
         })
 
-        this.sdk.seedQuery(query => query.mediaset(rid), { mediaset: data.mediaset })
-        this.sdk.seedQuery(query => query.version(rid), { version: data.version })
+        this.sdk.seedQuery(query => query.mediaset.get(rid), { mediaset: data.mediaset })
+        this.sdk.seedQuery(query => query.mediaset.getVersion(rid), { version: data.version })
 
         const audit = SDK.get<AuditSDKImpl>('Audit')
 
@@ -69,7 +69,7 @@ export class MediasetActions extends ActionGroup<MediasetsSDKImpl> {
             const library      = SDK.get<LibrarySDKImpl>('Library')
 
             await Promise.all([
-                library.invalidate(library.query.children(request.parentRid)),
+                library.invalidate(library.query.resource.listChildren(request.parentRid)),
                 this.sdk.invalidate(this.sdk.query.mediasets),
             ])
 
@@ -90,7 +90,7 @@ export class MediasetActions extends ActionGroup<MediasetsSDKImpl> {
             await API.upload(api, rid, files, mode)
 
             await Promise.all([
-                this.sdk.invalidate(this.sdk.query.mediaset(rid)),
+                this.sdk.invalidate(this.sdk.query.mediaset.get(rid)),
                 this.sdk.invalidate(this.sdk.query.mediasets),
             ])
         }

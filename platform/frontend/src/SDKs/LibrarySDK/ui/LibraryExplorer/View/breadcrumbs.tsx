@@ -29,7 +29,7 @@ export function Breadcrumbs({ className }: BreadcrumbsProps) {
 
     const [path] = LibrarySDK.useWith(
         state => (cwd ? LibrarySDK.selectors.path(state, cwd) : []),
-        query => (cwd ? [query.path(cwd)] : []),
+        query => (cwd ? [query.resource.getPath(cwd)] : []),
     )
 
     const ancestors = path.slice(0, -1)

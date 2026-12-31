@@ -66,7 +66,7 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
 
             await Promise.all([
                 this.sdk.invalidate(this.sdk.query.objectTypes),
-                LibrarySDK.invalidate(LibrarySDK.query.children(request.parentRid)),
+                LibrarySDK.invalidate(LibrarySDK.query.resource.listChildren(request.parentRid)),
             ])
 
             return objectType

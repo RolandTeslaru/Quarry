@@ -52,7 +52,7 @@ export class ItemActions extends ActionGroup<MediasetsSDKImpl> {
 
 
     public getContent(rid: Mediaset.Item.Rid): Promise<Blob> {
-        return API.download(api, rid)
+        return API.getContent(api, rid)
     }
 
 
@@ -60,7 +60,7 @@ export class ItemActions extends ActionGroup<MediasetsSDKImpl> {
     public async download(item: Mediaset.Item): Promise<void> {
 
         try {
-            const blob = await this.sdk.fetch(this.sdk.query.original(item.rid))
+            const blob = await this.sdk.fetch(this.sdk.query.item.getContent(item.rid))
             const link = document.createElement('a')
 
             link.href     = URL.createObjectURL(blob)

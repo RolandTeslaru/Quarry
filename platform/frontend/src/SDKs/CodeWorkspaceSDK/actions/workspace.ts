@@ -29,7 +29,7 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
             checkRunHistory: null,
         })
 
-        this.sdk.seedQuery(query => query.workspace(rid), { workspace: data.workspace })
+        this.sdk.seedQuery(query => query.workspace.get(rid), { workspace: data.workspace })
 
         void AuditSDK.invalidate(AuditSDK.query.recents(application))
 
@@ -49,7 +49,7 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
         })
     }
 
-    public getTemplates(): Promise<CodeWorkspace.API.ListTemplates.Response> {
+    public listTemplates(): Promise<CodeWorkspace.API.ListTemplates.Response> {
         return CodeWorkspace.API.listTemplates(api)
     }
 
@@ -72,7 +72,7 @@ export class WorkspaceActions extends ActionGroup<CodeWorkspaceSDKImpl> {
         try {
             const { workspace } = await CodeWorkspace.API.create(api, request)
 
-            await LibrarySDK.invalidate(LibrarySDK.query.children(request.parentRid))
+            await LibrarySDK.invalidate(LibrarySDK.query.resource.listChildren(request.parentRid))
             await this.sdk.invalidate(this.sdk.query.workspaces)
 
             return workspace

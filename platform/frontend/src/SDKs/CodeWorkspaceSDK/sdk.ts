@@ -62,10 +62,25 @@ export class CodeWorkspaceSDKImpl extends BaseSDK<CodeWorkspaceSDK.State> {
 
     // Sessions are one screen's: query cache only.
     public override readonly query = {
-        templates: {
-            queryKey: ['code-workspace', 'templates'] as const,
-            queryFn: () => this.actions.workspace.getTemplates(),
-            staleTime: TEMPLATES_STALE_TIME,
+        workspace: {
+            listTemplates: {
+                queryKey: ['code-workspace', 'templates'] as const,
+                queryFn: () => this.actions.workspace.listTemplates(),
+                staleTime: TEMPLATES_STALE_TIME,
+            },
+
+            /** A page of the workspaces the user can see. The last page stays until the next one is in. */
+            list: (request: CodeWorkspace.API.List.Request) => ({
+                queryKey:        ['code-workspace', 'workspaces', 'page', request] as const,
+                queryFn:         () => this.actions.workspace.list(request),
+                staleTime:       0,
+                placeholderData: keepPreviousData,
+            }),
+
+            get: (rid: CodeWorkspace.Rid) => ({
+                queryKey: ['code-workspace', 'workspace', rid] as const,
+                queryFn: () => this.actions.workspace.get(rid),
+            }),
         },
 
         /** Every list of workspaces: the key prefix to invalidate after a write. */
@@ -73,35 +88,26 @@ export class CodeWorkspaceSDKImpl extends BaseSDK<CodeWorkspaceSDK.State> {
             queryKey: ['code-workspace', 'workspaces'] as const,
         },
 
-        /** A page of the workspaces the user can see. The last page stays until the next one is in. */
-        workspacePage: (request: CodeWorkspace.API.List.Request) => ({
-            queryKey:        ['code-workspace', 'workspaces', 'page', request] as const,
-            queryFn:         () => this.actions.workspace.list(request),
-            staleTime:       0,
-            placeholderData: keepPreviousData,
-        }),
+        checkRun: {
+            /** The workspace's newest check runs — the Checks tab; older pages through `actions.checkRun.loadOlder`. */
+            list: (rid: CodeWorkspace.Rid) => ({
+                queryKey: ['code-workspace', 'check-runs', rid] as const,
+                queryFn: () => this.actions.checkRun.list(rid),
+                // The store drops the runs when the workspace closes: opening it again must read them again.
+                gcTime: 0,
+            }),
+        },
 
-        workspace: (rid: CodeWorkspace.Rid) => ({
-            queryKey: ['code-workspace', 'workspace', rid] as const,
-            queryFn: () => this.actions.workspace.get(rid),
-        }),
-
-        /** The workspace's newest check runs — the Checks tab; older pages through `actions.checkRun.loadOlder`. */
-        checkRuns: (rid: CodeWorkspace.Rid) => ({
-            queryKey: ['code-workspace', 'check-runs', rid] as const,
-            queryFn: () => this.actions.checkRun.list(rid),
-            // The store drops the runs when the workspace closes: opening it again must read them again.
-            gcTime: 0,
-        }),
-
-        /** The user's session on the workspace: started (or reused) by the code worker. */
-        session: (rid: CodeWorkspace.Rid) => ({
-            queryKey: ['code-workspace', 'session', rid] as const,
-            queryFn: () => this.actions.session.open(rid),
-            staleTime: SESSION_STALE_TIME,
-            refetchOnWindowFocus: false,
-            retry: false,
-        }),
+        session: {
+            /** The user's session on the workspace: started (or reused) by the code worker. */
+            open: (rid: CodeWorkspace.Rid) => ({
+                queryKey: ['code-workspace', 'session', rid] as const,
+                queryFn: () => this.actions.session.open(rid),
+                staleTime: SESSION_STALE_TIME,
+                refetchOnWindowFocus: false,
+                retry: false,
+            }),
+        },
     }
 
     public observe(observer: CodeWorkspaceSDK.Observer, options?: CodeWorkspaceSDK.ObserveOptions): () => void {

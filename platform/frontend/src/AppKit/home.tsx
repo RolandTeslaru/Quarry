@@ -271,7 +271,7 @@ function Recents({ className, list: given, search = false, onCard = true, menu }
 
     const [, [request]] = AuditSDK.useWith(
         () => null,
-        query => [query.recentPage(list.params)],
+        query => [query.accessEvent.recents(list.params)],
     )
 
     function open({ type, rid }: Library.Resource.Base) {

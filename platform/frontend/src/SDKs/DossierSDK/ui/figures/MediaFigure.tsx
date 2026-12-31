@@ -134,7 +134,7 @@ function Picture({ item, page }: PictureProps) {
 
     const [, [request]] = MediasetsSDK.useWith(
         () => null,
-        query => [query.thumbnail(item.rid, 1600, page ?? 1)],
+        query => [query.item.getThumbnail(item.rid, 1600, page ?? 1)],
     )
 
     const url = useObjectUrl(request.data)

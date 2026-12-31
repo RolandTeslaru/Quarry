@@ -35,7 +35,7 @@ export function MentionsProvider({ editor, children }: Props) {
 
     // useWith would drop the names on screen each time a mention is added and the key changes.
     const resources = useQuery({
-        ...LibrarySDK.query.resources(mentioned.resourceRids),
+        ...LibrarySDK.query.resource.getMany(mentioned.resourceRids),
         placeholderData: keepPreviousData,
     })
 
@@ -52,7 +52,7 @@ export function MentionsProvider({ editor, children }: Props) {
     })
 
     const media = useQuery({
-        ...MediasetsSDK.query.items(mentioned.itemRids),
+        ...MediasetsSDK.query.item.getMany(mentioned.itemRids),
         placeholderData: keepPreviousData,
     })
 

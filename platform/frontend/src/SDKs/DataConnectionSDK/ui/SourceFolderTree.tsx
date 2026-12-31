@@ -34,7 +34,7 @@ function FolderItem({ rid, prefix, isLast, selected, onSelect }: FolderItemProps
 
     const [, [folderRequest]] = DataConnectionSDK.useWith(
         () => null,
-        query => [{ ...query.folder(rid, prefix), enabled: expanded }],
+        query => [{ ...query.source.browse(rid, prefix), enabled: expanded }],
     )
 
     const folders = folderRequest.data?.folders ?? []

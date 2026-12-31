@@ -104,7 +104,7 @@ interface DossiersViewProps {
 function DossiersView({ list }: DossiersViewProps) {
     const [, [request]] = DossierSDK.useWith(
         () => null,
-        query => [query.dossierPage(list.params)],
+        query => [query.list(list.params)],
     )
 
     return (

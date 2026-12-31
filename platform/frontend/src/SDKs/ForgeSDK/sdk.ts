@@ -28,50 +28,56 @@ export class ForgeSDKImpl extends BaseSDK<ForgeSDK.State> {
             queryKey: ['forge', 'builds'] as const,
         },
 
-        /** A page of the builds the user can see. The last page stays until the next one is in. */
-        buildPage: (request: Forge.API.Build.List.Request) => ({
-            queryKey:        ['forge', 'builds', 'page', request] as const,
-            queryFn:         () => this.actions.build.list(request),
-            placeholderData: keepPreviousData,
-        }),
+        build: {
+            /** A page of the builds the user can see. The last page stays until the next one is in. */
+            list: (request: Forge.API.Build.List.Request) => ({
+                queryKey:        ['forge', 'builds', 'page', request] as const,
+                queryFn:         () => this.actions.build.list(request),
+                placeholderData: keepPreviousData,
+            }),
+
+            get: (rid: Forge.Build.Rid) => ({
+                queryKey: ['forge', 'build', rid] as const,
+                queryFn: () => this.actions.build.get(rid),
+            }),
+        },
 
         /** Every schedule query: the key prefix to invalidate after a write. */
         schedules: {
             queryKey: ['forge', 'schedules'] as const,
         },
 
-        /** A page of the schedules the user can see. The last page stays until the next one is in. */
-        schedulePage: (request: Forge.API.Schedule.List.Request) => ({
-            queryKey:        ['forge', 'schedules', 'page', request] as const,
-            queryFn:         () => this.actions.schedule.list(request),
-            placeholderData: keepPreviousData,
-        }),
+        schedule: {
+            /** A page of the schedules the user can see. The last page stays until the next one is in. */
+            list: (request: Forge.API.Schedule.List.Request) => ({
+                queryKey:        ['forge', 'schedules', 'page', request] as const,
+                queryFn:         () => this.actions.schedule.list(request),
+                placeholderData: keepPreviousData,
+            }),
 
-        /** One schedule; under the list's key, so a change to any refreshes it. */
-        schedule: (rid: Forge.Schedule.Rid) => ({
-            queryKey: ['forge', 'schedules', 'one', rid] as const,
-            queryFn: () => this.actions.schedule.get(rid),
-        }),
+            /** One schedule; under the list's key, so a change to any refreshes it. */
+            get: (rid: Forge.Schedule.Rid) => ({
+                queryKey: ['forge', 'schedules', 'one', rid] as const,
+                queryFn: () => this.actions.schedule.get(rid),
+            }),
+        },
 
-        build: (rid: Forge.Build.Rid) => ({
-            queryKey: ['forge', 'build', rid] as const,
-            queryFn: () => this.actions.build.get(rid),
-        }),
+        recipe: {
+            /** What computes the dataset on main; null for a raw dataset. */
+            getCurrent: (datasetRid: Dataset.Rid) => ({
+                queryKey: ['forge', 'recipe', 'current', datasetRid] as const,
+                queryFn: () => this.actions.recipe.getCurrent(datasetRid),
+                staleTime: 0,
+            }),
 
-        /** What computes the dataset on main; null for a raw dataset. */
-        currentRecipe: (datasetRid: Dataset.Rid) => ({
-            queryKey: ['forge', 'recipe', 'current', datasetRid] as const,
-            queryFn: () => this.actions.recipe.getCurrent(datasetRid),
-            staleTime: 0,
-        }),
-
-        /** Forge needs at least one dataset. Until a changed set is answered, the last answer stands. */
-        staleness: (datasetRids: Dataset.Rid[], branch: Foundations.Branch) => ({
-            queryKey: ['forge', 'staleness', branch, datasetRids] as const,
-            queryFn: () => this.actions.staleness.get(datasetRids, branch),
-            enabled: datasetRids.length > 0,
-            placeholderData: keepPreviousData,
-        }),
+            /** Forge needs at least one dataset. Until a changed set is answered, the last answer stands. */
+            getStaleness: (datasetRids: Dataset.Rid[], branch: Foundations.Branch) => ({
+                queryKey: ['forge', 'staleness', branch, datasetRids] as const,
+                queryFn: () => this.actions.recipe.getStaleness(datasetRids, branch),
+                enabled: datasetRids.length > 0,
+                placeholderData: keepPreviousData,
+            }),
+        },
     }
 
     public override cleanup(): void {

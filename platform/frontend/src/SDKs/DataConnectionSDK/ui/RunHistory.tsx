@@ -27,7 +27,7 @@ export function RunHistory({ sync }: Props) {
 
     const [, [buildsRequest]] = ForgeSDK.useWith(
         () => null,
-        query => [{ ...query.buildPage(list.params), refetchInterval: REFRESH_MS }],
+        query => [{ ...query.build.list(list.params), refetchInterval: REFRESH_MS }],
     )
 
     return (

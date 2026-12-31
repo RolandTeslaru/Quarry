@@ -32,20 +32,20 @@ export function DatasetAbout({ dataset, version }: Props) {
     // Read by its Location: waited for here, so the panel shows whole.
     const [, [pathRequest]] = LibrarySDK.useWith(
         () => null,
-        query => [query.path(dataset.rid)],
+        query => [query.resource.getPath(dataset.rid)],
     )
 
-    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users])
+    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users.getAll])
 
     // Stats are only read here, never fetched: a full read, it runs when asked (Calculate row count, or the Columns tab).
     const [, [latestRequest, statsRequest]] = DatasetsSDK.useWith(
         () => null,
-        query => [query.latestTransaction(dataset.rid), { ...query.columnStats(dataset.rid), enabled: false }],
+        query => [query.dataset.getLatestTransaction(dataset.rid), { ...query.dataset.getColumnStats(dataset.rid), enabled: false }],
     )
 
     const [, [recipeRequest, stalenessRequest]] = ForgeSDK.useWith(
         () => null,
-        query => [query.currentRecipe(dataset.rid), query.staleness([dataset.rid], Foundations.MAIN_BRANCH)],
+        query => [query.recipe.getCurrent(dataset.rid), query.recipe.getStaleness([dataset.rid], Foundations.MAIN_BRANCH)],
     )
 
     // The producer is read once the recipe names it: a derived dataset's page waits for both.
@@ -53,7 +53,7 @@ export function DatasetAbout({ dataset, version }: Props) {
 
     const [producerPath, [producerRequest]] = LibrarySDK.useWith(
         state => producerRid ? LibrarySDK.selectors.path(state, producerRid) : [],
-        query => producerRid ? [query.path(producerRid)] : [],
+        query => producerRid ? [query.resource.getPath(producerRid)] : [],
     )
 
     const loading = pathRequest.isPending
@@ -123,7 +123,7 @@ export function DatasetAbout({ dataset, version }: Props) {
                                             type='button'
                                             className='w-fit text-left text-primary hover:underline disabled:opacity-60'
                                             disabled={statsRequest.isFetching || !version.files.length}
-                                            onClick={() => void DatasetsSDK.fetch(DatasetsSDK.query.columnStats(dataset.rid))}
+                                            onClick={() => void DatasetsSDK.fetch(DatasetsSDK.query.dataset.getColumnStats(dataset.rid))}
                                         >
                                             {statsRequest.isFetching ? 'Counting rows…' : 'Calculate row count'}
                                         </button>

@@ -115,7 +115,7 @@ function SourcesView({ list }: SourcesViewProps) {
 
     const [definitions, [request]] = DataConnectionSDK.useWith(
         state => state.definitions,
-        query => [query.sourcePage(list.params), query.definitions],
+        query => [query.source.list(list.params), query.source.listDefinitions],
     )
 
     return (

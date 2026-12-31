@@ -12,7 +12,7 @@ export class IdentityActions extends ActionGroup<IdentitySDKImpl> {
         return Identity.API.Users.list(api, request)
     }
 
-    public async getUsers(): Promise<IdentitySDK.Users> {
+    public async getAll(): Promise<IdentitySDK.Users> {
         const { users } = await Identity.API.Users.getAll(api)
         const byRid: IdentitySDK.Users = {}
 

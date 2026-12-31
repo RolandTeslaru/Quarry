@@ -7,7 +7,7 @@ import { resourceRoute } from '@/routes/shell.layout/components/apps'
 export function ResourceLocation({ rid }: { rid: Library.Resource.Rid }) {
     const [path] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, rid),
-        query => [query.path(rid)],
+        query => [query.resource.getPath(rid)],
     )
 
     const ancestors = path.slice(0, -1)

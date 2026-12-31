@@ -10,7 +10,7 @@ export function useStaleness() {
     const [, [stalenessRequest]] = ForgeSDK.useWith(
         () => null,
         query => {
-            const staleness = query.staleness(datasetRids, branch)
+            const staleness = query.recipe.getStaleness(datasetRids, branch)
 
             return [{ ...staleness, enabled: staleness.enabled && isShown }]
         },

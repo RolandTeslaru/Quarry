@@ -25,7 +25,7 @@ export function BuildTable() {
 
     const [, [request]] = ForgeSDK.useWith(
         () => null,
-        query => [query.buildPage(list.params)],
+        query => [query.build.list(list.params)],
     )
 
     const { resourceRids, statuses } = list.params
@@ -84,7 +84,7 @@ interface TargetResourceProps {
 export function TargetResource({ rid }: TargetResourceProps) {
     const [resource] = LibrarySDK.useWith(
         state => state.resources[rid],
-        query => [query.path(rid)],
+        query => [query.resource.getPath(rid)],
     )
 
     if (!resource)

@@ -87,7 +87,7 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
             placeholderData: keepPreviousData,
         }),
 
-        constellation: (rid: Constellation.Rid) => ({
+        get: (rid: Constellation.Rid) => ({
             queryKey:  ['constellation', 'constellation', rid] as const,
             queryFn:   () => this.actions.get(rid),
             staleTime: 0,

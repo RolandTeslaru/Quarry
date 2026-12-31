@@ -23,7 +23,7 @@ function ChecksTab() {
 
     const [{ history, checkRuns }, [checkRunsRequest]] = CodeWorkspaceSDK.useWith(
         state => ({ history: state.checkRunHistory, checkRuns: state.checkRuns }),
-        query => [query.checkRuns(rid)],
+        query => [query.checkRun.list(rid)],
     )
 
     const [older, withOlder] = useTask()

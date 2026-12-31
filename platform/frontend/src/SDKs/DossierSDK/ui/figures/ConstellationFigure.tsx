@@ -47,7 +47,7 @@ function ConstellationFigureView({ node, editor, getPos, selected }: NodeViewPro
 
     const [, [request]] = ConstellationSDK.useWith(
         () => null,
-        query => [query.constellation(rid)],
+        query => [query.get(rid)],
     )
 
     // Selected as a whole, to delete it.

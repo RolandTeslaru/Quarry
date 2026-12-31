@@ -36,53 +36,57 @@ export class MediasetsSDKImpl extends BaseSDK<MediasetsSDK.State> {
             queryKey: ['mediasets', 'list'] as const,
         },
 
-        /** A page of the mediasets the user can see. The last page stays until the next one is in. */
-        mediasetPage: (request: Mediaset.API.List.Request) => ({
-            queryKey:        ['mediasets', 'list', 'page', request] as const,
-            queryFn:         () => this.actions.mediaset.list(request),
-            placeholderData: keepPreviousData,
-        }),
+        mediaset: {
+            /** A page of the mediasets the user can see. The last page stays until the next one is in. */
+            list: (request: Mediaset.API.List.Request) => ({
+                queryKey:        ['mediasets', 'list', 'page', request] as const,
+                queryFn:         () => this.actions.mediaset.list(request),
+                placeholderData: keepPreviousData,
+            }),
 
-        mediaset: (rid: Mediaset.Rid) => ({
-            queryKey: ['mediasets', rid] as const,
-            queryFn:  () => this.actions.mediaset.get(rid),
-        }),
+            get: (rid: Mediaset.Rid) => ({
+                queryKey: ['mediasets', rid] as const,
+                queryFn:  () => this.actions.mediaset.get(rid),
+            }),
 
-        version: (rid: Mediaset.Rid, sequence?: Catalog.Transaction.Sequence) => ({
-            queryKey:  ['mediasets', rid, 'version', sequence ?? 'latest'] as const,
-            queryFn:   () => this.actions.mediaset.getVersion(rid, sequence),
-            staleTime: sequence === undefined ? LATEST_VERSION_STALE_MS : Infinity,
-        }),
+            getVersion: (rid: Mediaset.Rid, sequence?: Catalog.Transaction.Sequence) => ({
+                queryKey:  ['mediasets', rid, 'version', sequence ?? 'latest'] as const,
+                queryFn:   () => this.actions.mediaset.getVersion(rid, sequence),
+                staleTime: sequence === undefined ? LATEST_VERSION_STALE_MS : Infinity,
+            }),
+        },
 
-        history: (rid: Mediaset.Rid, logicalPath: string) => ({
-            queryKey: ['mediasets', rid, 'history', logicalPath] as const,
-            queryFn:  () => this.actions.item.getHistory(rid, logicalPath),
-        }),
+        item: {
+            getHistory: (rid: Mediaset.Rid, logicalPath: string) => ({
+                queryKey: ['mediasets', rid, 'history', logicalPath] as const,
+                queryFn:  () => this.actions.item.getHistory(rid, logicalPath),
+            }),
 
-        items: (rids: Mediaset.Item.Rid[]) => ({
-            queryKey: ['mediasets', 'items', rids] as const,
-            queryFn:  () => this.actions.item.getMany(rids),
-            enabled:  rids.length > 0,
-        }),
+            getMany: (rids: Mediaset.Item.Rid[]) => ({
+                queryKey: ['mediasets', 'items', rids] as const,
+                queryFn:  () => this.actions.item.getMany(rids),
+                enabled:  rids.length > 0,
+            }),
 
-        // An item's file never changes.
-        pageCount: (rid: Mediaset.Item.Rid) => ({
-            queryKey:  ['mediasets', 'page-count', rid] as const,
-            queryFn:   () => this.actions.item.getPageCount(rid),
-            staleTime: Infinity,
-        }),
+            // An item's file never changes.
+            getPageCount: (rid: Mediaset.Item.Rid) => ({
+                queryKey:  ['mediasets', 'page-count', rid] as const,
+                queryFn:   () => this.actions.item.getPageCount(rid),
+                staleTime: Infinity,
+            }),
 
-        thumbnail: (rid: Mediaset.Item.Rid, size: Mediaset.Thumbnail.Size, page: Mediaset.Item.Page = 1) => ({
-            queryKey: ['mediasets', 'thumbnail', rid, size, page] as const,
-            queryFn:  () => this.actions.item.getThumbnail(rid, size, page),
-        }),
+            getThumbnail: (rid: Mediaset.Item.Rid, size: Mediaset.Thumbnail.Size, page: Mediaset.Item.Page = 1) => ({
+                queryKey: ['mediasets', 'thumbnail', rid, size, page] as const,
+                queryFn:  () => this.actions.item.getThumbnail(rid, size, page),
+            }),
 
-        // Originals can be large. Release them when the preview closes.
-        original: (rid: Mediaset.Item.Rid) => ({
-            queryKey: ['mediasets', 'original', rid] as const,
-            queryFn:  () => this.actions.item.getContent(rid),
-            gcTime:   0,
-        }),
+            // Originals can be large. Release them when the preview closes.
+            getContent: (rid: Mediaset.Item.Rid) => ({
+                queryKey: ['mediasets', 'original', rid] as const,
+                queryFn:  () => this.actions.item.getContent(rid),
+                gcTime:   0,
+            }),
+        },
     }
 
 

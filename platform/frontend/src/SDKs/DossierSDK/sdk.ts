@@ -43,14 +43,14 @@ export class DossierSDKImpl extends BaseSDK<DossierSDK.State> {
         },
 
         /** A page of the dossiers the user can see. The last page stays until the next one is in. */
-        dossierPage: (request: Dossier.API.List.Request) => ({
+        list: (request: Dossier.API.List.Request) => ({
             queryKey:        ['dossier', 'dossiers', 'page', request] as const,
             queryFn:         () => this.actions.list(request),
             staleTime:       0,
             placeholderData: keepPreviousData,
         }),
 
-        dossier: (rid: Dossier.Rid) => ({
+        get: (rid: Dossier.Rid) => ({
             queryKey:  ['dossier', 'dossier', rid] as const,
             queryFn:   () => this.actions.get(rid),
             staleTime: 0,

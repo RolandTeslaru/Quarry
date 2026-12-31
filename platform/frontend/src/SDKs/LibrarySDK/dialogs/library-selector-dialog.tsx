@@ -290,7 +290,7 @@ function SelectionMenu({ ticked, onChange }: SelectionMenuProps) {
 
     const [children] = LibrarySDK.useWith(
         state => (cwd ? LibrarySDK.selectors.children(state, cwd) : []),
-        query => (cwd ? [query.children(cwd)] : []),
+        query => (cwd ? [query.resource.listChildren(cwd)] : []),
     )
 
     const rids = children
@@ -382,7 +382,7 @@ interface SelectedItemProps {
 function SelectedItem({ rid, onRemove }: SelectedItemProps) {
     const [path, [pathRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, rid),
-        query => [query.path(rid)],
+        query => [query.resource.getPath(rid)],
     )
 
     const resource = path.at(-1)

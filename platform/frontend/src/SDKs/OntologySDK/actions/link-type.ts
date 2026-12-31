@@ -70,7 +70,7 @@ export class LinkTypeActions extends ActionGroup<OntologySDKImpl> {
 
             await Promise.all([
                 this.sdk.invalidate(this.sdk.query.linkTypes),
-                LibrarySDK.invalidate(LibrarySDK.query.children(request.parentRid)),
+                LibrarySDK.invalidate(LibrarySDK.query.resource.listChildren(request.parentRid)),
             ])
 
             return linkType

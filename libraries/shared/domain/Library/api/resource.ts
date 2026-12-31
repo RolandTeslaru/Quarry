@@ -141,7 +141,7 @@ export namespace Resource {
         return GetByPath.Response.parse(data)
     }
 
-    export async function path(api: AxiosInstance, rid: ResourceD.Rid): Promise<Path.Response> {
+    export async function getPath(api: AxiosInstance, rid: ResourceD.Rid): Promise<Path.Response> {
         const { data } = await api.get(`/api/resources/${rid}/path`)
         return Path.Response.parse(data)
     }

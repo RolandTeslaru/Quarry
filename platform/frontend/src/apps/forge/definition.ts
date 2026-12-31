@@ -21,7 +21,7 @@ export const forgeApp: App.Definition = {
         schedule: async rid => {
             const { ForgeSDK } = await import('@/SDKs/ForgeSDK/sdk')
 
-            const schedule = await ForgeSDK.fetch(ForgeSDK.query.schedule(Forge.Schedule.Rid.parse(rid)))
+            const schedule = await ForgeSDK.fetch(ForgeSDK.query.schedule.get(Forge.Schedule.Rid.parse(rid)))
 
             ForgeSDK.dialogs.schedule.openEdit(schedule)
         },

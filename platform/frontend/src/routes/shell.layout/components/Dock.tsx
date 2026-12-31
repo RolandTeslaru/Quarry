@@ -233,7 +233,7 @@ function LaunchpadItem({ expanded }: LaunchpadItemProps) {
 function ProjectList() {
     const [projects] = LibrarySDK.useWith(
         LibrarySDK.selectors.projects,
-        query => [query.projects],
+        query => [query.project.list],
     )
 
     return (

@@ -104,7 +104,7 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
             const library = SDK.get<LibrarySDKImpl>('Library')
 
             await Promise.all([
-                library.invalidate(library.query.children(request.parentRid)),
+                library.invalidate(library.query.resource.listChildren(request.parentRid)),
                 this.sdk.invalidate(this.sdk.query.constellations),
             ])
 
@@ -208,7 +208,7 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
                 })
             }
 
-            void this.sdk.invalidate(this.sdk.query.constellation(meta.rid))
+            void this.sdk.invalidate(this.sdk.query.get(meta.rid))
         }
         catch (error) {
             const retry = () => {

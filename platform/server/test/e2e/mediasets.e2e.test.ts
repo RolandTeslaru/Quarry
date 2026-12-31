@@ -187,7 +187,7 @@ describe('Mediasets over HTTP', () => {
         expect(snapshot.items[0].transactionRid).toBe(snapshot.items[1].transactionRid);
         expect((await API.Item.get(api, first.rid)).item).toEqual(first);
 
-        const download = await API.Item.download(api, first.rid);
+        const download = await API.Item.getContent(api, first.rid);
 
         expect(await download.text()).toBe('first');
         expect(download.type).toBe('application/octet-stream');
@@ -503,7 +503,7 @@ trailer
 
             expect(await API.Item.getThumbnail(api, text.items[0].rid, 128)).toBeNull();
             expect(await API.Item.getThumbnail(api, broken.items[0].rid, 512)).toBeNull();
-            expect(await (await API.Item.download(api, text.items[0].rid)).text()).toBe('hello');
+            expect(await (await API.Item.getContent(api, text.items[0].rid)).text()).toBe('hello');
 
             await expect(api.get(`/api/mediasets/items/${text.items[0].rid}/thumbnail?size=4096`))
                 .rejects.toMatchObject({ response: { status: 400 } });

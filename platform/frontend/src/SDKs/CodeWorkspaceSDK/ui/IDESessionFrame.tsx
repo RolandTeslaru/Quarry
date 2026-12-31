@@ -20,7 +20,7 @@ export function IDESessionFrame({ restarting = false }: Props) {
 
     const [, [sessionRequest]] = CodeWorkspaceSDK.useWith(
         () => null,
-        query => [query.session(rid)],
+        query => [query.session.open(rid)],
     )
     const frame = useRef<HTMLIFrameElement>(null)
 

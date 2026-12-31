@@ -21,7 +21,7 @@ function KeychainApp() {
 
     const [templates, [templatesRequest]] = KeychainSDK.useWith(
         state => state.templates,
-        query => [query.templates],
+        query => [query.credential.listTemplates],
     )
 
     const fetching = useIsFetching({ queryKey: KeychainSDK.query.credentials.queryKey }) > 0

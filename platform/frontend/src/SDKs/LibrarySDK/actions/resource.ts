@@ -52,11 +52,11 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
             })
 
             // Both folders' contents change, and every path through the resource.
-            void this.sdk.invalidate(this.sdk.query.children(parentRid))
+            void this.sdk.invalidate(this.sdk.query.resource.listChildren(parentRid))
             void this.sdk.invalidate({ queryKey: ['library', 'path'] })
 
             if (resource.parentRid)
-                void this.sdk.invalidate(this.sdk.query.children(resource.parentRid))
+                void this.sdk.invalidate(this.sdk.query.resource.listChildren(resource.parentRid))
 
             NotificationSDK.toast.success(`Moved ${resource.name}`)
         } catch (error) {
@@ -77,9 +77,9 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
 
         // Lists sort by name, and paths, lineage reads and recents carry it.
         if (resource.parentRid)
-            void this.sdk.invalidate(this.sdk.query.children(resource.parentRid))
+            void this.sdk.invalidate(this.sdk.query.resource.listChildren(resource.parentRid))
         else
-            void this.sdk.invalidate(this.sdk.query.projects)
+            void this.sdk.invalidate(this.sdk.query.project.list)
 
         void this.sdk.invalidate({ queryKey: ['library', 'path'] })
         void this.sdk.invalidate({ queryKey: ['library', 'lineage'] })
@@ -92,11 +92,11 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
             await Library.API.Resource.trash(api, resource.rid)
 
             if (resource.parentRid)
-                void this.sdk.invalidate(this.sdk.query.children(resource.parentRid))
+                void this.sdk.invalidate(this.sdk.query.resource.listChildren(resource.parentRid))
             else
-                void this.sdk.invalidate(this.sdk.query.projects)
+                void this.sdk.invalidate(this.sdk.query.project.list)
 
-            void this.sdk.invalidate(this.sdk.query.trash)
+            void this.sdk.invalidate(this.sdk.query.resource.listTrash)
             void this.sdk.invalidate({ queryKey: ['library', 'path'] })
             void this.sdk.invalidate({ queryKey: ['library', 'lineage'] })
             void AuditSDK.invalidate({ queryKey: ['audit', 'recents'] })
@@ -111,7 +111,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
     }
 
     /** The whole trash, so selecting all of it means all: only a huge one takes more than one request. */
-    public async getTrash(): Promise<Library.Resource.Base[]> {
+    public async listTrash(): Promise<Library.Resource.Base[]> {
         const resources: Library.Resource.Base[] = []
 
         let offset: number | null = 0
@@ -157,7 +157,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         try {
             await Library.API.Resource.purge(api, { rids: resources.map(resource => resource.rid) })
 
-            void this.sdk.invalidate(this.sdk.query.trash)
+            void this.sdk.invalidate(this.sdk.query.resource.listTrash)
 
             NotificationSDK.toast.success(`Purged ${label}`)
         } catch (error) {
@@ -169,7 +169,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
     }
 
     /** A whole folder: the explorer shows it without pages, and only a huge one takes more than one request. */
-    public async getChildren(rid: Library.Resource.Rid): Promise<Library.Resource.Base[]> {
+    public async listChildren(rid: Library.Resource.Rid): Promise<Library.Resource.Base[]> {
         const children: Library.Resource.Base[] = []
 
         let offset: number | null = 0
@@ -192,7 +192,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
     }
 
     public async getPath(rid: Library.Resource.Rid): Promise<Library.API.Resource.Path.Response> {
-        const data = await Library.API.Resource.path(api, rid)
+        const data = await Library.API.Resource.getPath(api, rid)
 
         this.sdk.setState(state => {
             state.paths[rid] = data.path.map(resource => resource.rid)

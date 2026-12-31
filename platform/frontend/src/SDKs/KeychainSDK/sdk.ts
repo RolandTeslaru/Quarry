@@ -43,12 +43,12 @@ export class KeychainSDKImpl extends BaseSDK<KeychainSDK.State> {
                 queryFn:  () => this.actions.credential.get(rid!),
                 enabled:  rid !== null,
             }),
-        },
 
-        templates: {
-            queryKey: ['keychain', 'templates'] as const,
-            queryFn: () => this.actions.template.list(),
-            staleTime: TEMPLATES_STALE_TIME,
+            listTemplates: {
+                queryKey: ['keychain', 'templates'] as const,
+                queryFn: () => this.actions.credential.listTemplates(),
+                staleTime: TEMPLATES_STALE_TIME,
+            },
         },
     }
 

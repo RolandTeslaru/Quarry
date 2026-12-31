@@ -40,7 +40,7 @@ export class ActionTypeActions extends ActionGroup<OntologySDKImpl> {
 
             await Promise.all([
                 this.sdk.invalidate(this.sdk.query.actionTypes),
-                LibrarySDK.invalidate(LibrarySDK.query.children(request.parentRid)),
+                LibrarySDK.invalidate(LibrarySDK.query.resource.listChildren(request.parentRid)),
             ])
 
             return actionType

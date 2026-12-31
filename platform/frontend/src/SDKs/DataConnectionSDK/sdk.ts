@@ -29,10 +29,45 @@ export class DataConnectionSDKImpl extends BaseSDK<DataConnectionSDK.State> {
     public readonly dialogs: DataConnectionSDK.Dialogs = _createDataConnectionDialogs_()
 
     public override readonly query = {
-        definitions: {
-            queryKey: ['data-connection', 'definitions'] as const,
-            queryFn: () => this.actions.source.definitions(),
-            staleTime: DEFINITIONS_STALE_TIME,
+        source: {
+            listDefinitions: {
+                queryKey: ['data-connection', 'definitions'] as const,
+                queryFn: () => this.actions.source.listDefinitions(),
+                staleTime: DEFINITIONS_STALE_TIME,
+            },
+
+            /** A page of the sources the user can see. The last page stays until the next one is in. */
+            list: (request: DataConnection.API.Source.List.Request) => ({
+                queryKey:        ['data-connection', 'sources', 'page', request] as const,
+                queryFn:         () => this.actions.source.list(request),
+                staleTime:       0,
+                placeholderData: keepPreviousData,
+            }),
+
+            get: (rid: DataConnection.Source.Rid) => ({
+                queryKey: ['data-connection', 'source', rid] as const,
+                queryFn: () => this.actions.source.get(rid),
+            }),
+
+            explore: (rid: DataConnection.Source.Rid) => ({
+                queryKey: ['data-connection', 'tables', rid] as const,
+                queryFn: () => this.actions.source.explore(rid),
+            }),
+
+            /** A source table's first rows — a live read of the source, so not on window focus. */
+            previewTable: (rid: DataConnection.Source.Rid, table: DataConnection.Source.Table) => ({
+                queryKey: ['data-connection', 'table-preview', rid, table.schema, table.name] as const,
+                queryFn: () => this.actions.source.previewTable(rid, table),
+                staleTime: 0,
+                refetchOnWindowFocus: false,
+            }),
+
+            /** One level of a folder of a source holding files (S3) — a live read of the source, so not on window focus. */
+            browse: (rid: DataConnection.Source.Rid, prefix: string) => ({
+                queryKey: ['data-connection', 'folder', rid, prefix] as const,
+                queryFn: () => this.actions.source.browse(rid, prefix),
+                refetchOnWindowFocus: false,
+            }),
         },
 
         /** Every list of sources: the key prefix to invalidate after a write. */
@@ -40,43 +75,12 @@ export class DataConnectionSDKImpl extends BaseSDK<DataConnectionSDK.State> {
             queryKey: ['data-connection', 'sources'] as const,
         },
 
-        /** A page of the sources the user can see. The last page stays until the next one is in. */
-        sourcePage: (request: DataConnection.API.Source.List.Request) => ({
-            queryKey:        ['data-connection', 'sources', 'page', request] as const,
-            queryFn:         () => this.actions.source.list(request),
-            staleTime:       0,
-            placeholderData: keepPreviousData,
-        }),
-
-        source: (rid: DataConnection.Source.Rid) => ({
-            queryKey: ['data-connection', 'source', rid] as const,
-            queryFn: () => this.actions.source.get(rid),
-        }),
-
-        tables: (rid: DataConnection.Source.Rid) => ({
-            queryKey: ['data-connection', 'tables', rid] as const,
-            queryFn: () => this.actions.source.explore(rid),
-        }),
-
-        /** A source table's first rows — a live read of the source, so not on window focus. */
-        tablePreview: (rid: DataConnection.Source.Rid, table: DataConnection.Source.Table) => ({
-            queryKey: ['data-connection', 'table-preview', rid, table.schema, table.name] as const,
-            queryFn: () => this.actions.source.previewTable(rid, table),
-            staleTime: 0,
-            refetchOnWindowFocus: false,
-        }),
-
-        /** One level of a folder of a source holding files (S3) — a live read of the source, so not on window focus. */
-        folder: (rid: DataConnection.Source.Rid, prefix: string) => ({
-            queryKey: ['data-connection', 'folder', rid, prefix] as const,
-            queryFn: () => this.actions.source.browse(rid, prefix),
-            refetchOnWindowFocus: false,
-        }),
-
-        syncs: (sourceRid: DataConnection.Source.Rid) => ({
-            queryKey: ['data-connection', 'syncs', sourceRid] as const,
-            queryFn: () => this.actions.sync.list(sourceRid),
-        }),
+        sync: {
+            list: (sourceRid: DataConnection.Source.Rid) => ({
+                queryKey: ['data-connection', 'syncs', sourceRid] as const,
+                queryFn: () => this.actions.sync.list(sourceRid),
+            }),
+        },
     }
 
     public override cleanup(): void {

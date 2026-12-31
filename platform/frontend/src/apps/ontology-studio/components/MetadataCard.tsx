@@ -24,10 +24,10 @@ interface Props {
 export function MetadataCard({ resource, children }: Props) {
     const [path, [pathRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, resource.rid),
-        query => [query.path(resource.rid)],
+        query => [query.resource.getPath(resource.rid)],
     )
 
-    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users])
+    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users.getAll])
 
     if (pathRequest.isPending || usersRequest.isPending)
         return <MetadataSkeleton />

@@ -74,7 +74,7 @@ function WorkspaceLayout() {
     // The check runs load here too, so the Checks tab can show one running from any tab.
     const [checkRunning, [sessionRequest]] = CodeWorkspaceSDK.useWith(
         state => Object.values(state.checkRuns).some(run => run.status === 'running'),
-        query => [query.session(rid), query.checkRuns(rid)],
+        query => [query.session.open(rid), query.checkRun.list(rid)],
     )
 
     const [restart, withRestart] = useTask()

@@ -22,7 +22,7 @@ export function DatasetColumns({ rid, version }: Props) {
 
     const [, [statsRequest]] = DatasetsSDK.useWith(
         () => null,
-        query => [{ ...query.columnStats(rid), enabled: false }],
+        query => [{ ...query.dataset.getColumnStats(rid), enabled: false }],
     )
 
     if (!version.schema && version.files.length > 0)
@@ -71,7 +71,7 @@ export function DatasetColumns({ rid, version }: Props) {
                     icon='calculator'
                     loading={statsRequest.isFetching}
                     disabled={version.files.length === 0}
-                    onClick={() => void DatasetsSDK.fetch({ ...DatasetsSDK.query.columnStats(rid), staleTime: 0 })}
+                    onClick={() => void DatasetsSDK.fetch({ ...DatasetsSDK.query.dataset.getColumnStats(rid), staleTime: 0 })}
                 >
                     {stats && !outdated ? 'Recompute stats' : 'Compute stats'}
                 </Button>

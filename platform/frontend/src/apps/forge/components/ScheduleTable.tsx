@@ -31,7 +31,7 @@ export function ScheduleTable() {
 
     const [, [request]] = ForgeSDK.useWith(
         () => null,
-        query => [query.schedulePage(list.params)],
+        query => [query.schedule.list(list.params)],
     )
 
     return (

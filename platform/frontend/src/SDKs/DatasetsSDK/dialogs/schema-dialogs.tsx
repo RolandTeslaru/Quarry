@@ -64,7 +64,7 @@ export function openEditSchemaDialog(args: { datasetRid: Dataset.Rid }) {
 function SchemaDialog({ datasetRid, applying, dialog }: Props) {
     const [, [versionRequest, detectedRequest]] = DatasetsSDK.useWith(
         () => null,
-        query => [query.version(datasetRid), { ...query.detectedSchema(datasetRid), enabled: applying }],
+        query => [query.dataset.getVersion(datasetRid), { ...query.dataset.detectSchema(datasetRid), enabled: applying }],
     )
 
     const version = versionRequest.data?.version

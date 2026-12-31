@@ -35,7 +35,7 @@ export function Content({ size, className }: Props) {
 function ProjectsContent({ size, className }: Props) {
     const [projects, [projectsRequest]] = LibrarySDK.useWith(
         LibrarySDK.selectors.projects,
-        query => [query.projects],
+        query => [query.project.list],
     )
 
     return (
@@ -58,7 +58,7 @@ interface FolderContentProps extends Props {
 function FolderContent({ rid, size, className }: FolderContentProps) {
     const [children, [childrenRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.children(state, rid),
-        query => [query.children(rid)],
+        query => [query.resource.listChildren(rid)],
     )
 
     return (

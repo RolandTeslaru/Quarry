@@ -24,7 +24,7 @@ export const Route = createFileRoute('/_shell/datasets/$rid')({
         if (cause === 'enter')
             await orNotFound(DatasetsSDK.actions.dataset.open(params.rid, datasetsApp.id))
         else if (cause === 'preload')
-            await DatasetsSDK.prefetch(DatasetsSDK.query.dataset(params.rid))
+            await DatasetsSDK.prefetch(DatasetsSDK.query.dataset.get(params.rid))
     },
     // A preload is only a read: a click after a hover must still run the loader, to open.
     preloadStaleTime: 0,

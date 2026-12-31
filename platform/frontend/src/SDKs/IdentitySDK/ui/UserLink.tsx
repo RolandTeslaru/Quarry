@@ -8,7 +8,7 @@ interface Props {
 
 /** A user by name, linking to their profile in Directory: inline, underlined on hover like the links beside it. */
 export function UserLink({ rid }: Props) {
-    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users])
+    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users.getAll])
 
     if (usersRequest.isPending)
         return '…'

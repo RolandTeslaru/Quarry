@@ -28,7 +28,7 @@ export class ScheduleActions extends ActionGroup<ForgeSDKImpl> {
 
             await Promise.all([
                 this.sdk.invalidate(this.sdk.query.schedules),
-                LibrarySDK.invalidate(LibrarySDK.query.children(request.parentRid)),
+                LibrarySDK.invalidate(LibrarySDK.query.resource.listChildren(request.parentRid)),
             ])
 
             return schedule

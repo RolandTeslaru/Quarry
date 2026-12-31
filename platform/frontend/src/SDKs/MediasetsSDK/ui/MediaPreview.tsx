@@ -39,7 +39,7 @@ function Original({ item, page }: Required<Props>) {
 
     const [, [request]] = MediasetsSDK.useWith(
         () => null,
-        query => [query.original(item.rid)],
+        query => [query.item.getContent(item.rid)],
     )
 
     const type      = item.metadata.mimeType

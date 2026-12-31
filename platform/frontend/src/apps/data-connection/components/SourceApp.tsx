@@ -53,7 +53,7 @@ interface SyncPreset {
 export function SourceApp({ rid, table, folder }: Props) {
     const [[source, definition], [sourceRequest, definitionsRequest]] = DataConnectionSDK.useWith(
         state => getSourceWithDefinition(state, rid),
-        query => [query.source(rid), query.definitions],
+        query => [query.source.get(rid), query.source.listDefinitions],
     )
 
     const [task, withTask] = useTask()
@@ -171,7 +171,7 @@ function TableContent({ rid, table, canCreateSync, onCreateSync }: TableContentP
 
     const [, [previewRequest]] = DataConnectionSDK.useWith(
         () => null,
-        query => [query.tablePreview(rid, table)],
+        query => [query.source.previewTable(rid, table)],
     )
 
     const preview = previewRequest.data
@@ -237,7 +237,7 @@ function FolderContent({ rid, prefix, sourceName, canCreateSync, onCreateSync }:
 
     const [, [folderRequest]] = DataConnectionSDK.useWith(
         () => null,
-        query => [query.folder(rid, prefix)],
+        query => [query.source.browse(rid, prefix)],
     )
 
     const folder = folderRequest.data
@@ -344,7 +344,7 @@ function AboutPanel({ source, definition }: AboutPanelProps) {
 function ResourceName({ rid }: { rid: Library.Resource.Rid }) {
     const [resource] = LibrarySDK.useWith(
         state => state.resources[rid],
-        query => [query.path(rid)],
+        query => [query.resource.getPath(rid)],
     )
 
     if (!resource)
@@ -369,7 +369,7 @@ function ExplorePanel({ rid, selected }: ExplorePanelProps) {
 
     const [tables, [tablesRequest]] = DataConnectionSDK.useWith(
         state => state.tables[rid] ?? [],
-        query => [query.tables(rid)],
+        query => [query.source.explore(rid)],
     )
 
     const [query, setQuery] = useState('')

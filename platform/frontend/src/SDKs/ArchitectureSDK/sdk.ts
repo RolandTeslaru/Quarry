@@ -30,11 +30,13 @@ export class ArchitectureSDKImpl extends BaseSDK<ArchitectureSDK.State> {
     public readonly actions: ArchitectureSDK.Actions = new ArchitectureActions(this)
 
     public override readonly query = {
-        /** Read from the database's catalog on each visit: it changes only with a migration. */
         schemaMap: {
-            queryKey: ['architecture', 'schemaMap'] as const,
-            queryFn: () => this.actions.schemaMap.get(),
-            staleTime: 0,
+            /** Read from the database's catalog on each visit: it changes only with a migration. */
+            get: {
+                queryKey: ['architecture', 'schemaMap'] as const,
+                queryFn: () => this.actions.schemaMap.get(),
+                staleTime: 0,
+            },
         },
     }
 

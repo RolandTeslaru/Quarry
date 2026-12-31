@@ -178,7 +178,7 @@ function WorkspaceWizard({ parentRid, dialog }: Props) {
 function TemplateStep() {
     const [, [templatesRequest]] = CodeWorkspaceSDK.useWith(
         () => null,
-        query => [query.templates],
+        query => [query.workspace.listTemplates],
     )
 
     if (templatesRequest.isPending)

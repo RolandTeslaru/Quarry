@@ -19,19 +19,21 @@ export class IdentitySDKImpl extends BaseSDK<IdentitySDK.State> {
     public readonly actions: IdentitySDK.Actions = new IdentityActions(this)
 
     public override readonly query = {
-        /** Every user in the workspace, by RID. */
         users: {
-            queryKey: ['identity', 'users'] as const,
-            queryFn: () => this.actions.getUsers(),
-            staleTime: 5 * 60_000,
-        },
+            /** Every user in the workspace, by RID. */
+            getAll: {
+                queryKey: ['identity', 'users'] as const,
+                queryFn: () => this.actions.getAll(),
+                staleTime: 5 * 60_000,
+            },
 
-        /** A page of the workspace's people, or of Quarry's own accounts. The last page stays until the next one is in. */
-        userPage: (request: Identity.API.Users.List.Request) => ({
-            queryKey:        ['identity', 'users', 'page', request] as const,
-            queryFn:         () => this.actions.list(request),
-            placeholderData: keepPreviousData,
-        }),
+            /** A page of the workspace's people, or of Quarry's own accounts. The last page stays until the next one is in. */
+            list: (request: Identity.API.Users.List.Request) => ({
+                queryKey:        ['identity', 'users', 'page', request] as const,
+                queryFn:         () => this.actions.list(request),
+                placeholderData: keepPreviousData,
+            }),
+        },
     }
 
     /** Nothing of its own: users live in the query cache, cleared with it. */

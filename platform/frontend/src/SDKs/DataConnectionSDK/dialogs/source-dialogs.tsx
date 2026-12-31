@@ -89,7 +89,7 @@ interface GalleryProps {
 function SourceGallery({ parentRid, dialog }: GalleryProps) {
     const [definitions, [definitionsRequest]] = DataConnectionSDK.useWith(
         state => state.definitions,
-        query => [query.definitions],
+        query => [query.source.listDefinitions],
     )
 
     const items = Object.values(definitions).map(definition => ({

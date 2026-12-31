@@ -121,7 +121,7 @@ function DatasetsView({ list }: DatasetsViewProps) {
 
     const [, [request]] = DatasetsSDK.useWith(
         () => null,
-        query => [query.datasetPage(list.params)],
+        query => [query.dataset.list(list.params)],
     )
 
     return (

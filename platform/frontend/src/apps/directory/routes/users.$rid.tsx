@@ -24,7 +24,7 @@ export const Route = createFileRoute('/_shell/directory/users/$rid')({
     },
     // Someone not in the workspace is a 404: the route's not-found.
     loader: async ({ params }) => {
-        const users = await IdentitySDK.fetch(IdentitySDK.query.users)
+        const users = await IdentitySDK.fetch(IdentitySDK.query.users.getAll)
 
         if (!users[params.rid])
             throw notFound()
@@ -36,7 +36,7 @@ export const Route = createFileRoute('/_shell/directory/users/$rid')({
 function ProfileRoute() {
     const { rid } = Route.useParams()
 
-    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users])
+    const [, [usersRequest]] = IdentitySDK.useWith(() => null, query => [query.users.getAll])
 
     // Read by the loader.
     const user = usersRequest.data![rid]!

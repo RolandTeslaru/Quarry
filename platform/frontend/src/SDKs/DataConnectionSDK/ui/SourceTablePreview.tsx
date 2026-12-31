@@ -14,7 +14,7 @@ interface Props {
 export function SourceTablePreview({ rid, table }: Props) {
     const [, [previewRequest]] = DataConnectionSDK.useWith(
         () => null,
-        query => [query.tablePreview(rid, table)],
+        query => [query.source.previewTable(rid, table)],
     )
 
     const preview = previewRequest.data

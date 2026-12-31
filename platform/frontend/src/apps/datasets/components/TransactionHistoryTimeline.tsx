@@ -33,7 +33,7 @@ const SKELETON_ROWS = [0, 1, 2, 3, 4, 5]
  */
 export function TransactionHistoryTimeline({ rid, selected, onSelect }: Props) {
 
-    const request = Pagination.useScroll(offset => DatasetsSDK.query.history(rid, { offset }))
+    const request = Pagination.useScroll(offset => DatasetsSDK.query.dataset.getHistory(rid, { offset }))
 
     return (
         <Pagination.QueryResult request={request} skeleton={<HistorySkeleton />}>

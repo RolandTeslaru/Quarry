@@ -25,7 +25,7 @@ export function PeopleTable({ list, 'aria-label': label }: Props) {
 
     const [, [request]] = IdentitySDK.useWith(
         () => null,
-        query => [query.userPage(list.params)],
+        query => [query.users.list(list.params)],
     )
 
     return (

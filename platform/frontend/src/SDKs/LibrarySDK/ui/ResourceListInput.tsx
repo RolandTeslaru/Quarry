@@ -58,7 +58,7 @@ interface ResourceRowProps {
 function ResourceRow({ rid, disabled, onRemove }: ResourceRowProps) {
     const [path] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, rid),
-        query => [query.path(rid)],
+        query => [query.resource.getPath(rid)],
     )
 
     const chosen = path.at(-1)

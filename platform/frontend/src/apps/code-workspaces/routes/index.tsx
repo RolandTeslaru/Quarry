@@ -123,7 +123,7 @@ function WorkspacesView({ list }: WorkspacesViewProps) {
 
     const [, [request, templatesRequest]] = CodeWorkspaceSDK.useWith(
         () => null,
-        query => [query.workspacePage(list.params), query.templates],
+        query => [query.workspace.list(list.params), query.workspace.listTemplates],
     )
 
     const templates = templatesRequest.data?.templates ?? {}

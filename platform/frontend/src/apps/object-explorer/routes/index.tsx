@@ -105,7 +105,7 @@ interface ExplorationsViewProps {
 function ExplorationsView({ list }: ExplorationsViewProps) {
     const [, [request]] = ObjectExplorerSDK.useWith(
         () => null,
-        query => [query.explorationPage(list.params)],
+        query => [query.exploration.list(list.params)],
     )
 
     return (

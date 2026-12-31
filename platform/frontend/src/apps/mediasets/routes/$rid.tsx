@@ -26,7 +26,7 @@ export const Route = createFileRoute('/_shell/mediasets/$rid')({
         if (cause === 'enter')
             await orNotFound(MediasetsSDK.actions.mediaset.open(params.rid, mediasetsApp.id))
         else if (cause === 'preload')
-            await MediasetsSDK.prefetch(MediasetsSDK.query.mediaset(params.rid))
+            await MediasetsSDK.prefetch(MediasetsSDK.query.mediaset.get(params.rid))
     },
     pendingComponent: App.Pending,
     pendingMs:        0,

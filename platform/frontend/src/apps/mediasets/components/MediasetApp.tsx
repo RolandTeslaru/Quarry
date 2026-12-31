@@ -32,9 +32,9 @@ export function MediasetApp({ rid, search, sequence }: Props) {
     const [mediaset, [resource, latest, past]] = MediasetsSDK.useWith(
         state => state.mediasets[rid],
         query => [
-            query.mediaset(rid),
-            query.version(rid),
-            ...(sequence === undefined ? [] : [query.version(rid, sequence)]),
+            query.mediaset.get(rid),
+            query.mediaset.getVersion(rid),
+            ...(sequence === undefined ? [] : [query.mediaset.getVersion(rid, sequence)]),
         ],
     )
 

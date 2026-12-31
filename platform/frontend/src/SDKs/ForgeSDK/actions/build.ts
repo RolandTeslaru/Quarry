@@ -41,7 +41,7 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
             })
 
             if (!Forge.Job.UNFINISHED.includes(job.status))
-                await this.sdk.invalidate(this.sdk.query.build(rid))
+                await this.sdk.invalidate(this.sdk.query.build.get(rid))
         })
 
         const unsubscribe = RealtimeSDK.subscribeToChannel(

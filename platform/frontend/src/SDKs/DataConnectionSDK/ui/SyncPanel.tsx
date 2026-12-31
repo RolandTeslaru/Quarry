@@ -22,7 +22,7 @@ export function SyncPanel({ source }: Props) {
 
     const [syncsByRid, [syncsRequest]] = DataConnectionSDK.useWith(
         state => state.syncs[source.rid] ?? {},
-        query => [query.syncs(source.rid)],
+        query => [query.sync.list(source.rid)],
     )
 
     const syncs = Object.values(syncsByRid)

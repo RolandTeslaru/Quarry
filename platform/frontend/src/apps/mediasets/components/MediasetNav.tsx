@@ -25,7 +25,7 @@ export function MediasetNav({ mediaset, refreshing, canUpload }: Props) {
     }
 
     function refresh() {
-        void MediasetsSDK.invalidate(MediasetsSDK.query.mediaset(mediaset.rid))
+        void MediasetsSDK.invalidate(MediasetsSDK.query.mediaset.get(mediaset.rid))
     }
 
     function upload() {

@@ -15,7 +15,7 @@ export function useProperties(datasetRid: Dataset.Rid) {
 
     const [, [versionRequest]] = DatasetsSDK.useWith(
         () => null,
-        query => [query.version(datasetRid)],
+        query => [query.dataset.getVersion(datasetRid)],
     )
 
     const columns: Record<string, Ontology.Property.Type> = {}

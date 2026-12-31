@@ -28,54 +28,60 @@ export class LibrarySDKImpl extends BaseSDK<LibrarySDK.State> {
     public readonly selectors: LibrarySDK.Selectors = _librarySelectors_
 
     public override readonly query = {
-        projects: {
-            queryKey: ['library', 'projects'] as const,
-            queryFn: () => this.actions.project.list(),
+        project: {
+            list: {
+                queryKey: ['library', 'projects'] as const,
+                queryFn: () => this.actions.project.list(),
+            },
         },
 
-        children: (rid: Library.Resource.Rid) => ({
-            queryKey: ['library', 'children', rid] as const,
-            queryFn: () => this.actions.resource.getChildren(rid),
-        }),
+        resource: {
+            listChildren: (rid: Library.Resource.Rid) => ({
+                queryKey: ['library', 'children', rid] as const,
+                queryFn: () => this.actions.resource.listChildren(rid),
+            }),
 
-        trash: {
-            queryKey: ['library', 'trash'] as const,
-            queryFn: () => this.actions.resource.getTrash(),
+            listTrash: {
+                queryKey: ['library', 'trash'] as const,
+                queryFn: () => this.actions.resource.listTrash(),
+            },
+
+            // Read as the dialog opens: what's under them and what uses them change without the Library knowing.
+            getImpact: (rids: Library.Resource.Rid[]) => ({
+                queryKey:  ['library', 'impact', rids] as const,
+                queryFn:   () => this.actions.resource.getImpact(rids),
+                staleTime: 0,
+            }),
+
+            // A mention shows the resource's current name, whoever renamed it.
+            getMany: (rids: Library.Resource.Rid[]) => ({
+                queryKey:  ['library', 'resources', rids] as const,
+                queryFn:   () => this.actions.resource.getMany(rids),
+                enabled:   rids.length > 0,
+                staleTime: 0,
+            }),
+
+            getPath: (rid: Library.Resource.Rid) => ({
+                queryKey: ['library', 'path', rid] as const,
+                queryFn: () => this.actions.resource.getPath(rid),
+            }),
         },
 
-        // Read as the dialog opens: what's under them and what uses them change without the Library knowing.
-        impact: (rids: Library.Resource.Rid[]) => ({
-            queryKey:  ['library', 'impact', rids] as const,
-            queryFn:   () => this.actions.resource.getImpact(rids),
-            staleTime: 0,
-        }),
+        lineage: {
+            getUpstream: (rid: Library.Resource.Rid, request: Library.API.Lineage.Get.Request) => ({
+                queryKey: ['library', 'lineage', 'upstream', rid, request] as const,
+                queryFn: () => this.actions.lineage.getUpstream(rid, request),
+            }),
 
-        // A mention shows the resource's current name, whoever renamed it.
-        resources: (rids: Library.Resource.Rid[]) => ({
-            queryKey:  ['library', 'resources', rids] as const,
-            queryFn:   () => this.actions.resource.getMany(rids),
-            enabled:   rids.length > 0,
-            staleTime: 0,
-        }),
+            getDownstream: (rid: Library.Resource.Rid, request: Library.API.Lineage.Get.Request) => ({
+                queryKey: ['library', 'lineage', 'downstream', rid, request] as const,
+                queryFn: () => this.actions.lineage.getDownstream(rid, request),
+            }),
 
-        path: (rid: Library.Resource.Rid) => ({
-            queryKey: ['library', 'path', rid] as const,
-            queryFn: () => this.actions.resource.getPath(rid),
-        }),
-
-        upstream: (rid: Library.Resource.Rid, request: Library.API.Lineage.Get.Request) => ({
-            queryKey: ['library', 'lineage', 'upstream', rid, request] as const,
-            queryFn: () => this.actions.lineage.getUpstream(rid, request),
-        }),
-
-        downstream: (rid: Library.Resource.Rid, request: Library.API.Lineage.Get.Request) => ({
-            queryKey: ['library', 'lineage', 'downstream', rid, request] as const,
-            queryFn: () => this.actions.lineage.getDownstream(rid, request),
-        }),
-
-        lineageBranches: {
-            queryKey: ['library', 'lineage', 'branches'] as const,
-            queryFn: () => this.actions.lineage.getBranches(),
+            getBranches: {
+                queryKey: ['library', 'lineage', 'branches'] as const,
+                queryFn: () => this.actions.lineage.getBranches(),
+            },
         },
     }
 

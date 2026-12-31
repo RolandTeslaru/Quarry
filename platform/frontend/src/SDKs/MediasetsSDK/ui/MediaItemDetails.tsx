@@ -20,7 +20,7 @@ export function MediaItemDetails({ item, onClose, onPreview }: Props) {
 
     const [, [history]] = MediasetsSDK.useWith(
         () => null,
-        query => [query.history(item.mediasetRid, item.logicalPath)],
+        query => [query.item.getHistory(item.mediasetRid, item.logicalPath)],
     )
 
     const items = history.data?.items ?? []

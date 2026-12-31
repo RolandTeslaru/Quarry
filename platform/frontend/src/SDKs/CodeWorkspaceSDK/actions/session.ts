@@ -24,7 +24,7 @@ export class SessionActions extends ActionGroup<CodeWorkspaceSDKImpl> {
         try {
             const data = await CodeWorkspace.API.restartSession(api, rid)
 
-            this.sdk.seedQuery(query => query.session(rid), data)
+            this.sdk.seedQuery(query => query.session.open(rid), data)
 
             return data
         }

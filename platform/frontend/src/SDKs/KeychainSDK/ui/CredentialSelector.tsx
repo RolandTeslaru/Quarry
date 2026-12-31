@@ -31,7 +31,7 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
     const [template, [templates, selected]] = KeychainSDK.useWith(
         state => state.templates[templateId],
         query => [
-            query.templates,
+            query.credential.listTemplates,
             query.credential.get(value),
         ],
     )

@@ -45,7 +45,7 @@ export const Route = createFileRoute('/_shell/forge/builds/$rid')({
         },
     },
     // One the user can't see is a 404: the route's not-found.
-    loader: ({ params }) => orNotFound(ForgeSDK.fetch(ForgeSDK.query.build(params.rid))),
+    loader: ({ params }) => orNotFound(ForgeSDK.fetch(ForgeSDK.query.build.get(params.rid))),
     component: BuildRoute,
 })
 
@@ -56,7 +56,7 @@ function BuildRoute() {
 
     const [jobs, [buildRequest]] = ForgeSDK.useWith(
         state => state.buildJobs[rid] ?? {},
-        query => [query.build(rid)],
+        query => [query.build.get(rid)],
     )
 
     // Read by the loader.
@@ -260,7 +260,7 @@ function StartedBy({ build }: { build: Forge.Build }) {
 
 /** A schedule by name, opening its editor; one that's gone since, as a schedule. */
 function ScheduleName({ rid }: { rid: Forge.Schedule.Rid }) {
-    const [, [scheduleRequest]] = ForgeSDK.useWith(() => null, query => [query.schedule(rid)])
+    const [, [scheduleRequest]] = ForgeSDK.useWith(() => null, query => [query.schedule.get(rid)])
 
     const schedule = scheduleRequest.data
 
@@ -427,7 +427,7 @@ function ResourceLinkByRid({ rid }: { rid: Library.Resource.Rid }) {
 function useResource(rid: Library.Resource.Rid) {
     const [resource] = LibrarySDK.useWith(
         state => state.resources[rid],
-        query => [query.path(rid)],
+        query => [query.resource.getPath(rid)],
     )
 
     return resource

@@ -261,7 +261,7 @@ export namespace API {
 
 
 
-        export async function download(api: AxiosInstance, rid: MediaItem.Rid): Promise<Blob> {
+        export async function getContent(api: AxiosInstance, rid: MediaItem.Rid): Promise<Blob> {
             const { data, headers } = await api.get<ArrayBuffer>(`/api/mediasets/items/${rid}/content`, {
                 responseType: "arraybuffer",
                 timeout:      0,

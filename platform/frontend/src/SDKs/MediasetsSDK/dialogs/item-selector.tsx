@@ -159,7 +159,7 @@ function MediasetItems({ rid, search, layout, selected, onSelect }: MediasetItem
 
     const [, [request]] = MediasetsSDK.useWith(
         () => null,
-        query => [query.version(rid)],
+        query => [query.mediaset.getVersion(rid)],
     )
 
     if (request.isPending)

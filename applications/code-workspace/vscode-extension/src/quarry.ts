@@ -107,7 +107,7 @@ export class Quarry implements vscode.Disposable {
                 }
             }
 
-            const { path } = await Library.API.Resource.path(api, reference.data)
+            const { path } = await Library.API.Resource.getPath(api, reference.data)
             const resource = path[path.length - 1]
 
             if (!resource)

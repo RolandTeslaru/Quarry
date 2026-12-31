@@ -129,7 +129,7 @@ interface TrashResourceDialogProps {
 function TrashResourceDialog({ resource, trash, dialog }: TrashResourceDialogProps) {
     const [, [impactRequest]] = LibrarySDK.useWith(
         () => null,
-        query => [query.impact([resource.rid])],
+        query => [query.resource.getImpact([resource.rid])],
     )
 
     // A project or folder takes what's in it along: "they", not "it".
@@ -173,7 +173,7 @@ interface PurgeResourcesDialogProps {
 function PurgeResourcesDialog({ resources, onPurged, dialog }: PurgeResourcesDialogProps) {
     const [, [impactRequest]] = LibrarySDK.useWith(
         () => null,
-        query => [query.impact(resources.map(resource => resource.rid))],
+        query => [query.resource.getImpact(resources.map(resource => resource.rid))],
     )
 
     const subject = resources.length === 1 ? `“${resources[0].name}”` : `${resources.length} items`

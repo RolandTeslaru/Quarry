@@ -24,7 +24,7 @@ export class SourceActions extends ActionGroup<DataConnectionSDKImpl> {
             state.openSourceRid = rid
         })
 
-        this.sdk.seedQuery(query => query.source(rid), { source: data.source })
+        this.sdk.seedQuery(query => query.source.get(rid), { source: data.source })
 
         void AuditSDK.invalidate(AuditSDK.query.recents(application))
 
@@ -42,7 +42,7 @@ export class SourceActions extends ActionGroup<DataConnectionSDKImpl> {
         })
     }
 
-    public async definitions(): Promise<DataConnection.API.Source.ListDefinitions.Response> {
+    public async listDefinitions(): Promise<DataConnection.API.Source.ListDefinitions.Response> {
         const data = await DataConnection.API.Source.listDefinitions(api)
 
         this.sdk.setState({ definitions: data.definitions })
@@ -68,7 +68,7 @@ export class SourceActions extends ActionGroup<DataConnectionSDKImpl> {
         try {
             const { source } = await DataConnection.API.Source.create(api, request)
 
-            await LibrarySDK.invalidate(LibrarySDK.query.children(request.parentRid))
+            await LibrarySDK.invalidate(LibrarySDK.query.resource.listChildren(request.parentRid))
 
             return source
         }

@@ -30,7 +30,7 @@ interface Props {
 export function ResourceInput({ value, onChange, accept, placeholder = 'Select…', id, disabled, className }: Props) {
     const [path] = LibrarySDK.useWith(
         state => (value ? LibrarySDK.selectors.path(state, value) : []),
-        query => (value ? [query.path(value)] : []),
+        query => (value ? [query.resource.getPath(value)] : []),
     )
 
     const chosen = path.at(-1)

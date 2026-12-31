@@ -105,7 +105,7 @@ interface MediasetsViewProps {
 function MediasetsView({ list }: MediasetsViewProps) {
     const [, [request]] = MediasetsSDK.useWith(
         () => null,
-        query => [query.mediasetPage(list.params)],
+        query => [query.mediaset.list(list.params)],
     )
 
     return (

@@ -28,12 +28,14 @@ export class AuditSDKImpl extends BaseSDK<AuditSDK.State> {
             queryKey: ['audit', 'recents', application] as const,
         }),
 
-        /** A page of what the user opened in one app. The last page stays until the next one is in. */
-        recentPage: (request: Audit.API.AccessEvent.Recents.Request) => ({
-            queryKey:        ['audit', 'recents', request.application, 'page', request] as const,
-            queryFn:         () => this.actions.recents(request),
-            placeholderData: keepPreviousData,
-        }),
+        accessEvent: {
+            /** A page of what the user opened in one app. The last page stays until the next one is in. */
+            recents: (request: Audit.API.AccessEvent.Recents.Request) => ({
+                queryKey:        ['audit', 'recents', request.application, 'page', request] as const,
+                queryFn:         () => this.actions.recents(request),
+                placeholderData: keepPreviousData,
+            }),
+        },
     }
 
     /** Nothing of its own: recents live in the query cache, cleared with it. */

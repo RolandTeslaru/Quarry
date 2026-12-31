@@ -23,12 +23,12 @@ interface Props {
 export function DatasetCard({ title, datasetRid, children }: Props) {
     const [dataset, [datasetRequest, latestRequest]] = DatasetsSDK.useWith(
         state => state.datasets[datasetRid],
-        query => [query.dataset(datasetRid), query.latestTransaction(datasetRid)],
+        query => [query.dataset.get(datasetRid), query.dataset.getLatestTransaction(datasetRid)],
     )
 
     const [path, [pathRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, datasetRid),
-        query => [query.path(datasetRid)],
+        query => [query.resource.getPath(datasetRid)],
     )
 
     if (datasetRequest.isPending || latestRequest.isPending || pathRequest.isPending)

@@ -262,7 +262,7 @@ function DataCard({ objectType }: Props) {
 
     const [dataset, [datasetRequest, latestRequest]] = DatasetsSDK.useWith(
         state => state.datasets[datasetRid],
-        query => [query.dataset(datasetRid), query.latestTransaction(datasetRid)],
+        query => [query.dataset.get(datasetRid), query.dataset.getLatestTransaction(datasetRid)],
     )
 
     if (datasetRequest.isPending || latestRequest.isPending)

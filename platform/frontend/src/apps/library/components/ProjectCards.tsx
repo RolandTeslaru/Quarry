@@ -21,7 +21,7 @@ export function ProjectCards({ className }: Props) {
 
     const [projects, [projectsRequest]] = LibrarySDK.useWith(
         LibrarySDK.selectors.projects,
-        query => [query.projects],
+        query => [query.project.list],
     )
 
     const matching = projects.filter(project => matchesQuery(project, searchQuery))

@@ -24,7 +24,7 @@ export function Trash({ children }: Props) {
 
     const [, [trashRequest]] = LibrarySDK.useWith(
         () => null,
-        query => [query.trash],
+        query => [query.resource.listTrash],
     )
 
     const resources   = trashRequest.data ?? []

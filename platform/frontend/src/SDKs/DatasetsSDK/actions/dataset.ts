@@ -23,8 +23,8 @@ export class DatasetActions extends ActionGroup<DatasetsSDKImpl> {
             state.datasets[rid] = data.dataset
         })
 
-        this.sdk.seedQuery(query => query.dataset(rid), { dataset: data.dataset })
-        this.sdk.seedQuery(query => query.version(rid), { version: data.version })
+        this.sdk.seedQuery(query => query.dataset.get(rid), { dataset: data.dataset })
+        this.sdk.seedQuery(query => query.dataset.getVersion(rid), { version: data.version })
 
         void AuditSDK.invalidate(AuditSDK.query.recents(application))
 
@@ -45,7 +45,7 @@ export class DatasetActions extends ActionGroup<DatasetsSDKImpl> {
         return data
     }
 
-    public version(rid: Dataset.Rid, sequence?: Dataset.Sequence): Promise<Dataset.API.GetVersion.Response> {
+    public getVersion(rid: Dataset.Rid, sequence?: Dataset.Sequence): Promise<Dataset.API.GetVersion.Response> {
         return Dataset.API.getVersion(api, rid, sequence)
     }
 
@@ -86,12 +86,12 @@ export class DatasetActions extends ActionGroup<DatasetsSDKImpl> {
         const data = await Dataset.API.setSchema(api, rid, { schema })
 
         await Promise.all([
-            this.sdk.invalidate(this.sdk.query.dataset(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.get(rid)),
             this.sdk.invalidate(this.sdk.query.versions(rid)),
-            this.sdk.invalidate(this.sdk.query.history(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.getHistory(rid)),
             this.sdk.invalidate(this.sdk.query.previews(rid)),
-            this.sdk.invalidate(this.sdk.query.latestTransaction(rid)),
-            this.sdk.invalidate(this.sdk.query.columnStats(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.getLatestTransaction(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.getColumnStats(rid)),
         ])
 
         return data
@@ -102,12 +102,12 @@ export class DatasetActions extends ActionGroup<DatasetsSDKImpl> {
         const data = await Dataset.API.removeSchema(api, rid)
 
         await Promise.all([
-            this.sdk.invalidate(this.sdk.query.dataset(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.get(rid)),
             this.sdk.invalidate(this.sdk.query.versions(rid)),
-            this.sdk.invalidate(this.sdk.query.history(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.getHistory(rid)),
             this.sdk.invalidate(this.sdk.query.previews(rid)),
-            this.sdk.invalidate(this.sdk.query.latestTransaction(rid)),
-            this.sdk.invalidate(this.sdk.query.columnStats(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.getLatestTransaction(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.getColumnStats(rid)),
         ])
 
         return data
@@ -120,7 +120,7 @@ export class DatasetActions extends ActionGroup<DatasetsSDKImpl> {
             state.datasets[data.dataset.rid] = data.dataset
         })
 
-        await LibrarySDK.invalidate(LibrarySDK.query.children(parentRid))
+        await LibrarySDK.invalidate(LibrarySDK.query.resource.listChildren(parentRid))
 
         return data
     }
@@ -137,9 +137,9 @@ export class DatasetActions extends ActionGroup<DatasetsSDKImpl> {
         })
 
         await Promise.all([
-            this.sdk.invalidate(this.sdk.query.dataset(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.get(rid)),
             this.sdk.invalidate(this.sdk.query.versions(rid)),
-            this.sdk.invalidate(this.sdk.query.history(rid)),
+            this.sdk.invalidate(this.sdk.query.dataset.getHistory(rid)),
             this.sdk.invalidate(this.sdk.query.previews(rid)),
         ])
 

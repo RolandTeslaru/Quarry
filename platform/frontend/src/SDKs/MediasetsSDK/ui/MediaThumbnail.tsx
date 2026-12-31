@@ -42,7 +42,7 @@ function Thumbnail({ item, size, page }: Props) {
 
     const [, [request]] = MediasetsSDK.useWith(
         () => null,
-        query => [query.thumbnail(item.rid, size, page)],
+        query => [query.item.getThumbnail(item.rid, size, page)],
     )
 
     const url = useObjectUrl(request.data)

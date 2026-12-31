@@ -51,7 +51,7 @@ function Pages({ item, page, onPageChange }: Props) {
 
     const [, [request]] = MediasetsSDK.useWith(
         () => null,
-        query => [query.pageCount(item.rid)],
+        query => [query.item.getPageCount(item.rid)],
     )
 
     const count = request.data?.count ?? null

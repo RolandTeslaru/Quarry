@@ -152,7 +152,7 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
         const datasetRid = form.getValues('backingDatasetRid') as Dataset.Rid
 
         try {
-            const { version } = await DatasetsSDK.fetch(DatasetsSDK.query.version(datasetRid))
+            const { version } = await DatasetsSDK.fetch(DatasetsSDK.query.dataset.getVersion(datasetRid))
 
             if (!version.schema) {
                 form.setError('backingDatasetRid', { message: 'This dataset has no columns: it has no data yet, or holds raw files.' })

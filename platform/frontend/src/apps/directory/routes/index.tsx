@@ -31,7 +31,7 @@ function DirectoryApp() {
     const people   = DataListView.useList(Identity.API.Users.List.Request)
     const internal = DataListView.useList(Identity.API.Users.List.Request, { internal: true })
 
-    const fetching = useIsFetching({ queryKey: IdentitySDK.query.users.queryKey }) > 0
+    const fetching = useIsFetching({ queryKey: IdentitySDK.query.users.getAll.queryKey }) > 0
 
     function openView(next: string) {
         void navigate({ to: '/directory', search: next === 'internal' ? { view: 'internal' } : {} })
@@ -58,7 +58,7 @@ function DirectoryApp() {
                             icon='refresh'
                             aria-label='Refresh'
                             loading={fetching}
-                            onClick={() => void IdentitySDK.invalidate(IdentitySDK.query.users)}
+                            onClick={() => void IdentitySDK.invalidate(IdentitySDK.query.users.getAll)}
                         />
                         <Home.Actions>
                             {view === 'people' && (

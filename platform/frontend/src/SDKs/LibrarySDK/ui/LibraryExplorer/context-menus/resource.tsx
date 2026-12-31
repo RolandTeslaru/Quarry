@@ -20,7 +20,7 @@ export function ResourceMenuItems({ rid }: Props) {
     // Asked for as the menu opens, so the path is there to copy by the time it's chosen.
     const [path] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, rid),
-        query => [query.path(rid)],
+        query => [query.resource.getPath(rid)],
     )
     const resource = LibrarySDK.useStore(state => state.resources[rid])
 

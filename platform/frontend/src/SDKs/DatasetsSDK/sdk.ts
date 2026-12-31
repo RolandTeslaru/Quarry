@@ -34,25 +34,68 @@ export class DatasetsSDKImpl extends BaseSDK<DatasetsSDK.State> {
             queryKey: ['datasets', 'list'] as const,
         },
 
-        /** A page of the datasets the user can see. The last page stays until the next one is in. */
-        datasetPage: (request: Dataset.API.List.Request) => ({
-            queryKey: ['datasets', 'list', 'page', request] as const,
-            queryFn: () => this.actions.dataset.list(request),
-            staleTime: 0,
-            placeholderData: keepPreviousData,
-        }),
+        dataset: {
+            /** A page of the datasets the user can see. The last page stays until the next one is in. */
+            list: (request: Dataset.API.List.Request) => ({
+                queryKey: ['datasets', 'list', 'page', request] as const,
+                queryFn: () => this.actions.dataset.list(request),
+                staleTime: 0,
+                placeholderData: keepPreviousData,
+            }),
 
-        dataset: (rid: Dataset.Rid) => ({
-            queryKey: ['datasets', 'dataset', rid] as const,
-            queryFn: () => this.actions.dataset.get(rid),
-            staleTime: 0,
-        }),
+            get: (rid: Dataset.Rid) => ({
+                queryKey: ['datasets', 'dataset', rid] as const,
+                queryFn: () => this.actions.dataset.get(rid),
+                staleTime: 0,
+            }),
 
-        version: (rid: Dataset.Rid, sequence?: Dataset.Sequence) => ({
-            queryKey: ['datasets', 'version', rid, sequence ?? 'latest'] as const,
-            queryFn: () => this.actions.dataset.version(rid, sequence),
-            staleTime: sequence === undefined ? LATEST_VERSION_STALE_TIME : PAST_VERSION_STALE_TIME,
-        }),
+            getVersion: (rid: Dataset.Rid, sequence?: Dataset.Sequence) => ({
+                queryKey: ['datasets', 'version', rid, sequence ?? 'latest'] as const,
+                queryFn: () => this.actions.dataset.getVersion(rid, sequence),
+                staleTime: sequence === undefined ? LATEST_VERSION_STALE_TIME : PAST_VERSION_STALE_TIME,
+            }),
+
+            preview: (rid: Dataset.Rid, sequence?: Dataset.Sequence) => ({
+                queryKey: ['datasets', 'preview', rid, sequence ?? 'latest'] as const,
+                queryFn: () => this.actions.dataset.preview(rid, sequence),
+                staleTime: sequence === undefined ? LATEST_VERSION_STALE_TIME : PAST_VERSION_STALE_TIME,
+            }),
+
+            /** The dataset's transactions, newest first, a page at a time as the history scrolls. */
+            getHistory: (rid: Dataset.Rid, query: z.input<typeof Dataset.API.GetHistory.Query> = {}) => ({
+                queryKey:  ['datasets', 'history', rid, query] as const,
+                queryFn:   () => this.actions.dataset.getHistory(rid, query),
+                staleTime: 0,
+            }),
+
+            /** One raw file, under the preview's key: whatever refreshes the preview refreshes it. */
+            previewFile: (rid: Dataset.Rid, path: string) => ({
+                queryKey: ['datasets', 'preview', rid, 'file', path] as const,
+                queryFn: () => this.actions.dataset.previewFile(rid, path),
+                staleTime: 0,
+            }),
+
+            /** When, by whom and how the latest version was written. */
+            getLatestTransaction: (rid: Dataset.Rid) => ({
+                queryKey: ['datasets', 'transaction', 'latest', rid] as const,
+                queryFn: () => this.actions.dataset.getLatestTransaction(rid),
+                staleTime: 0,
+            }),
+
+            /** A schema for a raw dataset's files, detected from the first of them — where Apply schema starts. */
+            detectSchema: (rid: Dataset.Rid) => ({
+                queryKey: ['datasets', 'detected-schema', rid] as const,
+                queryFn: () => this.actions.dataset.detectSchema(rid),
+                staleTime: 0,
+            }),
+
+            /** Each column's nulls and distinct values — a read of every file, so a page asks for it (`enabled`) on demand. */
+            getColumnStats: (rid: Dataset.Rid) => ({
+                queryKey: ['datasets', 'column-stats', rid] as const,
+                queryFn: () => this.actions.dataset.getColumnStats(rid),
+                staleTime: Infinity,
+            }),
+        },
 
         /** Every version of a dataset — the key prefix to invalidate after a write. */
         versions: (rid: Dataset.Rid) => ({
@@ -62,47 +105,6 @@ export class DatasetsSDKImpl extends BaseSDK<DatasetsSDK.State> {
         /** Every preview of a dataset, its raw files' included — the key prefix to invalidate after a write. */
         previews: (rid: Dataset.Rid) => ({
             queryKey: ['datasets', 'preview', rid] as const,
-        }),
-
-        preview: (rid: Dataset.Rid, sequence?: Dataset.Sequence) => ({
-            queryKey: ['datasets', 'preview', rid, sequence ?? 'latest'] as const,
-            queryFn: () => this.actions.dataset.preview(rid, sequence),
-            staleTime: sequence === undefined ? LATEST_VERSION_STALE_TIME : PAST_VERSION_STALE_TIME,
-        }),
-
-        /** The dataset's transactions, newest first, a page at a time as the history scrolls. */
-        history: (rid: Dataset.Rid, query: z.input<typeof Dataset.API.GetHistory.Query> = {}) => ({
-            queryKey:  ['datasets', 'history', rid, query] as const,
-            queryFn:   () => this.actions.dataset.getHistory(rid, query),
-            staleTime: 0,
-        }),
-
-        /** One raw file, under the preview's key: whatever refreshes the preview refreshes it. */
-        filePreview: (rid: Dataset.Rid, path: string) => ({
-            queryKey: ['datasets', 'preview', rid, 'file', path] as const,
-            queryFn: () => this.actions.dataset.previewFile(rid, path),
-            staleTime: 0,
-        }),
-
-        /** When, by whom and how the latest version was written. */
-        latestTransaction: (rid: Dataset.Rid) => ({
-            queryKey: ['datasets', 'transaction', 'latest', rid] as const,
-            queryFn: () => this.actions.dataset.getLatestTransaction(rid),
-            staleTime: 0,
-        }),
-
-        /** A schema for a raw dataset's files, detected from the first of them — where Apply schema starts. */
-        detectedSchema: (rid: Dataset.Rid) => ({
-            queryKey: ['datasets', 'detected-schema', rid] as const,
-            queryFn: () => this.actions.dataset.detectSchema(rid),
-            staleTime: 0,
-        }),
-
-        /** Each column's nulls and distinct values — a read of every file, so a page asks for it (`enabled`) on demand. */
-        columnStats: (rid: Dataset.Rid) => ({
-            queryKey: ['datasets', 'column-stats', rid] as const,
-            queryFn: () => this.actions.dataset.getColumnStats(rid),
-            staleTime: Infinity,
         }),
     }
 

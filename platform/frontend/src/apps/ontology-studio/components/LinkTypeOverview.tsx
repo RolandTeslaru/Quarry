@@ -212,7 +212,7 @@ interface DatasetBoxProps {
 function DatasetBox({ datasetRid, columns }: DatasetBoxProps) {
     const [dataset, [datasetRequest]] = DatasetsSDK.useWith(
         state => state.datasets[datasetRid],
-        query => [query.dataset(datasetRid)],
+        query => [query.dataset.get(datasetRid)],
     )
 
     const title = (

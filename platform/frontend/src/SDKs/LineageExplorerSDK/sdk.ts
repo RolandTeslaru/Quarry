@@ -63,13 +63,15 @@ export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
             queryKey: ['lineage-explorer', 'explorations'] as const,
         },
 
-        /** A page of the explorations the user can see, as metas. The last page stays until the next one is in. */
-        explorationPage: (request: LineageExplorer.API.Exploration.List.Request) => ({
-            queryKey:        ['lineage-explorer', 'explorations', 'page', request] as const,
-            queryFn:         () => this.actions.exploration.list(request),
-            staleTime:       0,
-            placeholderData: keepPreviousData,
-        }),
+        exploration: {
+            /** A page of the explorations the user can see, as metas. The last page stays until the next one is in. */
+            list: (request: LineageExplorer.API.Exploration.List.Request) => ({
+                queryKey:        ['lineage-explorer', 'explorations', 'page', request] as const,
+                queryFn:         () => this.actions.exploration.list(request),
+                staleTime:       0,
+                placeholderData: keepPreviousData,
+            }),
+        },
     }
 
     /** The open exploration's document. Its page renders, and its actions run, only while one is open. */

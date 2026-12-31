@@ -28,12 +28,12 @@ export function Content({ className }: Props) {
 
     const [projects, [projectsRequest]] = LibrarySDK.useWith(
         LibrarySDK.selectors.projects,
-        query => [query.projects],
+        query => [query.project.list],
     )
 
     const [path] = LibrarySDK.useWith(
         state => (cwd ? LibrarySDK.selectors.path(state, cwd) : []),
-        query => (cwd ? [query.path(cwd)] : []),
+        query => (cwd ? [query.resource.getPath(cwd)] : []),
     )
 
     const openPath = new Set(path.map(resource => resource.rid))
@@ -101,7 +101,7 @@ function FolderItem({ resource, isLast, openPath }: TreeItemProps) {
 
     const [children, [childrenRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.children(state, resource.rid),
-        query => [{ ...query.children(resource.rid), enabled: expanded }],
+        query => [{ ...query.resource.listChildren(resource.rid), enabled: expanded }],
     )
 
     // Opens only once the children are there: loaded already, or after a fetch with the chevron spinning.
@@ -110,7 +110,7 @@ function FolderItem({ resource, isLast, openPath }: TreeItemProps) {
             setLoading(true)
 
             try {
-                await LibrarySDK.fetch(LibrarySDK.query.children(resource.rid))
+                await LibrarySDK.fetch(LibrarySDK.query.resource.listChildren(resource.rid))
             }
             catch {
                 return                                              // stays closed; the next click tries again

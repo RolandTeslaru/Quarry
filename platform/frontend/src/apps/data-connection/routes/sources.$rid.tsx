@@ -44,7 +44,7 @@ export const Route = createFileRoute('/_shell/data-connection/sources/$rid')({
         if (cause === 'enter')
             await orNotFound(DataConnectionSDK.actions.source.open(params.rid, dataConnectionApp.id))
         else if (cause === 'preload')
-            await DataConnectionSDK.prefetch(DataConnectionSDK.query.source(params.rid))
+            await DataConnectionSDK.prefetch(DataConnectionSDK.query.source.get(params.rid))
     },
     // Its SDK imported here, not at the top: onLeave stays in the main bundle with the route tree. The loader
     // loaded it already.

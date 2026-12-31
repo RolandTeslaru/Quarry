@@ -51,7 +51,7 @@ export class ExplorationActions extends ActionGroup<ObjectExplorerSDKImpl> {
             const library = SDK.get<LibrarySDKImpl>('Library')
 
             await Promise.all([
-                library.invalidate(library.query.children(request.parentRid)),
+                library.invalidate(library.query.resource.listChildren(request.parentRid)),
                 this.sdk.invalidate(this.sdk.query.explorations),
             ])
 
