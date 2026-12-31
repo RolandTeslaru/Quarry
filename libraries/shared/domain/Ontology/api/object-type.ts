@@ -2,9 +2,8 @@ import { z } from "zod"
 import type { AxiosInstance } from "axios"
 import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
+import { LinkType } from "../LinkType"
 import { ObjectType as ObjectTypeD } from "../ObjectType"
-import { LinkType as LinkTypeD } from "../LinkType"
-import { ActionType as ActionTypeD } from "../ActionType"
 import { Validation } from "../Validation"
 
 import Pagination = Foundations.Pagination
@@ -43,13 +42,14 @@ export namespace ObjectType {
     }
 
     /**
-     * A page of the object types the caller can read, as meta.
-     * `query` matches names and API names anywhere, ignoring case.
+     * The object types the caller can read, as metadata.
+     * `searchText` matches names and API names anywhere, ignoring case.
      */
     export namespace List {
         export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
-            query: z.string().trim().default(""),
-            sort:  Sort.generateSchema(["name", "apiName", "updatedAt"]).default({ by: "name", direction: "asc" }),
+            backingDatasetRid: ObjectTypeD.Schema.shape.backingDatasetRid.optional(),
+            searchText:        z.string().trim().default(""),
+            sort:              Sort.generateSchema(["name", "apiName", "updatedAt"]).default({ by: "name", direction: "asc" }),
         })
         export type  Request = z.infer<typeof Request>
 
@@ -57,6 +57,19 @@ export namespace ObjectType {
             objectTypes: ObjectTypeD.Meta.Schema.array(),
             nextOffset:  Pagination.Offset.Next,
         })
+        export type  Response = z.infer<typeof Response>
+    }
+
+    export namespace GetNeighbors {
+
+        export const Request = z.strictObject({
+            objectTypeRid: ObjectTypeD.Rid,
+            direction:     LinkType.Direction.default("both"),
+            searchText:    z.string().trim().default(""),
+        })
+        export type  Request = z.infer<typeof Request>
+
+        export const Response = List.Response.pick({ objectTypes: true })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -95,18 +108,6 @@ export namespace ObjectType {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Its link types, from either side. */
-    export namespace ListLinkTypes {
-        export const Response = z.object({ linkTypes: LinkTypeD.Schema.array() })
-        export type  Response = z.infer<typeof Response>
-    }
-
-    // Its action types: the ways to change its objects.
-    export namespace ListActionTypes {
-        export const Response = z.object({ actionTypes: ActionTypeD.Schema.array() })
-        export type  Response = z.infer<typeof Response>
-    }
-
     export async function create(api: AxiosInstance, req: Create.Request): Promise<Create.Response> {
         const { data } = await api.post("/api/ontology/object-types", req)
         return Create.Response.parse(data)
@@ -115,6 +116,11 @@ export namespace ObjectType {
     export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
         const { data } = await api.post("/api/ontology/object-types/list", req)
         return List.Response.parse(data)
+    }
+
+    export async function getNeighbors(api: AxiosInstance, request: GetNeighbors.Request): Promise<GetNeighbors.Response> {
+        const { data } = await api.post("/api/ontology/object-types/neighbors", request)
+        return GetNeighbors.Response.parse(data)
     }
 
     export async function get(api: AxiosInstance, rid: ObjectTypeD.Rid): Promise<Get.Response> {
@@ -131,17 +137,5 @@ export namespace ObjectType {
         const { data } = await api.post(`/api/ontology/object-types/${rid}/retry-initialization`)
 
         return RetryInitialization.Response.parse(data)
-    }
-
-
-
-    export async function listLinkTypes(api: AxiosInstance, rid: ObjectTypeD.Rid): Promise<ListLinkTypes.Response> {
-        const { data } = await api.get(`/api/ontology/object-types/${rid}/link-types`)
-        return ListLinkTypes.Response.parse(data)
-    }
-
-    export async function listActionTypes(api: AxiosInstance, rid: ObjectTypeD.Rid): Promise<ListActionTypes.Response> {
-        const { data } = await api.get(`/api/ontology/object-types/${rid}/action-types`)
-        return ListActionTypes.Response.parse(data)
     }
 }

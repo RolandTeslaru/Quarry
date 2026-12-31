@@ -26,6 +26,20 @@ export namespace LinkType {
 
 
 
+    // Forward follows the declared from → to direction, whichever side holds the foreign key.
+    export const Direction = z.enum(["forward", "reverse", "both"])
+    export type  Direction = z.infer<typeof Direction>
+
+    export function getSides(direction: Direction): SideKey[] {
+        switch (direction) {
+            case "forward": return ["from"]
+            case "reverse": return ["to"]
+            case "both":    return SideKey.options
+        }
+    }
+
+
+
     // The object type at one end, and what you call the objects you reach from it. For Officer → Company:
     //
     //   from: Officer, "Company",  company

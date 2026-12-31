@@ -7,12 +7,11 @@ import { ActionType as ActionTypeD } from "../ActionType"
 import { Edit } from "../Edit"
 import { ObjectType as ObjectTypeD } from "../ObjectType"
 import { Property } from "../Property"
+import { ObjectType as ObjectTypeAPI } from "./object-type"
 
 import Pagination = Foundations.Pagination
 
 
-// Action types, at /api/ontology/action-types. Mirrors Ontology's ActionTypeController. An object type's own are
-// listed under it: ObjectType.listActionTypes.
 export namespace ActionType {
 
     const One = z.object({
@@ -37,16 +36,18 @@ export namespace ActionType {
 
 
 
-    // A page of the live action types the caller can read. The query is looked for in their name or API name.
     export namespace List {
 
-        export const Request = ResourceAPI.List.Request.extend({
-            objectTypeRid: ObjectTypeD.Rid.optional(),      // only those that write it
+        export const Request = ResourceAPI.List.Request.omit({ query: true }).extend({
+            searchText:             z.string().trim().default(""),
+            objectTypeRid:          ObjectTypeD.Rid.optional(),
+            includeObjectTypeMetas: z.boolean().optional(),
         })
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
             actionTypes: ActionTypeD.Schema.array(),
+            objectTypes: ObjectTypeAPI.Meta.GetMany.Response.shape.objectTypes.optional(),
             nextOffset:  Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>

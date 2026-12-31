@@ -63,6 +63,41 @@ describe('object types', () => {
         expect(await harness.objectTypes.get(user, objectType.rid)).toEqual({ objectType, mappingHealth });
     });
 
+
+
+    it('filters by dataset before paging and reads specific object type metadata by RID', async () => {
+        const api = await harness.getApi(user);
+        const a   = await harness.objectTypes.create(user, request());
+        const b   = await harness.objectTypes.create(user, request());
+
+        const filter = {
+            backingDatasetRid: entities,
+            limit:             1,
+        };
+
+        const first  = await Ontology.API.ObjectType.list(api, filter);
+        const second = await Ontology.API.ObjectType.list(api, {
+            ...filter,
+            offset: 1,
+        });
+        const other = await Ontology.API.ObjectType.list(api, {
+            ...filter,
+            backingDatasetRid: Dataset.createRid(),
+        });
+
+        expect(first.nextOffset).toBe(1);
+        expect(second.nextOffset).toBeNull();
+        expect(other.objectTypes).toEqual([]);
+
+        const rids = [a.objectType.rid, b.objectType.rid];
+
+        const { objectTypes } = await Ontology.API.ObjectType.Meta.getMany(api, { rids });
+
+        expect(Object.keys(objectTypes).sort()).toEqual(rids.sort());
+    });
+
+
+
     it('rolls back the definition when recording the creation event fails', async () => {
         const definition = request();
         const outbox     = harness.get(OutboxRepository);

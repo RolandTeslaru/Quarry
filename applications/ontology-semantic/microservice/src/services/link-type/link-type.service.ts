@@ -35,8 +35,6 @@ export class LinkTypeService {
 
 
 
-    // Needs write on the parent folder (RLS, on the library row), and read on both object types and on what
-    // backs it. With no name, it's named after its object types: `Operative ↔ Equipment`.
     @Transactional()
     public async create(principal: Principal, request: API.Create.Request): Promise<API.Create.Response> {
 
@@ -72,6 +70,19 @@ export class LinkTypeService {
             linkType,
             mappingHealth: Validation.LinkType.getMappingHealth(linkType, context),
         };
+    }
+
+
+
+    @Transactional()
+    public async getMany(
+        principal: Principal,
+        rids:      LinkType.Rid[],
+    ): Promise<Record<LinkType.Rid, LinkType>> {
+
+        const links = await this.repository.getMany(principal, rids);
+
+        return Object.fromEntries(links.map(link => [link.rid, link]));
     }
 
 
@@ -135,50 +146,51 @@ export class LinkTypeService {
 
 
     @Transactional()
-    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
-        return this.repository.list(principal, request);
-    }
-
-
-
-    // Every live one the principal can read: finding a path needs them all.
-    @Transactional()
     public async getAll(principal: Principal): Promise<LinkType[]> {
         return this.repository.getAll(principal);
     }
 
 
 
-    // From either side, those the principal can read. The object type must be one: 404 otherwise.
     @Transactional()
-    public async listForObjectType(
-        principal:     Principal,
-        objectTypeRid: ObjectType.Rid,
-    ): Promise<Ontology.API.ObjectType.ListLinkTypes.Response> {
+    public async list(principal: Principal, request: Partial<API.List.Request> = {}): Promise<API.List.Response> {
 
-        await this.objectTypes.get(principal, objectTypeRid);
+        const parsed = API.List.Request.parse(request);
 
-        const linkTypes = await this.repository.listForObjectType(principal, objectTypeRid);
+        if (parsed.match?.type === 'endpoint')
+            await this.gatekeeper.assertAll(principal, 'read', parsed.match.objectTypeRids);
 
-        return { linkTypes };
+        const page = await this.repository.list(principal, parsed);
+
+        if (!parsed.includeObjectTypeMetas)
+            return page;
+
+        const objectTypeRids = new Set<ObjectType.Rid>();
+
+        for (const { sides } of page.linkTypes) {
+            objectTypeRids.add(sides.from.objectTypeRid);
+            objectTypeRids.add(sides.to.objectTypeRid);
+        }
+
+        const { objectTypes } = await this.objectTypes.getMetas(principal, objectTypeRids);
+
+        return {
+            ...page,
+            objectTypes,
+        };
     }
 
 
 
-    // The keys this object type's objects hold for its link types: a foreign key on its side, or an intermediary's two.
-    // As the system sees them, whoever's link types they are: what its index keeps Postgres indexes on.
+    // Indexing needs every key property, regardless of who can read the link type.
     @Transactional()
     public async getKeyProperties(
         principal:     Principal.Service,
         objectTypeRid: ObjectType.Rid,
     ): Promise<Property.ApiName[]> {
 
-        const linkTypes = await this.repository.listUsing(principal, objectTypeRid);
-        const keys      = new Set<Property.ApiName>();
-
-        for (const linkType of linkTypes)
-            for (const property of LinkType.getKeyProperties(linkType, objectTypeRid))
-                keys.add(property);
+        const foreignKeys = await this.repository.getForeignKeys(principal, [objectTypeRid]);
+        const keys        = new Set(foreignKeys.map(key => key.property));
 
         return [...keys];
     }
@@ -191,10 +203,12 @@ export class LinkTypeService {
         holders:   Record<ObjectType.Rid, ObjectType>,
     ): Promise<LinkType.ForeignKey[]> {
 
-        const links = await this.repository.listUsingMany(principal, Object.keys(holders));
-        const keys  = links
-            .flatMap(LinkType.getForeignKeys)
-            .filter(key => holders[key.holderRid]);
+        const objectTypeRids = Object.keys(holders);
+
+        if (!objectTypeRids.length)
+            return [];
+
+        const keys = await this.repository.getForeignKeys(principal, objectTypeRids);
 
         const targetRids = new Set(keys.map(key => key.targetRid));
         const targets    = await this.objectTypes.getMany(principal, [...targetRids]);
@@ -209,8 +223,6 @@ export class LinkTypeService {
 
 
 
-    // What a definition is checked against: the object types it names that the principal can read, and its join
-    // dataset's schema.
     @Transactional()
     public async getContext(
         principal:  Principal,

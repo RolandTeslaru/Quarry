@@ -5,7 +5,7 @@ import { Graph } from "../../Graph"
 import type { Document } from "../index"
 
 export interface LineageReducers {
-    /** The resources read from `rid` that aren't on the canvas yet, in a column on that side of it. Set the definitions first: link types drawn as lines take no place in it. */
+    // Set the view first so link types drawn as lines take no space in the column.
     addNeighbours: (
         document:  Document,
         rid:       Graph.Node.Rid,
@@ -17,7 +17,7 @@ export interface LineageReducers {
     /** The edges among the nodes, as the Library read them. Edges are never saved, so this leaves the document clean. */
     setEdges: (document: Document, lineageEdges: Lineage.Edge[]) => void
 
-    setDefinitions: (document: Document, definitions: Document["definitions"]) => void
+    setView: (document: Document, view: Document["view"]) => void
 
     /** How every edge is drawn, now and as edges are read again. Saved with the exploration. */
     setEdgeType: (document: Document, type: Document["edgeType"]) => void
@@ -63,8 +63,8 @@ export const lineageReducers: LineageReducers = {
         }
     },
 
-    setDefinitions: (d, definitions) => {
-        d.definitions = definitions
+    setView: (d, view) => {
+        d.view = view
     },
 
     setEdgeType: (d, type) => {

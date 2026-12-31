@@ -23,7 +23,7 @@ export async function liveResources(trx: QueryExecutorProvider, rids: Library.Re
 
 /**
  * For queries that list resources and must drop dead ones: the trash is read once per query, not checked for every row.
- * The column has to be a resource that exists, so join library.resource.
+ * The column has to be a resource that exists. A table whose `rid` references library.resource needs no join for it.
  */
 export const isLive = (column: string) =>
     sql<boolean>`${sql.ref(column)} not in (select library.trashed_resources())`;

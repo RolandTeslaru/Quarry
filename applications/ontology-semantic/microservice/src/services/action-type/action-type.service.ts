@@ -10,6 +10,7 @@ import { ActionTypeRepository } from './action-type.repository';
 
 import API        = Ontology.API.ActionType;
 import ActionType = Ontology.ActionType;
+import ObjectType = Ontology.ObjectType;
 
 const ONTOLOGY = Principal.SELF('ontology.action-type');
 
@@ -43,21 +44,26 @@ export class ActionTypeService {
 
 
     @Transactional()
-    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
-        return this.repository.list(principal, request);
-    }
+    public async list(principal: Principal, request: Partial<API.List.Request> = {}): Promise<API.List.Response> {
 
+        const parsed = API.List.Request.parse(request);
+        const page   = await this.repository.list(principal, parsed);
 
+        if (!parsed.includeObjectTypeMetas)
+            return page;
 
-    @Transactional()
-    public async listForObjectType(
-        principal:     Principal,
-        objectTypeRid: Ontology.ObjectType.Rid,
-    ): Promise<Ontology.API.ObjectType.ListActionTypes.Response> {
+        const objectTypeRids = new Set<ObjectType.Rid>();
 
-        const actionTypes = await this.repository.listForObjectType(principal, objectTypeRid);
+        for (const actionType of page.actionTypes)
+            for (const rid of ActionType.getObjectTypeRids(actionType))
+                objectTypeRids.add(rid);
 
-        return { actionTypes };
+        const { objectTypes } = await this.objectTypes.getMetas(principal, objectTypeRids);
+
+        return {
+            ...page,
+            objectTypes,
+        };
     }
 
 

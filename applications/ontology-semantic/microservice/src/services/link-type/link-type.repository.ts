@@ -12,6 +12,7 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { OntologyDB } from '../../ontology-semantic.db';
 
+import API        = Ontology.API.LinkType;
 import Lineage    = Library.Lineage;
 import LinkType   = Ontology.LinkType;
 import ObjectType = Ontology.ObjectType;
@@ -19,7 +20,7 @@ import Pagination = Foundations.Pagination;
 import Resource   = Library.Resource;
 
 /** What a link type's definition is: what creating sets and replacing changes. */
-export type LinkTypeDefinition = Ontology.API.LinkType.Replace.Request;
+export type LinkTypeDefinition = API.Replace.Request;
 
 const SORTS = {
     name:        sql`lower(r.name)`,
@@ -39,7 +40,6 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // With its lineage, in one transaction.
     @Transactional()
     @Repository.Operation()
     @EnsureResource('link-type')
@@ -70,7 +70,6 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // Replaces its sides and backing, and redeclares its lineage, in one transaction.
     @Transactional()
     @Repository.Operation()
     public async replace(principal: Principal, rid: LinkType.Rid, definition: LinkTypeDefinition): Promise<void> {
@@ -90,89 +89,83 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // Null if the principal can't read it. A trashed one — or one in something trashed — is @Repository.Operation's 404.
     @Transactional()
     @Repository.Operation()
     public async get(principal: Principal, rid: LinkType.Rid): Promise<LinkType | null> {
-        const row = await this.trx
-            .selectFrom('ontology.link_type as l')
-            .innerJoin('library.resource as r', 'r.rid', 'l.rid')
-            .selectAll('r')
-            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
-            .where('l.rid', '=', rid)
-            .executeTakeFirst();
 
-        if (!row)
-            return null;
+        const [linkType] = await this.getMany(principal, [rid]);
 
-        return OntologyDB.LinkType.fromJoined(row);
+        return linkType ?? null;
     }
 
 
 
-    // Every live one the principal can read (RLS), by name.
+    @Transactional()
+    @Repository.Operation()
+    public async getMany(principal: Principal, rids: LinkType.Rid[]): Promise<LinkType[]> {
+
+        if (!rids.length)
+            return [];
+
+        const rows = await this.trx
+            .selectFrom('ontology.link_type as l')
+            .innerJoin('library.resource as r', 'r.rid', 'l.rid')
+            .selectAll('r')
+            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
+            .where('l.rid', 'in', rids)
+            .where(isLive('r.rid'))
+            .execute();
+
+        return rows.map(OntologyDB.LinkType.fromJoined);
+    }
+
+
+
     @Transactional()
     @Repository.Operation()
     public async getAll(principal: Principal): Promise<LinkType[]> {
+
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
             .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
             .where(isLive('r.rid'))
-            .orderBy(eb => eb.fn('lower', ['r.name']))
+            .orderBy(SORTS.name)
             .execute();
 
-        const linkTypes: LinkType[] = [];
-
-        for (const row of rows)
-            linkTypes.push(OntologyDB.LinkType.fromJoined(row));
-
-        return linkTypes;
+        return rows.map(OntologyDB.LinkType.fromJoined);
     }
 
 
 
     @Transactional()
     @Repository.Operation()
-    public async list(
-        principal: Principal,
-        request:   Ontology.API.LinkType.List.Request,
-    ): Promise<Ontology.API.LinkType.List.Response> {
+    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
 
-        const { query, sort, objectTypeRids, fromObjectTypeRids, toObjectTypeRids, offset, limit } = request;
+        const { offset, limit, searchText, sort, match } = request;
 
-        let matches = this.trx
+        let links = this.trx
             .selectFrom('ontology.link_type as l')
             .innerJoin('library.resource as r', 'r.rid', 'l.rid')
             .selectAll('r')
             .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
             .where(isLive('r.rid'));
 
-        if (query) {
-            const pattern = getContainsPattern(query);
+        if (match)
+            links = links.where(getMatchCondition(match));
 
-            matches = matches.where(eb => eb.or([
-                eb('r.name', 'ilike', pattern),
-                sql<boolean>`l.sides -> 'from' ->> 'displayName' ilike ${pattern}`,
-                sql<boolean>`l.sides -> 'to' ->> 'displayName' ilike ${pattern}`,
-            ]));
+        if (searchText) {
+            const pattern = getContainsPattern(searchText);
+
+            links = links.where(sql<boolean>`(
+                r.name ilike ${pattern}
+                or l.sides -> 'from' ->> 'displayName' ilike ${pattern}
+                or l.sides -> 'to' ->> 'displayName' ilike ${pattern}
+            )`);
         }
 
-        if (objectTypeRids.length > 0)
-            matches = matches.where(eb => eb.or([
-                eb('l.from_object_type_rid', 'in', objectTypeRids),
-                eb('l.to_object_type_rid', 'in', objectTypeRids),
-                sql<boolean>`l.backing ->> 'objectTypeRid' = any(${objectTypeRids}::text[])`,
-            ]));
-
-        if (fromObjectTypeRids.length > 0)
-            matches = matches.where('l.from_object_type_rid', 'in', fromObjectTypeRids);
-
-        if (toObjectTypeRids.length > 0)
-            matches = matches.where('l.to_object_type_rid', 'in', toObjectTypeRids);
-
-        const rows = await matches
+        const rows = await links
             .orderBy(SORTS[sort.by], sort.direction)
             .orderBy(SORTS.name)
             .orderBy('r.rid')
@@ -190,66 +183,44 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // The live link types the principal can read with this object type on either side, by name.
     @Transactional()
     @Repository.Operation()
-    public async listForObjectType(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<LinkType[]> {
+    public async getForeignKeys(principal: Principal, holders: ObjectType.Rid[]): Promise<LinkType.ForeignKey[]> {
+
+        // A key can live on one endpoint or on the object backing a relationship.
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
-            .innerJoin('library.resource as r', 'r.rid', 'l.rid')
-            .selectAll('r')
-            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
-            .where((eb) => eb.or([
-                eb('l.from_object_type_rid', '=', objectTypeRid),
-                eb('l.to_object_type_rid', '=', objectTypeRid),
+            .select(['l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
+            .where(isLive('l.rid'))
+            .where(eb => eb.or([
+                eb('l.from_object_type_rid', 'in', holders),
+                eb('l.to_object_type_rid', 'in', holders),
+                sql<boolean>`l.backing ->> 'objectTypeRid' = any(${holders}::text[])`,
             ]))
-            .where(isLive('r.rid'))
-            .orderBy(eb => eb.fn('lower', ['r.name']))
             .execute();
 
-        const linkTypes: LinkType[] = [];
+        const selected = new Set(holders);
 
-        for (const row of rows)
-            linkTypes.push(OntologyDB.LinkType.fromJoined(row));
+        const keys = rows.flatMap(row => LinkType.getForeignKeys({
+            backing: row.backing,
+            sides: {
+                from: {
+                    ...row.sides.from,
+                    objectTypeRid: row.from_object_type_rid,
+                },
+                to: {
+                    ...row.sides.to,
+                    objectTypeRid: row.to_object_type_rid,
+                },
+            },
+        }));
 
-        return linkTypes;
+        return keys.filter(key => selected.has(key.holderRid));
     }
 
 
 
-    @Transactional()
-    @Repository.Operation()
-    public async listUsing(principal: Principal, objectTypeRid: ObjectType.Rid): Promise<LinkType[]> {
-        return this.listUsingMany(principal, [objectTypeRid]);
-    }
-
-
-
-    @Transactional()
-    @Repository.Operation()
-    public async listUsingMany(principal: Principal, objectTypeRids: ObjectType.Rid[]): Promise<LinkType[]> {
-
-        const rows = await this.trx
-            .selectFrom('ontology.link_type as l')
-            .innerJoin('library.resource as r', 'r.rid', 'l.rid')
-            .selectAll('r')
-            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
-            .where((eb) => eb.or([
-                eb('l.from_object_type_rid', 'in', objectTypeRids),
-                eb('l.to_object_type_rid', 'in', objectTypeRids),
-                sql<boolean>`l.backing ->> 'objectTypeRid' = any(${objectTypeRids}::text[])`,
-            ]))
-            .where(isLive('r.rid'))
-            .execute();
-
-        return rows.map(OntologyDB.LinkType.fromJoined);
-    }
-
-
-
-    // The side API names other link types already give these object types, by object type — trashed ones too,
-    // as a restore would bring them back. Read it as the service (Principal.SELF): a name is taken whoever can see the
-    // link.
+    // Trashed and unreadable links still reserve their names.
     @Transactional()
     @Repository.Operation()
     public async getTakenApiNames(
@@ -306,13 +277,12 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    // Each object type → the link type, and its join dataset or intermediary object type → the link type. Declared by
-    // the link type.
     private async declareLineage(
         principal:  Principal,
         rid:        LinkType.Rid,
         definition: LinkTypeDefinition,
     ): Promise<void> {
+
         const upstreams = new Set<Resource.Rid>([definition.sides.from.objectTypeRid, definition.sides.to.objectTypeRid]);
 
         if (definition.backing.kind === 'dataset')
@@ -329,4 +299,44 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
         await this.library.lineage.replace(principal, rid, Foundations.MAIN_BRANCH, edges);   // joins this transaction
     }
 
+}
+
+
+
+function getMatchCondition(match: API.List.Match) {
+
+    if (match.type === 'backing')
+        return sql<boolean>`l.backing ->> 'objectTypeRid' = any(${match.backingObjectTypeRids}::text[])`;
+
+    if (match.type === 'endpoint')
+        return sql<boolean>`(
+            l.from_object_type_rid = any(${match.objectTypeRids}::text[])
+            or l.to_object_type_rid = any(${match.objectTypeRids}::text[])
+        )`;
+
+    const { direction, fromObjectTypeRids, toObjectTypeRids } = match;
+
+    const forward = getEndpointCondition(fromObjectTypeRids, toObjectTypeRids);
+    const reverse = getEndpointCondition(toObjectTypeRids, fromObjectTypeRids);
+
+    switch (direction) {
+        case 'forward': return forward;
+        case 'reverse': return reverse;
+        case 'both':    return sql<boolean>`(${forward} or ${reverse})`;
+    }
+}
+
+
+
+function getEndpointCondition(from?: ObjectType.Rid[], to?: ObjectType.Rid[]) {
+
+    const conditions = [];
+
+    if (from)
+        conditions.push(sql`l.from_object_type_rid = any(${from}::text[])`);
+
+    if (to)
+        conditions.push(sql`l.to_object_type_rid = any(${to}::text[])`);
+
+    return sql<boolean>`(${sql.join(conditions, sql` and `)})`;
 }

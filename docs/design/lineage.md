@@ -56,7 +56,9 @@ Existing references can keep a resource's Library tombstone alive.
 
 A [saved exploration](../../libraries/shared/domain/LineageExplorer/Exploration.ts) stores its branch,
 node positions by RID, legend and edge style. The [service](../../applications/lineage-explorer/microservice/src/services/exploration/exploration.service.ts)
-reads current resources and edges when opening it. The document is not a historical snapshot of the edges.
+reads current resources and edges when opening it. On open and when adding nodes, the frontend requests
+one `Ontology.View` for the object and link types on the canvas. The view supplies object type icons and
+link endpoints. It stays in the open document and is never saved.
 
 The [frontend](../../platform/frontend/src/SDKs/LineageExplorerSDK/actions) supports expanding in both
 directions, changing the layout and saving. The API uses `POST /api/lineage-explorer/explorations/:rid/open`

@@ -134,7 +134,7 @@ export class HolocronService {
     // Most dataset updates have no backing object types.
     @Cached(Holocron.Cache.BackedObjectTypes.getKey)
     public async listObjectTypesBackedBy(datasetRid: Dataset.Rid): Promise<ObjectType[]> {
-        return this.semantic.objectTypes.listByBackingDataset(Holocron.ACCOUNT, datasetRid);
+        return this.semantic.objectTypes.getAllInitializedByDataset(Holocron.ACCOUNT, datasetRid);
     }
 
 

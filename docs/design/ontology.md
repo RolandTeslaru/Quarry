@@ -42,6 +42,38 @@ workspace database's `ontology_storage` schema. Indexed rows live on the separat
 
 The [API](../../libraries/shared/domain/Ontology/api) exposes `object-types`, `link-types` and
 `action-types` under `/api/ontology`. Object type metadata supports lightweight lists and batch reads.
+Each type's `list` accepts `searchText`, filters, sorting, `offset` and `limit`, and always returns a page.
+Reading everything is `getAll`, on the services only. Object types can be filtered by `backingDatasetRid`.
+Action types accept `objectTypeRid` for the type they write.
+
+Link and action type lists accept `includeObjectTypeMetas: true`. The response then includes
+`objectTypes`, a record keyed by RID for the readable object types referenced by the returned page.
+Links include their two endpoints. Actions include the types their effects write. If the caller
+cannot read a type, its metadata is omitted and the link or action stays in the list.
+
+Link type listings accept one optional `match`. Omit it to browse all readable link types.
+
+| `match.type` | Fields | Meaning |
+| --- | --- | --- |
+| `endpoint` | `objectTypeRids` | Either endpoint belongs to the supplied types. |
+| `directional` | `fromObjectTypeRids`, `toObjectTypeRids`, `direction` | Supply at least one side. Both constraints must hold in the same direction. |
+| `backing` | `backingObjectTypeRids` | An object of one of these types stores the relationship. |
+
+`forward` (the default) follows the declared From and To sides. `reverse` swaps them.
+`both` accepts either orientation and returns each link type once, including self-links.
+
+Use `ObjectType.getNeighbors` (`POST /api/ontology/object-types/neighbors`) to find neighbors of
+`objectTypeRid` through readable link types. The optional `direction` defaults to `both`.
+`forward` follows outgoing links and `reverse` follows incoming links. Use `searchText` to narrow the results.
+All matching neighbors are returned once, ordered by name and RID, without pagination.
+Quick Search checks live generations when it evaluates a filter.
+
+For known RIDs, use `ObjectType.Meta.getMany` or `LinkType.getMany`. To read both in one transaction,
+call `OntologySemanticService.getView` or `POST /api/ontology/view` with `objectTypeRids` and `linkTypeRids`.
+The resulting `Ontology.View` contains object type metadata and link type definitions keyed by RID.
+Each list selects its own resources. An empty list selects none. Missing, trashed and unreadable
+resources are omitted.
+
 Inspect or start indexing at `/api/ontology/object-types/:rid/indexation`.
 
 ## 4. Object types and properties

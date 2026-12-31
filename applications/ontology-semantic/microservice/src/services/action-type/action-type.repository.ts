@@ -98,12 +98,12 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
         request:   Ontology.API.ActionType.List.Request,
     ): Promise<Ontology.API.ActionType.List.Response> {
 
-        const { query, sort, objectTypeRid, offset, limit } = request;
+        const { offset, limit, searchText, sort, objectTypeRid } = request;
 
         let matches = this.selectJoined();
 
-        if (query) {
-            const pattern = getContainsPattern(query);
+        if (searchText) {
+            const pattern = getContainsPattern(searchText);
 
             matches = matches.where(eb => eb.or([
                 eb('r.name', 'ilike', pattern),
@@ -131,21 +131,6 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
             actionTypes: items.map(Rows.fromJoined),
             nextOffset,
         };
-    }
-
-
-
-    @Transactional()
-    @Repository.Operation()
-    public async listForObjectType(principal: Principal, objectTypeRid: Ontology.ObjectType.Rid): Promise<ActionType[]> {
-
-        const rows = await this.selectJoined()
-            .innerJoin('ontology.action_type_object_type as w', 'w.action_type_rid', 'a.rid')
-            .where('w.object_type_rid', '=', objectTypeRid)
-            .orderBy(eb => eb.fn('lower', ['r.name']))
-            .execute();
-
-        return rows.map(Rows.fromJoined);
     }
 
 

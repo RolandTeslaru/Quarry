@@ -81,11 +81,11 @@ export class ObjectTypeService {
 
     // Dataset updates only start builds once initialization has finished.
     @Transactional()
-    public async listByBackingDataset(
+    public async getAllInitializedByDataset(
         principal:  Principal,
         datasetRid: Dataset.Rid,
     ): Promise<ObjectType[]> {
-        return this.repository.listByBackingDataset(principal, datasetRid);
+        return this.repository.getAllInitializedByDataset(principal, datasetRid);
     }
 
 
@@ -99,19 +99,29 @@ export class ObjectTypeService {
 
 
     @Transactional()
-    public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
-        return this.repository.list(principal, request);
+    public async list(principal: Principal, request: Partial<API.List.Request> = {}): Promise<API.List.Response> {
+        return this.repository.list(principal, API.List.Request.parse(request));
     }
 
 
 
-    // These object types as meta, by RID: one the principal can't read is left out.
     @Transactional()
-    public async getMetas(principal: Principal, request: API.Meta.GetMany.Request): Promise<API.Meta.GetMany.Response> {
+    public async getNeighbors(principal: Principal, request: API.GetNeighbors.Request): Promise<API.GetNeighbors.Response> {
 
-        const { rids } = request;
+        await this.gatekeeper.assert(principal, 'read', request.objectTypeRid);
 
-        const metas = await this.repository.getMetas(principal, rids);
+        return this.repository.getNeighbors(principal, request);
+    }
+
+
+
+    @Transactional()
+    public async getMetas(
+        principal:      Principal,
+        objectTypeRids: Iterable<ObjectType.Rid>,
+    ): Promise<API.Meta.GetMany.Response> {
+
+        const metas = await this.repository.getMetas(principal, objectTypeRids);
 
         return {
             objectTypes: Object.fromEntries(metas.map(meta => [meta.rid, meta])),

@@ -16,10 +16,10 @@ export namespace ActionType {
 
     export namespace List {
 
-        const { query, objectTypeRid } = API.List.Request.shape
+        const { searchText, objectTypeRid } = API.List.Request.shape
 
-        export const Request = API.List.Request.extend({
-            query:         query.describe("Match part of the name or API name, ignoring case."),
+        export const Request = API.List.Request.omit({ includeObjectTypeMetas: true }).extend({
+            searchText:    searchText.describe("Match part of the name or API name, ignoring case."),
             objectTypeRid: objectTypeRid.describe("Limit to actions that write this object type."),
         })
         export type Request = z.infer<typeof Request>

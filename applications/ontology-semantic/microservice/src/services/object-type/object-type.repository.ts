@@ -12,6 +12,7 @@ import { LibraryService } from '@quarry/platform-kernel/services/Library/library
 import { ResourceRepository } from '@quarry/platform-kernel/services/Library/resource.repository';
 import { OntologyDB } from '../../ontology-semantic.db';
 
+import API        = Ontology.API.ObjectType;
 import Pagination = Foundations.Pagination;
 
 /** What an object type's definition is: what creating sets and replacing changes. */
@@ -164,7 +165,11 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async listByBackingDataset(principal: Principal, datasetRid: Dataset.Rid): Promise<Ontology.ObjectType[]> {
+    public async getAllInitializedByDataset(
+        principal:  Principal,
+        datasetRid: Dataset.Rid,
+    ): Promise<Ontology.ObjectType[]> {
+
         const rows = await this.trx
             .selectFrom('ontology.object_type as o')
             .innerJoin('library.resource as r', 'r.rid', 'o.rid')
@@ -201,22 +206,15 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
     @Repository.Operation()
     public async list(
         principal: Principal,
-        request:   Ontology.API.ObjectType.List.Request,
-    ): Promise<Ontology.API.ObjectType.List.Response> {
+        request:   API.List.Request,
+    ): Promise<API.List.Response> {
 
-        const { query, sort, offset, limit } = request;
+        const { offset, limit, searchText, sort, backingDatasetRid } = request;
 
-        let matches = this.selectMetas();
+        let matches = this.selectMetas(searchText);
 
-        if (query) {
-            const pattern = getContainsPattern(query);
-
-            matches = matches.where(eb => eb.or([
-                eb('r.name', 'ilike', pattern),
-                // A pattern isn't an API name: the column read as plain text, the SQL unchanged.
-                eb(eb.ref('o.api_name').$castTo<string>(), 'ilike', pattern),
-            ]));
-        }
+        if (backingDatasetRid)
+            matches = matches.where('o.backing_dataset_rid', '=', backingDatasetRid);
 
         const rows = await matches
             .orderBy(SORTS[sort.by], sort.direction)
@@ -237,7 +235,55 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
-    public async getMetas(principal: Principal, rids: Ontology.ObjectType.Rid[]): Promise<Ontology.ObjectType.Meta[]> {
+    public async getNeighbors(
+        principal: Principal,
+        request:   API.GetNeighbors.Request,
+    ): Promise<API.GetNeighbors.Response> {
+
+        const { objectTypeRid, direction, searchText } = request;
+
+        const links = this.trx
+            .selectFrom('ontology.link_type as l')
+            .where(isLive('l.rid'));
+
+        const outgoing = links
+            .select('l.to_object_type_rid as rid')
+            .where('l.from_object_type_rid', '=', objectTypeRid);
+
+        const incoming = links
+            .select('l.from_object_type_rid as rid')
+            .where('l.to_object_type_rid', '=', objectTypeRid);
+
+        let neighbors = outgoing;
+
+        if (direction === 'reverse')
+            neighbors = incoming;
+        else if (direction === 'both')
+            neighbors = outgoing.unionAll(incoming);
+
+        // A type can be reached through several links, including both sides of a self-link.
+        const rows = await this.selectMetas(searchText)
+            .where('o.rid', 'in', neighbors)
+            .orderBy(SORTS.name)
+            .orderBy('r.rid')
+            .execute();
+
+        return {
+            objectTypes: rows.map(OntologyDB.ObjectType.fromMetaJoined),
+        };
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation()
+    public async getMetas(
+        principal:      Principal,
+        objectTypeRids: Iterable<Ontology.ObjectType.Rid>,
+    ): Promise<Ontology.ObjectType.Meta[]> {
+
+        const rids = Array.from(objectTypeRids);
+
         if (rids.length === 0)
             return [];
 
@@ -250,14 +296,27 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
 
 
-    private selectMetas() {
-        return this.trx
+    private selectMetas(searchText = '') {
+
+        let matches = this.trx
             .selectFrom('ontology.object_type as o')
             .innerJoin('library.resource as r', 'r.rid', 'o.rid')
             .selectAll('r')
             .select(OBJECT_TYPE_COLUMNS)
             .select(eb => eb.fn<number>('jsonb_array_length', ['o.properties']).as('property_count'))
             .where(isLive('r.rid'));
+
+        if (searchText) {
+            const pattern = getContainsPattern(searchText);
+
+            matches = matches.where(eb => eb.or([
+                eb('r.name', 'ilike', pattern),
+                // A pattern isn't an API name: the column read as plain text, the SQL unchanged.
+                eb(eb.ref('o.api_name').$castTo<string>(), 'ilike', pattern),
+            ]));
+        }
+
+        return matches;
     }
 
 

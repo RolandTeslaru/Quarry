@@ -6,6 +6,8 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { TrashService } from '@quarry/platform-kernel/services/Library/services/trash/trash.service';
 import { OntologyHarness } from '../support/ontology-fixtures';
 
+import API = Ontology.API.LinkType;
+
 /** Link types (docs/design/ontology.md §5, §6): two sides and a backing, checked when saved, read with mapping states. */
 describe('link types', () => {
 
@@ -100,7 +102,7 @@ describe('link types', () => {
 
         await harness.objectTypes.finishInitialization(service, entity.rid, 'Setup failed');
 
-        const { objectTypes } = await harness.objectTypes.getMetas(user, { rids: [officer.rid, entity.rid] });
+        const { objectTypes } = await harness.objectTypes.getMetas(user, [officer.rid, entity.rid]);
 
         expect(objectTypes[officer.rid].initialization).toBe('pending');
         expect(objectTypes[entity.rid].initialization).toBe('failed');
@@ -139,8 +141,28 @@ describe('link types', () => {
         expect(linkType).toMatchObject({ type: 'link-type', name: 'Officer ↔ Entity', ontologyRid: Ontology.DEFAULT_RID });
         expect(mappingHealth).toEqual({ foreignKey: 'ok' });
         expect(await harness.linkTypes.get(user, linkType.rid)).toEqual({ linkType, mappingHealth });
-        expect((await harness.linkTypes.listForObjectType(user, entity.rid)).linkTypes.map((link) => link.rid)).toContain(linkType.rid);
-        expect((await harness.linkTypes.listForObjectType(user, officer.rid)).linkTypes.map((link) => link.rid)).toContain(linkType.rid);
+
+        const api = await harness.getApi(user);
+
+        const from = await API.list(api, {
+            includeObjectTypeMetas: true,
+            match: {
+                type:           'endpoint',
+                objectTypeRids: [officer.rid],
+            },
+        });
+        const to = await API.list(api, {
+            match: {
+                type:           'endpoint',
+                objectTypeRids: [entity.rid],
+            },
+        });
+
+        expect(from.linkTypes).toContainEqual(linkType);
+        expect(to.linkTypes).toContainEqual(linkType);
+        expect(to.objectTypes).toBeUndefined();
+        expect(from.objectTypes?.[officer.rid]?.name).toBe(officer.name);
+        expect(from.objectTypes?.[entity.rid]?.ui).toEqual(entity.ui);
 
         const { edges } = await harness.library.lineage.getUpstream(user, linkType.rid, Foundations.MAIN_BRANCH);
         const upstreams = edges.map((edge) => edge.upstreamRid).sort();
@@ -180,7 +202,57 @@ describe('link types', () => {
         ));
 
         expect(mappingHealth).toEqual({ from: 'ok', to: 'ok' });
-        expect((await harness.library.lineage.getUpstream(user, linkType.rid, Foundations.MAIN_BRANCH)).edges.map((edge) => edge.upstreamRid)).toContain(position.rid);
+
+        const via = await harness.linkTypes.list(user, {
+            includeObjectTypeMetas: true,
+            match: {
+                type:                  'backing',
+                backingObjectTypeRids: [position.rid],
+            },
+        });
+
+        const end = await harness.linkTypes.list(user, {
+            match: {
+                type:           'endpoint',
+                objectTypeRids: [position.rid],
+            },
+        });
+
+        async function list(
+            direction: Ontology.LinkType.Direction,
+            from:      Ontology.ObjectType,
+            to?:       Ontology.ObjectType,
+        ) {
+            const { linkTypes } = await harness.linkTypes.list(user, {
+                match: {
+                    type:               'directional',
+                    direction,
+                    fromObjectTypeRids: [from.rid],
+                    toObjectTypeRids:   to ? [to.rid] : undefined,
+                },
+            });
+
+            return linkTypes;
+        }
+
+        expect(via.linkTypes).toContainEqual(linkType);
+        expect(via.nextOffset).toBeNull();
+        expect(via.objectTypes?.[position.rid]).toBeUndefined();
+        expect(via.objectTypes?.[officer.rid]?.name).toBe(officer.name);
+        expect(via.objectTypes?.[entity.rid]?.name).toBe(entity.name);
+        expect(end.linkTypes).not.toContainEqual(linkType);
+
+        expect(await list('forward', officer, entity)).toContainEqual(linkType);
+        expect(await list('forward', entity)).not.toContainEqual(linkType);
+        expect(await list('reverse', entity, officer)).toContainEqual(linkType);
+        expect(await list('reverse', officer, entity)).not.toContainEqual(linkType);
+        expect(await list('both', officer, entity)).toContainEqual(linkType);
+        expect(await list('both', entity, officer)).toContainEqual(linkType);
+        expect(await list('both', entity, entity)).not.toContainEqual(linkType);
+
+        const { edges } = await harness.library.lineage.getUpstream(user, linkType.rid, Foundations.MAIN_BRANCH);
+
+        expect(edges.map(edge => edge.upstreamRid)).toContain(position.rid);
     });
 
     it('saves the target of an intermediary key and recomputes it when the parameter is remapped', async () => {
@@ -295,16 +367,158 @@ describe('link types', () => {
         expect(replaced.sides.to.apiName).toBe('partnerOfficers');
     });
 
+    it('returns only requested, readable live link types keyed by RID', async () => {
+        const { linkType } = await harness.linkTypes.create(user, request(
+            { from: side(officer, 'batchEntities'), to: side(entity, 'batchOfficers') },
+            { kind: 'dataset', datasetRid: relationships, columns: { from: 'from_id', to: 'to_id' } },
+        ));
+
+        const api  = await harness.getApi(user);
+        const rids = [linkType.rid, Ontology.LinkType.createRid(), linkType.rid];
+
+        const result = await API.getMany(api, { rids });
+        const empty  = await API.getMany(api, { rids: [] });
+
+        expect(result.linkTypes).toEqual({ [linkType.rid]: linkType });
+        expect(empty.linkTypes).toEqual({});
+
+        const stranger = await harness.createUser('member');
+
+        expect(await harness.linkTypes.getMany(stranger, rids)).toEqual({});
+
+        await harness.trash(user, linkType.rid);
+
+        expect(await harness.linkTypes.getMany(user, rids)).toEqual({});
+    });
+
+
+
     it('is listed with every link type its reader can see', async () => {
         const { linkType } = await harness.linkTypes.create(user, request(
             { from: side(officer, 'listedEntities'), to: side(entity, 'listedOfficers') },
             { kind: 'dataset', datasetRid: relationships, columns: { from: 'from_id', to: 'to_id' } },
         ));
 
-        expect((await harness.linkTypes.getAll(user)).map((link) => link.rid)).toContain(linkType.rid);
+        expect(await harness.linkTypes.getAll(user)).toContainEqual(linkType);
     });
 
-    it('refuses an object type it can\'t find, and lists none for one', async () => {
+
+
+    it('lists a readable link with only the endpoints the caller can read', async () => {
+        const { linkType } = await harness.linkTypes.create(user, request(
+            {
+                from: side(officer, 'visibleEmployers'),
+                to:   side(entity, 'visibleEmployees'),
+            },
+            {
+                kind:       'foreign-key',
+                foreignKey: {
+                    side:     'from',
+                    property: 'entityId',
+                },
+                oneToOne: false,
+            },
+        ));
+
+        const viewer = await harness.createUser('member');
+
+        await harness.grant(user, linkType.rid, viewer, 'viewer');
+        await harness.grant(user, officer.rid, viewer, 'viewer');
+
+        const page = await harness.linkTypes.list(viewer, { includeObjectTypeMetas: true });
+
+        expect(page.linkTypes).toContainEqual(linkType);
+        expect(page.objectTypes?.[officer.rid]?.name).toBe(officer.name);
+        expect(page.objectTypes?.[entity.rid]).toBeUndefined();
+
+        const api  = await harness.getApi(viewer);
+        const view = await Ontology.API.getView(api, {
+            objectTypeRids: [officer.rid, entity.rid],
+            linkTypeRids:   [linkType.rid],
+        });
+
+        expect(view.objectTypes).toEqual(page.objectTypes);
+        expect(view.linkTypes).toEqual({ [linkType.rid]: linkType });
+    });
+
+
+
+    it('returns distinct neighbors in either direction and only through readable links', async () => {
+        const viewer = await harness.createUser('member');
+
+        await harness.grant(user, officer.rid, viewer, 'viewer');
+        await harness.grant(user, entity.rid, viewer, 'viewer');
+        await harness.grant(user, position.rid, viewer, 'viewer');
+
+        const api = await harness.getApi(viewer);
+
+        const params = Ontology.API.ObjectType.GetNeighbors.Request.parse({
+            objectTypeRid: officer.rid,
+        });
+
+        const hidden = await Ontology.API.ObjectType.getNeighbors(api, params);
+
+        expect(hidden.objectTypes).toEqual([]);
+
+        for (const [from, to, suffix] of [
+            [officer, entity, 'One'],
+            [entity, officer, 'Two'],
+            [position, officer, 'Three'],
+        ] as const) {
+            const { linkType } = await harness.linkTypes.create(user, request(
+                {
+                    from: side(from, `neighborFrom${suffix}`),
+                    to:   side(to, `neighborTo${suffix}`),
+                },
+                {
+                    kind:       'dataset',
+                    datasetRid: relationships,
+                    columns:    {
+                        from: 'from_id',
+                        to:   'to_id',
+                    },
+                },
+            ));
+
+            await harness.grant(user, linkType.rid, viewer, 'viewer');
+        }
+
+        const both = await Ontology.API.ObjectType.getNeighbors(api, params);
+
+        expect(both.objectTypes.map(type => type.rid)).toEqual([entity.rid, position.rid]);
+        expect(both).not.toHaveProperty('nextOffset');
+
+        const forward = await Ontology.API.ObjectType.getNeighbors(api, {
+            ...params,
+            direction: 'forward',
+        });
+
+        const reverse = await Ontology.API.ObjectType.getNeighbors(api, {
+            ...params,
+            objectTypeRid: position.rid,
+            direction:     'reverse',
+        });
+
+        const incoming = await Ontology.API.ObjectType.getNeighbors(api, {
+            ...params,
+            direction: 'reverse',
+        });
+
+        expect(forward.objectTypes.map(type => type.rid)).toEqual([entity.rid]);
+        expect(reverse.objectTypes).toEqual([]);
+        expect(incoming.objectTypes.map(type => type.rid)).toEqual([entity.rid, position.rid]);
+
+        const searched = await Ontology.API.ObjectType.getNeighbors(api, {
+            ...params,
+            searchText: 'posi',
+        });
+
+        expect(searched.objectTypes.map(type => type.rid)).toEqual([position.rid]);
+    });
+
+
+
+    it('rejects a missing endpoint when creating or listing links', async () => {
         const unknown = Ontology.ObjectType.createRid();
 
         await expect(harness.linkTypes.create(user, request(
@@ -312,7 +526,12 @@ describe('link types', () => {
             { kind: 'dataset', datasetRid: relationships, columns: { from: 'from_id', to: 'to_id' } },
         ))).rejects.toBeInstanceOf(NotFoundException);
 
-        await expect(harness.linkTypes.listForObjectType(user, unknown)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(harness.linkTypes.list(user, {
+            match: {
+                type:           'endpoint',
+                objectTypeRids: [unknown],
+            },
+        })).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('is purged once trashed: its row and its lineage go, its Library row stays, the tombstone', async () => {
@@ -328,6 +547,9 @@ describe('link types', () => {
         expect(await harness.countRows('ontology.link_type', 'rid', linkType.rid)).toBe(0);
         expect(await harness.countRows('library.lineage_edge', 'declared_by_rid', linkType.rid)).toBe(0);
         expect(await harness.countRows('library.resource', 'rid', linkType.rid)).toBe(1);
-        expect((await harness.linkTypes.listForObjectType(user, officer.rid)).linkTypes.map((link) => link.rid)).not.toContain(linkType.rid);
+
+        const result = await harness.linkTypes.getMany(user, [linkType.rid]);
+
+        expect(result).toEqual({});
     });
 });

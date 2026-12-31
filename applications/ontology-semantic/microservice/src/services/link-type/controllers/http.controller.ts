@@ -5,55 +5,74 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { LinkTypeService } from '../link-type.service';
 
-import API = Ontology.API;
-const LinkTypeRidParam = new ZodPipe(Ontology.LinkType.Rid);
-const ObjectTypeRidParam = new ZodPipe(Ontology.ObjectType.Rid);
+import API = Ontology.API.LinkType;
 
-/** Mirrors Ontology.API.LinkType in @quarry/shared, and an object type's link types (Ontology.API.ObjectType.ListLinkTypes). */
+const LinkTypeRidParam = new ZodPipe(Ontology.LinkType.Rid);
+
 @Controller('ontology')
 export class LinkTypeController {
 
-    constructor(private readonly linkTypes: LinkTypeService) {}
+    public constructor(private readonly linkTypes: LinkTypeService) {}
+
+
 
     @Post('link-types')
-    async create(
+    public create(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.LinkType.Create.Request)) body: API.LinkType.Create.Request,
-    ): Promise<API.LinkType.Create.Response> {
+        @Body(new ZodPipe(API.Create.Request)) body: API.Create.Request,
+    ): Promise<API.Create.Response> {
+
         return this.linkTypes.create(principal, body);
     }
 
+
+
     @Post('link-types/list')
     @HttpCode(200)
-    async list(
+    public list(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.LinkType.List.Request)) body: API.LinkType.List.Request,
-    ): Promise<API.LinkType.List.Response> {
+        @Body(new ZodPipe(API.List.Request)) body: API.List.Request,
+    ): Promise<API.List.Response> {
+
         return this.linkTypes.list(principal, body);
     }
 
+
+
+    @Post('link-types/get-many')
+    @HttpCode(200)
+    public async getMany(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.GetMany.Request)) body: API.GetMany.Request,
+    ): Promise<API.GetMany.Response> {
+
+        const { rids } = body;
+
+        const linkTypes = await this.linkTypes.getMany(principal, rids);
+
+        return { linkTypes };
+    }
+
+
+
     @Get('link-types/:rid')
-    async get(
+    public get(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', LinkTypeRidParam) rid: Ontology.LinkType.Rid,
-    ): Promise<API.LinkType.Get.Response> {
+    ): Promise<API.Get.Response> {
+
         return this.linkTypes.get(principal, rid);
     }
 
+
+
     @Put('link-types/:rid')
-    async replace(
+    public replace(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', LinkTypeRidParam) rid: Ontology.LinkType.Rid,
-        @Body(new ZodPipe(API.LinkType.Replace.Request)) body: API.LinkType.Replace.Request,
-    ): Promise<API.LinkType.Replace.Response> {
-        return this.linkTypes.replace(principal, rid, body);
-    }
+        @Body(new ZodPipe(API.Replace.Request)) body: API.Replace.Request,
+    ): Promise<API.Replace.Response> {
 
-    @Get('object-types/:rid/link-types')
-    async listForObjectType(
-        @CurrentPrincipal() principal: Principal.User,
-        @Param('rid', ObjectTypeRidParam) rid: Ontology.ObjectType.Rid,
-    ): Promise<API.ObjectType.ListLinkTypes.Response> {
-        return this.linkTypes.listForObjectType(principal, rid);
+        return this.linkTypes.replace(principal, rid, body);
     }
 }

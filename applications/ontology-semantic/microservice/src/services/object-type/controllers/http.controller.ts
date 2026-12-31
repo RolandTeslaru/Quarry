@@ -8,7 +8,6 @@ import { ObjectTypeService } from '../object-type.service';
 import API = Ontology.API.ObjectType;
 const ObjectTypeRidParam = new ZodPipe(Ontology.ObjectType.Rid);
 
-/** Mirrors Ontology.API.ObjectType in @quarry/shared. Its link types are LinkTypeController's. */
 @Controller('ontology/object-types')
 export class ObjectTypeController {
 
@@ -37,13 +36,24 @@ export class ObjectTypeController {
 
 
 
+    @Post('neighbors')
+    @HttpCode(200)
+    public getNeighbors(
+        @CurrentPrincipal() principal: Principal.User,
+        @Body(new ZodPipe(API.GetNeighbors.Request)) body: API.GetNeighbors.Request,
+    ): Promise<API.GetNeighbors.Response> {
+        return this.objectTypes.getNeighbors(principal, body);
+    }
+
+
+
     // A POST: the RIDs are a body, not a query string.
     @Post('meta/get-many')
     public async getMetas(
         @CurrentPrincipal() principal: Principal.User,
         @Body(new ZodPipe(API.Meta.GetMany.Request)) body: API.Meta.GetMany.Request,
     ): Promise<API.Meta.GetMany.Response> {
-        return this.objectTypes.getMetas(principal, body);
+        return this.objectTypes.getMetas(principal, body.rids);
     }
 
 

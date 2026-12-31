@@ -26,13 +26,13 @@ export namespace LinkType {
 
     export namespace List {
 
-        const { query, objectTypeRids, fromObjectTypeRids, toObjectTypeRids } = API.List.Request.shape
-
-        export const Request = API.List.Request.extend({
-            query:              query.describe("Match part of the name, or of either side's, ignoring case."),
-            objectTypeRids:     objectTypeRids.describe("Limit to links that use one of these, on either side or as the intermediary."),
-            fromObjectTypeRids: fromObjectTypeRids.describe("Limit to links that start at one of these."),
-            toObjectTypeRids:   toObjectTypeRids.describe("Limit to links that end at one of these."),
+        export const Request = API.List.Request.omit({ includeObjectTypeMetas: true }).extend({
+            searchText: API.List.Request.shape.searchText.describe(
+                "Match part of the name, or of either side's, ignoring case.",
+            ),
+            match:      API.List.Request.shape.match.describe(
+                "Match either endpoint, the specified from and/or to endpoints, or the backing object type.",
+            ),
         })
         export type Request = z.infer<typeof Request>
 

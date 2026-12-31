@@ -5,6 +5,7 @@ import { Resource } from "../../Library/Resource"
 import { LinkType as LinkTypeD } from "../LinkType"
 import { ObjectType as ObjectTypeD } from "../ObjectType"
 import { Validation } from "../Validation"
+import { ObjectType as ObjectTypeAPI } from "./object-type"
 
 import Pagination = Foundations.Pagination
 import Sort       = Foundations.Sort
@@ -36,22 +37,55 @@ export namespace LinkType {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** A page of the live link types the caller can read. No object types in a filter: any. */
     export namespace List {
+
+        const ObjectTypeRids = ObjectTypeD.Rid.array().min(1)
+
+        export const Match = z.discriminatedUnion("type", [
+            z.strictObject({
+                type:           z.literal("endpoint"),
+                objectTypeRids: ObjectTypeRids,
+            }),
+            z.strictObject({
+                type:               z.literal("directional"),
+                direction:          LinkTypeD.Direction.default("forward"),
+                fromObjectTypeRids: ObjectTypeRids.optional(),
+                toObjectTypeRids:   ObjectTypeRids.optional(),
+            }).refine(
+                match => match.fromObjectTypeRids || match.toObjectTypeRids,
+                "Choose at least one endpoint",
+            ),
+            z.strictObject({
+                type:                  z.literal("backing"),
+                backingObjectTypeRids: ObjectTypeRids,
+            }),
+        ])
+        export type Match = z.infer<typeof Match>
+
         export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
-            query:              z.string().trim().default(""),         // in its name, or either side's
-            // displayName: the from side's, `Owns` in Company owns Vessel.
-            sort:               Sort.generateSchema(["name", "displayName", "updatedAt"]).default({ by: "name", direction: "asc" }),
-            objectTypeRids:     ObjectTypeD.Rid.array().default([]),   // on either side, or as the intermediary
-            fromObjectTypeRids: ObjectTypeD.Rid.array().default([]),
-            toObjectTypeRids:   ObjectTypeD.Rid.array().default([]),
-        })
+            match:                  Match.optional(),
+            includeObjectTypeMetas: z.boolean().optional(),
+            searchText:             z.string().trim().default(""),
+            sort:                   Sort.generateSchema(["name", "displayName", "updatedAt"]).default({
+                by:        "name",
+                direction: "asc",
+            }),
+        }).strict()
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            linkTypes:  LinkTypeD.Schema.array(),
-            nextOffset: Pagination.Offset.Next,
+            linkTypes:   LinkTypeD.Schema.array(),
+            objectTypes: ObjectTypeAPI.Meta.GetMany.Response.shape.objectTypes.optional(),
+            nextOffset:  Pagination.Offset.Next,
         })
+        export type  Response = z.infer<typeof Response>
+    }
+
+    export namespace GetMany {
+        export const Request = z.object({ rids: LinkTypeD.Rid.array() })
+        export type  Request = z.infer<typeof Request>
+
+        export const Response = z.object({ linkTypes: z.record(LinkTypeD.Rid, LinkTypeD.Schema) })
         export type  Response = z.infer<typeof Response>
     }
 
@@ -78,6 +112,11 @@ export namespace LinkType {
     export async function list(api: AxiosInstance, req: z.input<typeof List.Request> = {}): Promise<List.Response> {
         const { data } = await api.post("/api/ontology/link-types/list", req)
         return List.Response.parse(data)
+    }
+
+    export async function getMany(api: AxiosInstance, request: GetMany.Request): Promise<GetMany.Response> {
+        const { data } = await api.post("/api/ontology/link-types/get-many", request)
+        return GetMany.Response.parse(data)
     }
 
     export async function get(api: AxiosInstance, rid: LinkTypeD.Rid): Promise<Get.Response> {

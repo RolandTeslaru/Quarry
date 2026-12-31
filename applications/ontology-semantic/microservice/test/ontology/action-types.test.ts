@@ -127,9 +127,12 @@ describe('action types', () => {
     it('is listed with every action type its reader can see, and under its object type', async () => {
         const { actionType } = await harness.actionTypes.create(user, request());
 
-        const all = await harness.actionTypes.list(user, Ontology.API.ActionType.List.Request.parse({}));
-        const own = await harness.actionTypes.listForObjectType(user, objectType.rid);
+        const all = await harness.actionTypes.list(user);
+        const own = await harness.actionTypes.list(user, {
+            objectTypeRid: objectType.rid,
+        });
 
+        expect(all.objectTypes).toBeUndefined();
         expect(all.actionTypes.map((listed) => listed.rid)).toContain(actionType.rid);
         expect(own.actionTypes.map((listed) => listed.rid)).toContain(actionType.rid);
     });
@@ -235,7 +238,18 @@ describe('action types', () => {
         const { actionType } = await API.create(api, request());
 
         expect((await API.get(api, actionType.rid)).actionType).toEqual(actionType);
-        expect((await Ontology.API.ObjectType.listActionTypes(api, objectType.rid)).actionTypes.map((listed) => listed.rid)).toContain(actionType.rid);
+        const result = await API.list(api, {
+            objectTypeRid:          objectType.rid,
+            includeObjectTypeMetas: true,
+        });
+
+        expect(result.nextOffset).toBeNull();
+        expect(result.actionTypes).toContainEqual(actionType);
+        expect(result.objectTypes?.[objectType.rid]).toMatchObject({
+            name:          objectType.name,
+            ui:            objectType.ui,
+            propertyCount: Object.keys(objectType.properties).length,
+        });
     });
 
 

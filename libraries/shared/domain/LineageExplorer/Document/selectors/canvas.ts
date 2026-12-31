@@ -23,7 +23,7 @@ export const canvasSelectors: CanvasSelectors = {
     getConnections: (d) => {
         const connections: Record<GraphDomain.Edge.Id, Graph.Connection> = {}
 
-        for (const linkType of Object.values(d.definitions.linkTypes)) {
+        for (const linkType of Object.values(d.view.linkTypes)) {
             if (!isConnection(d, Graph.Node.getRid(linkType.rid)))
                 continue
 
@@ -48,12 +48,10 @@ export const canvasSelectors: CanvasSelectors = {
 }
 
 function isConnection(d: Document, rid: Graph.Node.Rid): boolean {
-    const linkType = d.definitions.linkTypes[rid]
-
-    if (!linkType || !(rid in d.nodes))
+    if (!(rid in d.nodes) || !Object.hasOwn(d.view.linkTypes, rid))
         return false
 
-    const { from, to } = linkType.sides
+    const { from, to } = d.view.linkTypes[rid].sides
 
     return from.objectTypeRid in d.nodes && to.objectTypeRid in d.nodes
 }

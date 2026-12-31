@@ -1,4 +1,5 @@
 import * as OntologyMod     from "./Ontology"
+import * as ViewMod         from "./View"
 import * as ObjectTypeMod   from "./ObjectType"
 import * as ObjectMod       from "./Object"
 import * as PropertyMod     from "./Property"
@@ -24,6 +25,7 @@ export namespace Ontology {
     export import DEFAULT_RID = OntologyMod.Ontology.DEFAULT_RID
     export import Schema      = OntologyMod.Ontology.Schema
 
+    export import View       = ViewMod.View
     export import ObjectType = ObjectTypeMod.ObjectType
     export import Object     = ObjectMod.Object
     export import Property   = PropertyMod.Property
