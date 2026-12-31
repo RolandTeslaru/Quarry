@@ -1,12 +1,9 @@
-import { useState } from 'react'
-import type { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Popover } from '@quarry/standard-ui/foundations/popover'
+import { PanelStack } from '@quarry/standard-ui/foundations/panelStack'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ConstellationSDK } from '../../sdk'
-import { Builder } from './Builder'
-import { SavedSearchPopover } from './SavedSearchPopover'
+import { BuildingPanel } from './BuildingPanel'
 import { WayfinderSkeleton } from './WayfinderSkeleton'
 
 
@@ -15,17 +12,10 @@ export function WayfinderPanel() {
 
     const id = ConstellationSDK.useStore(state => state.view.search.id)
 
-    const [listing, setListing] = useState(false)
-
     const [, [relationships]] = OntologySDK.useWith(
         () => null,
         query => [query.wayfinder.relationships],
     )
-
-    function openSaved(saved: Ontology.Wayfinder.Search) {
-        setListing(false)
-        ConstellationSDK.actions.wayfinder.open(saved)
-    }
 
     return (
         <>
@@ -39,6 +29,7 @@ export function WayfinderPanel() {
             </h2>
 
             {relationships.isPending && <WayfinderSkeleton />}
+
             {relationships.isError && (
                 <div className='p-4'>
                     <ErrorNotice error={relationships.error} />
@@ -46,18 +37,11 @@ export function WayfinderPanel() {
                 </div>
             )}
 
+            {/* Opening another search starts over. */}
             {relationships.data && (
-                <Builder key={id} relationships={relationships.data}>
-                    <Popover.Root open={listing} onOpenChange={setListing}>
-                        <Popover.Trigger asChild>
-                            <Button variant='minimal' endIcon='caret-down'>Saved</Button>
-                        </Popover.Trigger>
-                        <Popover.Content align='end' className='w-72 p-0'>
-                            <SavedSearchPopover onOpen={openSaved} />
-                        </Popover.Content>
-                    </Popover.Root>
-                    <Button variant='minimal' icon='plus' aria-label='New search' onClick={() => ConstellationSDK.actions.wayfinder.open()} />
-                </Builder>
+                <PanelStack key={id} height='fill' className='min-h-0 flex-1'>
+                    <BuildingPanel relationships={relationships.data} />
+                </PanelStack>
             )}
         </>
     )

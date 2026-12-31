@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { use, useEffect, useRef, useState } from 'react'
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
+import { PanelStackContext } from '@quarry/standard-ui/foundations/panelStack'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { errorMessage } from '@/SDKs/api'
 import { ConstellationSDK } from '../../sdk'
@@ -13,7 +14,6 @@ import Hop       = Ontology.Wayfinder.Hop
 interface Props {
     relationships: Wayfinder.Relationships
     plan:          ReturnType<typeof Wayfinder.planPaths>
-    onEdit:        () => void
 }
 
 interface Result {
@@ -24,7 +24,9 @@ interface Result {
 
 
 
-export function Run({ relationships, plan, onEdit }: Props) {
+export function StagingPanel({ relationships, plan }: Props) {
+
+    const stack = use(PanelStackContext)
 
     const { types, hops } = relationships
 
@@ -120,7 +122,7 @@ export function Run({ relationships, plan, onEdit }: Props) {
     return (
         <div className='flex min-h-0 flex-1 flex-col'>
             <div className='flex items-center justify-between border-b p-3'>
-                <Button variant='minimal' icon='chevron-left' disabled={running} onClick={onEdit}>Edit</Button>
+                <Button variant='minimal' icon='chevron-left' disabled={running} onClick={stack.pop}>Edit</Button>
                 <h3 className='text-sm font-medium'>Query paths</h3>
                 <span className='type-secondary'>{completed} / {included.size}</span>
             </div>

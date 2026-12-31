@@ -1,8 +1,8 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { use, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { FloatingPointer } from '@quarry/standard-ui/foundations/floatingPointer'
-import { PanelStack, type Panel } from '@quarry/standard-ui/foundations/panelStack'
+import { PanelStack, PanelStackContext } from '@quarry/standard-ui/foundations/panelStack'
 import { Popover } from '@quarry/standard-ui/foundations/popover'
 import { ScrollArea } from '@quarry/standard-ui/foundations/scrollArea'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
@@ -320,7 +320,9 @@ export function FilterEditor(props: EditorProps) {
         )
     }
 
-    function apply(filter: Quicksearch.Filter) {
+    const editing = current?.type === 'property' && objectType.properties[current.property] !== undefined
+
+    function handleApply(filter: Quicksearch.Filter) {
         const next = [...request.filters]
         next[position] = filter
 
@@ -328,40 +330,17 @@ export function FilterEditor(props: EditorProps) {
         onChange(next)
     }
 
-    function getPropertyPanel(type: ObjectType, property: Ontology.Property.ApiName): Panel {
-        return {
-            renderPanel: ({ closePanel }) => (
-                <PropertyFilter
-                    onBack={current ? undefined : closePanel}
-                    request={request}
-                    objectType={type}
-                    position={position}
-                    property={property}
-                    onApply={apply}
-                    onCancel={() => setOpen(false)}
-                />
-            ),
-        }
+    function handleSelectReference(property: Ontology.Property.ApiName) {
+        setOpen(false)
+        onSelectReference?.(property)
     }
 
-    function getInitialPanel(objectType: ObjectType): Panel {
-
-        if (current?.type === 'property' && objectType.properties[current.property])
-            return getPropertyPanel(objectType, current.property)
-
-        return {
-            renderPanel: ({ openPanel }) => {
-                function select(property: Ontology.Property.ApiName) {
-                    if (!references?.[property])
-                        return openPanel(getPropertyPanel(objectType, property))
-
-                    setOpen(false)
-                    onSelectReference?.(property)
-                }
-
-                return <PropertyOptions objectType={objectType} onSelect={select} />
-            },
-        }
+    const filterProps = {
+        request,
+        objectType,
+        position,
+        onApply:  handleApply,
+        onCancel: () => setOpen(false),
     }
 
     return (
@@ -373,24 +352,43 @@ export function FilterEditor(props: EditorProps) {
                 collisionPadding={12}
                 className='w-80 px-0'
             >
-                <PanelStack
-                    className='max-h-[min(28rem,80vh)]'
-                    showPanelHeader={false}
-                    initialPanel={getInitialPanel(objectType)}
-                />
+                <PanelStack className='max-h-[min(28rem,80vh)]'>
+                    {editing && <PropertyFilter {...filterProps} property={current.property} />}
+
+                    {!editing && (
+                        <PropertyOptions
+                            filterProps={filterProps}
+                            references={references}
+                            onSelectReference={handleSelectReference}
+                        />
+                    )}
+                </PanelStack>
             </Popover.Content>
         </Popover.Root>
     )
 }
 
 interface PropertyOptionsProps {
-    objectType: ObjectType
-    onSelect:   (property: Ontology.Property.ApiName) => void
+    filterProps:       Omit<ComponentProps<typeof PropertyFilter>, 'property' | 'onBack'>
+    references?:       EditorProps['references']
+    onSelectReference: (property: Ontology.Property.ApiName) => void
 }
 
 
 
-function PropertyOptions({ objectType, onSelect }: PropertyOptionsProps) {
+function PropertyOptions({ filterProps, references = {}, onSelectReference }: PropertyOptionsProps) {
+
+    const stack = use(PanelStackContext)
+
+    const { objectType } = filterProps
+
+    function handleSelect(property: Ontology.Property.ApiName) {
+        if (references[property])
+            onSelectReference(property)
+        else
+            stack.push(<PropertyFilter {...filterProps} property={property} onBack={stack.pop} />)
+    }
+
     return (
         <>
             <h3 className='shrink-0 truncate px-3 py-1 type-column-header'>
@@ -402,7 +400,7 @@ function PropertyOptions({ objectType, onSelect }: PropertyOptionsProps) {
                         key={name}
                         variant='minimal'
                         className='h-8 w-full justify-start gap-2 px-2 font-normal hover:bg-accent'
-                        onClick={() => onSelect(name)}
+                        onClick={() => handleSelect(name)}
                     >
                         <PropertyTypeIcon type={definition.type} />
                         <span className='flex-1 truncate text-left'>{definition.displayName}</span>

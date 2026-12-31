@@ -1,74 +1,102 @@
-import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode, type TransitionEvent } from 'react'
+import { createContext, useLayoutEffect, useRef, useState, type ReactNode, type TransitionEvent } from 'react'
 import { cn } from '../utils/cn'
-import { Button } from './button'
 
-export interface PanelActions {
-    openPanel:  (panel: Panel) => void
-    closePanel: () => void
+interface PushOptions {
+    keepParentMounted?: boolean     // true unless said otherwise: the panel underneath stays as it was
 }
 
-export interface Panel {
-    title?:      ReactNode
-    renderPanel: ComponentType<PanelActions>
+interface PanelStackActions {
+    push: (panel: ReactNode, options?: PushOptions) => void
+    pop:  () => void
 }
 
-interface UncontrolledProps {
-    initialPanel:     Panel
-    showPanelHeader?: boolean
+interface Panel {
+    id:                number
+    element:           ReactNode
+    keepParentMounted: boolean
+    opener:            Element | null       // focused again once the panel is popped
 }
 
-interface ControlledProps {
-    activeIndex: number
-    renderPanel: (index: number) => ReactNode
+interface Stack {
+    panels:   Panel[]       // on top of the children, which are level 0
+    active:   number
+    previous: number        // the level being slid away from, or the active one once that's done
 }
 
-export type PanelStackProps = (UncontrolledProps | ControlledProps) & {
+interface Props {
     height?:    'auto' | 'fill'
     className?: string
+    children:   ReactNode
 }
 
 
 
-export function PanelStack(props: PanelStackProps) {
+export const PanelStackContext = createContext<PanelStackActions>(null!)
 
-    const controlled = 'activeIndex' in props
 
-    const [panels, setPanels]     = useState<Panel[]>(() => controlled ? [] : [props.initialPanel])
-    const [position, setPosition] = useState(0)
 
-    const active = controlled ? props.activeIndex : position
-    const fill   = props.height === 'fill'
+/**
+ * A panel, and the ones pushed on top of it, sliding in from the side. A pushed panel keeps the props it was pushed with.
+ *
+ *   const stack = use(PanelStackContext)
+ *
+ *   stack.push(<StagingPanel plan={plan} />)
+ */
+export function PanelStack({ height = 'auto', className, children }: Props) {
+
+    const [{ panels, active, previous }, setStack] = useState<Stack>({
+        panels:   [],
+        active:   0,
+        previous: 0,
+    })
+
+    // Made once, so a pushed panel's callbacks can go on using them.
+    const [actions] = useState<PanelStackActions>(() => ({
+
+        push(element, { keepParentMounted = true } = {}) {
+            const opener = document.activeElement
+
+            setStack(({ panels, active }) => {
+                const panel = {
+                    id: (panels.at(-1)?.id ?? 0) + 1,
+                    element,
+                    keepParentMounted,
+                    opener,
+                }
+
+                return {
+                    panels:   [...panels.slice(0, active), panel],
+                    active:   active + 1,
+                    previous: active,
+                }
+            })
+        },
+
+        pop() {
+            setStack(stack => {
+                if (!stack.active)
+                    return stack
+
+                return {
+                    panels:   stack.panels,
+                    active:   stack.active - 1,
+                    previous: stack.active,
+                }
+            })
+        },
+    }))
 
     const viewport = useRef<HTMLDivElement>(null)
     const current  = useRef<HTMLDivElement>(null)
-    const openers  = useRef<(Element | null)[]>([])
 
-    // A jump slides directly between two panels, even when their indices are several steps apart.
-    const [visible, setVisible] = useState([active])
-    const previous              = visible[0]
-    const latest                = visible[visible.length - 1]
-
-    if (active !== latest)
-        setVisible([latest, active])
-
-    function openPanel(panel: Panel) {
-
-        openers.current.push(document.activeElement)
-
-        setPanels([...panels.slice(0, active + 1), panel])
-        setPosition(active + 1)
-    }
-
-    function closePanel() {
-        if (active > 0)
-            setPosition(active - 1)
-    }
+    const fill = height === 'fill'
 
     function finishSlide() {
-        if (!controlled && active < panels.length - 1)
-            setPanels(panels.slice(0, active + 1))
-
-        setVisible([active])
+        setStack(({ panels, active }) => ({
+            panels:   panels.slice(0, active),
+            active,
+            previous: active,
+        }))
     }
 
     function handleTransitionEnd(event: TransitionEvent<HTMLDivElement>) {
@@ -80,24 +108,27 @@ export function PanelStack(props: PanelStackProps) {
 
         const panel = current.current
 
-        if (!panel)
+        if (!panel || active === previous)
             return
 
-        if (active < openers.current.length) {
-            const opener = openers.current.pop()
+        // The popped panel is still there, sliding away.
+        const opener = active < previous && panels[previous - 1].opener
 
-            if (opener instanceof HTMLElement)
-                opener.focus({ preventScroll: true })
-        } else if (active !== previous && !panel.contains(document.activeElement)) {
+        if (opener instanceof HTMLElement && panel.contains(opener))
+            opener.focus({ preventScroll: true })
+        else if (!panel.contains(document.activeElement))
             panel.focus({ preventScroll: true })
-        }
 
-        if (active !== previous && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches)
             finishSlide()
+    }, [active])
+
+    useLayoutEffect(() => {
 
         const container = viewport.current
+        const panel     = current.current
 
-        if (!container || fill)
+        if (!container || !panel || fill)
             return
 
         const resize = () => {
@@ -112,66 +143,48 @@ export function PanelStack(props: PanelStackProps) {
         return () => observer.disconnect()
     }, [active, fill])
 
-    function renderPanel(index: number) {
+    function isMounted(level: number) {
 
-        if (controlled)
-            return props.renderPanel(index)
+        if (level === active || level === previous)
+            return true
 
-        const { title, renderPanel: RenderPanel } = panels[index]
-
-        return (
-            <>
-                {props.showPanelHeader !== false && (index > 0 || title) && (
-                    <div className='flex shrink-0 items-center gap-1 px-2 py-1'>
-                        {index > 0 && (
-                            <Button
-                                variant='minimal'
-                                size='icon-xs'
-                                icon='chevron-left'
-                                aria-label='Back'
-                                onClick={closePanel}
-                            />
-                        )}
-                        <h3 className='truncate px-1 type-column-header'>{title}</h3>
-                    </div>
-                )}
-
-                <RenderPanel openPanel={openPanel} closePanel={closePanel} />
-            </>
-        )
+        // The panel at an index sits right on top of that level.
+        return level < active && panels[level].keepParentMounted
     }
 
-    const indices = controlled ? visible : [...panels.keys()]
+    const layers = [{ id: 0, element: children }, ...panels]
 
     return (
-        <div
-            ref={viewport}
-            className={cn(
-                'relative overflow-clip transition-[height] duration-200 ease-out motion-reduce:transition-none',
-                props.className,
-            )}
-        >
-            {indices.map(index => (
-                <div
-                    key={index}
-                    ref={index === active ? current : undefined}
-                    inert={index !== active}
-                    tabIndex={-1}
-                    className={cn(
-                        'flex max-h-[inherit] w-full flex-col outline-none transition-transform duration-200 ease-out',
-                        'motion-reduce:transition-none',
-                        fill ? 'h-full' : 'overflow-y-auto',
-                        index !== active && 'absolute inset-x-0 top-0',
-                        index < active && '-translate-x-full',
-                        index > active && 'translate-x-full',
-                        index === active && previous < active && 'starting:translate-x-full',
-                        index === active && previous > active && 'starting:-translate-x-full',
-                    )}
-                    onTransitionEnd={index === previous ? handleTransitionEnd : undefined}
-                >
-                    {renderPanel(index)}
-                </div>
-            ))}
-        </div>
+        <PanelStackContext value={actions}>
+            <div
+                ref={viewport}
+                className={cn(
+                    'relative overflow-clip transition-[height] duration-200 ease-out motion-reduce:transition-none',
+                    className,
+                )}
+            >
+                {layers.map(({ id, element }, level) => isMounted(level) && (
+                    <div
+                        key={id}
+                        ref={level === active ? current : undefined}
+                        inert={level !== active}
+                        tabIndex={-1}
+                        className={cn(
+                            'flex max-h-[inherit] w-full flex-col outline-none transition-transform duration-200 ease-out',
+                            'motion-reduce:transition-none',
+                            fill ? 'h-full' : 'overflow-y-auto',
+                            level !== active && 'absolute inset-x-0 top-0',
+                            level < active && '-translate-x-full',
+                            level > active && 'translate-x-full',
+                            level === active && previous < active && 'starting:translate-x-full',
+                            level === active && previous > active && 'starting:-translate-x-full',
+                        )}
+                        onTransitionEnd={level === previous ? handleTransitionEnd : undefined}
+                    >
+                        {element}
+                    </div>
+                ))}
+            </div>
+        </PanelStackContext>
     )
 }
