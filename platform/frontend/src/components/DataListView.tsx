@@ -15,17 +15,19 @@ type Direction = Foundations.Sort.Direction
 
 // What every list request has. A list's own filters come on top.
 interface ListRequest {
-    query?: string                          // only if it can be searched
-    sort:   { by: string, direction: Direction }
-    limit:  number
-    offset: number
+    searchText?: string                     // only if it can be searched
+    query?:      string                     // the same, in the lists that aren't renamed yet
+    sort:        { by: string, direction: Direction }
+    limit:       number
+    offset:      number
 }
 
 interface List {
-    params:   ListRequest
-    search:   (query: string) => void
-    sortBy:   (by: string, direction: Direction) => void
-    openPage: (offset: number) => void
+    params:     ListRequest
+    searchText: string | undefined
+    search:     (text: string) => void
+    sortBy:     (by: string, direction: Direction) => void
+    openPage:   (offset: number) => void
 }
 
 interface DataListViewContextValue {
@@ -42,7 +44,7 @@ const DataListViewContext = createContext<DataListViewContextValue | null>(null)
  * sorts, filters and pages.
  *
  *   const list = DataListView.useList(Ontology.API.LinkType.List.Request)
- *   const [, [request]] = OntologySDK.useWith(() => null, query => [query.linkTypePage(list.params)])
+ *   const [, [request]] = OntologySDK.useWith(() => null, query => [query.linkType.list(list.params)])
  *
  *   <DataListView.Root list={list} request={request}>
  *       <DataListView.Toolbar>
@@ -58,6 +60,11 @@ function useList<Request extends ListRequest>(schema: z.ZodType<Request>, given:
 
     const [params, setParams] = useState(() => schema.parse(given))
 
+    let searchField: 'searchText' | 'query' = 'query'
+
+    if ('searchText' in params)
+        searchField = 'searchText'
+
     // Whatever else changes, the list starts again from its first page.
     function set(changes: Partial<Request>) {
         setParams(current => ({ ...current, offset: 0, ...changes }))
@@ -66,9 +73,10 @@ function useList<Request extends ListRequest>(schema: z.ZodType<Request>, given:
     return {
         params,
         set,
-        search:   (query: string) => set({ query } as Partial<Request>),
-        sortBy:   (by: string, direction: Direction) => set({ sort: { by, direction } } as Partial<Request>),
-        openPage: (offset: number) => set({ offset } as Partial<Request>),
+        searchText: params[searchField],
+        search:     (text: string) => set({ [searchField]: text } as Partial<Request>),
+        sortBy:     (by: string, direction: Direction) => set({ sort: { by, direction } } as Partial<Request>),
+        openPage:   (offset: number) => set({ offset } as Partial<Request>),
     }
 }
 
@@ -96,7 +104,7 @@ interface SearchProps {
     list?:       List
     className?:  string
     /** After it searches: a home opens the tab with the results. */
-    onSearch?:   (query: string) => void
+    onSearch?:   (text: string) => void
 }
 
 
@@ -107,9 +115,9 @@ function Search({ placeholder, list: given, className, onSearch }: SearchProps) 
     const list    = given ?? context!.list
 
     // Untrimmed: the input takes it back, and would lose the space of a word about to follow. The server trims it.
-    function search(query: string) {
-        list.search(query)
-        onSearch?.(query.trim())
+    function search(text: string) {
+        list.search(text)
+        onSearch?.(text.trim())
     }
 
     return (
@@ -118,7 +126,7 @@ function Search({ placeholder, list: given, className, onSearch }: SearchProps) 
             wrapperClassName={cn('w-64', className)}
             aria-label={placeholder}
             placeholder={placeholder}
-            defaultValue={list.params.query}
+            defaultValue={list.searchText}
             onSearch={search}
         />
     )
@@ -192,10 +200,13 @@ function Table<Item>({ items, columns, empty, children, ...props }: TableProps<I
         return <ErrorNotice error={request.error} />
 
     if (items?.length === 0) {
-        const { query } = list.params
+        const { searchText } = list
 
-        if (query || typeof empty === 'string')
-            return <p className='type-secondary'>{query ? `Nothing matches “${query}”.` : empty}</p>
+        if (searchText)
+            return <p className='type-secondary'>Nothing matches “{searchText}”.</p>
+
+        if (typeof empty === 'string')
+            return <p className='type-secondary'>{empty}</p>
 
         return empty
     }

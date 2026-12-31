@@ -249,7 +249,7 @@ function ReferencedBy({ filter }: ReferencedByProps) {
 
     const [, [source]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(filter.objectTypeRid)],
+        query => [query.objectType.get(filter.objectTypeRid)],
     )
 
     return (

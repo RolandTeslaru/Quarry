@@ -28,7 +28,7 @@ export function SchemaBrowser({ types, selected, onExample, empty }: Props) {
 
     const [, [schema]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(rid)],
+        query => [query.objectType.get(rid)],
     )
 
     const visible = Object.values(types ?? {}).filter(type =>

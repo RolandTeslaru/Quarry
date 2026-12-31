@@ -14,7 +14,7 @@ interface Props {
 export function Preview({ rid }: Props) {
     const [, [objectTypeRequest]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(rid)],
+        query => [query.objectType.get(rid)],
     )
 
     if (objectTypeRequest.isPending)

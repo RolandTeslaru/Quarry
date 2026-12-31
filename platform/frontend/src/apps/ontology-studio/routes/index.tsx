@@ -65,7 +65,7 @@ function OntologyStudioHome() {
 
     // Here, not in their tabs: their searches are in the toolbar.
     const objectTypes = DataListView.useList(Ontology.API.ObjectType.List.Request)
-    const actionTypes = DataListView.useList(Ontology.API.ActionType.List.Request)
+    const actionTypes = DataListView.useList(Ontology.API.ActionType.List.Request, { includeObjectTypeMetas: true })
 
     const fetching = useIsFetching({ queryKey: ONTOLOGY_KEY }) > 0
 
@@ -159,7 +159,7 @@ function ObjectTypesView({ list }: ObjectTypesViewProps) {
 
     const [, [request]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectTypePage(list.params)],
+        query => [query.objectType.list(list.params)],
     )
 
     return (
@@ -210,30 +210,60 @@ const LINK_TYPE_COLUMNS: DataListView.Column<Ontology.API.LinkType.List.Request>
 /** Link types, read as a sentence: Company, Owns, Vessel. Two object types can be linked in several ways. */
 function LinkTypesView() {
     const navigate = useNavigate()
-    const list     = DataListView.useList(Ontology.API.LinkType.List.Request)
+    const list     = DataListView.useList(Ontology.API.LinkType.List.Request, { includeObjectTypeMetas: true })
 
     const [, [request]] = OntologySDK.useWith(
         () => null,
-        query => [query.linkTypePage(list.params)],
+        query => [query.linkType.list(list.params)],
     )
 
-    const { fromObjectTypeRids, toObjectTypeRids } = list.params
-
-    const filtered    = fromObjectTypeRids.length > 0 || toObjectTypeRids.length > 0
     const objectTypes = request.data?.objectTypes ?? {}
+
+    const { match } = list.params
+
+    let from: Ontology.ObjectType.Rid[] = []
+    let to:   Ontology.ObjectType.Rid[] = []
+
+    let emptyText = 'No link types yet.'
+
+    if (match && match.type === 'directional') {
+        from      = match.fromObjectTypeRids ?? []
+        to        = match.toObjectTypeRids ?? []
+        emptyText = 'No link types between these object types.'
+    }
+
+    // An end without object types isn't filtered.
+    function handleEndsChange(from: Ontology.ObjectType.Rid[], to: Ontology.ObjectType.Rid[]) {
+
+        if (!from.length && !to.length)
+            return list.set({ match: undefined })
+
+        const ends: Ontology.API.LinkType.List.Match = {
+            type:      'directional',
+            direction: 'forward',
+        }
+
+        if (from.length)
+            ends.fromObjectTypeRids = from
+
+        if (to.length)
+            ends.toObjectTypeRids = to
+
+        list.set({ match: ends })
+    }
 
     return (
         <DataListView.Root list={list} request={request}>
             <DataListView.Toolbar>
                 <ObjectTypeFilter
                     label='From'
-                    value={fromObjectTypeRids}
-                    onChange={rids => list.set({ fromObjectTypeRids: rids })}
+                    value={from}
+                    onChange={rids => handleEndsChange(rids, to)}
                 />
                 <ObjectTypeFilter
                     label='To'
-                    value={toObjectTypeRids}
-                    onChange={rids => list.set({ toObjectTypeRids: rids })}
+                    value={to}
+                    onChange={rids => handleEndsChange(from, rids)}
                 />
             </DataListView.Toolbar>
 
@@ -242,7 +272,7 @@ function LinkTypesView() {
                 aria-label='Link types'
                 items={request.data?.linkTypes}
                 columns={LINK_TYPE_COLUMNS}
-                empty={filtered ? 'No link types between these object types.' : 'No link types yet.'}
+                empty={emptyText}
             >
                 {linkType => (
                     <ListView.Row
@@ -286,7 +316,7 @@ interface ActionTypesViewProps {
 function ActionTypesView({ list }: ActionTypesViewProps) {
     const [, [request]] = OntologySDK.useWith(
         () => null,
-        query => [query.actionTypePage(list.params)],
+        query => [query.actionType.list(list.params)],
     )
 
     const objectTypes = request.data?.objectTypes ?? {}

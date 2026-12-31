@@ -17,7 +17,7 @@ export function ObjectCard({ item, type }: Props) {
     const [, [definition, object]] = OntologySDK.useWith(
         () => null,
         query => [
-            query.objectType(type.rid),
+            query.objectType.get(type.rid),
             query.object.get(item.rid),
         ],
     )

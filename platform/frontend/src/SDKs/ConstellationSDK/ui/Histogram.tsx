@@ -33,7 +33,7 @@ export function Histogram({ starts, types, onSelect }: Props) {
     const [, [definition, histogram]] = OntologySDK.useWith(
         () => null,
         query => [
-            query.objectType(rid),
+            query.objectType.get(rid),
             {
                 ...query.object.group({
                     rids:     starts,

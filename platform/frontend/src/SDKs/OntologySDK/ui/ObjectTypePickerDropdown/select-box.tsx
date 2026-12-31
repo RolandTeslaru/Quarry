@@ -19,7 +19,7 @@ export function ObjectTypeSelectBox({ value, ...props }: Props) {
 
     const [, [{ data: objectType }]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(rid)],
+        query => [query.objectType.get(rid)],
     )
 
     return (

@@ -91,7 +91,7 @@ export function StagingPanel({ relationships, plan }: Props) {
                 continue
 
             try {
-                const data   = await OntologySDK.fetch(OntologySDK.query.wayfinder.paths(path))
+                const data   = await OntologySDK.fetch(OntologySDK.query.wayfinder.getPaths(path))
                 const result = {
                     links:   data.links,
                     partial: data.partial,

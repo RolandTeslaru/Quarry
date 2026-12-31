@@ -14,7 +14,7 @@ export function WayfinderPanel() {
 
     const [, [relationships]] = OntologySDK.useWith(
         () => null,
-        query => [query.wayfinder.relationships],
+        query => [query.wayfinder.getRelationships],
     )
 
     return (

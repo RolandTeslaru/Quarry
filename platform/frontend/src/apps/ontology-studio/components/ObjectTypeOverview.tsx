@@ -7,6 +7,7 @@ import { PropertyTypeIcon } from '@/SDKs/OntologySDK/ui/PropertyTypeIcon'
 import { ActionTypeIcon, ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { Detail } from '@/components/Details'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { Pagination } from '@/components/Pagination'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ago, dateTime, number } from '@/utils/format'
@@ -103,111 +104,101 @@ function PropertyRow({ objectType, apiName }: PropertyRowProps) {
 
 /** Its action types: the ways to change its objects. */
 function ActionTypesCard({ objectType }: Props) {
-    const [, [actionTypesRequest]] = OntologySDK.useWith(
-        () => null,
-        query => [query.objectTypeActionTypes(objectType.rid)],
-    )
 
-    if (actionTypesRequest.isPending)
-        return (
-            <TypeCard title='Action types'>
-                <TypeCardSkeleton />
-            </TypeCard>
-        )
+    const request = Pagination.useScroll(offset => OntologySDK.query.actionType.list({
+        objectTypeRid: objectType.rid,
+        offset,
+    }))
 
-    if (actionTypesRequest.error)
-        return (
-            <TypeCard title='Action types'>
-                <div className='p-4'><ErrorNotice error={actionTypesRequest.error} /></div>
-            </TypeCard>
-        )
+    const { pages }   = request.data ?? { pages: [] }
+    const actionTypes = pages.flatMap(page => page.actionTypes)
 
-    const actionTypes = actionTypesRequest.data
+    let count: number | undefined
+
+    if (request.isSuccess && !request.hasNextPage)
+        count = actionTypes.length
 
     return (
-        <TypeCard title='Action types' count={actionTypes.length}>
-            {actionTypes.length === 0 && <p className='p-4 type-secondary'>No action types yet.</p>}
+        <TypeCard title='Action types' count={count}>
+            <Pagination.QueryResult request={request} skeleton={<TypeCardSkeleton />}>
+                {() => (
+                    <>
+                        {!actionTypes.length && <p className='p-4 type-secondary'>No action types yet.</p>}
 
-            <ul className='flex flex-col py-2'>
-                {actionTypes.map(actionType => (
-                    <li key={actionType.rid} className='flex h-8 items-center gap-2 px-4 type-body'>
-                        <ActionTypeIcon ui={actionType.ui} />
-                        <span className='truncate'>{actionType.name}</span>
-                        <span className='ml-auto shrink-0 type-secondary'>{actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}</span>
-                    </li>
-                ))}
-            </ul>
+                        <ul className='flex flex-col py-2'>
+                            {actionTypes.map(actionType => (
+                                <li key={actionType.rid} className='flex h-8 items-center gap-2 px-4 type-body'>
+                                    <ActionTypeIcon ui={actionType.ui} />
+                                    <span className='truncate'>{actionType.name}</span>
+                                    <span className='ml-auto shrink-0 type-secondary'>
+                                        {actionType.effects.map(effect => KIND_LABELS[effect.kind]).join(', ')}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
+            </Pagination.QueryResult>
         </TypeCard>
     )
 }
+
+
 
 /** Its link types, from its side: what each is called from here, where it leads, and what backs it. */
 function LinkTypesCard({ objectType }: Props) {
-    const [, [linkTypesRequest]] = OntologySDK.useWith(
-        () => null,
-        query => [query.objectTypeLinkTypes(objectType.rid)],
-    )
 
-    const rids = new Set<Ontology.ObjectType.Rid>()
+    const request = Pagination.useScroll(offset => OntologySDK.query.linkType.list({
+        match: {
+            type:           'endpoint',
+            objectTypeRids: [objectType.rid],
+        },
+        includeObjectTypeMetas: true,
+        offset,
+    }))
 
-    for (const linkType of linkTypesRequest.data ?? []) {
-        rids.add(linkType.sides.from.objectTypeRid)
-        rids.add(linkType.sides.to.objectTypeRid)
-    }
+    const { pages } = request.data ?? { pages: [] }
+    const ends      = pages.flatMap(page => getEnds(objectType.rid, page))
 
-    const [, [objectTypesRequest]] = OntologySDK.useWith(
-        () => null,
-        query => [{ ...query.objectTypeMetasByRid([...rids]), enabled: rids.size > 0 }],
-    )
+    let count: number | undefined
 
-    if (linkTypesRequest.isPending || (rids.size > 0 && objectTypesRequest.isPending))
-        return (
-            <TypeCard title='Link types'>
-                <TypeCardSkeleton />
-            </TypeCard>
-        )
-
-    if (linkTypesRequest.error || objectTypesRequest.error)
-        return (
-            <TypeCard title='Link types'>
-                <div className='p-4'><ErrorNotice error={linkTypesRequest.error ?? objectTypesRequest.error} /></div>
-            </TypeCard>
-        )
-
-    const ends = getEnds(objectType.rid, linkTypesRequest.data)
-    const objectTypes = objectTypesRequest.data ?? {}
-
-    if (ends.length === 0)
-        return (
-            <TypeCard title='Link types' count={0}>
-                <p className='p-4 type-secondary'>No link types yet.</p>
-            </TypeCard>
-        )
+    if (request.isSuccess && !request.hasNextPage)
+        count = pages.flatMap(page => page.linkTypes).length
 
     return (
-        <TypeCard title='Link types' count={linkTypesRequest.data.length}>
-            <Table.Root className='whitespace-nowrap'>
-                <Table.Header>
-                    <Table.Row>
-                        <Table.Head className='pl-4'>Link</Table.Head>
-                        <Table.Head>Leads to</Table.Head>
-                        <Table.Head>Backed by</Table.Head>
-                    </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                    {ends.map(({ linkType, side }) => (
-                        <LinkTypeRow
-                            key={`${linkType.rid}-${side}`}
-                            linkType={linkType}
-                            side={side}
-                            to={objectTypes[linkType.sides[Ontology.LinkType.getOtherSide(side)].objectTypeRid]}
-                        />
-                    ))}
-                </Table.Body>
-            </Table.Root>
+        <TypeCard title='Link types' count={count}>
+            <Pagination.QueryResult request={request} skeleton={<TypeCardSkeleton />}>
+                {() => (
+                    <>
+                        {!ends.length && <p className='p-4 type-secondary'>No link types yet.</p>}
+                        {ends.length > 0 && <LinkTypeTable ends={ends} />}
+                    </>
+                )}
+            </Pagination.QueryResult>
         </TypeCard>
     )
 }
+
+
+
+function LinkTypeTable({ ends }: { ends: LinkTypeRowProps[] }) {
+    return (
+        <Table.Root className='whitespace-nowrap'>
+            <Table.Header>
+                <Table.Row>
+                    <Table.Head className='pl-4'>Link</Table.Head>
+                    <Table.Head>Leads to</Table.Head>
+                    <Table.Head>Backed by</Table.Head>
+                </Table.Row>
+            </Table.Header>
+            <Table.Body>
+                {ends.map(end => <LinkTypeRow key={`${end.linkType.rid}-${end.side}`} {...end} />)}
+            </Table.Body>
+        </Table.Root>
+    )
+}
+
+
 
 interface LinkTypeRowProps {
     linkType: Ontology.LinkType
@@ -303,13 +294,24 @@ function isRole(objectType: Ontology.ObjectType, apiName: Ontology.Property.ApiN
 }
 
 // Each side of each link that's on this object type: two for a self-link.
-function getEnds(rid: Ontology.ObjectType.Rid, linkTypes: Ontology.LinkType[]) {
-    const ends: { linkType: Ontology.LinkType; side: Ontology.LinkType.SideKey }[] = []
+function getEnds(rid: Ontology.ObjectType.Rid, page: Ontology.API.LinkType.List.Response): LinkTypeRowProps[] {
+
+    const { linkTypes, objectTypes = {} } = page
+
+    const ends: LinkTypeRowProps[] = []
 
     for (const linkType of linkTypes) {
         for (const side of Ontology.LinkType.SideKey.options) {
-            if (linkType.sides[side].objectTypeRid === rid)
-                ends.push({ linkType, side })
+            if (linkType.sides[side].objectTypeRid !== rid)
+                continue
+
+            const other = linkType.sides[Ontology.LinkType.getOtherSide(side)]
+
+            ends.push({
+                linkType,
+                side,
+                to: objectTypes[other.objectTypeRid],
+            })
         }
     }
 

@@ -36,7 +36,7 @@ export function LineageCanvas() {
     const document     = LineageExplorerSDK.useDocument(d => d)
     const expandedFrom = LineageExplorerSDK.useStore(state => state.expandedFrom)
 
-    const { nodes, edges, definitions, selection } = document
+    const { nodes, edges, view, selection } = document
 
     const { data } = useStaleness()
 
@@ -53,7 +53,7 @@ export function LineageCanvas() {
             connections: getConnections(document),
         }
         // Only what it's worked out from: selecting a node changes the document too.
-    }, [nodes, edges, definitions])
+    }, [nodes, edges, view])
 
     const [nodeDrivers, setNodeDrivers] = useNodesState<NodeDriver>([])
     const [edgeDrivers, setEdgeDrivers] = useEdgesState<EdgeDriver>([])
@@ -66,7 +66,7 @@ export function LineageCanvas() {
 
     // Before paint, so the canvas never shows a frame behind the document.
     useLayoutEffect(() => {
-        const { objectTypes } = document.definitions
+        const { objectTypes } = view
 
         const getData = ({ libraryResource }: LineageExplorer.Graph.Node): NodeDriver['data'] => ({
             resource: libraryResource,
@@ -75,7 +75,7 @@ export function LineageCanvas() {
         })
 
         setNodeDrivers(drivers => reconcileNodeDrivers(drivers, canvas.nodes, selection, expandedFrom, getData))
-    }, [canvas, selection, expandedFrom, legend, staleness, setNodeDrivers])
+    }, [canvas, view, selection, expandedFrom, legend, staleness, setNodeDrivers])
 
     useLayoutEffect(() => {
         setEdgeDrivers(drivers => reconcileEdgeDrivers(drivers, canvas.edges, canvas.connections, expandedFrom !== null))

@@ -1,4 +1,6 @@
+import { Ontology } from '@quarry/shared/domain'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
+import { api } from '@/SDKs/api'
 import type { OntologySDKImpl } from '../sdk'
 import { ActionTypeActions } from './action-type'
 import { LinkTypeActions } from './link-type'
@@ -27,4 +29,10 @@ export class OntologyActions extends ActionGroup<OntologySDKImpl> {
 
 
     public readonly wayfinder = new WayfinderActions(this.sdk)
+
+
+
+    public getView(request: Ontology.API.GetView.Request): Promise<Ontology.View> {
+        return Ontology.API.getView(api, request)
+    }
 }

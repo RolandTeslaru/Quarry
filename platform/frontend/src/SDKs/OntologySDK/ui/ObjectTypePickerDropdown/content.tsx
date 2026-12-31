@@ -80,7 +80,7 @@ function TypeList() {
     const [active, setActive] = useState('')        // the highlighted type's RID
 
     const request = Pagination.useScroll(
-        offset => OntologySDK.query.objectTypePage({ query: search, limit: PAGE_SIZE, offset }),
+        offset => OntologySDK.query.objectType.list({ searchText: search, limit: PAGE_SIZE, offset }),
         { enabled: !isOnSelectedTab },
     )
 
@@ -88,7 +88,7 @@ function TypeList() {
     const [, [selected]] = OntologySDK.useWith(
         () => null,
         query => [{
-            ...query.objectTypeMetasByRid(initial),
+            ...query.objectType.meta.getMany(initial),
             enabled: isOnSelectedTab && initial.length > 0,
         }],
     )

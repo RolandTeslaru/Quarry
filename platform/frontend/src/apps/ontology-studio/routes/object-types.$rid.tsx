@@ -40,7 +40,7 @@ export const Route = createFileRoute('/_shell/ontology-studio/object-types/$rid'
         },
     },
     // One the user can't read is a 404: the route's not-found.
-    loader: ({ params }) => orNotFound(OntologySDK.fetch(OntologySDK.query.objectType(params.rid))),
+    loader: ({ params }) => orNotFound(OntologySDK.fetch(OntologySDK.query.objectType.get(params.rid))),
     component: ObjectTypeRoute,
 })
 
@@ -51,7 +51,7 @@ function ObjectTypeRoute() {
 
     const [, [objectTypeRequest]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(rid)],
+        query => [query.objectType.get(rid)],
     )
 
     // Read by the loader.

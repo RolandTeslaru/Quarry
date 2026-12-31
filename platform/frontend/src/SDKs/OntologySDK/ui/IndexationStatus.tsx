@@ -14,7 +14,7 @@ interface Props {
 
 function useIndexation(objectTypeRid: Ontology.ObjectType.Rid) {
 
-    const [, [request]] = OntologySDK.useWith(() => null, query => [query.indexation(objectTypeRid)])
+    const [, [request]] = OntologySDK.useWith(() => null, query => [query.objectType.getIndexation(objectTypeRid)])
 
     useEffect(() => OntologySDK.actions.objectType.followIndexation(objectTypeRid), [objectTypeRid])
 

@@ -46,7 +46,7 @@ export function ObjectInstanceInput(props: Props) {
 
     const [, [types]] = OntologySDK.useWith(
         () => null,
-        query => typeRid ? [query.objectTypeMetasByRid([typeRid])] : [],
+        query => typeRid ? [query.objectType.meta.getMany([typeRid])] : [],
     )
 
     function open() {

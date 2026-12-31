@@ -38,7 +38,7 @@ export function ConstellationCanvas() {
 
     const [, [{ data: graph, isLoading }]] = OntologySDK.useWith(
         () => null,
-        query => [query.wayfinder.graph(request)],
+        query => [query.wayfinder.hydrateGraph(request)],
     )
 
     const [nodeDrivers, setNodeDrivers] = useNodesState<NodeDriver>([])

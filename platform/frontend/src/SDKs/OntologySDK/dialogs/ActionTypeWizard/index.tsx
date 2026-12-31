@@ -68,7 +68,7 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
     // Only the chosen one, in full: its properties are what the mapping maps.
     const [, [objectTypeRequest]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(objectTypeRid ?? null)],
+        query => [query.objectType.get(objectTypeRid ?? null)],
     )
 
     const objectType = objectTypeRequest.data
@@ -80,7 +80,7 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
     async function selectObjectType(rid: Ontology.ObjectType.Rid) {
         form.setValue('objectTypeRid', rid, { shouldValidate: true })
 
-        const chosen = await OntologySDK.fetch(OntologySDK.query.objectType(rid))
+        const chosen = await OntologySDK.fetch(OntologySDK.query.objectType.get(rid))
 
         form.setValue('mappings', getMappingRows(chosen, form.getValues('kind')))
 
@@ -127,7 +127,7 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
         // The chosen one, whole: its name and accent are what the suggestions follow.
         if (id === 'action-type') {
             const rid        = form.getValues('objectTypeRid') as Ontology.ObjectType.Rid
-            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(rid))
+            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType.get(rid))
 
             suggestMetadata(objectType)
         }

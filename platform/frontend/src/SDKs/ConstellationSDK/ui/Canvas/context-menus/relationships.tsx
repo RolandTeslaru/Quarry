@@ -14,7 +14,7 @@ export function Relationships() {
 
     const [, [neighbors]] = OntologySDK.useWith(
         () => null,
-        query => [query.wayfinder.neighbors({ starts })],
+        query => [query.wayfinder.getNeighbors({ starts })],
     )
 
     if (neighbors.isPending)

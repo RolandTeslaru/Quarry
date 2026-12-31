@@ -131,7 +131,7 @@ export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
         this.setTraversing(true)
 
         try {
-            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(objectTypeRid))
+            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType.get(objectTypeRid))
 
             if (this.sdk.state.constellation!.meta.rid !== constellation.meta.rid)
                 return
@@ -173,19 +173,19 @@ export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
 
         switch (traversal) {
             case 'all':
-                return OntologySDK.fetch(wayfinder.neighbors({ starts }))
+                return OntologySDK.fetch(wayfinder.getNeighbors({ starts }))
 
             case 'canvas':
-                return OntologySDK.fetch(wayfinder.links({
+                return OntologySDK.fetch(wayfinder.getLinks({
                     starts,
                     within: Object.values(constellation.nodes).map(node => node.objectRid),
                 }))
 
             case 'shortest':
-                return OntologySDK.fetch(wayfinder.shortestPaths({ starts }))
+                return OntologySDK.fetch(wayfinder.getShortestPaths({ starts }))
 
             case 'shared':
-                return OntologySDK.fetch(wayfinder.sharedNeighbors({ starts }))
+                return OntologySDK.fetch(wayfinder.getSharedNeighbors({ starts }))
         }
     }
 

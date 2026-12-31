@@ -27,7 +27,7 @@ export class ExplorationActions extends ActionGroup<LineageExplorerSDKImpl> {
         const response = await LineageExplorer.API.Exploration.open(api, rid, { application })
 
         const resources = Object.values(response.graph.nodes).map(node => node.libraryResource)
-        const definitions = await this.sdk.actions.graph.getDefinitions(resources)
+        const view      = await this.sdk.actions.graph.getOntologyView(resources)
 
         const { document } = this.sdk.state
 
@@ -40,7 +40,7 @@ export class ExplorationActions extends ActionGroup<LineageExplorerSDKImpl> {
             abortSignal.throwIfAborted()
 
             this.sdk.setState(state => {
-                state.document = LineageExplorer.Document.create(response.exploration, response.graph, definitions)
+                state.document = LineageExplorer.Document.create(response.exploration, response.graph, view)
                 state.expandedFrom = null
             })
         }

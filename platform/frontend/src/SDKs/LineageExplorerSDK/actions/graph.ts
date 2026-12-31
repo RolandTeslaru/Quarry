@@ -48,14 +48,14 @@ export class GraphActions extends ActionGroup<LineageExplorerSDKImpl> {
             }
 
             // Read before anything is added, so a link type is never drawn as a box first and as a line after.
-            const { edges, definitions } = await this.readGraph([...this.getResources(), ...added])
+            const { edges, view } = await this.readGraph([...this.getResources(), ...added])
 
             this.sdk.setState(state => {
                 state.expandedFrom = { ...nodes[rid].position }
             })
 
             this.sdk.setDocument(d => {
-                d.reducers.lineage.setDefinitions(d, definitions)
+                d.reducers.lineage.setView(d, view)
 
                 for (const [index, direction] of directions.entries())
                     d.reducers.lineage.addNeighbours(d, rid, direction, reads[index].resources, sizes)
@@ -87,13 +87,13 @@ export class GraphActions extends ActionGroup<LineageExplorerSDKImpl> {
             return
 
         try {
-            const { edges, definitions } = await this.readGraph([...this.getResources(), ...added])
+            const { edges, view } = await this.readGraph([...this.getResources(), ...added])
 
             // These come from the Library, not from a node.
             this.sdk.setState({ expandedFrom: null })
 
             this.sdk.setDocument(d => {
-                d.reducers.lineage.setDefinitions(d, definitions)
+                d.reducers.lineage.setView(d, view)
 
                 for (const resource of added)
                     d.reducers.resource.add(d, resource, this.sdk.getNodeSizes())
@@ -237,44 +237,49 @@ export class GraphActions extends ActionGroup<LineageExplorerSDKImpl> {
         }
     }
 
-    /** What the Ontology says of the object and link types among these resources. */
-    public async getDefinitions(resources: Library.Resource.Base[]): Promise<LineageExplorer.Document.Definitions> {
-        const rids = new Set(resources.map(resource => resource.rid))
+    // The object and link types among these resources, as the Ontology has them.
+    public async getOntologyView(resources: Library.Resource.Base[]): Promise<Ontology.View> {
 
-        const objectTypeRids = resources
-            .filter(resource => resource.type === 'object-type')
-            .map(resource => resource.rid as Ontology.ObjectType.Rid)
+        const objectTypeRids: Ontology.ObjectType.Rid[] = []
+        const linkTypeRids:   Ontology.LinkType.Rid[]   = []
 
-        // With no object types to go by, the list would be every link type there is.
-        if (objectTypeRids.length === 0)
-            return { objectTypes: {}, linkTypes: {} }
+        for (const { type, rid } of resources) {
+            if (type === 'object-type')
+                objectTypeRids.push(rid as Ontology.ObjectType.Rid)
 
-        const [objectTypes, linkTypes] = await Promise.all([
-            OntologySDK.actions.objectType.getMetas(objectTypeRids),
-            OntologySDK.actions.linkType.getAllUsing(objectTypeRids),
-        ])
-
-        return {
-            objectTypes,
-            linkTypes: Object.fromEntries(
-                linkTypes
-                    .filter(linkType => rids.has(linkType.rid))
-                    .map(linkType => [linkType.rid, linkType]),
-            ),
+            if (type === 'link-type')
+                linkTypeRids.push(rid as Ontology.LinkType.Rid)
         }
+
+        if (!objectTypeRids.length && !linkTypeRids.length)
+            return {
+                objectTypes: {},
+                linkTypes:   {},
+            }
+
+        return OntologySDK.actions.getView({
+            objectTypeRids,
+            linkTypeRids,
+        })
     }
 
-    // Edges and definitions are never saved: they're read again, among the nodes on the canvas, whenever nodes are added.
+
+
+    // The edges and the view are never saved: they're read again whenever nodes are added.
     private async readGraph(resources: Library.Resource.Base[]) {
-        const [{ edges }, definitions] = await Promise.all([
+
+        const [{ edges }, view] = await Promise.all([
             LibrarySDK.actions.lineage.getGraph({
                 rids:   resources.map(resource => resource.rid),
                 branch: this.sdk.document.branch,
             }),
-            this.getDefinitions(resources),
+            this.getOntologyView(resources),
         ])
 
-        return { edges, definitions }
+        return {
+            edges,
+            view,
+        }
     }
 
     private getResources(): Library.Resource.Base[] {

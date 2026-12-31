@@ -34,7 +34,7 @@ export function StepFilters({ rid, ...props }: Props & { rid: Ontology.ObjectTyp
 
     const [, [type]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(rid)],
+        query => [query.objectType.get(rid)],
     )
 
     if (type.isPending)
@@ -62,13 +62,30 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
 
     const { rid, primaryKey, properties } = objectType
 
+    // The Wayfinder has already read these.
+    const [, [relationships]] = OntologySDK.useWith(
+        () => null,
+        query => [{
+            ...query.wayfinder.getRelationships,
+            refetchOnMount: false,
+        }],
+    )
+
+    const { hops } = relationships.data ?? { hops: [] }
+
+    const linkTypeRids = new Set<LinkType.Rid>()
+
+    for (const hop of hops)
+        if (hop.source === rid)
+            linkTypeRids.add(hop.linkTypeRid)
+
     const [, [linkTypes]] = OntologySDK.useWith(
         () => null,
-        query => [query.linkTypesUsing(rid)],
+        query => [query.linkType.getMany([...linkTypeRids])],
     )
 
     const own        = filters.filter(filter => filter.on === on)
-    const references = getReferences(objectType, linkTypes.data ?? [])
+    const references = getReferences(objectType, linkTypes.data ?? {})
     const starts     = own.flatMap(filter => getObjects(filter, references))
 
     const [, [selection]] = OntologySDK.useWith(
@@ -193,7 +210,7 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
                 })}
             </FilterList>
 
-            {selection.isError && <ErrorNotice error={selection.error} />}
+            <ErrorNotice error={relationships.error ?? linkTypes.error ?? selection.error} />
 
             <FilterEditor {...editor} position={own.length + 1}>
                 <Button
@@ -201,7 +218,7 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
                     variant='minimal'
                     icon='filter'
                     className='m-1'
-                    disabled={linkTypes.isPending}
+                    disabled={relationships.isPending || linkTypes.isLoading}
                 >
                     Add filter
                 </Button>
@@ -213,11 +230,11 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
 
 
 // The object type each key property points to: its own for the primary key, the linked one for a foreign key.
-function getReferences(objectType: Ontology.ObjectType, linkTypes: LinkType[]): References {
+function getReferences(objectType: Ontology.ObjectType, linkTypes: Record<LinkType.Rid, LinkType>): References {
 
     const references: References = {}
 
-    for (const linkType of linkTypes)
+    for (const linkType of Object.values(linkTypes))
         for (const { holderRid, property, targetRid } of LinkType.getForeignKeys(linkType))
             if (holderRid === objectType.rid)
                 references[property] = targetRid

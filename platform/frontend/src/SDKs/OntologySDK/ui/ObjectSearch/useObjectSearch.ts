@@ -20,10 +20,10 @@ export function useObjectSearch(request: Ontology.Quicksearch.Request, scope?: O
         () => null,
         query => [
             {
-                ...query.objectTypeMetasByRid(typeRids),
+                ...query.objectType.meta.getMany(typeRids),
                 enabled: typeRids.length > 0,
             },
-            query.objectType(selected),
+            query.objectType.get(selected),
         ],
     )
 

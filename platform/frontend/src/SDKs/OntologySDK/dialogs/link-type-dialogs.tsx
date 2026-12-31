@@ -214,7 +214,7 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
 
     const [, chosenRequests] = OntologySDK.useWith(
         () => null,
-        query => chosenRids.map(rid => query.objectType(rid)),
+        query => chosenRids.map(rid => query.objectType.get(rid)),
     )
 
     const objectTypes: Record<Ontology.ObjectType.Rid, Ontology.ObjectType> = {}
@@ -265,7 +265,7 @@ function LinkTypeWizard({ parentRid, dialog }: Props) {
         const chosen: Record<Ontology.ObjectType.Rid, Ontology.ObjectType> = {}
 
         for (const side of SIDE_KEYS) {
-            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(sides[side].objectTypeRid as Ontology.ObjectType.Rid))
+            const objectType = await OntologySDK.fetch(OntologySDK.query.objectType.get(sides[side].objectTypeRid as Ontology.ObjectType.Rid))
 
             chosen[objectType.rid] = objectType
         }
@@ -395,7 +395,7 @@ function ResourcesStep({ form, objectTypes, onSelectBacking }: ResourcesStepProp
         if (form.getValues('parentRid'))
             return
 
-        const objectType = await OntologySDK.fetch(OntologySDK.query.objectType(rid))
+        const objectType = await OntologySDK.fetch(OntologySDK.query.objectType.get(rid))
 
         form.setValue('parentRid', objectType.parentRid)
     }

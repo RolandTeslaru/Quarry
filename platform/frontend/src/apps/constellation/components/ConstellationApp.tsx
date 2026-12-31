@@ -75,7 +75,7 @@ function Workspace() {
 
     const [, [inspection]] = OntologySDK.useWith(
         () => null,
-        query => [query.wayfinder.graph(request)],
+        query => [query.wayfinder.hydrateGraph(request)],
     )
 
     const graph = inspection.data

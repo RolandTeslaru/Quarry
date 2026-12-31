@@ -142,7 +142,7 @@ function ObjectSelectorDialog({ dialog, options }: Props) {
 
     const [, [keyedType]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectType(typeRid)],
+        query => [query.objectType.get(typeRid)],
     )
 
     const picking = operator === 'in'

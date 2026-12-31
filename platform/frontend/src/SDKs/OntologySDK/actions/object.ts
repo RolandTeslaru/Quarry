@@ -51,11 +51,14 @@ export class ObjectActions extends ActionGroup<OntologySDKImpl> {
 
 
 
-    public async getMetas(rids: OObject.Rid[]): Promise<OObject.Meta[]> {
+    public readonly meta = {
 
-        const { objects } = await API.Meta.getMany(api, { rids })
+        getMany: async (rids: OObject.Rid[]): Promise<OObject.Meta[]> => {
 
-        return objects
+            const { objects } = await API.Meta.getMany(api, { rids })
+
+            return objects
+        },
     }
 
 

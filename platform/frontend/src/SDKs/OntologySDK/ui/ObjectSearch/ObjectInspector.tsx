@@ -18,7 +18,7 @@ export function ObjectInspector({ item }: { item: Ontology.Object.Meta | null })
     const [, [type, object]] = OntologySDK.useWith(
         () => null,
         query => [
-            query.objectType(item && Ontology.Object.getTypeRid(item.rid)),
+            query.objectType.get(item && Ontology.Object.getTypeRid(item.rid)),
             query.object.get(item && item.rid),
         ],
     )

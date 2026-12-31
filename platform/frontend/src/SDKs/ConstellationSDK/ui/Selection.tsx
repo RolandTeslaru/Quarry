@@ -196,7 +196,7 @@ function Properties({ objectRid }: PropertiesProps) {
     const [, [definition, object]] = OntologySDK.useWith(
         () => null,
         query => [
-            query.objectType(OObject.getTypeRid(objectRid)),
+            query.objectType.get(OObject.getTypeRid(objectRid)),
             query.object.get(objectRid),
         ],
     )

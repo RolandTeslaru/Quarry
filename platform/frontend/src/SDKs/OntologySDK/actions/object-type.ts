@@ -15,21 +15,26 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
 
     protected readonly log = log.withContext('Ontology.Actions.ObjectType')
 
-    /** A page of object types as meta, matching `query`. */
     public list(request: z.input<typeof API.List.Request>): Promise<API.List.Response> {
         return API.list(api, request)
     }
 
 
 
-    /** These object types as meta, by RID: what a list of links or actions names. */
-    public async getMetas(rids: Ontology.ObjectType.Rid[]): Promise<Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Meta>> {
-        if (rids.length === 0)
-            return {}
+    public getNeighbors(request: API.GetNeighbors.Request): Promise<API.GetNeighbors.Response> {
+        return API.getNeighbors(api, request)
+    }
 
-        const { objectTypes } = await API.Meta.getMany(api, { rids })
 
-        return objectTypes
+
+    public readonly meta = {
+
+        getMany: async (rids: Ontology.ObjectType.Rid[]): Promise<API.Meta.GetMany.Response['objectTypes']> => {
+
+            const { objectTypes } = await API.Meta.getMany(api, { rids })
+
+            return objectTypes
+        },
     }
 
 
@@ -38,24 +43,6 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         const { objectType } = await Ontology.API.ObjectType.get(api, rid)
 
         return objectType
-    }
-
-
-
-    /** Its link types, from either side. */
-    public async getLinkTypes(rid: Ontology.ObjectType.Rid): Promise<Ontology.LinkType[]> {
-        const { linkTypes } = await Ontology.API.ObjectType.listLinkTypes(api, rid)
-
-        return linkTypes
-    }
-
-
-
-    /** Its action types: the ways to change its objects. */
-    public async getActionTypes(rid: Ontology.ObjectType.Rid): Promise<Ontology.ActionType[]> {
-        const { actionTypes } = await Ontology.API.ObjectType.listActionTypes(api, rid)
-
-        return actionTypes
     }
 
 
@@ -86,7 +73,7 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         try {
             const { objectType } = await Ontology.API.ObjectType.replace(api, rid, request)
 
-            await this.sdk.invalidate(this.sdk.query.objectTypes)
+            await this.invalidateTypes()
 
             return objectType
         }
@@ -105,9 +92,9 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
         try {
             const { objectType } = await Ontology.API.ObjectType.retryInitialization(api, rid)
 
-            this.sdk.seedQuery(query => query.objectType(rid), objectType)
+            this.sdk.seedQuery(query => query.objectType.get(rid), objectType)
 
-            await this.sdk.invalidate(this.sdk.query.objectTypes)
+            await this.invalidateTypes()
         }
         catch (error) {
             this.log.error('retryInitialization failed', describeError(error))
@@ -115,6 +102,20 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
 
             throw error
         }
+    }
+
+
+
+    // The lists of link and action types show their object types too.
+    private async invalidateTypes(): Promise<void> {
+
+        const { objectTypes, linkTypes, actionTypes } = this.sdk.query
+
+        await Promise.all([
+            this.sdk.invalidate(objectTypes),
+            this.sdk.invalidate(linkTypes),
+            this.sdk.invalidate(actionTypes),
+        ])
     }
 
 
@@ -135,7 +136,7 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
     public followIndexation(rid: Ontology.ObjectType.Rid): () => void {
         // Events apply in arrival order, through the same queue an async handler would need.
         const events = new AsyncEventQueueHandler<Holocron.Event.Pipeline.Updated>(event => {
-            this.sdk.seedQuery(query => query.indexation(rid), event.pipeline)
+            this.sdk.seedQuery(query => query.objectType.getIndexation(rid), event.pipeline)
         })
 
         const unsubscribe = RealtimeSDK.subscribeToChannel(
@@ -156,7 +157,7 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
     public async startIndexation(objectType: Ontology.ObjectType): Promise<void> {
         try {
             await Holocron.API.Indexation.start(api, objectType.rid)
-            await this.sdk.invalidate(this.sdk.query.indexation(objectType.rid))
+            await this.sdk.invalidate(this.sdk.query.objectType.getIndexation(objectType.rid))
 
             NotificationSDK.toast.success(`Indexing ${objectType.name}`, { description: 'Forge is building its pipeline.' })
         }

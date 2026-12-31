@@ -17,7 +17,7 @@ export function ObjectTypeFilter({ label, value, onChange }: Props) {
 
     const [, [chosen]] = OntologySDK.useWith(
         () => null,
-        query => [{ ...query.objectTypeMetasByRid(value), enabled: value.length === 1 }],
+        query => [{ ...query.objectType.meta.getMany(value), enabled: value.length === 1 }],
     )
 
     let text: string | undefined

@@ -29,7 +29,7 @@ export default function ConstellationView({ constellation, className }: Props) {
 
     const [, [request]] = OntologySDK.useWith(
         () => null,
-        query => [query.wayfinder.graph({
+        query => [query.wayfinder.hydrateGraph({
             starts: constellation.nodes.map(node => node.objectRid),
             links:  constellation.links,
         })],

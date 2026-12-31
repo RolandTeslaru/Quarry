@@ -38,10 +38,10 @@ export const Route = createFileRoute('/_shell/ontology-studio/link-types/$rid')(
     },
     // The link type, then the object types it names, so every part draws at once. One the user can't read stays out.
     loader: async ({ params }) => {
-        const linkType = await orNotFound(OntologySDK.fetch(OntologySDK.query.linkType(params.rid)))
+        const linkType = await orNotFound(OntologySDK.fetch(OntologySDK.query.linkType.get(params.rid)))
         const rids = Ontology.LinkType.getObjectTypeRids(linkType)
 
-        await Promise.allSettled(rids.map(rid => OntologySDK.fetch(OntologySDK.query.objectType(rid))))
+        await Promise.allSettled(rids.map(rid => OntologySDK.fetch(OntologySDK.query.objectType.get(rid))))
     },
     component: LinkTypeRoute,
 })
@@ -53,7 +53,7 @@ function LinkTypeRoute() {
 
     const [, [linkTypeRequest]] = OntologySDK.useWith(
         () => null,
-        query => [query.linkType(rid)],
+        query => [query.linkType.get(rid)],
     )
 
     // Read by the loader.
@@ -63,7 +63,7 @@ function LinkTypeRoute() {
 
     const [, objectTypeRequests] = OntologySDK.useWith(
         () => null,
-        query => rids.map(objectTypeRid => query.objectType(objectTypeRid)),
+        query => rids.map(objectTypeRid => query.objectType.get(objectTypeRid)),
     )
 
     // Read by the loader too: one missing is one the user can't read.

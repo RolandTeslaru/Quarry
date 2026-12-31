@@ -12,6 +12,9 @@ import Hop       = Ontology.Wayfinder.Hop
 const SEARCH_DELAY = 200
 const PAGE_SIZE    = 10     // a link type can take up to four rows
 
+// Reopening a scrolled list would otherwise fetch each of its pages again.
+const STALE_TIME = 5 * 60_000
+
 interface Props {
     types:    Wayfinder.Relationships['types']
     hops:     Hop.Details[]
@@ -26,16 +29,16 @@ export function LinkTypeBrowser({ types, hops, chosen, onToggle }: Props) {
     const [search, setSearch]           = useState('')
     const [activeIndex, setActiveIndex] = useState(0)
 
-    // Only link types that use an object type the step can set out from.
-    const [sources] = useState(() => [...new Set(hops.map(hop => hop.source))].sort())
-
     const listRef = useRef<HTMLDivElement>(null)
-    const request = Pagination.useScroll(offset => OntologySDK.query.linkTypeSearch({
-        query:          search,
-        objectTypeRids: sources,
-        limit:          PAGE_SIZE,
-        offset,
-    }))
+    const request = Pagination.useScroll(
+        offset => OntologySDK.query.linkType.list({
+            searchText: search,
+            match:      getMatch(hops),
+            limit:      PAGE_SIZE,
+            offset,
+        }),
+        { enabled: hops.length > 0, staleTime: STALE_TIME },
+    )
 
     const linkTypes = request.data?.pages.flatMap(page => page.linkTypes) ?? []
 
@@ -111,4 +114,36 @@ export function LinkTypeBrowser({ types, hops, chosen, onToggle }: Props) {
             </div>
         </>
     )
+}
+
+
+
+// Only the link types the step can take.
+function getMatch(hops: Hop.Details[]): Ontology.API.LinkType.List.Match {
+
+    const backings  = new Set<Ontology.ObjectType.Rid>()
+    const endpoints = new Set<Ontology.ObjectType.Rid>()
+
+    for (const { origin, source, target } of hops) {
+        // From the object that backs a link, the step reaches one of its endpoints.
+        if (origin) {
+            backings.add(source)
+            endpoints.add(target)
+        }
+        else
+            endpoints.add(source)
+    }
+
+    const isFromBackingOnly = hops.every(hop => hop.origin)
+
+    if (isFromBackingOnly)
+        return {
+            type:                  'backing',
+            backingObjectTypeRids: [...backings].sort(),
+        }
+
+    return {
+        type:           'endpoint',
+        objectTypeRids: [...endpoints].sort(),
+    }
 }
