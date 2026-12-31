@@ -14,7 +14,6 @@ const log = System.log.withContext('Sweeps');
 // Each sweep's one job scheduler, on its own queue: the id the system worker gave them, so a reload replaces theirs.
 const SCHEDULER_ID = 'singleton';
 
-// A sweep, as found: its definition, and the method that runs it.
 interface FoundSweep {
     readonly definition: Sweep.Definition;
     readonly run:        () => Promise<unknown>;
@@ -45,14 +44,16 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
         if (process.env.QUARRY_SWEEPS === 'off')
             return;
 
-        const sweeps = this.getSweeps();
+        const sweeps = Object.values(this.getSweeps());
 
-        for (const sweep of Object.values(sweeps))
+        for (const sweep of sweeps)
             await this.start(sweep);
 
-        const listed = Object.values(sweeps).map(sweep => `${sweep.definition.name} every ${sweep.definition.every / 1000} s`);
+        const listed = sweeps.map(({ definition }) =>
+            `${definition.name} every ${definition.every / 1000} s`
+        );
 
-        log.info(`Sweeps: ${listed.join(', ')}`);
+        log.info(`Sweeps:\n    ${listed.join('\n    ')}`);
     }
 
 
@@ -119,7 +120,9 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
                     return definition.result.parse(await run());
                 }
                 catch (error) {
-                    log.error(`${definition.name} failed`, { error: error instanceof Error ? error.message : String(error) });
+                    log.error(`${definition.name} failed`, {
+                        error: error instanceof Error ? error.message : String(error),
+                    });
 
                     throw error;
                 }

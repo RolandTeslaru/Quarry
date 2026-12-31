@@ -35,7 +35,9 @@ The [roadmap](roadmap.md) separates implemented behavior from open design questi
 The [service split](design/architecture-split.md), [earlier indexer design](design/ontology-indexer.md)
 and [test repair](design/test-repair.md) record earlier work. [Access tokens](design/access-tokens.md),
 [global branching](design/global-branching.md) and [Search Around](design/search-around.md) describe
-proposals or research. The [research collection](research) covers external systems.
+proposals or research. [Messaging, agents and resource versions](design/agents-and-messaging.md)
+connects thread forks, AI Hub, Automator, manifests and pull requests in Quarry.
+The [research collection](research) covers external systems.
 
 When a behavior changes, update the owning guide alongside the implementation. Link to the contract,
 migration or entry point for details that change frequently. Earlier design text is available through

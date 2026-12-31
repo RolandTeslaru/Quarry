@@ -28,7 +28,9 @@ export class TrashService implements OnApplicationBootstrap {
 
     private purgeHandlers: Partial<Record<Resource.Type, PurgeHandler>> = {};
 
-    constructor(
+
+
+    public constructor(
         private readonly discovery:  DiscoveryService,
         private readonly scanner:    MetadataScanner,
         private readonly reflector:  Reflector,
@@ -43,7 +45,9 @@ export class TrashService implements OnApplicationBootstrap {
 
         this.purgeHandlers = this.getPurgeHandlers();
 
-        log.info(`Purge handlers: ${Object.keys(this.purgeHandlers).join(', ') || 'none'}`);
+        const handlers = Object.keys(this.purgeHandlers).join('\n    ') || 'none';
+
+        log.info(`Purge handlers:\n    ${handlers}`);
     }
 
 
@@ -67,12 +71,16 @@ export class TrashService implements OnApplicationBootstrap {
 
     // For the trash and purge dialogs: what goes with these, and the live resources outside them that break.
     public async getImpact(principal: Principal, rids: Resource.Rid[]): Promise<Library.API.Resource.Impact.Response> {
+
         const rows = await this.repository.getSubtreeMany(principal, rids);
 
         const resources = rows.map(LibraryDB.Resource.toBase);
-        const broken = await this.lineage.getDownstreamOutsideMany(principal, resources.map(resource => resource.rid));
+        const broken    = await this.lineage.getDownstreamOutsideMany(principal, resources.map(resource => resource.rid));
 
-        return { resources, broken };
+        return {
+            resources,
+            broken,
+        };
     }
 
 
@@ -156,7 +164,10 @@ export class TrashService implements OnApplicationBootstrap {
             }
         }
 
-        return { purged, failed };
+        return {
+            purged,
+            failed,
+        };
     }
 
 
@@ -185,7 +196,10 @@ export class TrashService implements OnApplicationBootstrap {
             }
         }
 
-        return { deleted, kept };
+        return {
+            deleted,
+            kept,
+        };
     }
 
 
@@ -222,7 +236,7 @@ export class TrashService implements OnApplicationBootstrap {
     private getPurgeHandlers(): Partial<Record<Resource.Type, PurgeHandler>> {
 
         const handlers: Partial<Record<Resource.Type, PurgeHandler>> = {};
-        const sources: Partial<Record<Resource.Type, string>> = {};
+        const sources:  Partial<Record<Resource.Type, string>> = {};
 
         for (const wrapper of this.discovery.getProviders()) {
             const instance = wrapper.instance as Record<string, PurgeHandler> | undefined;
@@ -241,7 +255,7 @@ export class TrashService implements OnApplicationBootstrap {
                 if (sources[type] && sources[type] !== source)
                     throw new Error(`Two purge handlers for ${type}: ${sources[type]} and ${source}`);
 
-                sources[type] = source;
+                sources[type]  = source;
                 handlers[type] = (rid) => instance[name](rid);
             }
         }
