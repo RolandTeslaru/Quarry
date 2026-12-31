@@ -18,7 +18,7 @@ export function ObjectCard({ item, type }: Props) {
         () => null,
         query => [
             query.objectType(type.rid),
-            query.object(item.rid),
+            query.object.get(item.rid),
         ],
     )
 

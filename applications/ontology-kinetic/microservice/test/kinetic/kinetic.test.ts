@@ -7,7 +7,7 @@ import { OntologyKineticService } from '@quarry/ontology-kinetic-microservice';
 import { KineticHarness } from '../support/kinetic-fixtures';
 
 import ActionType = Ontology.ActionType;
-import ExecuteAction = Ontology.API.Kinetic.ExecuteAction;
+import Execute = Ontology.API.ActionType.Execute;
 
 
 // Kinetics: an action type run with the form's values, its edits stored in the edit queue.
@@ -83,9 +83,9 @@ describe('running an action type', () => {
     function execute(
         principal:  Principal.User,
         actionType: ActionType,
-        parameters: z.input<typeof ExecuteAction.Request>['parameters'],
-    ): Promise<ExecuteAction.Response> {
-        return kinetic.executeAction(principal, actionType.rid, ExecuteAction.Request.parse({ parameters }));
+        parameters: z.input<typeof Execute.Request>['parameters'],
+    ): Promise<Execute.Response> {
+        return kinetic.executeAction(principal, actionType.rid, Execute.Request.parse({ parameters }));
     }
 
 
@@ -214,7 +214,7 @@ describe('running an action type', () => {
         const actionType = await register(objectType);
         const api = await harness.getApi(user);
 
-        const { edits } = await Ontology.API.Kinetic.executeAction(api, actionType.rid, { parameters: { name: 'Acme' } });
+        const { edits } = await Ontology.API.ActionType.execute(api, actionType.rid, { parameters: { name: 'Acme' } });
 
         expect(edits).toEqual([expect.objectContaining({
             kind:       'create',

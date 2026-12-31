@@ -54,8 +54,8 @@ export class ActionTypeActions extends ActionGroup<OntologySDKImpl> {
     }
 
     /** Executes it with its form’s values: the edits it made. The caller shows why one failed. */
-    public async execute(rid: Ontology.ActionType.Rid, request: Ontology.API.Kinetic.ExecuteAction.Request): Promise<Ontology.Edit[]> {
-        const { edits } = await Ontology.API.Kinetic.executeAction(api, rid, request)
+    public async execute(rid: Ontology.ActionType.Rid, request: API.Execute.Request): Promise<Ontology.Edit[]> {
+        const { edits } = await API.execute(api, rid, request)
 
         return edits
     }

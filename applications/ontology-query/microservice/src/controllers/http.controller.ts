@@ -5,7 +5,7 @@ import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { OntologyQueryService } from '../ontology-query.service';
 
-import API         = Ontology.API.Query;
+import API         = Ontology.API.Object;
 import Quicksearch = Ontology.Quicksearch;
 import Query       = Ontology.Query;
 
@@ -64,8 +64,8 @@ export class OntologyQueryController {
     @HttpCode(200)
     public getObject(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.GetObject.Request)) body: API.GetObject.Request,
-    ): Promise<API.GetObject.Response> {
+        @Body(new ZodPipe(API.Get.Request)) body: API.Get.Request,
+    ): Promise<API.Get.Response> {
         return this.ontologyQuery.getObject(principal, body);
     }
 
@@ -75,8 +75,8 @@ export class OntologyQueryController {
     @HttpCode(200)
     public getObjectMetas(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.GetObjectMetas.Request)) body: API.GetObjectMetas.Request,
-    ): Promise<API.GetObjectMetas.Response> {
+        @Body(new ZodPipe(API.Meta.GetMany.Request)) body: API.Meta.GetMany.Request,
+    ): Promise<API.Meta.GetMany.Response> {
         return this.ontologyQuery.getObjectMetas(principal, body);
     }
 
@@ -86,8 +86,8 @@ export class OntologyQueryController {
     @HttpCode(200)
     public groupObjects(
         @CurrentPrincipal() principal: Principal.User,
-        @Body(new ZodPipe(API.GroupObjects.Request)) body: API.GroupObjects.Request,
-    ): Promise<API.GroupObjects.Response> {
+        @Body(new ZodPipe(API.Group.Request)) body: API.Group.Request,
+    ): Promise<API.Group.Response> {
         return this.ontologyQuery.groupObjects(principal, body);
     }
 }

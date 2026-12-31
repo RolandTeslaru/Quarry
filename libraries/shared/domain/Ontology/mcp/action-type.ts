@@ -5,7 +5,6 @@ import { ActionType as Type } from "../ActionType"
 import { Edit } from "../Edit"
 import { ObjectType } from "../ObjectType"
 import { ActionType as API } from "../api/action-type"
-import { Kinetic } from "../api/kinetic"
 
 
 export namespace ActionType {
@@ -97,7 +96,7 @@ export namespace ActionType {
 
     export namespace Execute {
 
-        export const Request = Kinetic.ExecuteAction.Request.extend({ rid: Type.Rid })
+        export const Request = API.Execute.Request.extend({ rid: Type.Rid })
         export type Request = z.infer<typeof Request>
 
         const Entry = Edit.Schema.pick({

@@ -73,7 +73,7 @@ function TypeFilters({ objectType, on, filters, onChange, children }: Props & { 
 
     const [, [selection]] = OntologySDK.useWith(
         () => null,
-        query => [query.objectMetas(starts)],
+        query => [query.object.meta.getMany(starts)],
     )
 
     const objects: Record<OObject.Rid, OObject.Meta> = {}

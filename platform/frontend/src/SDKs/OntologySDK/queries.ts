@@ -12,53 +12,57 @@ export const FIRST_PAGE = Quicksearch.Request.shape.page.parse({})
 export function getObjectQueries(actions: OntologyActions) {
 
     return {
-        quickSearch: (request: Quicksearch.Request) => ({
-            queryKey:  ['ontology', 'quick-search', request] as const,
-            queryFn:   () => actions.query.quickSearch(request),
-            staleTime: 0,
-        }),
+        object: {
+            quickSearch: (request: Quicksearch.Request) => ({
+                queryKey:  ['ontology', 'quick-search', request] as const,
+                queryFn:   () => actions.object.quickSearch(request),
+                staleTime: 0,
+            }),
 
-        filterCounts: (request: Quicksearch.FilterCounts.Request) => ({
-            queryKey:  ['ontology', 'filter-counts', request] as const,
-            queryFn:   () => actions.query.getFilterCounts(request),
-            enabled:   request.filters.length > 0,
-            staleTime: 0,
-        }),
+            getFilterCounts: (request: Quicksearch.FilterCounts.Request) => ({
+                queryKey:  ['ontology', 'filter-counts', request] as const,
+                queryFn:   () => actions.object.getFilterCounts(request),
+                enabled:   request.filters.length > 0,
+                staleTime: 0,
+            }),
 
-        filterValues: (request: Quicksearch.FilterValues.Request) => ({
-            queryKey:  ['ontology', 'filter-values', request] as const,
-            queryFn:   () => actions.query.getFilterValues(request),
-            staleTime: 0,
-        }),
+            getFilterValues: (request: Quicksearch.FilterValues.Request) => ({
+                queryKey:  ['ontology', 'filter-values', request] as const,
+                queryFn:   () => actions.object.getFilterValues(request),
+                staleTime: 0,
+            }),
 
-        sql: (request: Ontology.Query.Request) => ({
-            queryKey:             ['ontology', 'query', request] as const,
-            queryFn:              () => actions.query.sql(request),
-            enabled:              Boolean(request.sql),
-            staleTime:            0,
-            refetchOnWindowFocus: false,
-            refetchOnReconnect:   false,
-        }),
+            runSql: (request: Ontology.Query.Request) => ({
+                queryKey:             ['ontology', 'query', request] as const,
+                queryFn:              () => actions.object.runSql(request),
+                enabled:              Boolean(request.sql),
+                staleTime:            0,
+                refetchOnWindowFocus: false,
+                refetchOnReconnect:   false,
+            }),
 
-        object: (rid: OObject.Rid | null) => ({
-            queryKey:  ['ontology', 'object', rid] as const,
-            queryFn:   () => actions.query.getObject(rid!),
-            enabled:   rid !== null,
-            staleTime: 0,
-        }),
+            get: (rid: OObject.Rid | null) => ({
+                queryKey:  ['ontology', 'object', rid] as const,
+                queryFn:   () => actions.object.get(rid!),
+                enabled:   rid !== null,
+                staleTime: 0,
+            }),
 
-        objectMetas: (rids: OObject.Rid[]) => ({
-            queryKey:  ['ontology', 'object-metas', rids] as const,
-            queryFn:   () => actions.query.getObjectMetas(rids),
-            enabled:   rids.length > 0,
-            staleTime: 0,
-        }),
+            meta: {
+                getMany: (rids: OObject.Rid[]) => ({
+                    queryKey:  ['ontology', 'object-metas', rids] as const,
+                    queryFn:   () => actions.object.getMetas(rids),
+                    enabled:   rids.length > 0,
+                    staleTime: 0,
+                }),
+            },
 
-        objectGroups: (request: Ontology.API.Query.GroupObjects.Request) => ({
-            queryKey:  ['ontology', 'object-groups', request] as const,
-            queryFn:   () => actions.query.groupObjects(request),
-            staleTime: 0,
-        }),
+            group: (request: Ontology.API.Object.Group.Request) => ({
+                queryKey:  ['ontology', 'object-groups', request] as const,
+                queryFn:   () => actions.object.group(request),
+                staleTime: 0,
+            }),
+        },
 
         wayfinder: {
             relationships: {

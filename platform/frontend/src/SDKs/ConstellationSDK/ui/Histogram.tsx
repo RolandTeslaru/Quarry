@@ -35,7 +35,7 @@ export function Histogram({ starts, types, onSelect }: Props) {
         query => [
             query.objectType(rid),
             {
-                ...query.objectGroups({
+                ...query.object.group({
                     rids:     starts,
                     property: property as Ontology.Property.ApiName,
                 }),

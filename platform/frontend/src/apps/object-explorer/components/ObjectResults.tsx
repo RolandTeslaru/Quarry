@@ -91,7 +91,7 @@ function ObjectDetails({ item, type }: ObjectProps) {
 
     const [, [request]] = OntologySDK.useWith(
         () => null,
-        query => [query.object(rid)],
+        query => [query.object.get(rid)],
     )
 
     const definitions = type && 'properties' in type ? type.properties : undefined

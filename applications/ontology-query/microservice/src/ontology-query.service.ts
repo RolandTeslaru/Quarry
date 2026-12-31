@@ -6,7 +6,7 @@ import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { ObjectRepository } from './object.repository';
 import { WayfinderService } from './services/wayfinder/wayfinder.service';
 
-import API         = Ontology.API.Query;
+import API         = Ontology.API.Object;
 import OObject     = Ontology.Object;
 import Quicksearch = Ontology.Quicksearch;
 
@@ -24,7 +24,7 @@ export class OntologyQueryService {
 
     // ── Objects ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    public async getObject(principal: Principal, request: API.GetObject.Request): Promise<API.GetObject.Response> {
+    public async getObject(principal: Principal, request: API.Get.Request): Promise<API.Get.Response> {
 
         const { rid } = request;
 
@@ -38,8 +38,8 @@ export class OntologyQueryService {
 
     public async getObjectMetas(
         principal: Principal,
-        request:   API.GetObjectMetas.Request,
-    ): Promise<API.GetObjectMetas.Response> {
+        request:   API.Meta.GetMany.Request,
+    ): Promise<API.Meta.GetMany.Response> {
 
         const { rids } = request;
 
@@ -53,8 +53,8 @@ export class OntologyQueryService {
 
     public async groupObjects(
         principal: Principal,
-        request:   API.GroupObjects.Request,
-    ): Promise<API.GroupObjects.Response> {
+        request:   API.Group.Request,
+    ): Promise<API.Group.Response> {
 
         const tables = await this.getTables(principal, request.rids);
         const groups = await this.repository.group(principal, tables, request);

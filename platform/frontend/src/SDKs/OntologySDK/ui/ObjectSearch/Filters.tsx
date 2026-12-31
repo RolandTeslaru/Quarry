@@ -46,7 +46,7 @@ export function Filters({ lockedCount = 0, readOnly, backgroundClassName, childr
 
     const [, [counts]] = OntologySDK.useWith(
         () => null,
-        query => [query.filterCounts({
+        query => [query.object.getFilterCounts({
             text,
             filters,
         })],

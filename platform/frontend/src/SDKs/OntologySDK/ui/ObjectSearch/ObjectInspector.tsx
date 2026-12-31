@@ -19,7 +19,7 @@ export function ObjectInspector({ item }: { item: Ontology.Object.Meta | null })
         () => null,
         query => [
             query.objectType(item && Ontology.Object.getTypeRid(item.rid)),
-            query.object(item && item.rid),
+            query.object.get(item && item.rid),
         ],
     )
 

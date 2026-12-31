@@ -3,13 +3,13 @@ import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { api } from '@/SDKs/api'
 import type { OntologySDKImpl } from '../sdk'
 
-import API         = Ontology.API.Query
+import API         = Ontology.API.Object
 import OObject     = Ontology.Object
 import Quicksearch = Ontology.Quicksearch
 
-export class QueryActions extends ActionGroup<OntologySDKImpl> {
+export class ObjectActions extends ActionGroup<OntologySDKImpl> {
 
-    protected readonly log = log.withContext('Ontology.Actions.Query')
+    protected readonly log = log.withContext('Ontology.Actions.Object')
 
 
 
@@ -35,34 +35,34 @@ export class QueryActions extends ActionGroup<OntologySDKImpl> {
 
 
 
-    public sql(request: Ontology.Query.Request): Promise<Ontology.Query.Response> {
-        return API.query(api, request)
+    public runSql(request: Ontology.Query.Request): Promise<Ontology.Query.Response> {
+        return API.runSql(api, request)
     }
 
 
 
     // Null if it's gone, or the user can't read it.
-    public async getObject(rid: OObject.Rid): Promise<OObject | null> {
+    public async get(rid: OObject.Rid): Promise<OObject | null> {
 
-        const { object } = await API.getObject(api, { rid })
+        const { object } = await API.get(api, { rid })
 
         return object
     }
 
 
 
-    public async getObjectMetas(rids: OObject.Rid[]): Promise<OObject.Meta[]> {
+    public async getMetas(rids: OObject.Rid[]): Promise<OObject.Meta[]> {
 
-        const { objects } = await API.getObjectMetas(api, { rids })
+        const { objects } = await API.Meta.getMany(api, { rids })
 
         return objects
     }
 
 
 
-    public async groupObjects(request: API.GroupObjects.Request): Promise<API.GroupObjects.Response['groups']> {
+    public async group(request: API.Group.Request): Promise<API.Group.Response['groups']> {
 
-        const { groups } = await API.groupObjects(api, request)
+        const { groups } = await API.group(api, request)
 
         return groups
     }

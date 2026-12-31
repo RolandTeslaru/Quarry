@@ -4,7 +4,7 @@ import type { ActionType as ActionTypeD } from "./ActionType"
 import { LinkType as LinkTypeD } from "./LinkType"
 import type { ObjectType as ObjectTypeD } from "./ObjectType"
 import { Property } from "./Property"
-import type { Kinetic } from "./api/kinetic"
+import type { ActionType as ActionTypeAPI } from "./api/action-type"
 
 /**
  * Types checked against the datasets and object types they name (docs/design/ontology.md §6): when saved,
@@ -399,7 +399,7 @@ export namespace Validation {
     // aren't checked: a key may name an object that doesn't exist, as a backing dataset's may.
     export namespace Action {
 
-        type Parameters = Kinetic.ExecuteAction.Request["parameters"]
+        type Parameters = ActionTypeAPI.Execute.Request["parameters"]
 
         // Why the values can't run it, one sentence each; none if they can.
         export function validate(actionType: ActionTypeD, parameters: Parameters): string[] {

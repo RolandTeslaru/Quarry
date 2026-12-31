@@ -4,14 +4,14 @@ import { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OntologySemanticService } from '@quarry/ontology-semantic-microservice';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 
-import API        = Ontology.API.Kinetic;
+import API        = Ontology.API.ActionType;
 import ActionType = Ontology.ActionType;
 import Edit       = Ontology.Edit;
 import ObjectType = Ontology.ObjectType;
 import Property   = Ontology.Property;
 import Validation = Ontology.Validation.Action;
 
-type Parameters = API.ExecuteAction.Request['parameters'];
+type Parameters = API.Execute.Request['parameters'];
 type Properties = Record<Property.ApiName, Property.Value>;
 
 const KINETIC = Principal.SELF('ontology-kinetic');
@@ -30,8 +30,8 @@ export class OntologyKineticService {
     public async executeAction(
         principal:     Principal.User,
         actionTypeRid: ActionType.Rid,
-        request:       API.ExecuteAction.Request,
-    ): Promise<API.ExecuteAction.Response> {
+        request:       API.Execute.Request,
+    ): Promise<API.Execute.Response> {
 
         const { parameters } = request;
 

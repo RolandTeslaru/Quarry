@@ -63,7 +63,7 @@ export function useObjectSelection(request: Quicksearch.Request, initial: readon
         let offset: number | null = 0
 
         while (offset !== null) {
-            const result = await OntologySDK.actions.query.quickSearch({
+            const result = await OntologySDK.actions.object.quickSearch({
                 ...request,
                 page: {
                     limit: PAGE_SIZE,

@@ -5,7 +5,7 @@ import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ZodPipe } from '@quarry/platform-kernel/http/zod.pipe';
 import { OntologyKineticService } from '../ontology-kinetic.service';
 
-import API = Ontology.API.Kinetic;
+import API = Ontology.API.ActionType;
 
 const ActionTypeRidParam = new ZodPipe(Ontology.ActionType.Rid);
 
@@ -21,8 +21,8 @@ export class KineticController {
     public executeAction(
         @CurrentPrincipal() principal: Principal.User,
         @Param('rid', ActionTypeRidParam) rid: Ontology.ActionType.Rid,
-        @Body(new ZodPipe(API.ExecuteAction.Request)) body: API.ExecuteAction.Request,
-    ): Promise<API.ExecuteAction.Response> {
+        @Body(new ZodPipe(API.Execute.Request)) body: API.Execute.Request,
+    ): Promise<API.Execute.Response> {
 
         return this.kinetic.executeAction(principal, rid, body);
     }

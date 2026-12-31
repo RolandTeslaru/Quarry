@@ -24,7 +24,7 @@ type FormValues = Record<string, string | Ontology.Object.Meta | null>
 // Each field as its type's value: undefined for one left empty, which executing leaves out.
 type FormOutput = Record<string, Property.Value | undefined>
 
-type Parameters = Ontology.API.Kinetic.ExecuteAction.Request['parameters']
+type Parameters = Ontology.API.ActionType.Execute.Request['parameters']
 
 // What a field that doesn't read as its type says.
 const TYPE_PROBLEMS: Record<Property.Type, string> = {

@@ -193,7 +193,7 @@ function FilterValues({ request, property, position, values, onChange }: ValuesP
 
     const [, [options]] = OntologySDK.useWith(
         () => null,
-        query => [query.filterValues({
+        query => [query.object.getFilterValues({
             text:    request.text,
             filters: request.filters.slice(0, position),
             property,

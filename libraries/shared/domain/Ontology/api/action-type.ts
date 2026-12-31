@@ -4,7 +4,9 @@ import { Foundations } from "../../Foundations"
 import { Resource } from "../../Library/Resource"
 import { Resource as ResourceAPI } from "../../Library/api/resource"
 import { ActionType as ActionTypeD } from "../ActionType"
+import { Edit } from "../Edit"
 import { ObjectType as ObjectTypeD } from "../ObjectType"
+import { Property } from "../Property"
 
 import Pagination = Foundations.Pagination
 
@@ -75,6 +77,25 @@ export namespace ActionType {
 
 
 
+    // One run of the action type with the form's values: its edits, stored in Holocron's edit queue, not yet applied
+    // to an index. Needs read on the action type and on its object type.
+    export namespace Execute {
+
+        // The form's values, by parameter. An object parameter's value is the picked object's primary key. A
+        // parameter left out leaves the properties it maps untouched; one given as null empties them.
+        export const Request = z.object({
+            parameters: z.record(ActionTypeD.Parameter.ApiName, Property.Value).default({}),
+        })
+        export type  Request = z.infer<typeof Request>
+
+        export const Response = z.object({
+            edits: Edit.Schema.array(),
+        })
+        export type  Response = z.infer<typeof Response>
+    }
+
+
+
     export async function create(api: AxiosInstance, req: z.input<typeof Create.Request>): Promise<Create.Response> {
         const { data } = await api.post("/api/ontology/action-types", req)
         return Create.Response.parse(data)
@@ -93,5 +114,10 @@ export namespace ActionType {
     export async function replace(api: AxiosInstance, rid: ActionTypeD.Rid, req: Replace.Request): Promise<Replace.Response> {
         const { data } = await api.put(`/api/ontology/action-types/${rid}`, req)
         return Replace.Response.parse(data)
+    }
+
+    export async function execute(api: AxiosInstance, rid: ActionTypeD.Rid, req: z.input<typeof Execute.Request>): Promise<Execute.Response> {
+        const { data } = await api.post(`/api/ontology/action-types/${rid}/execute`, req)
+        return Execute.Response.parse(data)
     }
 }

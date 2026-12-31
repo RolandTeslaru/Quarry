@@ -197,7 +197,7 @@ function Properties({ objectRid }: PropertiesProps) {
         () => null,
         query => [
             query.objectType(OObject.getTypeRid(objectRid)),
-            query.object(objectRid),
+            query.object.get(objectRid),
         ],
     )
 

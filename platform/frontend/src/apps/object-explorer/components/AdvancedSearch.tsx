@@ -44,7 +44,7 @@ export function AdvancedSearch({ active, sidebar, types, selected, loading, erro
 
     const [, [results]] = OntologySDK.useWith(
         () => null,
-        query => [query.sql(submitted)],
+        query => [query.object.runSql(submitted)],
     )
 
     if (!active)

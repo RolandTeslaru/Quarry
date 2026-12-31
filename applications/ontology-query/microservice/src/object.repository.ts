@@ -15,7 +15,7 @@ import { ObjectDatabase } from './object.database';
 import { getSelect } from './query/select';
 import { getConditions, getMatches, getPropertyJoin, getTable, type Top } from './search/match';
 
-import API         = Ontology.API.Query;
+import API         = Ontology.API.Object;
 import ObjectType  = Ontology.ObjectType;
 import OObject     = Ontology.Object;
 import Property    = Ontology.Property;
@@ -136,8 +136,8 @@ export class ObjectRepository extends Repository<unknown> {
     public async group(
         principal: Principal,
         tables:    Tables,
-        request:   API.GroupObjects.Request,
-    ): Promise<API.GroupObjects.Response['groups']> {
+        request:   API.Group.Request,
+    ): Promise<API.Group.Response['groups']> {
 
         const { rids, property } = request;
 

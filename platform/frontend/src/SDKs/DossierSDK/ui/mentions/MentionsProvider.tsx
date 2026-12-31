@@ -40,7 +40,7 @@ export function MentionsProvider({ editor, children }: Props) {
     })
 
     const objects = useQuery({
-        ...OntologySDK.query.objectMetas(mentioned.objectRids),
+        ...OntologySDK.query.object.meta.getMany(mentioned.objectRids),
         placeholderData: keepPreviousData,
         select:          getObjectsByRid,
     })

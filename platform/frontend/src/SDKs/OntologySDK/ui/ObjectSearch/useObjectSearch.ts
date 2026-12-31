@@ -8,7 +8,7 @@ export function useObjectSearch(request: Ontology.Quicksearch.Request, scope?: O
 
     // Keep the type catalog subscribed while the next page or search is loading.
     const results = useQuery({
-        ...OntologySDK.query.quickSearch(request),
+        ...OntologySDK.query.object.quickSearch(request),
         placeholderData: keepPreviousData,
     })
 
