@@ -32,10 +32,10 @@ export class ObjectTypeTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { objectTypes, nextOffset } = await this.objectTypes.list(principal, request);
+        const { items, nextOffset } = await this.objectTypes.list(principal, request);
 
         return {
-            objectTypes: objectTypes.map(type => ({
+            objectTypes: items.map(type => ({
                 rid:               type.rid,
                 name:              type.name,
                 apiName:           type.apiName,

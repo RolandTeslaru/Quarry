@@ -44,7 +44,7 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
     const pending = templates.isPending || selected.isLoading
 
     // The list only loads when opened, so until then there's no count.
-    const count = credentials.data && credentials.data.pages[0].credentials.length
+    const count = credentials.data && credentials.data.items.length
 
     let placeholder = 'Choose a credential…'
 
@@ -83,16 +83,14 @@ export function CredentialSelector({ templateId, value, onValueChange, id, disab
                         request={credentials}
                         skeleton={<p className='px-2 py-1.5 type-secondary'>Loading credentials…</p>}
                     >
-                        {({ pages }) => pages
-                            .flatMap(page => page.credentials)
-                            .map(({ rid, name }) => (
-                                <Select.Item key={rid} value={rid}>
-                                    <span className='flex items-center gap-2'>
-                                        {isBrandIconName(template.icon) && <Icon name={template.icon} />}
-                                        {name}
-                                    </span>
-                                </Select.Item>
-                            ))}
+                        {({ items }) => items.map(({ rid, name }) => (
+                            <Select.Item key={rid} value={rid}>
+                                <span className='flex items-center gap-2'>
+                                    {isBrandIconName(template.icon) && <Icon name={template.icon} />}
+                                    {name}
+                                </span>
+                            </Select.Item>
+                        ))}
                     </Pagination.QueryResult>
 
                     {!!count && <Select.Separator />}

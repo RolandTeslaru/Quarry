@@ -216,7 +216,7 @@ function getPollInterval(data: ObjectTypePages | undefined): number | false {
     const pages = 'pages' in data ? data.pages : [data]
 
     const pending = pages.some(page => {
-        return page.objectTypes.some(type => type.initialization === 'pending')
+        return page.items.some(type => type.initialization === 'pending')
     })
 
     return pending ? INITIALIZATION_POLL_MS : false

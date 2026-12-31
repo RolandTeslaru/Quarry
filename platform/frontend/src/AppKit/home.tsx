@@ -292,7 +292,7 @@ function Recents({ className, list: given, search = false, onCard = true, menu }
                 <DataListView.Table
                     onCard={onCard}
                     aria-label='Recently opened'
-                    items={request.data?.recents}
+                    request={request}
                     columns={menu ? [...RECENT_COLUMNS, MENU_COLUMN] : RECENT_COLUMNS}
                     empty={`Nothing opened yet. What you open in ${app.label} shows up here.`}
                 >

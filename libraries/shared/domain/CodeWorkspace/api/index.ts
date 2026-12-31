@@ -26,7 +26,7 @@ export namespace API {
         export type  Request = ResourceAPI.List.Request
 
         export const Response = z.object({
-            workspaces: WorkspaceD.Schema.array(),
+            items:      WorkspaceD.Schema.array(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>

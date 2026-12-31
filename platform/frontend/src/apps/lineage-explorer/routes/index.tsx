@@ -112,7 +112,6 @@ function ExplorationsView({ list }: ExplorationsViewProps) {
         <ResourceTable
             list={list}
             request={request}
-            resources={request.data?.explorations}
             noun='explorations'
             empty='No explorations yet. Start one with New exploration.'
         />

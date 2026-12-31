@@ -125,12 +125,9 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const actionTypes = rows.map(Rows.fromJoined);
 
-        return {
-            actionTypes: items.map(Rows.fromJoined),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(actionTypes, request);
     }
 
 

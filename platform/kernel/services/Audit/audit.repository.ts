@@ -187,18 +187,13 @@ export class AuditRepository extends Repository<AuditDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
-
-        const recents = items.map(row => Audit.AccessEvent.Recent.parse({
+        const recents = rows.map(row => Audit.AccessEvent.Recent.parse({
             resource:   LibraryDB.Resource.toBase(LibraryDB.Resource.Row.parse(row)),
             parentName: row.parent_name,
             openedAt:   row.opened_at,
         }));
 
-        return {
-            recents,
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(recents, request);
     }
 
 

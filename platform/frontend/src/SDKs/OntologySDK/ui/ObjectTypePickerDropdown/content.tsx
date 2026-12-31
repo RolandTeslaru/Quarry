@@ -1,5 +1,4 @@
 import { use, useState } from 'react'
-import type { InfiniteData } from '@tanstack/react-query'
 import type { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
@@ -20,7 +19,6 @@ import { Preview } from './preview'
 
 type Meta = Ontology.ObjectType.Meta
 type Rid  = Ontology.ObjectType.Rid
-type Page = Ontology.API.ObjectType.List.Response
 
 const SEARCH_DELAY = 200
 const PAGE_SIZE    = 25
@@ -93,7 +91,10 @@ function TypeList() {
         }],
     )
 
-    let types = getLoadedTypes(request.data, include)
+    // The server has searched and sorted them.
+    const { items } = request.data ?? { items: [] }
+
+    let types = items.filter(type => include(type.rid))
 
     if (isOnSelectedTab)
         types = getSelectedTypes(selected.data, chosen, search)
@@ -188,19 +189,6 @@ function TypeRow({ type }: TypeRowProps) {
             {!multiple && checked && <Icon name='tick' size={14} className='shrink-0 text-primary' />}
         </Command.Item>
     )
-}
-
-
-
-// The All tab: every page so far. The server has searched and sorted them.
-function getLoadedTypes(data: InfiniteData<Page> | undefined, include: (rid: Rid) => boolean): Meta[] {
-
-    if (!data)
-        return []
-
-    return data.pages
-        .flatMap(page => page.objectTypes)
-        .filter(type => include(type.rid))
 }
 
 

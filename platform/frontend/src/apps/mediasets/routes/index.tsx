@@ -112,7 +112,6 @@ function MediasetsView({ list }: MediasetsViewProps) {
         <ResourceTable
             list={list}
             request={request}
-            resources={request.data?.mediasets}
             noun='mediasets'
             empty='No mediasets yet. Start one with New mediaset.'
         />

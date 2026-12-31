@@ -119,13 +119,10 @@ export class CodeWorkspaceRepository extends Repository<CodeWorkspaceDB.Tables> 
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const workspaces = rows.map(({ template_id, ...resource }) =>
+            CodeWorkspaceDB.Workspace.toDomain({ template_id }, resource));
 
-        return {
-            workspaces: items.map(({ template_id, ...resource }) =>
-                CodeWorkspaceDB.Workspace.toDomain({ template_id }, resource)),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(workspaces, request);
     }
 
 

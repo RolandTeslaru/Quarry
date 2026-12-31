@@ -30,9 +30,16 @@ interface List {
     openPage:   (offset: number) => void
 }
 
+interface Page<Item = unknown> {
+    items:      Item[]
+    nextOffset: number | null
+}
+
+type PageRequest<T extends Page = Page> = Pick<UseQueryResult<T>, 'data' | 'error' | 'isPlaceholderData'>
+
 interface DataListViewContextValue {
     list:    List
-    request: Pick<UseQueryResult<{ nextOffset: number | null }>, 'data' | 'error' | 'isPlaceholderData'>
+    request: PageRequest
 }
 
 const DataListViewContext = createContext<DataListViewContextValue | null>(null)
@@ -50,8 +57,8 @@ const DataListViewContext = createContext<DataListViewContextValue | null>(null)
  *       <DataListView.Toolbar>
  *           <DataListView.Search placeholder='Search link types…' />
  *       </DataListView.Toolbar>
- *       <DataListView.Table items={request.data?.linkTypes} columns={COLUMNS} empty='No link types yet.'>
- *           {linkType => <ListView.Row key={linkType.rid}>…</ListView.Row>}
+ *       <DataListView.Table request={request} columns={COLUMNS} empty='No link types yet.'>
+ *           {(linkType, page) => <ListView.Row key={linkType.rid}>…</ListView.Row>}
  *       </DataListView.Table>
  *       <DataListView.Pagination />
  *   </DataListView.Root>
@@ -183,23 +190,26 @@ function FilterButton({ label, children, ...props }: ComponentProps<typeof Butto
 
 
 
-interface TableProps<Item> extends Pick<ComponentProps<typeof ListView.Root>, 'size' | 'onCard' | 'aria-label'> {
-    items:    Item[] | undefined            // none until they're loaded
+interface TableProps<T extends Page> extends Pick<ComponentProps<typeof ListView.Root>, 'size' | 'onCard' | 'aria-label'> {
+    request:  PageRequest<T>
     columns:  readonly DataListView.Column[]
     empty:    ReactNode
-    children: (item: Item) => ReactNode
+    /** An item's row. The page has what came beside its items. */
+    children: (item: T['items'][number], page: T) => ReactNode
 }
 
 
 
-function Table<Item>({ items, columns, empty, children, ...props }: TableProps<Item>) {
+function Table<T extends Page>({ request, columns, empty, children, ...props }: TableProps<T>) {
 
-    const { list, request } = useContext(DataListViewContext)!
+    const { list } = useContext(DataListViewContext)!
 
-    if (request.error)
-        return <ErrorNotice error={request.error} />
+    const { data: page, error, isPlaceholderData } = request
 
-    if (items?.length === 0) {
+    if (error)
+        return <ErrorNotice error={error} />
+
+    if (page && !page.items.length) {
         const { searchText } = list
 
         if (searchText)
@@ -212,14 +222,13 @@ function Table<Item>({ items, columns, empty, children, ...props }: TableProps<I
     }
 
     return (
-        <ListView.Root aria-busy={!items || request.isPlaceholderData} {...props}>
+        <ListView.Root aria-busy={!page || isPlaceholderData} {...props}>
             <ListView.Header>
                 {columns.map(column => <ColumnHeader key={column.label} {...column} />)}
             </ListView.Header>
             <ListView.Body>
-                {items
-                    ? items.map(children)
-                    : <SkeletonRows columns={columns} count={list.params.limit} />}
+                {!page && <SkeletonRows columns={columns} count={list.params.limit} />}
+                {page && page.items.map(item => children(item, page))}
             </ListView.Body>
         </ListView.Root>
     )
@@ -328,6 +337,9 @@ export const DataListView = {
 }
 
 export namespace DataListView {
+
+    /** The query for a page of these items. */
+    export type Request<Item> = PageRequest<Page<Item>>
 
     /** What `useList` returns. */
     export type List<Request extends ListRequest> = ReturnType<typeof useList<Request>>

@@ -31,10 +31,10 @@ export class ScheduleTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.ListSchedules.Response> {
 
-        const { schedules, nextOffset } = await this.schedules.list(principal, request);
+        const { items, nextOffset } = await this.schedules.list(principal, request);
 
         return {
-            schedules: schedules.map(getSummary),
+            schedules: items.map(getSummary),
             nextOffset,
         };
     }

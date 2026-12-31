@@ -119,7 +119,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         while (offset !== null) {
             const page: Library.API.Resource.ListTrash.Response = await Library.API.Resource.listTrash(api, { offset })
 
-            resources.push(...page.resources)
+            resources.push(...page.items)
             offset = page.nextOffset
         }
 
@@ -177,7 +177,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         while (offset !== null) {
             const page: Library.API.Resource.ListChildren.Response = await Library.API.Resource.listChildren(api, rid, { offset })
 
-            children.push(...page.children)
+            children.push(...page.items)
             offset = page.nextOffset
         }
 

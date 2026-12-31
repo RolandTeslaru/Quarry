@@ -34,8 +34,8 @@ export namespace Exploration {
         export type  Request = ResourceAPI.List.Request
 
         export const Response = z.object({
-            explorations: ExplorationD.Meta.Schema.array(),
-            nextOffset:   Pagination.Offset.Next,
+            items:      ExplorationD.Meta.Schema.array(),
+            nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
     }

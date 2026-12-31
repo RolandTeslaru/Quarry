@@ -123,7 +123,7 @@ function SourcesView({ list }: SourcesViewProps) {
             <DataListView.Table
                 onCard
                 aria-label='All sources'
-                items={request.data?.sources}
+                request={request}
                 columns={COLUMNS}
                 empty='No sources yet. Connect one with New source.'
             >

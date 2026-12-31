@@ -53,7 +53,7 @@ describe('explorations', () => {
         await harness.trash(user, trashed.rid);
 
         const request = LineageExplorer.API.Exploration.List.Request.parse({ limit: 100 });
-        const { explorations: metas } = await harness.explorations.list(reader, request);
+        const { items: metas } = await harness.explorations.list(reader, request);
         const rids = metas.map((exploration) => exploration.rid);
 
         expect(metas.every((exploration) => !('nodes' in exploration))).toBe(true);

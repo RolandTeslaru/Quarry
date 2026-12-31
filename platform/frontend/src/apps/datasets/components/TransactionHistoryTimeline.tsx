@@ -37,9 +37,10 @@ export function TransactionHistoryTimeline({ rid, selected, onSelect }: Props) {
 
     return (
         <Pagination.QueryResult request={request} skeleton={<HistorySkeleton />}>
-            {({ pages }) => (
+            {({ items, pages }) => (
                 <HistoryList
-                    pages={pages}
+                    entries={items}
+                    views={getActingViews(pages.flatMap(page => page.views))}
                     hasOlder={request.hasNextPage}
                     selected={selected}
                     onSelect={onSelect}
@@ -52,16 +53,14 @@ export function TransactionHistoryTimeline({ rid, selected, onSelect }: Props) {
 
 
 interface HistoryListProps extends Omit<Props, 'rid'> {
-    pages:    Dataset.API.GetHistory.Response[]
+    entries:  Entry[]
+    views:    Record<number, Dataset.View>
     hasOlder: boolean
 }
 
 
 
-function HistoryList({ pages, hasOlder, selected, onSelect }: HistoryListProps) {
-
-    const entries = pages.flatMap(page => page.transactions)
-    const views   = getActingViews(pages.flatMap(page => page.views))
+function HistoryList({ entries, views, hasOlder, selected, onSelect }: HistoryListProps) {
 
     if (!entries.length)
         return <NonIdealState icon='history' iconSize={28} description='No transactions yet' />

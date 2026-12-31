@@ -43,7 +43,7 @@ export function ScheduleTable() {
             <DataListView.Table
                 onCard
                 aria-label='Schedules'
-                items={request.data?.schedules}
+                request={request}
                 columns={COLUMNS}
                 empty={
                     <Empty

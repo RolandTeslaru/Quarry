@@ -77,12 +77,9 @@ export class MediasetRepository extends Repository<MediasetsDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const mediasets = rows.map(MediasetsDB.Mediaset.toDomain);
 
-        return {
-            mediasets: items.map(MediasetsDB.Mediaset.toDomain),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(mediasets, request);
     }
 
 

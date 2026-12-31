@@ -74,7 +74,7 @@ export namespace LinkType {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            linkTypes:   LinkTypeD.Schema.array(),
+            items:       LinkTypeD.Schema.array(),
             objectTypes: ObjectTypeAPI.Meta.GetMany.Response.shape.objectTypes.optional(),
             nextOffset:  Pagination.Offset.Next,
         })

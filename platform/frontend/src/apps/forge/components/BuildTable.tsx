@@ -42,7 +42,7 @@ export function BuildTable() {
             <DataListView.Table
                 onCard
                 aria-label='Builds'
-                items={request.data?.builds}
+                request={request}
                 columns={COLUMNS}
                 empty={filtered ? 'No builds match these filters.' : (
                     <Empty

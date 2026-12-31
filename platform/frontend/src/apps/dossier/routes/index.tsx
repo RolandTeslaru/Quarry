@@ -111,7 +111,6 @@ function DossiersView({ list }: DossiersViewProps) {
         <ResourceTable
             list={list}
             request={request}
-            resources={request.data?.dossiers}
             noun='dossiers'
             empty='No dossiers yet. Start one with New dossier.'
         />

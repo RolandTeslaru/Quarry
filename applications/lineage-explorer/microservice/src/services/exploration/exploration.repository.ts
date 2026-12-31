@@ -126,13 +126,10 @@ export class ExplorationRepository extends Repository<LineageExplorerDB.Tables> 
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const explorations = rows.map(({ branch, ...resource }) =>
+            LineageExplorerDB.Exploration.toMeta({ branch }, resource));
 
-        return {
-            explorations: items.map(({ branch, ...resource }) =>
-                LineageExplorerDB.Exploration.toMeta({ branch }, resource)),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(explorations, request);
     }
 
 

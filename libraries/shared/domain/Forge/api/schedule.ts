@@ -42,7 +42,7 @@ export namespace Schedule {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            schedules:  ScheduleD.Schema.array(),
+            items:      ScheduleD.Schema.array(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>

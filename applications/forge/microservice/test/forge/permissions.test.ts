@@ -104,20 +104,20 @@ describe('build and recipe permissions', () => {
             expect(Object.keys(found.jobs)).toEqual([jobRid]);
             await expect(harness.jobs.get(who(), jobRid)).resolves.toMatchObject({ rid: jobRid });
 
-            const { builds } = await harness.forge.builds.list(who(), Forge.API.Build.List.Request.parse({
+            const { items } = await harness.forge.builds.list(who(), Forge.API.Build.List.Request.parse({
                 resourceRids: [datasets.out],
             }));
 
-            expect(builds.map((build) => build.rid)).toContain(buildRid);
+            expect(items.map((build) => build.rid)).toContain(buildRid);
         });
 
         it("someone without a grant doesn't: 404 for the build and the job, absent from lists", async () => {
             await expect(harness.forge.getBuild(outsider, buildRid)).rejects.toBeInstanceOf(NotFoundException);
             await expect(harness.jobs.get(outsider, jobRid)).rejects.toBeInstanceOf(NotFoundException);
 
-            const { builds } = await harness.forge.builds.list(outsider, Forge.API.Build.List.Request.parse({ limit: 200 }));
+            const { items } = await harness.forge.builds.list(outsider, Forge.API.Build.List.Request.parse({ limit: 200 }));
 
-            expect(builds.map((build) => build.rid)).not.toContain(buildRid);
+            expect(items.map((build) => build.rid)).not.toContain(buildRid);
         });
     });
 

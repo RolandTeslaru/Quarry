@@ -84,12 +84,9 @@ export class BuildRepository extends Repository<ForgeDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const builds = rows.map(ForgeDB.Build.toDomain);
 
-        return {
-            builds: items.map(ForgeDB.Build.toDomain),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(builds, request);
     }
 
 

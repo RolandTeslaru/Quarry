@@ -46,7 +46,7 @@ export namespace ActionType {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            actionTypes: ActionTypeD.Schema.array(),
+            items:       ActionTypeD.Schema.array(),
             objectTypes: ObjectTypeAPI.Meta.GetMany.Response.shape.objectTypes.optional(),
             nextOffset:  Pagination.Offset.Next,
         })

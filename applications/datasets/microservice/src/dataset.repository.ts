@@ -133,9 +133,7 @@ export class DatasetRepository extends Repository<DatasetsDB.Tables> {
             .orderBy('r.rid')
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
-
-        const datasets = items.map(({ dataset_rid, last_sequence, ...resource }) => {
+        const datasets = rows.map(({ dataset_rid, last_sequence, ...resource }) => {
             const dataset = {
                 rid:  dataset_rid,
                 type: 'dataset' as const,
@@ -144,10 +142,7 @@ export class DatasetRepository extends Repository<DatasetsDB.Tables> {
             return DatasetsDB.Dataset.toDomain(dataset, resource, last_sequence);
         });
 
-        return {
-            datasets,
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(datasets, request);
     }
 
 

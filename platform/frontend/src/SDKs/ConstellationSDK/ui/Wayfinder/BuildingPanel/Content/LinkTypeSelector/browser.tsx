@@ -40,7 +40,7 @@ export function LinkTypeBrowser({ types, hops, chosen, onToggle }: Props) {
         { enabled: hops.length > 0, staleTime: STALE_TIME },
     )
 
-    const linkTypes = request.data?.pages.flatMap(page => page.linkTypes) ?? []
+    const { items: linkTypes } = request.data ?? { items: [] }
 
     // A link type has a row for each direction the step can take it.
     const rows = linkTypes.flatMap((linkType): Row[] => hops

@@ -12,23 +12,23 @@ const COLUMNS: DataListView.Column<Library.API.Resource.List.Request>[] = [
     { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-56' },
 ]
 
-interface Props extends Pick<ComponentProps<typeof DataListView.Root>, 'list' | 'request'> {
-    resources: Library.Resource.Base[] | undefined      // none until they're loaded
+interface Props extends Pick<ComponentProps<typeof DataListView.Root>, 'list'> {
+    request: DataListView.Request<Library.Resource.Base>
     /** What they are, in the plural: `constellations`. */
-    noun:      string
-    empty:     string
+    noun:    string
+    empty:   string
 }
 
 
 
 /** One type's resources, by name or last update: an app's own, on its home, whose toolbar has the search. */
-export function ResourceTable({ list, request, resources, noun, empty }: Props) {
+export function ResourceTable({ list, request, noun, empty }: Props) {
 
     const navigate = useNavigate()
 
     return (
         <DataListView.Root list={list} request={request}>
-            <DataListView.Table onCard aria-label={`All ${noun}`} items={resources} columns={COLUMNS} empty={empty}>
+            <DataListView.Table onCard aria-label={`All ${noun}`} request={request} columns={COLUMNS} empty={empty}>
                 {resource => (
                     <ListView.Row
                         key={resource.rid}

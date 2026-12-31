@@ -54,8 +54,8 @@ export namespace ObjectType {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            objectTypes: ObjectTypeD.Meta.Schema.array(),
-            nextOffset:  Pagination.Offset.Next,
+            items:      ObjectTypeD.Meta.Schema.array(),
+            nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
     }
@@ -69,7 +69,7 @@ export namespace ObjectType {
         })
         export type  Request = z.infer<typeof Request>
 
-        export const Response = List.Response.pick({ objectTypes: true })
+        export const Response = z.object({ objectTypes: ObjectTypeD.Meta.Schema.array() })
         export type  Response = z.infer<typeof Response>
     }
 

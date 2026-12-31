@@ -49,7 +49,7 @@ export function RunHistory({ sync }: Props) {
             <DataListView.Root list={list} request={buildsRequest}>
                 <DataListView.Table
                     aria-label='Runs'
-                    items={buildsRequest.data?.builds}
+                    request={buildsRequest}
                     columns={COLUMNS}
                     empty='No runs yet. Start this sync with Run now.'
                 >

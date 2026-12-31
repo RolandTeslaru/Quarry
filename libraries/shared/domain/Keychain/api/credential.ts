@@ -23,8 +23,8 @@ export namespace Credential {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            credentials: CredentialD.Schema.array(),
-            nextOffset:  Pagination.Offset.Next,
+            items:      CredentialD.Schema.array(),
+            nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
     }

@@ -112,7 +112,6 @@ function ConstellationsView({ list }: ConstellationsViewProps) {
         <ResourceTable
             list={list}
             request={request}
-            resources={request.data?.constellations}
             noun='constellations'
             empty='No constellations yet. Start one with New constellation.'
         />

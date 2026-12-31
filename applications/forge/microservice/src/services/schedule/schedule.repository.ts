@@ -115,12 +115,9 @@ export class ScheduleRepository extends Repository<ForgeDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const schedules = rows.map(ForgeDB.Schedule.fromJoined);
 
-        return {
-            schedules: items.map(ForgeDB.Schedule.fromJoined),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(schedules, request);
     }
 
 

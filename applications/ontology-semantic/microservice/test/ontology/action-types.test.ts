@@ -133,8 +133,8 @@ describe('action types', () => {
         });
 
         expect(all.objectTypes).toBeUndefined();
-        expect(all.actionTypes.map((listed) => listed.rid)).toContain(actionType.rid);
-        expect(own.actionTypes.map((listed) => listed.rid)).toContain(actionType.rid);
+        expect(all.items.map((listed) => listed.rid)).toContain(actionType.rid);
+        expect(own.items.map((listed) => listed.rid)).toContain(actionType.rid);
     });
 
     it("refuses a create that doesn't fit its object type, naming each problem", async () => {
@@ -244,7 +244,7 @@ describe('action types', () => {
         });
 
         expect(result.nextOffset).toBeNull();
-        expect(result.actionTypes).toContainEqual(actionType);
+        expect(result.items).toContainEqual(actionType);
         expect(result.objectTypes?.[objectType.rid]).toMatchObject({
             name:          objectType.name,
             ui:            objectType.ui,

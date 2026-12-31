@@ -1,24 +1,24 @@
 import type { ReactNode } from 'react'
-import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
+import type { UseInfiniteQueryResult } from '@tanstack/react-query'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { ErrorNotice } from '../ErrorNotice'
 import { NextPageLoader } from './next-page-loader'
 
-interface Props<Page> {
-    request:   UseInfiniteQueryResult<InfiniteData<Page>>
+interface Props<Data> {
+    request:   UseInfiniteQueryResult<Data>
     skeleton?: ReactNode
-    children:  (data: InfiniteData<Page>) => ReactNode
+    children:  (data: Data) => ReactNode
 }
 
 
 
 // A list that loads its next page when scrolled to the end.
-export function QueryResult<Page>({
+export function QueryResult<Data>({
     request,
     skeleton = <Skeleton className='mx-2 h-40' />,
     children,
-}: Props<Page>) {
+}: Props<Data>) {
 
     const { data, error, isEnabled, isPending, isError, isFetchNextPageError } = request
 

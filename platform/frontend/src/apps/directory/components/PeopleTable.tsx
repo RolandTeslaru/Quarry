@@ -33,7 +33,7 @@ export function PeopleTable({ list, 'aria-label': label }: Props) {
             <DataListView.Table
                 onCard
                 aria-label={label}
-                items={request.data?.users}
+                request={request}
                 columns={COLUMNS}
                 empty='Nobody here yet.'
             >

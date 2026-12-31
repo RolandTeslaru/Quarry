@@ -60,10 +60,10 @@ export class SourceTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { sources, nextOffset } = await this.dataConnection.sources.list(principal, request);
+        const { items, nextOffset } = await this.dataConnection.sources.list(principal, request);
 
         return {
-            sources: sources.map(getSourceEntry),
+            sources: items.map(getSourceEntry),
             nextOffset,
         };
     }

@@ -167,7 +167,7 @@ export class LinkTypeService {
 
         const objectTypeRids = new Set<ObjectType.Rid>();
 
-        for (const { sides } of page.linkTypes) {
+        for (const { sides } of page.items) {
             objectTypeRids.add(sides.from.objectTypeRid);
             objectTypeRids.add(sides.to.objectTypeRid);
         }

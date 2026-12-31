@@ -34,7 +34,7 @@ export function CredentialTable({ list, templates, onEdit }: CredentialTableProp
             <DataListView.Table
                 onCard
                 aria-label='Credentials'
-                items={request.data?.credentials}
+                request={request}
                 columns={COLUMNS}
                 empty={
                     <Empty

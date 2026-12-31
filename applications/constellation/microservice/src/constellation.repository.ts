@@ -73,12 +73,9 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const constellations = rows.map(ConstellationDB.toMeta);
 
-        return {
-            constellations: items.map(ConstellationDB.toMeta),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(constellations, request);
     }
 
 

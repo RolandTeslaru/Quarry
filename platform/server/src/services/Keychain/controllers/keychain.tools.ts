@@ -28,10 +28,10 @@ export class KeychainTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { credentials, nextOffset } = await this.keychain.list(principal, request);
+        const { items, nextOffset } = await this.keychain.list(principal, request);
 
         return {
-            credentials: credentials.map(credential => ({
+            credentials: items.map(credential => ({
                 rid:        credential.rid,
                 name:       credential.name,
                 templateId: credential.templateId,

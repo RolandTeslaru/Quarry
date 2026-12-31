@@ -140,9 +140,7 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
-
-        const sources = items.map(({ source_rid, definition_id, config, credential_rid, output_folder_rid, ...resource }) => {
+        const sources = rows.map(({ source_rid, definition_id, config, credential_rid, output_folder_rid, ...resource }) => {
             const source = {
                 rid:  source_rid,
                 type: 'source' as const,
@@ -155,10 +153,7 @@ export class SourceRepository extends Repository<DataConnectionDB.Tables> {
             return DataConnectionDB.Source.toDomain(source, resource);
         });
 
-        return {
-            sources,
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(sources, request);
     }
 
 

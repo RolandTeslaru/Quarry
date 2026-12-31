@@ -24,7 +24,7 @@ export namespace API {
         export type  Request = ResourceAPI.List.Request
 
         export const Response = z.object({
-            dossiers:   Dossier.Meta.Schema.array(),
+            items:      Dossier.Meta.Schema.array(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>

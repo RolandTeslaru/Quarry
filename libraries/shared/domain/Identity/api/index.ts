@@ -34,7 +34,7 @@ export namespace API {
             export type  Request = z.infer<typeof Request>
 
             export const Response = z.object({
-                users:      UserD.Schema.array(),
+                items:      UserD.Schema.array(),
                 nextOffset: Pagination.Offset.Next,
             })
             export type  Response = z.infer<typeof Response>

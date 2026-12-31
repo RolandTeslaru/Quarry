@@ -97,7 +97,7 @@ export class DatasetTools {
 
         const versions: Tools.ListVersions.Entry[] = [];
 
-        for (const { transaction, addedFiles, addedBytes } of history.transactions) {
+        for (const { transaction, addedFiles, addedBytes } of history.items) {
             if (transaction.status !== 'committed')
                 continue;
 

@@ -173,12 +173,9 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const linkTypes = rows.map(OntologyDB.LinkType.fromJoined);
 
-        return {
-            linkTypes: items.map(OntologyDB.LinkType.fromJoined),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(linkTypes, request);
     }
 
 

@@ -87,7 +87,7 @@ describe('object types', () => {
 
         expect(first.nextOffset).toBe(1);
         expect(second.nextOffset).toBeNull();
-        expect(other.objectTypes).toEqual([]);
+        expect(other.items).toEqual([]);
 
         const rids = [a.objectType.rid, b.objectType.rid];
 

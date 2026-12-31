@@ -33,7 +33,7 @@ export namespace API {
         export type  Request = ResourceAPI.List.Request
 
         export const Response = z.object({
-            datasets:   DatasetD.Schema.array(),
+            items:      DatasetD.Schema.array(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
@@ -210,9 +210,9 @@ export namespace API {
         export type  Entry = z.infer<typeof Entry>
 
         export const Response = z.object({
-            transactions: Entry.array(),
-            views:        View.Schema.array(),                      // newest first
-            nextOffset:   Pagination.Offset.Next,
+            items:      Entry.array(),
+            views:      View.Schema.array(),                        // newest first
+            nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
     }

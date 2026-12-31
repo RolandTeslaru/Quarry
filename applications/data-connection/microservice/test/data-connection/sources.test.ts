@@ -117,9 +117,9 @@ describe('sources', () => {
         it('lists it among the sources the user can see', async () => {
             const { source } = await harness.createSource(user);
 
-            const { sources } = await harness.sources.list(user, ALL_SOURCES);
+            const { items } = await harness.sources.list(user, ALL_SOURCES);
 
-            expect(sources.map((found) => found.rid)).toContain(source.rid);
+            expect(items.map((found) => found.rid)).toContain(source.rid);
         });
 
         it('filters visible sources by definition before paging', async () => {
@@ -135,8 +135,8 @@ describe('sources', () => {
             const postgres = await DataConnection.API.Source.list(api, { definitionId: 'postgres' });
             const mysql    = await DataConnection.API.Source.list(api, { definitionId: 'mysql' });
 
-            expect(postgres.sources).toHaveLength(2);
-            expect(mysql.sources).toEqual([]);
+            expect(postgres.items).toHaveLength(2);
+            expect(mysql.items).toEqual([]);
 
             const tools = harness.get(SourceTools);
             const page  = await tools.list({
@@ -146,7 +146,7 @@ describe('sources', () => {
                 limit:        1,
             }, viewer);
 
-            expect(page.sources.map(source => source.rid)).toEqual([postgres.sources[1].rid]);
+            expect(page.sources.map(source => source.rid)).toEqual([postgres.items[1].rid]);
             expect(page.nextOffset).toBeNull();
 
             const empty = await tools.list({
@@ -170,7 +170,7 @@ describe('sources', () => {
             await harness.library.trash(user, source.rid);
 
             await expect(harness.sources.get(user, source.rid)).rejects.toBeInstanceOf(NotFoundException);
-            expect((await harness.sources.list(user, ALL_SOURCES)).sources.map((found) => found.rid)).not.toContain(source.rid);
+            expect((await harness.sources.list(user, ALL_SOURCES)).items.map((found) => found.rid)).not.toContain(source.rid);
         });
     });
 

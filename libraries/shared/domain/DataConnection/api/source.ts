@@ -42,7 +42,7 @@ export namespace Source {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            sources:    SourceD.Schema.array(),
+            items:      SourceD.Schema.array(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>

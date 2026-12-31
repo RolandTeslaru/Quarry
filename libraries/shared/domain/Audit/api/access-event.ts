@@ -20,7 +20,7 @@ export namespace AccessEvent {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            recents:    AccessEventD.Recent.array(),
+            items:      AccessEventD.Recent.array(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>

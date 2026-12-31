@@ -1,5 +1,5 @@
 import type { Ref } from 'react'
-import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
+import type { UseInfiniteQueryResult } from '@tanstack/react-query'
 import { Ontology } from '@quarry/shared/domain'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
 import { Icon } from '@quarry/standard-ui/icons'
@@ -18,7 +18,7 @@ export interface Row {
 
 interface Props {
     ref:         Ref<HTMLDivElement>
-    request:     UseInfiniteQueryResult<InfiniteData<Ontology.API.LinkType.List.Response>>
+    request:     UseInfiniteQueryResult
     types:       Wayfinder.Relationships['types']
     rows:        Row[]
     activeIndex: number

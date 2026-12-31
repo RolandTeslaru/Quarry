@@ -27,6 +27,7 @@ import TabularSchema = Dataset.TabularSchema;
 import DatasetAPI    = Dataset.API;
 import SignedUrl     = Dataset.SignedUrl;
 import Resource      = Library.Resource;
+import Pagination    = Foundations.Pagination;
 
 // Datasets have no other branches yet.
 const BRANCH = Foundations.MAIN_BRANCH;
@@ -220,11 +221,10 @@ export class DatasetService {
         limit:     number,
     ): Promise<DatasetAPI.GetHistory.Response> {
 
-        const rows         = await this.catalog.transactions.getHistory(principal, rid, BRANCH, offset, limit);
-        const transactions = rows.slice(0, limit);
-        const hasMore      = rows.length > limit;
+        const rows = await this.catalog.transactions.getHistory(principal, rid, BRANCH, offset, limit);
+        const page = Pagination.Offset.toPage(rows, { offset, limit });
 
-        const sequences = transactions
+        const sequences = page.items
             .map(({ transaction }) => transaction.sequence)
             .filter((sequence) => sequence !== null);
 
@@ -233,9 +233,8 @@ export class DatasetService {
             : [];
 
         return {
-            transactions,
+            ...page,
             views,
-            nextOffset: hasMore ? offset + transactions.length : null,
         };
     }
 

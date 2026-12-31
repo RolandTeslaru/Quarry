@@ -74,7 +74,7 @@ describe('source and sync permissions', () => {
 
             await expect(harness.sources.get(member, source.rid)).resolves.toMatchObject({ rid: source.rid });
             await expect(harness.sources.open(member, source.rid, 'data-connection')).resolves.toMatchObject({ rid: source.rid });
-            expect((await harness.sources.list(member, ALL_SOURCES)).sources.map((found) => found.rid)).toContain(source.rid);
+            expect((await harness.sources.list(member, ALL_SOURCES)).items.map((found) => found.rid)).toContain(source.rid);
         });
 
         it("someone without a grant doesn't: the same 404 as a source that doesn't exist, and absent from the list", async () => {
@@ -83,7 +83,7 @@ describe('source and sync permissions', () => {
             expect(await notFoundMessage(() => harness.sources.get(outsider, source.rid)))
                 .toBe(await notFoundMessage(() => harness.sources.get(outsider, missing)));
             await expect(harness.sources.open(outsider, source.rid, 'data-connection')).rejects.toBeInstanceOf(NotFoundException);
-            expect((await harness.sources.list(outsider, ALL_SOURCES)).sources.map((found) => found.rid)).not.toContain(source.rid);
+            expect((await harness.sources.list(outsider, ALL_SOURCES)).items.map((found) => found.rid)).not.toContain(source.rid);
         });
 
         it("records no audit open for someone who can't see it", async () => {

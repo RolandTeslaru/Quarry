@@ -223,12 +223,9 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const objectTypes = rows.map(OntologyDB.ObjectType.fromMetaJoined);
 
-        return {
-            objectTypes: items.map(OntologyDB.ObjectType.fromMetaJoined),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(objectTypes, request);
     }
 
 

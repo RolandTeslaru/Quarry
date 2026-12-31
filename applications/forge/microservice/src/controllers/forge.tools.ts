@@ -92,10 +92,10 @@ export class ForgeTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.ListBuilds.Response> {
 
-        const { builds, nextOffset } = await this.forge.builds.list(principal, request);
+        const { items, nextOffset } = await this.forge.builds.list(principal, request);
 
         return {
-            builds: builds.map(getBuildSummary),
+            builds: items.map(getBuildSummary),
             nextOffset,
         };
     }

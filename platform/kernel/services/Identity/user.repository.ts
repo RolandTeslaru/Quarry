@@ -61,12 +61,9 @@ export class UserRepository extends Repository<IdentityDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const users = rows.map(IdentityDB.User.toDomain);
 
-        return {
-            users: items.map(IdentityDB.User.toDomain),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(users, request);
     }
 
 

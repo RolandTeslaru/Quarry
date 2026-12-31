@@ -129,7 +129,7 @@ function DatasetsView({ list }: DatasetsViewProps) {
             <DataListView.Table
                 onCard
                 aria-label='All datasets'
-                items={request.data?.datasets}
+                request={request}
                 columns={COLUMNS}
                 empty='No datasets yet. Upload a file with New dataset.'
             >

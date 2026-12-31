@@ -66,7 +66,7 @@ export namespace Resource {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            children:   ResourceD.Base.array(),
+            items:      ResourceD.Base.array(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>
@@ -88,7 +88,7 @@ export namespace Resource {
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
-            resources:  ResourceD.Base.array(),
+            items:      ResourceD.Base.array(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>

@@ -133,7 +133,7 @@ function WorkspacesView({ list }: WorkspacesViewProps) {
             <DataListView.Table
                 onCard
                 aria-label='All workspaces'
-                items={request.data?.workspaces}
+                request={request}
                 columns={COLUMNS}
                 empty='No workspaces yet. Create one with New workspace.'
             >

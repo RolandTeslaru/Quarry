@@ -32,10 +32,10 @@ export class LinkTypeTools {
         @CurrentPrincipal() principal: Principal.User,
     ): Promise<Tools.List.Response> {
 
-        const { linkTypes, nextOffset } = await this.linkTypes.list(principal, request);
+        const { items, nextOffset } = await this.linkTypes.list(principal, request);
 
         return {
-            linkTypes: linkTypes.map(type => ({
+            linkTypes: items.map(type => ({
                 rid:   type.rid,
                 name:  type.name,
                 sides: type.sides,

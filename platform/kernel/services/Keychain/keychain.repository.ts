@@ -112,13 +112,10 @@ export class KeychainRepository extends Repository<KeychainDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const credentials = rows.map(({ template_id, ...resource }) =>
+            KeychainDB.Credential.toDomain({ template_id }, resource));
 
-        return {
-            credentials: items.map(({ template_id, ...resource }) =>
-                KeychainDB.Credential.toDomain({ template_id }, resource)),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(credentials, request);
     }
 
 

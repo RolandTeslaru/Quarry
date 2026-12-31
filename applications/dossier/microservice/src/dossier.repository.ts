@@ -72,12 +72,9 @@ export class DossierRepository extends Repository<DossierDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const dossiers = rows.map(DossierDB.toMeta);
 
-        return {
-            dossiers: items.map(DossierDB.toMeta),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(dossiers, request);
     }
 
 

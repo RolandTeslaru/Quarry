@@ -2,7 +2,13 @@ import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query'
 import type { BaseSDK } from '@/SDKs/core/BaseSDK'
 
 interface Page {
+    items:      unknown[]
     nextOffset: number | null
+}
+
+interface Pages<T extends Page> {
+    items: T['items'][number][]     // of every page
+    pages: T[]
 }
 
 
@@ -30,6 +36,16 @@ export function useScroll<T extends Page>(
         enabled,
         staleTime,
         refetchInterval,
+        select:           joinPages<T>,
         ...options,
     })
+}
+
+
+
+function joinPages<T extends Page>({ pages }: InfiniteData<T>): Pages<T> {
+    return {
+        items: pages.flatMap(page => page.items),
+        pages,
+    }
 }

@@ -103,7 +103,7 @@ describe('Mediasets over HTTP', () => {
             primaryFormat: 'jpg',
         });
 
-        const { children } = await Library.API.Resource.listChildren(api, parentRid);
+        const { items: children } = await Library.API.Resource.listChildren(api, parentRid);
         const { mediaset } = await API.open(api, rid, { application: 'mediasets' });
 
         expect(children).toContainEqual(expect.objectContaining({
@@ -326,7 +326,7 @@ describe('Mediasets over HTTP', () => {
         const { items: [item] } = await API.upload(api, rid, [new File(['private'], 'private.txt')]);
         const member   = await client('member');
 
-        expect((await API.list(member)).mediasets).toEqual([]);
+        expect((await API.list(member)).items).toEqual([]);
         await expect(API.Item.get(member, item.rid)).rejects.toMatchObject({ response: { status: 404 } });
 
         await Library.API.Resource.trash(api, rid);

@@ -155,10 +155,7 @@ describe('Ontology Query reads on the tabular index', () => {
             },
         });
 
-        const links = vi.spyOn(semantic.linkTypes, 'list').mockResolvedValue({
-            linkTypes:  [link],
-            nextOffset: null,
-        });
+        const links = vi.spyOn(semantic.linkTypes, 'getAll').mockResolvedValue([link]);
         const primaryKey = Ontology.Object.PK.parse('P-1');
         const start  = Ontology.Object.createRid(pilot.rid, primaryKey);
         const target = Ontology.Object.createRid(person.rid, primaryKey);

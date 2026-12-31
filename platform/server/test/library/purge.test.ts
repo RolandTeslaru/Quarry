@@ -129,7 +129,7 @@ describe('purge', () => {
             const request: Library.API.Resource.ListTrash.Request = { offset, limit: 100 };
             const page: Library.API.Resource.ListTrash.Response = await trash.list(owner, request);
 
-            rids.push(...page.resources.map(resource => resource.rid));
+            rids.push(...page.items.map(resource => resource.rid));
             offset = page.nextOffset;
         }
 

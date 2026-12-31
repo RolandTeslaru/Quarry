@@ -110,8 +110,7 @@ function ActionTypesCard({ objectType }: Props) {
         offset,
     }))
 
-    const { pages }   = request.data ?? { pages: [] }
-    const actionTypes = pages.flatMap(page => page.actionTypes)
+    const { items: actionTypes } = request.data ?? { items: [] }
 
     let count: number | undefined
 
@@ -157,13 +156,14 @@ function LinkTypesCard({ objectType }: Props) {
         offset,
     }))
 
-    const { pages } = request.data ?? { pages: [] }
-    const ends      = pages.flatMap(page => getEnds(objectType.rid, page))
+    const { items, pages } = request.data ?? { items: [], pages: [] }
+
+    const ends = pages.flatMap(page => getEnds(objectType.rid, page))
 
     let count: number | undefined
 
     if (request.isSuccess && !request.hasNextPage)
-        count = pages.flatMap(page => page.linkTypes).length
+        count = items.length
 
     return (
         <TypeCard title='Link types' count={count}>
@@ -171,7 +171,7 @@ function LinkTypesCard({ objectType }: Props) {
                 {() => (
                     <>
                         {!ends.length && <p className='p-4 type-secondary'>No link types yet.</p>}
-                        {ends.length > 0 && <LinkTypeTable ends={ends} />}
+                        {ends.length > 0 && <LinkEndTable ends={ends} />}
                     </>
                 )}
             </Pagination.QueryResult>
@@ -181,7 +181,7 @@ function LinkTypesCard({ objectType }: Props) {
 
 
 
-function LinkTypeTable({ ends }: { ends: LinkTypeRowProps[] }) {
+function LinkEndTable({ ends }: { ends: LinkTypeRowProps[] }) {
     return (
         <Table.Root className='whitespace-nowrap'>
             <Table.Header>
@@ -296,7 +296,7 @@ function isRole(objectType: Ontology.ObjectType, apiName: Ontology.Property.ApiN
 // Each side of each link that's on this object type: two for a self-link.
 function getEnds(rid: Ontology.ObjectType.Rid, page: Ontology.API.LinkType.List.Response): LinkTypeRowProps[] {
 
-    const { linkTypes, objectTypes = {} } = page
+    const { items: linkTypes, objectTypes = {} } = page
 
     const ends: LinkTypeRowProps[] = []
 

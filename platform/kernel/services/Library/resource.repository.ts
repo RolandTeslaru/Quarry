@@ -110,12 +110,9 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const children = rows.map(LibraryDB.Resource.toBase);
 
-        return {
-            children: items.map(LibraryDB.Resource.toBase),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(children, request);
     }
 
 
@@ -381,12 +378,9 @@ export class ResourceRepository extends Repository<LibraryDB.Tables> {
             .limit(limit + 1)
             .execute();
 
-        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
+        const resources = rows.map(LibraryDB.Resource.toBase);
 
-        return {
-            resources: items.map(LibraryDB.Resource.toBase),
-            nextOffset,
-        };
+        return Pagination.Offset.toPage(resources, request);
     }
 
 

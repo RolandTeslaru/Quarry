@@ -158,8 +158,8 @@ describe('link types', () => {
             },
         });
 
-        expect(from.linkTypes).toContainEqual(linkType);
-        expect(to.linkTypes).toContainEqual(linkType);
+        expect(from.items).toContainEqual(linkType);
+        expect(to.items).toContainEqual(linkType);
         expect(to.objectTypes).toBeUndefined();
         expect(from.objectTypes?.[officer.rid]?.name).toBe(officer.name);
         expect(from.objectTypes?.[entity.rid]?.ui).toEqual(entity.ui);
@@ -223,7 +223,7 @@ describe('link types', () => {
             from:      Ontology.ObjectType,
             to?:       Ontology.ObjectType,
         ) {
-            const { linkTypes } = await harness.linkTypes.list(user, {
+            const { items } = await harness.linkTypes.list(user, {
                 match: {
                     type:               'directional',
                     direction,
@@ -232,15 +232,15 @@ describe('link types', () => {
                 },
             });
 
-            return linkTypes;
+            return items;
         }
 
-        expect(via.linkTypes).toContainEqual(linkType);
+        expect(via.items).toContainEqual(linkType);
         expect(via.nextOffset).toBeNull();
         expect(via.objectTypes?.[position.rid]).toBeUndefined();
         expect(via.objectTypes?.[officer.rid]?.name).toBe(officer.name);
         expect(via.objectTypes?.[entity.rid]?.name).toBe(entity.name);
-        expect(end.linkTypes).not.toContainEqual(linkType);
+        expect(end.items).not.toContainEqual(linkType);
 
         expect(await list('forward', officer, entity)).toContainEqual(linkType);
         expect(await list('forward', entity)).not.toContainEqual(linkType);
@@ -427,7 +427,7 @@ describe('link types', () => {
 
         const page = await harness.linkTypes.list(viewer, { includeObjectTypeMetas: true });
 
-        expect(page.linkTypes).toContainEqual(linkType);
+        expect(page.items).toContainEqual(linkType);
         expect(page.objectTypes?.[officer.rid]?.name).toBe(officer.name);
         expect(page.objectTypes?.[entity.rid]).toBeUndefined();
 

@@ -54,7 +54,7 @@ export class ActionTypeService {
 
         const objectTypeRids = new Set<ObjectType.Rid>();
 
-        for (const actionType of page.actionTypes)
+        for (const actionType of page.items)
             for (const rid of ActionType.getObjectTypeRids(actionType))
                 objectTypeRids.add(rid);
 
