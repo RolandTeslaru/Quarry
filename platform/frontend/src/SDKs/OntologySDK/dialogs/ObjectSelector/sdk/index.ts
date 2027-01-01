@@ -3,11 +3,14 @@ import { createWithEqualityFn } from 'zustand/traditional'
 import { immer } from 'zustand/middleware/immer'
 import { shallow } from 'zustand/shallow'
 import { BaseSDK } from '@/SDKs/core/BaseSDK'
+import { scopeStore } from '@/SDKs/core/scopeStore'
+import { ObjectFiltersLocalSDK } from '@/SDKs/OntologySDK/ui/ObjectFilters/sdk'
 import { ObjectSelectorActions } from './actions'
 import type { ObjectSelectorOptions } from './options'
 import { queries } from './queries'
+import { reducers } from './reducers'
 import { selectors } from './selectors'
-import { getInitialState, type State } from './state'
+import { getInitialState, type State, type Tab } from './state'
 
 enableMapSet()
 
@@ -25,20 +28,31 @@ export class ObjectSelectorLocalSDK extends BaseSDK<State> {
 
     public override readonly query = queries
 
+    // Each tab's filters, which stay in this store.
+    public readonly filters: Record<Tab, ObjectFiltersLocalSDK>
+
 
 
     public constructor(options: ObjectSelectorOptions, public readonly onClose: () => void) {
         super()
 
         this.useStore = createWithEqualityFn(
-            immer<State>(() => ({
-                ...getInitialState(options),
-                selectors,
-                query:   this.query,
-                actions: this.actions,
-            })),
+            immer<State>(() => getInitialState(options)),
             shallow,
         )
+
+        this.filters = {
+            all: new ObjectFiltersLocalSDK(scopeStore(this.useStore, {
+                read:     selectors.allFilters,
+                write:    state => state.views.all,
+                onChange: reducers.clearInspected,
+            })),
+            selected: new ObjectFiltersLocalSDK(scopeStore(this.useStore, {
+                read:     selectors.selectedFilters,
+                write:    state => state.views.selected,
+                onChange: reducers.clearInspected,
+            })),
+        }
     }
 
 

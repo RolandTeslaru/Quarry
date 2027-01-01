@@ -13,7 +13,7 @@ import { SELECT_ALL_LIMIT } from '../../sdk/state'
 // Counts, then adds what it counted. Too many slides to a panel that asks.
 export function CountingPanel() {
 
-    const [{ total, error }, actions] = ObjectSelectorContext.useStore(s => [s.pendingAllSelectionRequest, s.actions])
+    const [{ total, error }, actions] = ObjectSelectorContext.useStore((s, sdk) => [s.pendingAllSelectionRequest, sdk.actions])
 
     const stack     = use(PanelStackContext)
     const isCounted = total !== null
@@ -49,7 +49,7 @@ export function CountingPanel() {
 
 function TooManyPanel({ total }: { total: number }) {
 
-    const actions = ObjectSelectorContext.useStore(s => s.actions)
+    const actions = ObjectSelectorContext.useStore((_, sdk) => sdk.actions)
 
     const limit = number(SELECT_ALL_LIMIT)
 

@@ -8,11 +8,11 @@ import { CountingPanel } from './CountingPanel'
 // Ticks everything that matches, once it's counted. On the Selected tab, unticks everything.
 export function SelectAll() {
 
-    const [currentTab, count, pending, actions] = ObjectSelectorContext.useStore(s => [
+    const [currentTab, count, pending, actions] = ObjectSelectorContext.useStore((s, sdk) => [
         s.currentTab,
         s.chosen.size,
         s.pendingAllSelectionRequest.pending,
-        s.actions,
+        sdk.actions,
     ])
 
     const { clear, selectAll, stop } = actions.selection

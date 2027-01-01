@@ -27,7 +27,7 @@ export function Header({ viewOptions }: Props) {
         objectTypeRid,
         detailsOpen,
         actions,
-    ] = ObjectSelectorContext.useStore(s => [
+    ] = ObjectSelectorContext.useStore((s, sdk) => [
         s.options,
         s.multiple,
         s.currentTab,
@@ -35,7 +35,7 @@ export function Header({ viewOptions }: Props) {
         s.selectors.showsObjects(s),
         s.selectors.objectTypeRid(s),
         s.detailsOpen,
-        s.actions,
+        sdk.actions,
     ])
 
     const canSelectMany = multiple && canChoose

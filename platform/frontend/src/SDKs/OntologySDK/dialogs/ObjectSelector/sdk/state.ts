@@ -2,9 +2,7 @@ import { Ontology } from '@quarry/shared/domain'
 import { FIRST_PAGE } from '@/SDKs/OntologySDK/queries'
 import type { Operator } from './conditions'
 import { getInitial, type ObjectSelectorOptions } from './options'
-import type { ObjectSelectorActions } from './actions'
-import type { ObjectSelectorQueries } from './queries'
-import type { ObjectSelectorSelectors } from './selectors'
+import { selectors, type ObjectSelectorSelectors } from './selectors'
 
 import OObject     = Ontology.Object
 import Quicksearch = Ontology.Query.Quicksearch
@@ -16,7 +14,7 @@ export interface State {
     multiple: boolean
 
     currentTab: Tab
-    views:      Record<Tab, Quicksearch.Request>
+    views:      Record<Tab, Quicksearch.Request>     // what's searched, without the locked filters
 
     chosen: Map<OObject.Rid, OObject.Meta>
 
@@ -38,12 +36,10 @@ export interface State {
     }
 
     selectors: ObjectSelectorSelectors
-    query:     ObjectSelectorQueries
-    actions:   ObjectSelectorActions
 }
 
 // The most "Select all" ticks.
-export const SELECT_ALL_LIMIT = 1_000
+export const SELECT_ALL_LIMIT = 200
 
 export const INITIAL_VIEW: Quicksearch.Request = {
     text:    '',
@@ -59,7 +55,7 @@ export const INITIAL_ALL_SELECTION_REQUEST: State['pendingAllSelectionRequest'] 
 
 
 
-export function getInitialState(options: ObjectSelectorOptions): Omit<State, 'selectors' | 'query' | 'actions'> {
+export function getInitialState(options: ObjectSelectorOptions): State {
 
     const { objects, operator, value } = getInitial(options)
 
@@ -68,11 +64,8 @@ export function getInitialState(options: ObjectSelectorOptions): Omit<State, 'se
         multiple:   options.multiple !== false,
         currentTab: 'all',
         views: {
-            all: {
-                ...INITIAL_VIEW,
-                filters: options.filters ?? [],
-            },
-            selected: INITIAL_VIEW,
+            all:      { ...INITIAL_VIEW },
+            selected: { ...INITIAL_VIEW },
         },
         chosen:                     new Map(objects.map(item => [item.rid, item])),
         pendingAllSelectionRequest: INITIAL_ALL_SELECTION_REQUEST,
@@ -84,5 +77,6 @@ export function getInitialState(options: ObjectSelectorOptions): Omit<State, 'se
             property: null,
             error:    null,
         },
+        selectors,
     }
 }

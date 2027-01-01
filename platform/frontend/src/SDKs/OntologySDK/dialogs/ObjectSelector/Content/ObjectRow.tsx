@@ -24,9 +24,9 @@ interface Props {
 // One object, as a row or an icon. It reads only its own tick, so ticking one leaves the others as they are.
 export const ObjectRow = memo(function ObjectRow({ item, ui, showAs, size }: Props) {
 
-    const [isInspected, actions] = ObjectSelectorContext.useStore(s => [
+    const [isInspected, actions] = ObjectSelectorContext.useStore((s, sdk) => [
         s.inspected !== null && s.inspected.rid === item.rid,
-        s.actions,
+        sdk.actions,
     ])
 
     const { inspect } = actions.details
@@ -84,11 +84,11 @@ export const ObjectRow = memo(function ObjectRow({ item, ui, showAs, size }: Pro
 
 function Tick({ item }: Pick<Props, 'item'>) {
 
-    const [canChoose, multiple, isChosen, actions] = ObjectSelectorContext.useStore(s => [
+    const [canChoose, multiple, isChosen, actions] = ObjectSelectorContext.useStore((s, sdk) => [
         s.selectors.canChoose(s),
         s.multiple,
         s.chosen.has(item.rid),
-        s.actions,
+        sdk.actions,
     ])
 
     const { choose } = actions.selection

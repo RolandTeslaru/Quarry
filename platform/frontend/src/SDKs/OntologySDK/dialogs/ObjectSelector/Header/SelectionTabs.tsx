@@ -8,7 +8,7 @@ import type { Tab } from '../sdk/state'
 // All the objects, or only the ticked ones.
 export function SelectionTabs() {
 
-    const [currentTab, count, actions] = ObjectSelectorContext.useStore(s => [s.currentTab, s.chosen.size, s.actions])
+    const [currentTab, count, actions] = ObjectSelectorContext.useStore((s, sdk) => [s.currentTab, s.chosen.size, sdk.actions])
 
     return (
         <Tabs.Root value={currentTab} onValueChange={next => actions.view.setTab(next as Tab)} className='shrink-0'>

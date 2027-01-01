@@ -5,12 +5,12 @@ import { ObjectSelectorContext } from '../sdk/context'
 
 export function SearchBox() {
 
-    const [currentTab, operator, canChoose, searchText, actions] = ObjectSelectorContext.useStore(s => [
+    const [currentTab, operator, canChoose, searchText, actions] = ObjectSelectorContext.useStore((s, sdk) => [
         s.currentTab,
         s.condition.operator,
         s.selectors.canChoose(s),
         s.selectors.searchText(s),
-        s.actions,
+        sdk.actions,
     ])
 
     let label = 'Search objects'

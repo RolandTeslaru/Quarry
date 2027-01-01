@@ -16,8 +16,13 @@ const SIDEBAR = `min-w-0 shrink-0 overflow-hidden p-0
 
 
 
+let opened = 0
+
+
+
+// Each has its own id, as one can open from another's filters. With the same id, it would take over the first.
 export function openObjectSelectorDialog(options: ObjectSelectorOptions) {
-    DialogSDK.actions.push('select-objects', dialog => (
+    DialogSDK.actions.push(`select-objects-${++opened}`, dialog => (
         <ObjectSelectorProvider options={options} onClose={() => DialogSDK.actions.pop(dialog.entry.dialogId)}>
             <ObjectSelectorDialog {...dialog} />
         </ObjectSelectorProvider>

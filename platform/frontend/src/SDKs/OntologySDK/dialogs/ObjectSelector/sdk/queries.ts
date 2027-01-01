@@ -9,8 +9,6 @@ interface ObjectPage extends Quicksearch.Response {
     types: Record<ObjectType.Rid, ObjectType.Meta>      // of the items
 }
 
-export type ObjectSelectorQueries = typeof queries
-
 // Named after the API, as OntologySDK's are.
 export const queries = {
 

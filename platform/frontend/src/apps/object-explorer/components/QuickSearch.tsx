@@ -9,7 +9,8 @@ import { Icon } from '@quarry/standard-ui/icons'
 import { App } from '@/AppKit'
 import { ObjectExplorerSDK } from '@/SDKs/ObjectExplorerSDK/sdk'
 import { IndexationNotice } from '@/SDKs/OntologySDK/ui/IndexationStatus'
-import { Filters } from '@/SDKs/OntologySDK/ui/ObjectSearch/Filters'
+import { ObjectFilters } from '@/SDKs/OntologySDK/ui/ObjectFilters'
+import { useObjectFiltersSDK } from '@/SDKs/OntologySDK/ui/ObjectFilters/sdk/useObjectFiltersSDK'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ListView } from '@/components/ListView'
 import { Pagination } from '@/components/Pagination'
@@ -45,6 +46,12 @@ export function QuickSearch({ request, results, types, selection, sidebar }: Pro
     const loading    = results.isPending || results.isPlaceholderData || types.isLoading
     const resultKey  = JSON.stringify(request)
     const objectType = selection.data
+
+    const filtersSDK = useObjectFiltersSDK({
+        text,
+        filters,
+        onChange: setFilters,
+    })
 
     useLayoutEffect(() => {
         content.current?.scrollTo({ top: 0 })
@@ -202,14 +209,9 @@ export function QuickSearch({ request, results, types, selection, sidebar }: Pro
                         />
                     </div>
 
-                    <Filters
-                        key={JSON.stringify(filters)}
+                    <ObjectFilters
                         backgroundClassName='bg-(--surface-content) dark:bg-(--dark-gray-0)'
-                        request={request}
-                        loading={results.isPending || types.isLoading}
-                        types={types.data}
-                        objectType={objectType}
-                        onChange={setFilters}
+                        sdk={filtersSDK}
                     >
                         <footer className='flex shrink-0 items-center justify-between gap-2 border-t p-2'>
                             <Button size='sm' variant='outlined' disabled={!data} onClick={viewResults}>
@@ -217,7 +219,7 @@ export function QuickSearch({ request, results, types, selection, sidebar }: Pro
                             </Button>
                             {refreshButton}
                         </footer>
-                    </Filters>
+                    </ObjectFilters>
                 </App.RightSidebar>
             )}
         </>

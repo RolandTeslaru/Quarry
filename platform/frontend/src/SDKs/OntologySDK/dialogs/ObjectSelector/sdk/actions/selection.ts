@@ -3,6 +3,7 @@ import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { errorMessage } from '@/SDKs/api'
 import type { ObjectSelectorLocalSDK } from '..'
+import { reducers } from '../reducers'
 import { INITIAL_ALL_SELECTION_REQUEST, SELECT_ALL_LIMIT } from '../state'
 
 import OObject     = Ontology.Object
@@ -22,25 +23,13 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
 
 
     public choose(items: OObject.Meta[], checked: boolean): void {
-        this.sdk.setState(({ multiple, chosen }) => {
-            if (!multiple)
-                chosen.clear()
-
-            for (const item of items) {
-                if (checked)
-                    chosen.set(item.rid, item)
-                else
-                    chosen.delete(item.rid)
-            }
-        })
+        this.sdk.setState(state => reducers.choose(state, items, checked))
     }
 
 
 
     public clear(): void {
-        this.sdk.setState(({ chosen }) => {
-            chosen.clear()
-        })
+        this.sdk.setState(state => reducers.clearChosen(state))
     }
 
 
@@ -48,16 +37,16 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
     // Counts what the All tab matches, then ticks it. Over the limit, it's left to `selectFirst` or `stop`.
     public async selectAll(): Promise<void> {
 
-        const { text, filters } = this.sdk.state.views.all
+        const { state } = this.sdk
+
+        const { text, filters } = state.selectors.searchRequest(state)
 
         const run = ++this.run
 
-        this.sdk.setState(state => {
-            state.pendingAllSelectionRequest = {
-                ...INITIAL_ALL_SELECTION_REQUEST,
-                pending: true,
-            }
-        })
+        this.sdk.setState(state => reducers.updateAllSelectionRequest(state, {
+            ...INITIAL_ALL_SELECTION_REQUEST,
+            pending: true,
+        }))
 
         try {
             const { total } = await OntologySDK.actions.object.getFilterCounts({
@@ -68,9 +57,7 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
             if (run !== this.run)
                 return
 
-            this.sdk.setState(state => {
-                state.pendingAllSelectionRequest.total = total
-            })
+            this.sdk.setState(state => reducers.updateAllSelectionRequest(state, { total }))
 
             if (total <= SELECT_ALL_LIMIT)
                 await this.selectFirst()
@@ -79,9 +66,7 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
             if (run !== this.run)
                 return
 
-            this.sdk.setState(state => {
-                state.pendingAllSelectionRequest.error = errorMessage(error)
-            })
+            this.sdk.setState(state => reducers.updateAllSelectionRequest(state, { error: errorMessage(error) }))
         }
     }
 
@@ -90,16 +75,17 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
     // Ticks as many of the counted objects as the limit allows, in the order they're listed.
     public async selectFirst(): Promise<void> {
 
-        const { run } = this
-        const { views, pendingAllSelectionRequest } = this.sdk.state
+        const { run }   = this
+        const { state } = this.sdk
 
-        const count = Math.min(pendingAllSelectionRequest.total ?? 0, SELECT_ALL_LIMIT)
+        const request = state.selectors.searchRequest(state)
+        const count   = Math.min(state.pendingAllSelectionRequest.total ?? 0, SELECT_ALL_LIMIT)
 
         const requests: Promise<Quicksearch.Response>[] = []
 
         for (let offset = 0; offset < count; offset += PAGE_LIMIT)
             requests.push(OntologySDK.actions.object.quickSearch({
-                ...views.all,
+                ...request,
                 page: {
                     limit: PAGE_LIMIT,
                     offset,
@@ -111,8 +97,14 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
         if (run !== this.run)
             return
 
-        this.choose(pages.flatMap(page => page.items), true)
-        this.stop()
+        const items = pages.flatMap(page => page.items)
+
+        this.run++
+
+        this.sdk.setState(state => {
+            reducers.choose(state, items, true)
+            reducers.updateAllSelectionRequest(state, { pending: false })
+        })
     }
 
 
@@ -121,8 +113,6 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
     public stop(): void {
         this.run++
 
-        this.sdk.setState(state => {
-            state.pendingAllSelectionRequest.pending = false
-        })
+        this.sdk.setState(state => reducers.updateAllSelectionRequest(state, { pending: false }))
     }
 }

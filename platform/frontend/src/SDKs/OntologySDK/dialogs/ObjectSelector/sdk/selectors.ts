@@ -1,13 +1,22 @@
 import { Ontology } from '@quarry/shared/domain'
 import { matchesSearch } from '@/hooks/useSearch'
 import { getTypeRids } from '@/SDKs/OntologySDK/ui/ObjectFilters/filters'
+import { selectors as filterSelectors } from '@/SDKs/OntologySDK/ui/ObjectFilters/sdk/selectors'
+import type { State as ObjectFilters } from '@/SDKs/OntologySDK/ui/ObjectFilters/sdk/state'
 import type { ObjectCondition } from './conditions'
 import { getInitial } from './options'
+import { getObjectTypeRids } from './queries'
 import { INITIAL_VIEW, type State } from './state'
 
+import Filter      = Ontology.Query.Filter
 import OObject     = Ontology.Object
 import ObjectType  = Ontology.ObjectType
 import Quicksearch = Ontology.Query.Quicksearch
+
+const NONE: Filter[] = []
+
+// Each view's request, for as long as the view is there.
+const requests = new WeakMap<Quicksearch.Request, Quicksearch.Request>()
 
 export type ObjectSelectorSelectors = typeof selectors
 
@@ -32,28 +41,77 @@ export const selectors = {
 
     // What the server is asked: the All tab's view, or the objects a condition matches.
     searchRequest(state: State): Quicksearch.Request {
-        const { options, views, condition } = state
+        const { all }       = state.views
+        const lockedFilters = selectors.lockedFilters(state)
 
-        if (selectors.canChoose(state))
-            return views.all
+        if (!selectors.canChoose(state))
+            return {
+                ...INITIAL_VIEW,
+                filters: lockedFilters,
+            }
 
-        const objectTypeRid = selectors.objectTypeRid(state)
-        const filters       = [...options.filters ?? []]
+        // The same one until the view changes, so a tick doesn't look like another search.
+        let request = requests.get(all)
 
-        const { operator, value, property } = condition
+        if (!request) {
+            request = {
+                ...all,
+                filters: [...lockedFilters, ...all.filters],
+            }
 
-        if (operator === 'contains' && value && property && objectTypeRid)
-            filters.push({
+            requests.set(all, request)
+        }
+
+        return request
+    },
+
+    // What the dialog was opened with, and the filter a condition makes.
+    lockedFilters({ options, condition }: State): Filter[] {
+        const { filters: lockedFilters = NONE } = options
+        const { operator, value, property }     = condition
+
+        const [objectTypeRid] = getTypeRids(lockedFilters)
+
+        if (operator !== 'contains' || !value || !property || !objectTypeRid)
+            return lockedFilters
+
+        return [
+            ...lockedFilters,
+            {
                 type: 'property',
                 objectTypeRid,
                 property,
                 operator,
                 value,
-            })
+            },
+        ]
+    },
+
+    // The part of this that the All tab's filters are about.
+    allFilters(state: State): ObjectFilters {
+        const { text, filters } = state.views.all
+
+        const canChoose = selectors.canChoose(state)
 
         return {
-            ...INITIAL_VIEW,
+            text:          canChoose ? text : '',
+            filters:       canChoose ? filters : NONE,
+            lockedFilters: selectors.lockedFilters(state),
+            readOnly:      !canChoose,
+            selectors:     filterSelectors,
+        }
+    },
+
+    // And the Selected tab's. The ticked objects are narrowed on their own.
+    selectedFilters({ views }: State): ObjectFilters {
+        const { text, filters } = views.selected
+
+        return {
+            text,
             filters,
+            lockedFilters: NONE,
+            readOnly:      false,
+            selectors:     filterSelectors,
         }
     },
 
@@ -64,14 +122,7 @@ export const selectors = {
 
     // The one object type the filters name, if it's only one.
     objectTypeRid(state: State): ObjectType.Rid | null {
-        const { options, views } = state
-
-        let filters = options.filters ?? []
-
-        if (selectors.canChoose(state))
-            filters = views.all.filters
-
-        const rids = getTypeRids(filters)
+        const rids = getTypeRids(selectors.searchRequest(state).filters)
 
         return rids.length === 1 ? rids[0] : null
     },
@@ -88,6 +139,14 @@ export const selectors = {
 
             return matchesSearch(title, text) || matchesSearch(OObject.getPrimaryKey(rid), text)
         })
+    },
+
+    // The ticked objects' types, and those already narrowed to: unticking a type's last object keeps it there to undo.
+    selectedTypeRids({ chosen, views }: State): ObjectType.Rid[] {
+        return [...new Set([
+            ...getTypeRids(views.selected.filters),
+            ...getObjectTypeRids(chosen.values()),
+        ])]
     },
 
     getCondition({ chosen, condition }: State): ObjectCondition {

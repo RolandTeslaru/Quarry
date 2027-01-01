@@ -11,7 +11,7 @@ interface Props {
 
 export function ConditionSelect({ conditions, property }: Props) {
 
-    const [operator, actions] = ObjectSelectorContext.useStore(s => [s.condition.operator, s.actions])
+    const [operator, actions] = ObjectSelectorContext.useStore((s, sdk) => [s.condition.operator, sdk.actions])
 
     return (
         <Select.Root value={operator} onValueChange={next => actions.condition.changeOperator(next as Operator)}>

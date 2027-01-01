@@ -11,10 +11,10 @@ interface Props {
 
 export function AllObjects({ viewOptions }: Props) {
 
-    const [request, canSearch, query] = ObjectSelectorContext.useStore(s => [
+    const [request, canSearch, query] = ObjectSelectorContext.useStore((s, sdk) => [
         s.selectors.searchRequest(s),
         s.selectors.canSearch(s),
-        s.query,
+        sdk.query,
     ])
 
     const objects = Pagination.useScroll(offset => query.object.quickSearch({

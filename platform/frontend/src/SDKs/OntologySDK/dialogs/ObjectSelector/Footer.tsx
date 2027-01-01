@@ -5,11 +5,11 @@ import { ObjectSelectorContext } from './sdk/context'
 
 export function Footer() {
 
-    const [options, multiple, canConfirm, actions] = ObjectSelectorContext.useStore(s => [
+    const [options, multiple, canConfirm, actions] = ObjectSelectorContext.useStore((s, sdk) => [
         s.options,
         s.multiple,
         s.selectors.canConfirm(s),
-        s.actions,
+        sdk.actions,
     ])
 
     let label = 'Select objects'

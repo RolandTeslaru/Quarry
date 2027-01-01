@@ -1,10 +1,8 @@
 import { memo } from 'react'
-import { keepPreviousData } from '@tanstack/react-query'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ObjectFilters } from '@/SDKs/OntologySDK/ui/ObjectFilters'
-import { getTypeRids } from '@/SDKs/OntologySDK/ui/ObjectFilters/filters'
-import { TypeChecklist } from '@/SDKs/OntologySDK/ui/ObjectFilters/type-checklist'
+import { Checklist } from '@/SDKs/OntologySDK/ui/ObjectFilters/TypeChecklist'
+import { ObjectFiltersContext } from '@/SDKs/OntologySDK/ui/ObjectFilters/sdk/context'
 import { ObjectSelectorContext } from './sdk/context'
 
 
@@ -12,70 +10,32 @@ import { ObjectSelectorContext } from './sdk/context'
 // It takes nothing, so nothing around it makes it draw again.
 export const Sidebar = memo(function Sidebar() {
 
-    const [options, currentTab, view, request, canChoose, objectTypeRid, actions] = ObjectSelectorContext.useStore(s => [
-        s.options,
-        s.currentTab,
-        s.views.selected,
-        s.selectors.searchRequest(s),
-        s.selectors.canChoose(s),
-        s.selectors.objectTypeRid(s),
-        s.actions,
-    ])
+    const [currentTab, filters] = ObjectSelectorContext.useStore((s, sdk) => [s.currentTab, sdk.filters])
 
-    const { filters = [] } = options
-
-    const lockedTypeRids = getTypeRids(filters)
-
-    const [, [types, results, objectType]] = ObjectSelectorContext.useWith(
-        () => null,
-        query => [
-            query.objectType.meta.getMany(getTypeRids(request.filters)),
-
-            // The list's first page also says which object types match. The last ones stay while another search loads.
-            {
-                ...query.object.quickSearch(request),
-                placeholderData: keepPreviousData,
-            },
-            OntologySDK.query.objectType.get(objectTypeRid),
-        ],
-    )
-
-    const reviewing = currentTab === 'selected'
-
-    let typeRids = results.data?.objectTypeRids
-
-    if (lockedTypeRids.length)
-        typeRids = lockedTypeRids
-
-    let lockedCount = filters.length
-
-    // A condition's filters only show what it matches.
-    if (!canChoose)
-        lockedCount = request.filters.length
+    const isSelected = currentTab === 'selected'
 
     return (
         <>
-            {/* Only hidden on the Selected tab, so it's as it was on the way back. */}
-            <div className={cn('flex min-h-0 flex-1 flex-col', reviewing && 'hidden')}>
-                <ObjectFilters
-                    side='left'
-                    request={request}
-                    lockedCount={lockedCount}
-                    readOnly={!canChoose}
-                    typeRids={typeRids}
-                    types={types.data}
-                    objectType={objectType.data}
-                    loading={types.isLoading || objectType.isLoading}
-                    onChange={actions.view.setFilters}
-                />
+            {/* Hidden on the Selected tab, as in the content. */}
+            <div className={cn('flex min-h-0 flex-1 flex-col', isSelected && 'hidden')}>
+                <ObjectFilters side='left' sdk={filters.all} />
             </div>
-            {reviewing && (
-                <TypeChecklist
-                    request={view}
-                    typeRids={typeRids}
-                    onChange={actions.view.setFilters}
-                />
+
+            {isSelected && (
+                <ObjectFiltersContext value={filters.selected}>
+                    <SelectedTypes />
+                </ObjectFiltersContext>
             )}
         </>
     )
 })
+
+
+
+// The ticked objects are only narrowed by type: nothing else about them is here.
+function SelectedTypes() {
+
+    const rids = ObjectSelectorContext.useStore(s => s.selectors.selectedTypeRids(s))
+
+    return <Checklist rids={rids} />
+}

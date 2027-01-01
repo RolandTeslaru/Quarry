@@ -3,6 +3,7 @@ import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { errorMessage } from '@/SDKs/api'
 import type { ObjectSelectorLocalSDK } from '..'
 import type { Operator } from '../conditions'
+import { reducers } from '../reducers'
 
 export class ConditionActions extends ActionGroup<ObjectSelectorLocalSDK> {
 
@@ -23,24 +24,16 @@ export class ConditionActions extends ActionGroup<ObjectSelectorLocalSDK> {
         try {
             const { primaryKey } = await OntologySDK.fetch(OntologySDK.query.objectType.get(rid))
 
-            this.sdk.setState(state => {
-                state.condition.property = primaryKey
-            })
+            this.sdk.setState(state => reducers.updateCondition(state, { property: primaryKey }))
         }
         catch (error) {
-            this.sdk.setState(state => {
-                state.condition.error = errorMessage(error)
-            })
+            this.sdk.setState(state => reducers.updateCondition(state, { error: errorMessage(error) }))
         }
     }
 
 
 
     public changeOperator(operator: Operator): void {
-        this.sdk.setState(state => {
-            state.currentTab         = 'all'
-            state.condition.operator = operator
-            state.inspected          = null
-        })
+        this.sdk.setState(state => reducers.setOperator(state, operator))
     }
 }

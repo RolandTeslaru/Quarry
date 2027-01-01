@@ -1,4 +1,5 @@
 import { Dialog } from '@quarry/standard-ui/foundations/dialog'
+import { cn } from '@quarry/standard-ui/utils/cn'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import type { ViewOptionsState } from '@/hooks/useViewOptions'
 import { ObjectSelectorContext } from '../sdk/context'
@@ -22,14 +23,24 @@ export function Content({ viewOptions }: Props) {
         s.condition.error,
     ])
 
-    return (
-        // Another tab or search starts from the top.
-        <Dialog.Body key={JSON.stringify([currentTab, views.selected, request])} className='flex-1'>
-            <ErrorNotice error={conditionError} />
+    const isSelected = currentTab === 'selected'
 
-            {!showsObjects && <ConditionSummary />}
-            {showsObjects && currentTab === 'all' && !conditionError && <AllObjects viewOptions={viewOptions} />}
-            {showsObjects && currentTab === 'selected' && <SelectedObjects viewOptions={viewOptions} />}
-        </Dialog.Body>
+    // Another search starts from the top.
+    return (
+        <>
+            {/* Hidden on the Selected tab, not removed: all its rows would be drawn again on the way back. */}
+            <Dialog.Body key={JSON.stringify(['all', request])} className={cn('flex-1', isSelected && 'hidden')}>
+                <ErrorNotice error={conditionError} />
+
+                {!showsObjects && <ConditionSummary />}
+                {showsObjects && !conditionError && <AllObjects viewOptions={viewOptions} />}
+            </Dialog.Body>
+
+            {isSelected && (
+                <Dialog.Body key={JSON.stringify(['selected', views.selected])} className='flex-1'>
+                    <SelectedObjects viewOptions={viewOptions} />
+                </Dialog.Body>
+            )}
+        </>
     )
 }
