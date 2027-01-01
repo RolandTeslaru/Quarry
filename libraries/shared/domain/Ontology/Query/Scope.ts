@@ -57,17 +57,23 @@ export namespace Filter {
 
 
 
-    export const LinkedTo = z.strictObject({
-        type:  z.literal("linkedTo"),
-        links: z.object({
-            linkTypeRid: LinkType.Rid,
-            direction:   LinkType.Direction.default("both"),
-        }).array().min(1).optional(),
+    // Objects with a link to one the target scope matches.
+    export namespace LinkedTo {
 
-        backingScope: Scope.optional(),
-        targetScope:  Scope,
-    })
-    export type LinkedTo = z.infer<typeof LinkedTo>
+        export const Link = z.strictObject({
+            linkTypeRid:  LinkType.Rid,
+            direction:    LinkType.Direction.default("both"),
+            backingScope: Scope.optional(),         // on the object that stores the link, if one does
+        })
+        export type Link = z.infer<typeof Link>
+
+        export const Schema = z.strictObject({
+            type:        z.literal("linkedTo"),
+            links:       Link.array().min(1).optional(),        // any of them; without it, any link at all
+            targetScope: Scope,
+        })
+    }
+    export type LinkedTo = z.infer<typeof LinkedTo.Schema>
 
 
 
@@ -82,6 +88,6 @@ export namespace Filter {
 
 
 
-    export const Schema = z.union([ObjectType, Property.Schema, LinkedTo, ReferencedBy])
+    export const Schema = z.union([ObjectType, Property.Schema, LinkedTo.Schema, ReferencedBy])
 }
 export type Filter = z.infer<typeof Filter.Schema>

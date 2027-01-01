@@ -7,22 +7,24 @@ describe("Query.Filter.LinkedTo", () => {
     it("requires a target at every depth but accepts an unrestricted target", () => {
         const missing = { type: "linkedTo" }
 
-        expect(Query.Filter.LinkedTo.safeParse(missing).success).toBe(false)
-        expect(Query.Filter.LinkedTo.safeParse({
+        expect(Query.Filter.LinkedTo.Schema.safeParse(missing).success).toBe(false)
+        expect(Query.Filter.LinkedTo.Schema.safeParse({
             ...missing,
             targetScope: { filters: [missing] },
         }).success).toBe(false)
 
         const linkTypeRid = LinkType.createRid()
-        const filter = Query.Filter.LinkedTo.parse({
-            type:         "linkedTo",
-            links:        [{ linkTypeRid }],
-            targetScope:  {},
-            backingScope: { text: "director" },
+        const filter = Query.Filter.LinkedTo.Schema.parse({
+            type:        "linkedTo",
+            targetScope: {},
+            links:       [{
+                linkTypeRid,
+                backingScope: { text: "director" },
+            }],
         })
 
         expect(filter.links?.[0].direction).toBe("both")
         expect(filter.targetScope).toEqual(Query.Scope.parse({}))
-        expect(filter.backingScope?.text).toBe("director")
+        expect(filter.links?.[0].backingScope?.text).toBe("director")
     })
 })

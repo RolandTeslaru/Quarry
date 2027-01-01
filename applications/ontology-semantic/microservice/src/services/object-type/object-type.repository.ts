@@ -209,9 +209,12 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
         request:   API.List.Request,
     ): Promise<API.List.Response> {
 
-        const { offset, limit, searchText, sort, backingDatasetRid } = request;
+        const { offset, limit, searchText, sort, rids, backingDatasetRid } = request;
 
         let matches = this.selectMetas(searchText);
+
+        if (rids)
+            matches = matches.where(sql<boolean>`o.rid = any(${rids}::text[])`);
 
         if (backingDatasetRid)
             matches = matches.where('o.backing_dataset_rid', '=', backingDatasetRid);
@@ -237,7 +240,7 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
         request:   API.GetNeighbors.Request,
     ): Promise<API.GetNeighbors.Response> {
 
-        const { objectTypeRid, direction, searchText } = request;
+        const { fromObjectTypeRids, direction, searchText } = request;
 
         const links = this.trx
             .selectFrom('ontology.link_type as l')
@@ -245,11 +248,11 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
 
         const outgoing = links
             .select('l.to_object_type_rid as rid')
-            .where('l.from_object_type_rid', '=', objectTypeRid);
+            .where('l.from_object_type_rid', 'in', fromObjectTypeRids);
 
         const incoming = links
             .select('l.from_object_type_rid as rid')
-            .where('l.to_object_type_rid', '=', objectTypeRid);
+            .where('l.to_object_type_rid', 'in', fromObjectTypeRids);
 
         let neighbors = outgoing;
 

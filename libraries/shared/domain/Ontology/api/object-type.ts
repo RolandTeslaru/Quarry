@@ -47,6 +47,7 @@ export namespace ObjectType {
      */
     export namespace List {
         export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
+            rids:              ObjectTypeD.Rid.array().optional(),
             backingDatasetRid: ObjectTypeD.Schema.shape.backingDatasetRid.optional(),
             searchText:        z.string().trim().default(""),
             sort:              Sort.generateSchema(["name", "apiName", "updatedAt"]).default({ by: "name", direction: "asc" }),
@@ -63,9 +64,9 @@ export namespace ObjectType {
     export namespace GetNeighbors {
 
         export const Request = z.strictObject({
-            objectTypeRid: ObjectTypeD.Rid,
-            direction:     LinkType.Direction.default("both"),
-            searchText:    z.string().trim().default(""),
+            fromObjectTypeRids: ObjectTypeD.Rid.array().min(1),
+            direction:          LinkType.Direction.default("both"),
+            searchText:         z.string().trim().default(""),
         })
         export type  Request = z.infer<typeof Request>
 

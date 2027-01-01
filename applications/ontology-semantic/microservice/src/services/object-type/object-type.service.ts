@@ -108,7 +108,7 @@ export class ObjectTypeService {
     @Transactional()
     public async getNeighbors(principal: Principal, request: API.GetNeighbors.Request): Promise<API.GetNeighbors.Response> {
 
-        await this.gatekeeper.assert(principal, 'read', request.objectTypeRid);
+        await this.gatekeeper.assertAll(principal, 'read', request.fromObjectTypeRids);
 
         return this.repository.getNeighbors(principal, request);
     }

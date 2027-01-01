@@ -453,7 +453,7 @@ describe('link types', () => {
         const api = await harness.getApi(viewer);
 
         const params = Ontology.API.ObjectType.GetNeighbors.Request.parse({
-            objectTypeRid: officer.rid,
+            fromObjectTypeRids: [officer.rid],
         });
 
         const hidden = await Ontology.API.ObjectType.getNeighbors(api, params);
@@ -495,8 +495,8 @@ describe('link types', () => {
 
         const reverse = await Ontology.API.ObjectType.getNeighbors(api, {
             ...params,
-            objectTypeRid: position.rid,
-            direction:     'reverse',
+            fromObjectTypeRids: [position.rid],
+            direction:          'reverse',
         });
 
         const incoming = await Ontology.API.ObjectType.getNeighbors(api, {
@@ -504,6 +504,13 @@ describe('link types', () => {
             direction: 'reverse',
         });
 
+        const several = await Ontology.API.ObjectType.getNeighbors(api, {
+            ...params,
+            fromObjectTypeRids: [officer.rid, position.rid],
+            direction:          'forward',
+        });
+
+        expect(several.objectTypes.map(type => type.rid)).toEqual([entity.rid, officer.rid]);
         expect(forward.objectTypes.map(type => type.rid)).toEqual([entity.rid]);
         expect(reverse.objectTypes).toEqual([]);
         expect(incoming.objectTypes.map(type => type.rid)).toEqual([entity.rid, position.rid]);

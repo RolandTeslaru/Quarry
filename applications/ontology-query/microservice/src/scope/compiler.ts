@@ -173,12 +173,14 @@ export class ScopeCompiler {
 
         this.schema ??= getGraphSchema(this.trx, tables, links);
 
-        const route = getEdges(filter, types, relations, this.schema);
+        const selectBacking = (scope: Scope, rid: ObjectType.Rid) => this.select(scope, [tables[rid]], {});
+
+        const route = getEdges(filter, types, relations, this.schema, selectBacking);
 
         if (!route)
             return sql`false`;
 
-        const { edges, targets, backings } = route;
+        const { edges, targets } = route;
 
         const conditions = [sql`edge.n0 = ${key}`];
 
@@ -186,7 +188,7 @@ export class ScopeCompiler {
             conditions.push(sql`edge.source = s.rid`);
 
         // GQL already resolves both endpoints of an edge. Only narrower scopes need another lookup.
-        const { targetScope, backingScope } = filter;
+        const { targetScope } = filter;
 
         if (needsLookup(targetScope)) {
             const target = this.select(targetScope, Array.from(targets, rid => tables[rid]), {});
@@ -194,15 +196,6 @@ export class ScopeCompiler {
             conditions.push(sql`exists (
                 select 1 from (${target}) child
                 where child.rid = edge.target and child.primary_key = edge.n1
-            )`);
-        }
-
-        if (backingScope && needsLookup(backingScope)) {
-            const backing = this.select(backingScope, Array.from(backings, rid => tables[rid]), {});
-
-            conditions.push(sql`exists (
-                select 1 from (${backing}) child
-                where child.rid = edge.backing and child.primary_key = edge.m0
             )`);
         }
 

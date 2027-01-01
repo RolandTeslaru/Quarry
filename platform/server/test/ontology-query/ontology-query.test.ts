@@ -679,21 +679,21 @@ describe('Ontology Query reads on the tabular index', () => {
         }
 
         function crewOn(direction: Ontology.LinkType.Direction, flight: string) {
-            return Ontology.Query.Filter.LinkedTo.parse({
+            return Ontology.Query.Filter.LinkedTo.Schema.parse({
                 type: 'linkedTo',
                 links: [{
                     linkTypeRid: crew.rid,
                     direction,
+                    backingScope: {
+                        filters: [{
+                            type:          'property',
+                            objectTypeRid: flights.rid,
+                            property:      'id',
+                            operator:      'in',
+                            values:        [flight],
+                        }],
+                    },
                 }],
-                backingScope: {
-                    filters: [{
-                        type:          'property',
-                        objectTypeRid: flights.rid,
-                        property:      'id',
-                        operator:      'in',
-                        values:        [flight],
-                    }],
-                },
                 targetScope: {},
             });
         }
@@ -704,7 +704,7 @@ describe('Ontology Query reads on the tabular index', () => {
             expect(await search(crewOn('both', 'F-1'))).toEqual(['P-1', 'P-2']);
             expect(await search(crewOn('both', 'F-0'))).toEqual([]);
 
-            const linked = Ontology.Query.Filter.LinkedTo.parse({
+            const linked = Ontology.Query.Filter.LinkedTo.Schema.parse({
                 type: 'linkedTo',
                 targetScope: {
                     filters: [
