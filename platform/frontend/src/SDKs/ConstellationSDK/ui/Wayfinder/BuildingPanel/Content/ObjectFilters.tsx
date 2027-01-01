@@ -1,9 +1,9 @@
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { FilterButton, FilterList, FilterRow } from '@/SDKs/OntologySDK/ui/ObjectFilters/ObjectTypeFilters/FilterRows'
+import { ObjectTypeFilters } from '@/SDKs/OntologySDK/ui/ObjectFilters/ObjectTypeFilters'
 import { ObjectTypePickerDropdown } from '@/SDKs/OntologySDK/ui/ObjectTypePickerDropdown'
 import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
-import { FilterButton, FilterList, FilterRow } from './FilterList'
-import { StepFilters } from './StepFilters'
 
 import Wayfinder = Ontology.Wayfinder
 
@@ -20,11 +20,24 @@ export function ObjectFilters({ types, include, value, onChange }: Props) {
 
     const [target, ...others] = value.types
     const conditions          = value.filters.filter(filter => filter.on === 'object')
+    const linkConditions      = value.filters.filter(filter => filter.on === 'link')
 
     function changeTypes(rids: Ontology.ObjectType.Rid[]) {
         onChange({
             types:   rids,
-            filters: value.filters.filter(filter => filter.on === 'link'),
+            filters: linkConditions,
+        })
+    }
+
+    function changeConditions(filters: Ontology.Query.Filter.Property[]) {
+        const next = filters.map(filter => ({
+            ...filter,
+            on: 'object' as const,
+        }))
+
+        onChange({
+            ...value,
+            filters: [...linkConditions, ...next],
         })
     }
 
@@ -69,17 +82,9 @@ export function ObjectFilters({ types, include, value, onChange }: Props) {
         )
 
     return (
-        <StepFilters
-            rid={target}
-            on='object'
-            filters={value.filters}
-            onChange={filters => onChange({
-                ...value,
-                filters,
-            })}
-        >
+        <ObjectTypeFilters rid={target} filters={conditions} onChange={changeConditions}>
             {typeRow}
-        </StepFilters>
+        </ObjectTypeFilters>
     )
 }
 

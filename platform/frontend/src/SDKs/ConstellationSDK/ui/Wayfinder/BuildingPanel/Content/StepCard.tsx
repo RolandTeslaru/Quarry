@@ -1,9 +1,9 @@
 import { Ontology } from '@quarry/shared/domain'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
 import { Select } from '@quarry/standard-ui/foundations/select'
-import { LinkTypeSelector, type Links } from './LinkTypeSelector'
 import { Node } from './Node'
 import { getSummary, ObjectFilters } from './ObjectFilters'
+import { StepLinks, type StepLinksChange } from './StepLinks'
 
 import Wayfinder = Ontology.Wayfinder
 import Hop       = Ontology.Wayfinder.Hop
@@ -18,13 +18,15 @@ interface Props {
     onChange:  (step: Wayfinder.Step) => void
     onRemove:  () => void
     onToggle:  () => void
+
+    onLinksChange: (changes: StepLinksChange) => void
 }
 
 
 
 export function StepCard(props: Props) {
 
-    const { types, hops, index, length, minimized, value, onChange, onRemove, onToggle } = props
+    const { types, hops, index, length, minimized, value, onChange, onRemove, onToggle, onLinksChange } = props
 
     const last     = index === length - 1
     const selected = new Set(value.hops.map(Hop.getKey))
@@ -35,23 +37,6 @@ export function StepCard(props: Props) {
         onChange({
             ...value,
             ...changes,
-        })
-    }
-
-    function changeLinks({ hops, filters }: Links) {
-
-        const keys    = new Set(hops.map(Hop.getKey))
-        const reached = new Set(hops.map(hop => hop.target))
-        const objects = value.filters.filter(filter => filter.on === 'object')
-
-        if (keys.size === selected.size && [...keys].every(key => selected.has(key)))
-            return update({ filters: [...objects, ...filters] })
-
-        // Other link types can lead to other objects, so the filters on those go.
-        update({
-            hops,
-            filters,
-            types: reached.size === 1 ? [...reached] : [],
         })
     }
 
@@ -67,7 +52,7 @@ export function StepCard(props: Props) {
         <>
             <div className='relative flex justify-center py-4'>
                 <span className='absolute inset-y-0 left-1/2 border-l-2' />
-                <LinkTypeSelector types={types} hops={hops} value={value} onChange={changeLinks} />
+                <StepLinks hops={hops} value={value} onChange={onLinksChange} />
             </div>
 
             <Node

@@ -5,6 +5,7 @@ import { ConstellationSDK } from '../../../../sdk'
 import { Node } from './Node'
 import { getSummary, ObjectFilters } from './ObjectFilters'
 import { StepCard } from './StepCard'
+import type { StepLinksChange } from './StepLinks'
 
 import Wayfinder = Ontology.Wayfinder
 
@@ -32,6 +33,9 @@ export function Content({ relationships, startMissing }: Props) {
 
     const choices = Wayfinder.getStepHops(hops, search)
 
+    // An object that stores a link is the line between two others, so a search doesn't start from one.
+    const startTypes = new Set(hops.filter(hop => !hop.origin).map(hop => hop.source))
+
     function handleToggle(position: number) {
         const next = new Set(minimized)
 
@@ -47,6 +51,34 @@ export function Content({ relationships, startMissing }: Props) {
         const next = [...steps]
 
         next[index] = step
+        wayfinder.update({ steps: next })
+    }
+
+    // The links also say what they start from, which fills in the card before when it has no type.
+    function handleLinksChange(index: number, changes: StepLinksChange) {
+        const sources = getSources(changes)
+        const next    = [...steps]
+
+        next[index] = { ...steps[index], ...changes }
+
+        if (index === 0) {
+            if (start.types.length || !sources.length)
+                return wayfinder.update({ steps: next })
+
+            return wayfinder.update({
+                start: { ...start, types: sources },
+                steps: next,
+            })
+        }
+
+        const previous = steps[index - 1]
+
+        // Skipped or repeated, a step also lets through objects these links don't start from.
+        const isPlain = !previous.optional && previous.repeat === 1
+
+        if (isPlain && !previous.types.length)
+            next[index - 1] = { ...previous, types: sources }
+
         wayfinder.update({ steps: next })
     }
 
@@ -79,7 +111,7 @@ export function Content({ relationships, startMissing }: Props) {
             >
                 <ObjectFilters
                     types={types}
-                    include={rid => types[rid] !== undefined}
+                    include={rid => startTypes.has(rid)}
                     value={start}
                     onChange={start => wayfinder.update({ start })}
                 />
@@ -101,6 +133,7 @@ export function Content({ relationships, startMissing }: Props) {
                     onChange={step => handleStepChange(index, step)}
                     onRemove={() => handleStepRemove(index)}
                     onToggle={() => handleToggle(index)}
+                    onLinksChange={changes => handleLinksChange(index, changes)}
                 />
             ))}
 
@@ -111,4 +144,14 @@ export function Content({ relationships, startMissing }: Props) {
             </div>
         </div>
     )
+}
+
+
+
+// The object types the links set out from, on their way to the step's.
+function getSources({ hops, types }: StepLinksChange): Ontology.ObjectType.Rid[] {
+
+    const taken = hops.filter(hop => !types.length || types.includes(hop.target))
+
+    return [...new Set(taken.map(hop => hop.source))]
 }
