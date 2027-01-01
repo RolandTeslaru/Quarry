@@ -139,6 +139,7 @@ function FolderItem({ resource, isLast, openPath }: TreeItemProps) {
 
     return (
         <Tree.Item
+            className='rounded-none'
             data-library-item={resource.type}
             data-library-rid={resource.rid}
             isLast={isLast}
@@ -167,6 +168,7 @@ function LeafItem({ resource, isLast }: Omit<TreeItemProps, 'openPath'>) {
 
     return (
         <Tree.Item
+            className='rounded-none'
             data-library-item={resource.type}
             data-library-rid={resource.rid}
             isLast={isLast}

@@ -52,6 +52,7 @@ function Root({ size = 'default', className, ...props }: RootProps) {
 }
 
 interface ItemProps {
+    className?:   string
     /** The row's content: its icon and name. */
     label:        ReactNode
     /** Whether it's its parent's last child — where the branch line ends. */
@@ -73,7 +74,21 @@ interface ItemProps {
 }
 
 /** Anything else (`data-*` attributes, say) goes on the row, so a context menu can find it. */
-function Item({ label, isLast, active, disabled, onClick, onToggle, expanded = false, loading = false, empty = false, toggleLabel, children, ...rowAttributes }: ItemProps) {
+function Item({
+    className,
+    label,
+    isLast,
+    active,
+    disabled,
+    onClick,
+    onToggle,
+    expanded = false,
+    loading = false,
+    empty = false,
+    toggleLabel,
+    children,
+    ...rowAttributes
+}: ItemProps) {
     const { level, ancestorIsLast } = useContext(LevelContext)
     const size = useContext(SizeContext)
 
@@ -92,33 +107,44 @@ function Item({ label, isLast, active, disabled, onClick, onToggle, expanded = f
                     'flex items-center rounded-md px-1 select-none',
                     ROW_SIZE_CLASSES[size],
                     active ? 'bg-accent font-medium' : 'hover:bg-accent/50',
-                    disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
+                    disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+                    disabled && !active && 'hover:bg-accent/20',
+                    className,
                 )}
                 onClick={disabled ? undefined : choose}
                 {...rowAttributes}
             >
                 <IndentGuides level={level} ancestorIsLast={ancestorIsLast} isLastSibling={isLast} elbow={isBranch} />
 
-                {isBranch && (
-                    <button
-                        type='button'
-                        aria-label={toggleLabel}
-                        aria-busy={loading}
-                        className={cn('grid size-4 shrink-0 cursor-pointer place-items-center text-muted-foreground', empty && 'invisible')}
-                        onClick={event => {
-                            event.stopPropagation()
+                <div className={cn('flex min-w-0 flex-1 items-center', disabled && 'opacity-40')}>
+                    {isBranch && (
+                        <button
+                            type='button'
+                            aria-label={toggleLabel}
+                            aria-busy={loading}
+                            className={cn(
+                                'grid size-4 shrink-0 cursor-pointer place-items-center text-muted-foreground',
+                                empty && 'invisible',
+                            )}
+                            onClick={event => {
+                                event.stopPropagation()
 
-                            if (!loading)
-                                onToggle()
-                        }}
-                    >
-                        {loading
-                            ? <Spinner className='size-3' />
-                            : <Icon name='chevron-right' size={12} className={cn('transition-transform duration-150', expanded && 'rotate-90')} />}
-                    </button>
-                )}
+                                if (!loading)
+                                    onToggle()
+                            }}
+                        >
+                            {loading
+                                ? <Spinner className='size-3' />
+                                : <Icon
+                                    name='chevron-right'
+                                    size={12}
+                                    className={cn('transition-transform duration-150', expanded && 'rotate-90')}
+                                />}
+                        </button>
+                    )}
 
-                {label}
+                    {label}
+                </div>
             </div>
 
             {/* Opens and closes by animating the row from 0fr to 1fr, as PretzelGraph's tree does;

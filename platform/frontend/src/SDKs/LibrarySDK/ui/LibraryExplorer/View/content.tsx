@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Library } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
@@ -6,7 +7,7 @@ import { LibrarySDK } from '../../../sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ListView } from '@/components/ListView'
 import { RESOURCE_TYPE_LABELS } from '@/routes/shell.layout/components/apps'
-import { matchesQuery, useLibraryExplorer, type ViewSize } from '../root'
+import { matchesQuery, useLibraryExplorer, type ShowAs, type ViewSize } from '../root'
 import { LibraryContextMenu } from '../context-menus'
 import { ItemCard, ItemRow, type Tick } from './items'
 import { SIZE_STYLES } from './sizes'
@@ -14,7 +15,7 @@ import { SIZE_STYLES } from './sizes'
 // Sections in this order; anything else the server lists comes after.
 const TYPE_ORDER: Library.Resource.Type[] = ['project', 'folder', 'dataset', 'mediaset', 'source', 'workspace', 'lineage-exploration']
 
-const SKELETON_CARDS = [0, 1, 2, 3, 4, 5, 6, 7]
+const SKELETON_ITEMS = [0, 1, 2, 3, 4, 5, 6, 7]
 
 interface Props {
     /** Overrides the size chosen with the size dropdown: a picker's `sm`. */
@@ -107,7 +108,14 @@ function Items({ resources, pending, error, onRetry, emptyText, size = 'default'
     }
 
     if (pending && resources.length === 0)
-        return <ContentSkeleton size={size} className={className} />
+        return (
+            <ContentSkeleton
+                size={size}
+                className={className}
+                showAs={showAs}
+                checkbox={ticked !== undefined}
+            />
+        )
 
     if (error) {
         return (
@@ -133,27 +141,18 @@ function Items({ resources, pending, error, onRetry, emptyText, size = 'default'
     if (showAs === 'list') {
         return (
             <LibraryContextMenu>
-                <div className={className}>
-                    <ListView.Root size={size}>
-                        <ListView.Header>
-                            <ListView.Column>Name</ListView.Column>
-                            <ListView.Column className={styles.kindColumn}>Kind</ListView.Column>
-                            <ListView.Column className={styles.dateColumn}>Date modified</ListView.Column>
-                        </ListView.Header>
-                        <ListView.Body>
-                            {groups.flatMap(([, group]) => group).map(resource => (
-                                <ItemRow
-                                    key={resource.rid}
-                                    resource={resource}
-                                    size={size}
-                                    disabled={isItemDisabled?.(resource) ?? false}
-                                    tick={getTick(resource)}
-                                    onOpen={() => open(resource)}
-                                />
-                            ))}
-                        </ListView.Body>
-                    </ListView.Root>
-                </div>
+                <ResourceList size={size} className={className}>
+                    {groups.flatMap(([, group]) => group).map(resource => (
+                        <ItemRow
+                            key={resource.rid}
+                            resource={resource}
+                            size={size}
+                            disabled={isItemDisabled?.(resource) ?? false}
+                            tick={getTick(resource)}
+                            onOpen={() => open(resource)}
+                        />
+                    ))}
+                </ResourceList>
             </LibraryContextMenu>
         )
     }
@@ -186,16 +185,77 @@ function Items({ resources, pending, error, onRetry, emptyText, size = 'default'
     )
 }
 
-/** Placeholder cards while a folder loads. Exported as `LibraryExplorer.View.Skeleton`. */
-export function ContentSkeleton({ size = 'default', className }: Props) {
+
+
+interface ResourceListProps {
+    size:       ViewSize
+    className?: string
+    children:   ReactNode
+}
+
+
+
+function ResourceList({ size, className, children }: ResourceListProps) {
     const styles = SIZE_STYLES[size]
+
+    return (
+        <div className={className}>
+            <ListView.Root size={size}>
+                <ListView.Header>
+                    <ListView.Column>Name</ListView.Column>
+                    <ListView.Column className={styles.kindColumn}>Kind</ListView.Column>
+                    <ListView.Column className={styles.dateColumn}>Date modified</ListView.Column>
+                </ListView.Header>
+                <ListView.Body>{children}</ListView.Body>
+            </ListView.Root>
+        </div>
+    )
+}
+
+
+
+interface SkeletonProps extends Props {
+    showAs?:   ShowAs
+    checkbox?: boolean
+}
+
+
+
+export function ContentSkeleton({ size = 'default', className, showAs, checkbox }: SkeletonProps) {
+    const styles = SIZE_STYLES[size]
+
+    if (showAs === 'list') {
+        const iconSize = size === 'sm' ? 'size-4' : 'size-5'
+
+        return (
+            <ResourceList size={size} className={className}>
+                {SKELETON_ITEMS.map(item => (
+                    <ListView.Row key={item}>
+                        <ListView.Cell>
+                            <div className='flex items-center gap-2'>
+                                {checkbox && <Skeleton className='size-4 rounded-sm bg-foreground/10' />}
+                                <Skeleton className={cn('bg-foreground/10', iconSize)} />
+                                <Skeleton className='h-3 w-2/5 bg-foreground/10' />
+                            </div>
+                        </ListView.Cell>
+                        <ListView.Cell>
+                            <Skeleton className='h-3 w-1/2 bg-foreground/10' />
+                        </ListView.Cell>
+                        <ListView.Cell>
+                            <Skeleton className='h-3 w-2/3 bg-foreground/10' />
+                        </ListView.Cell>
+                    </ListView.Row>
+                ))}
+            </ResourceList>
+        )
+    }
 
     return (
         <div className={cn('flex flex-col gap-2', className)}>
             <Skeleton className='h-3 w-20' />
 
             <div className={cn('grid', styles.grid)}>
-                {SKELETON_CARDS.map(card => (
+                {SKELETON_ITEMS.map(card => (
                     <div key={card} className='flex flex-col items-center gap-1.5 p-2'>
                         <Skeleton className={cn('rounded-lg', styles.cardSkeleton)} />
                         <Skeleton className='h-3.5 w-20' />

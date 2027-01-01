@@ -4,6 +4,7 @@ import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
 import { Dialog } from '@quarry/standard-ui/foundations/dialog'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
+import { Separator } from '@quarry/standard-ui/foundations/separator'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { cn } from '@quarry/standard-ui/utils/cn'
@@ -188,36 +189,36 @@ function LibrarySelectorDialog({ dialog, options }: Props) {
             <DialogSDK.SplitTemplate
                 {...dialog}
                 // The sidebar unpadded: its tree scrolls edge to edge, its padding inside — so the scrollbar sits at the edge.
-                className='h-[min(600px,calc(100vh-64px))]'
+                className='h-[min(45rem,calc(100dvh-4rem))]'
                 sidebarClassName='flex w-64 shrink-0 flex-col gap-0 p-0'
-                // The wizards' width, beside the 256px tree; narrower only when the window is.
-                contentClassName='w-[min(720px,calc(100vw-256px-32px))] shrink-0'
+                contentClassName='w-[min(56rem,calc(100vw-18rem))] shrink-0'
                 sidebarRenderer={() => (
                     <>
-                        <div className={cn(HEADER, 'flex items-center px-3')}>
-                            <Dialog.Title className='text-sm'>{title}</Dialog.Title>
-                        </div>
-                        {/* Just the input: Tree.Header is the app sidebar's opaque band, not this translucent one. */}
-                        <div className='shrink-0 px-2 pt-2 pb-1'>
-                            <LibraryExplorer.Tree.SearchInput />
+                        <div className={cn(HEADER, 'grid items-center px-1')}>
+                            <LibraryExplorer.Tree.SearchInput variant='ghost-no-focus' />
                         </div>
                         <div className='min-h-0 flex-1 overflow-y-auto'>
-                            <LibraryExplorer.Tree className='px-0.5 pb-1' />
+                            <LibraryExplorer.Tree className='pb-1' />
                         </div>
                     </>
                 )}
             >
                 <Dialog.Header className={cn(HEADER, 'justify-center px-2! py-0!')}>
-                    <div className='flex items-center justify-end gap-2'>
+                    <div className='flex items-center gap-2'>
+                        <Dialog.Title className='mr-auto truncate px-1 text-sm'>{title}</Dialog.Title>
+
                         {multiple && (
-                            <Tabs.Root value={tab} onValueChange={changeTab} className='mr-auto shrink-0'>
-                                <Tabs.List variant='underline' aria-label='Items' className='px-1'>
-                                    <Tabs.Trigger value='all' className='h-11'>All</Tabs.Trigger>
-                                    <Tabs.Trigger value='selected' className='h-11 tabular-nums'>
-                                        Selected ({number(ticked.size)})
-                                    </Tabs.Trigger>
-                                </Tabs.List>
-                            </Tabs.Root>
+                            <>
+                                <Tabs.Root value={tab} onValueChange={changeTab} className='shrink-0'>
+                                    <Tabs.List variant='underline' aria-label='Items' className='px-1'>
+                                        <Tabs.Trigger value='all' className='h-11'>All</Tabs.Trigger>
+                                        <Tabs.Trigger value='selected' className='h-11 tabular-nums'>
+                                            Selected ({number(ticked.size)})
+                                        </Tabs.Trigger>
+                                    </Tabs.List>
+                                </Tabs.Root>
+                                <Separator orientation='vertical' className='h-5!' />
+                            </>
                         )}
 
                         {reviewing ? (
