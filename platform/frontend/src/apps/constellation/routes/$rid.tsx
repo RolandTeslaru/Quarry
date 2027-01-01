@@ -19,7 +19,7 @@ export const Route = createFileRoute('/_shell/constellation/$rid')({
     },
     loader: async ({ params, cause, abortController }) => {
         // Going from one constellation straight to another is a 'stay'.
-        if (cause === 'enter' || ConstellationSDK.state.constellation?.meta.rid !== params.rid)
+        if (cause === 'enter' || ConstellationSDK.state.document?.meta.rid !== params.rid)
             await orNotFound(ConstellationSDK.actions.open(params.rid, constellationApp.id, abortController.signal))
     },
     onLeave: async () => {

@@ -6,10 +6,10 @@ import { ConstellationSDK } from '../../sdk'
 export function handleKeyDown(event: KeyboardEvent): void {
 
     const { actions, dialogs, state } = ConstellationSDK
-    const { nodes, selection }        = state.constellation!
+    const { nodes, selection }        = state.document!
 
     const hasNodes  = Object.keys(nodes).length > 0
-    const canFollow = selection.length > 0 && !state.view.traversing
+    const canFollow = selection.length > 0 && !state.traversing
 
     switch (getShortcut(event)) {
         case 'A':
@@ -17,17 +17,17 @@ export function handleKeyDown(event: KeyboardEvent): void {
             break
 
         case 'Mod+A':
-            actions.graph.selectAll()
+            actions.document.selectAll()
             break
 
         case 'F':
             if (hasNodes)
-                actions.view.fit()
+                actions.canvas.fit()
             break
 
         case 'Shift+F':
             if (hasNodes)
-                actions.graph.arrange('left-to-right')
+                actions.document.arrange('left-to-right')
             break
 
         case 'Mod+Z':
@@ -42,32 +42,32 @@ export function handleKeyDown(event: KeyboardEvent): void {
         case 'E':
         case 'Mod+Shift+S':
             if (canFollow)
-                void actions.wayfinder.follow('all')
+                void actions.explore.follow('all')
             break
 
         case 'Mod+Alt+S':
             if (canFollow)
-                void actions.wayfinder.follow('canvas')
+                void actions.explore.follow('canvas')
             break
 
         case 'P':
             if (canFollow && selection.length === 2)
-                void actions.wayfinder.follow('shortest')
+                void actions.explore.follow('shortest')
             break
 
         case 'I':
             if (selection.length)
-                actions.view.setDetails('selection')
+                actions.setDetails('selection')
             break
 
         case 'L':
             if (selection.length)
-                actions.graph.selectLinked({ keepSelection: false })
+                actions.document.selectLinked({ keepSelection: false })
             break
 
         case 'Shift+L':
             if (selection.length)
-                actions.graph.selectLinked({ keepSelection: true })
+                actions.document.selectLinked({ keepSelection: true })
             break
 
         default:

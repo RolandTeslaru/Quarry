@@ -12,11 +12,11 @@ interface Props {
 export function EdgeMenuItems({ edgeId }: Props) {
     return (
         <>
-            <ContextMenu.Item onSelect={() => ConstellationSDK.actions.view.setDetails(edgeId)}>
+            <ContextMenu.Item onSelect={() => ConstellationSDK.actions.setDetails(edgeId)}>
                 <Icon name='properties' />
                 Show relationship
             </ContextMenu.Item>
-            <ContextMenu.Item onSelect={() => ConstellationSDK.actions.graph.selectEndpoints(edgeId)}>
+            <ContextMenu.Item onSelect={() => ConstellationSDK.actions.document.selectEndpoints(edgeId)}>
                 <Icon name='multi-select' />
                 Select both endpoints
             </ContextMenu.Item>

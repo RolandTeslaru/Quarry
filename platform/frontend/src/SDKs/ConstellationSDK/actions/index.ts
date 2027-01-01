@@ -7,10 +7,11 @@ import type { AuditSDKImpl } from '@/SDKs/AuditSDK/sdk'
 import type { LibrarySDKImpl } from '@/SDKs/LibrarySDK/sdk'
 import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
 import { getEdges, getNodes } from '../selectors'
-import { createView } from '../view'
-import { GraphActions } from './graph'
+import { getInitialState } from '../state'
+import { CanvasActions } from './canvas'
+import { DocumentActions } from './document'
+import { ExploreActions } from './explore'
 import { HistoryActions } from './history'
-import { ViewActions } from './view'
 import { WayfinderActions } from './wayfinder'
 
 import API = Constellation.API
@@ -23,7 +24,11 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public readonly graph = new GraphActions(this.sdk)
+    public readonly document = new DocumentActions(this.sdk)
+
+
+
+    public readonly explore = new ExploreActions(this.sdk)
 
 
 
@@ -31,7 +36,7 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public readonly view = new ViewActions(this.sdk)
+    public readonly canvas = new CanvasActions(this.sdk)
 
 
 
@@ -69,20 +74,20 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
         const data = await API.open(api, rid, { application })
 
-        const { constellation } = this.sdk.state
+        const { document } = this.sdk.state
 
         // A failed save leaves the local draft available when the graph reopens.
-        if (constellation?.meta.rid !== rid || !constellation.isDirty) {
+        if (document?.meta.rid !== rid || !document.isDirty) {
             // The previous one can still have changed while this one loaded.
             await this.flush()
 
             // Another one was opened since, and must not be replaced by this one.
             abortSignal.throwIfAborted()
 
-            this.sdk.setState({ constellation: createOpenConstellation(data.constellation) })
+            this.sdk.setState({ document: createOpenConstellation(data.constellation) })
         }
 
-        this.sdk.setState({ view: createView() })
+        this.sdk.setState(getInitialState(this.sdk.state.document))
 
         // Opening isn't a step: nothing to undo yet.
         this.sdk.history.getState().clear()
@@ -122,15 +127,39 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public edit(change: (constellation: ConstellationSDK.OpenConstellation) => void): void {
+    public toggleRightSidebar(): void {
+        this.sdk.setState(state => {
+            state.rightSidebarOpen = !state.rightSidebarOpen
+        })
+    }
 
-        const previous = this.sdk.state.constellation!
+
+
+    public setDetails(details: ConstellationSDK.State['details']): void {
+        this.sdk.setState(state => {
+            state.details = details
+        })
+    }
+
+
+
+    public setTraversing(traversing: boolean): void {
+        this.sdk.setState(state => {
+            state.traversing = traversing
+        })
+    }
+
+
+
+    public edit(change: (document: ConstellationSDK.OpenConstellation) => void): void {
+
+        const previous = this.sdk.state.document!
 
         this.sdk.setState(state => {
-            change(state.constellation!)
+            change(state.document!)
         })
 
-        if (sameContent(previous, this.sdk.state.constellation!))
+        if (sameContent(previous, this.sdk.state.document!))
             return
 
         this.scheduleSave()
@@ -155,12 +184,12 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
         while (this.saving)
             await this.saving
 
-        const { constellation } = this.sdk.state
+        const { document } = this.sdk.state
 
-        if (!constellation?.isDirty)
+        if (!document?.isDirty)
             return
 
-        const saving = this.save(constellation)
+        const saving = this.save(document)
 
         this.saving = saving
 
@@ -185,9 +214,9 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
 
 
     // The constellation as it was when the save began: by the end, it can have changed or another can be open.
-    private async save(constellation: ConstellationSDK.OpenConstellation): Promise<void> {
+    private async save(document: ConstellationSDK.OpenConstellation): Promise<void> {
 
-        const { meta, nodes, edges, searches, edgeType } = constellation
+        const { meta, nodes, edges, searches, edgeType } = document
 
         const placements = this.sdk.selectors.getPlacements(nodes)
         const links      = this.sdk.selectors.getLinks(edges)
@@ -200,11 +229,11 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
                 edgeType,
             })
 
-            const current = this.sdk.state.constellation
+            const current = this.sdk.state.document
 
-            if (current && sameContent(current, constellation)) {
+            if (current && sameContent(current, document)) {
                 this.sdk.setState(state => {
-                    state.constellation!.isDirty = false
+                    state.document!.isDirty = false
                 })
             }
 
@@ -212,10 +241,10 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
         }
         catch (error) {
             const retry = () => {
-                const isOpen = this.sdk.state.constellation?.meta.rid === meta.rid
+                const isOpen = this.sdk.state.document?.meta.rid === meta.rid
 
                 // Once another one has replaced it, this is the only copy of what wasn't saved.
-                return isOpen ? this.flush() : this.save(constellation)
+                return isOpen ? this.flush() : this.save(document)
             }
 
             this.log.error('save failed', describeError(error))

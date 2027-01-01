@@ -10,7 +10,7 @@ import { WayfinderSkeleton } from './WayfinderSkeleton'
 
 export function WayfinderPanel() {
 
-    const id = ConstellationSDK.useStore(state => state.view.search.id)
+    const id = ConstellationSDK.useStore(s => s.wayfinder.id)
 
     const [, [relationships]] = OntologySDK.useWith(
         () => null,

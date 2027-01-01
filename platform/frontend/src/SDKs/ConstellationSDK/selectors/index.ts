@@ -1,5 +1,6 @@
 import { Constellation, Graph, Ontology } from '@quarry/shared/domain'
-import type { ConstellationSDK } from './sdk'
+import type { ConstellationSDK } from '../sdk'
+import { wayfinderSelectors } from './wayfinder'
 
 import Link    = Ontology.Link
 import OObject = Ontology.Object
@@ -147,6 +148,10 @@ export function getCanvasEdges(nodes: Nodes, edges: Edges): Edges {
 
 
 export const _constellationSelectors_ = {
+
+    wayfinder: wayfinderSelectors,
+
+
 
     getSelectedObjects({ nodes, selection }: ConstellationSDK.OpenConstellation): OObject.Rid[] {
         return selection.map(id => nodes[id].objectRid)

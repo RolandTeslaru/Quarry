@@ -15,16 +15,14 @@ export function SelectAll() {
         sdk.actions,
     ])
 
-    const { clear, selectAll, stop } = actions.selection
-
     if (currentTab === 'selected')
-        return <Button size='sm' disabled={!count} onClick={clear}>Remove all</Button>
+        return <Button size='sm' disabled={!count} onClick={actions.selection.clear}>Remove all</Button>
 
     function handleOpenChange(open: boolean) {
         if (open)
-            void selectAll()
+            void actions.selection.selectAll()
         else
-            stop()
+            actions.selection.stop()
     }
 
     return (

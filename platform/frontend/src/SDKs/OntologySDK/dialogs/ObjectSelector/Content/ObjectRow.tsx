@@ -29,8 +29,6 @@ export const ObjectRow = memo(function ObjectRow({ item, ui, showAs, size }: Pro
         sdk.actions,
     ])
 
-    const { inspect } = actions.details
-
     const title = getTitle(item)
     const small = size === 'sm'
 
@@ -46,7 +44,7 @@ export const ObjectRow = memo(function ObjectRow({ item, ui, showAs, size }: Pro
                     shouldBounce={false}
                     className='h-auto w-full flex-col gap-2 p-2 hover:bg-transparent'
                     title={title}
-                    onClick={() => inspect(item)}
+                    onClick={() => actions.details.inspect(item)}
                 >
                     {ui && <ObjectInstanceIcon ui={ui} size={small ? 36 : 52} />}
                     <span className='w-full truncate text-xs'>{title}</span>
@@ -70,7 +68,7 @@ export const ObjectRow = memo(function ObjectRow({ item, ui, showAs, size }: Pro
                             small ? 'h-7 text-xs' : 'h-9',
                         )}
                         title={title}
-                        onClick={() => inspect(item)}
+                        onClick={() => actions.details.inspect(item)}
                     >
                         <ObjectPreview item={item} ui={ui} size={small ? 18 : 24} />
                     </Button>
@@ -91,21 +89,19 @@ function Tick({ item }: Pick<Props, 'item'>) {
         sdk.actions,
     ])
 
-    const { choose } = actions.selection
-
     const label = `Select ${getTitle(item)}`
 
     if (!canChoose)
         return null
 
     if (!multiple)
-        return <RadioGroupItem value={item.rid} aria-label={label} onClick={() => choose([item], true)} />
+        return <RadioGroupItem value={item.rid} aria-label={label} onClick={() => actions.selection.choose([item], true)} />
 
     return (
         <Checkbox
             aria-label={label}
             checked={isChosen}
-            onCheckedChange={checked => choose([item], checked === true)}
+            onCheckedChange={checked => actions.selection.choose([item], checked === true)}
         />
     )
 }

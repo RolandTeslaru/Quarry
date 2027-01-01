@@ -10,7 +10,7 @@ import { ConstellationSDK } from '../../../sdk'
 
 export function Relationships() {
 
-    const starts = ConstellationSDK.useStore(state => ConstellationSDK.selectors.getSelectedObjects(state.constellation!))
+    const starts = ConstellationSDK.useStore(state => ConstellationSDK.selectors.getSelectedObjects(state.document!))
 
     const [, [neighbors]] = OntologySDK.useWith(
         () => null,
@@ -34,7 +34,7 @@ export function Relationships() {
             {neighbors.data.relationships.map(({ hop, target, links, count }) => (
                 <ContextMenu.Item
                     key={Ontology.Wayfinder.Hop.getKey(hop)}
-                    onSelect={() => ConstellationSDK.actions.graph.connect(links)}
+                    onSelect={() => ConstellationSDK.actions.document.connect(links)}
                 >
                     <ObjectTypeIcon ui={target.ui} size={18} className='-mx-px' />
                     {hop.name}

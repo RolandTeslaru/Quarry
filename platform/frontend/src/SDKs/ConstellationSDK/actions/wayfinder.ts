@@ -3,38 +3,73 @@ import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { describeError, errorMessage } from '@/SDKs/api'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
-import type { ConstellationSDKImpl } from '../sdk'
+import { reducers } from '../reducers'
+import type { StepLinksChange } from '../reducers/wayfinder'
+import type { ConstellationSDK, ConstellationSDKImpl } from '../sdk'
 
 import OObject   = Ontology.Object
 import Wayfinder = Ontology.Wayfinder
-
-type Traversal = 'all' | 'canvas' | 'shortest' | 'shared'
 
 export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
 
     protected readonly log = log.withContext('Constellation.Actions.Wayfinder')
 
+    // Stops a run before its next path.
+    private paused = false
 
 
-    public open(search: Wayfinder.Search = Wayfinder.createSearch()): void {
-        this.sdk.setState(({ view }) => {
-            view.search = {
-                id: view.search.id + 1,
-                search,
-            }
-            view.sidebar = true
-        })
+
+    public open(search?: Wayfinder.Search): void {
+        this.sdk.setState(s => reducers.wayfinder.open(s, search))
     }
 
 
 
-    public update(changes: Partial<Wayfinder.Search>): void {
-        this.sdk.setState(({ view }) => {
-            Object.assign(view.search.search, changes)
-        })
+    // ── Building ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public rename(name: string): void {
+        this.sdk.setState(s => reducers.wayfinder.rename(s, name))
     }
 
 
+
+    public setStart(start: Wayfinder.Start): void {
+        this.sdk.setState(s => reducers.wayfinder.setStart(s, start))
+    }
+
+
+
+    public addStep(): void {
+        this.sdk.setState(s => reducers.wayfinder.addStep(s))
+    }
+
+
+
+    public updateStep(index: number, changes: Partial<Wayfinder.Step>): void {
+        this.sdk.setState(s => reducers.wayfinder.updateStep(s, index, changes))
+    }
+
+
+
+    public setStepLinks(index: number, changes: StepLinksChange): void {
+        this.sdk.setState(s => reducers.wayfinder.setStepLinks(s, index, changes))
+    }
+
+
+
+    public removeStep(hops: Wayfinder.Hop.Details[], index: number): void {
+        this.sdk.setState(s => reducers.wayfinder.removeStep(s, hops, index))
+    }
+
+
+
+    public toggleMinimized(position: number): void {
+        this.sdk.setState(s => reducers.wayfinder.toggleMinimized(s, position))
+    }
+
+
+
+    // ── From the selection ───────────────────────────────────────────────────────────────────────────────────────────
 
     public startHere(): Promise<void> {
         return this.placeSelection((search, objects) => {
@@ -79,41 +114,122 @@ export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    // Adds what the selected objects are linked to.
-    public async follow(traversal: Traversal): Promise<void> {
+    // ── Saved searches ───────────────────────────────────────────────────────────────────────────────────────────────
 
-        const { selection } = this.sdk.state.constellation!
+    // A search already saved under this name is replaced.
+    public save(): void {
 
-        this.setTraversing(true)
+        const { document, wayfinder } = this.sdk.state
 
-        try {
-            const { links, partial } = await this.traverse(traversal)
-            const { nodes }          = this.sdk.state.constellation!
+        const { search } = wayfinder
 
-            if (selection.some(id => !nodes[id]))
-                return
+        const others = document!.searches.filter(({ name }) => name !== search.name)
 
-            if (partial) {
-                NotificationSDK.toast.warning('Search limit reached. Try a more specific route.')
-                return
+        this.sdk.actions.document.setSearches([...others, search])
+
+        NotificationSDK.toast.success(`Saved search ${search.name}`)
+    }
+
+
+
+    public removeSaved(search: Wayfinder.Search): void {
+
+        const { searches } = this.sdk.state.document!
+
+        this.sdk.actions.document.setSearches(searches.filter(({ name }) => name !== search.name))
+    }
+
+
+
+    // ── Staging ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    // Works out the paths to run. False when there's nothing to start from.
+    public stage(hops: Wayfinder.Hop.Details[]): boolean {
+
+        const { start, steps } = this.sdk.state.wayfinder.search
+
+        const startMissing = !start.types.length
+
+        this.sdk.setState(s => {
+            reducers.wayfinder.setStartMissing(s, startMissing)
+
+            if (!startMissing)
+                reducers.wayfinder.stage(s, Wayfinder.planPaths(hops, start, steps))
+        })
+
+        return !startMissing
+    }
+
+
+
+    public togglePath(index: number): void {
+        this.sdk.setState(s => reducers.wayfinder.togglePath(s, index))
+    }
+
+
+
+    public setPauseOnMatch(pauseOnMatch: boolean): void {
+        this.sdk.setState(s => reducers.wayfinder.setPauseOnMatch(s, pauseOnMatch))
+    }
+
+
+
+    // Runs the ticked paths that haven't yet, one by one.
+    public async run(): Promise<void> {
+
+        const { id, run } = this.sdk.state.wayfinder
+
+        const { plan, included, results } = run!
+
+        this.paused = false
+
+        this.sdk.setState(s => reducers.wayfinder.setRunning(s, true))
+
+        for (const [index, path] of plan.paths.entries()) {
+            if (this.paused)
+                break
+
+            if (!included.has(index) || results[index])
+                continue
+
+            let result: ConstellationSDK.Wayfinder.Run.Result
+
+            try {
+                result = await OntologySDK.fetch(OntologySDK.query.wayfinder.getPaths(path))
+            }
+            catch (error) {
+                result = {
+                    links:   [],
+                    partial: false,
+                    error:   errorMessage(error),
+                }
             }
 
-            if (!links.length) {
-                NotificationSDK.toast.info(traversal === 'shortest' ? 'No path found' : 'No links found')
-                return
-            }
+            const { wayfinder } = this.sdk.state
 
-            this.sdk.actions.graph.connect(links)
+            // Another search was opened meanwhile.
+            if (wayfinder.id !== id)
+                return
+
+            this.sdk.setState(s => reducers.wayfinder.setResult(s, index, result))
+
+            if (result.links.length && wayfinder.run!.pauseOnMatch)
+                break
         }
-        catch (error) {
-            this.log.error('follow failed', describeError(error))
-            NotificationSDK.toast.error("Couldn't follow the links", {
-                description: errorMessage(error),
-            })
-        }
-        finally {
-            this.setTraversing(false)
-        }
+
+        this.sdk.setState(s => reducers.wayfinder.setRunning(s, false))
+    }
+
+
+
+    public pause(): void {
+        this.paused = true
+    }
+
+
+
+    public clearResults(): void {
+        this.sdk.setState(s => reducers.wayfinder.clearResults(s))
     }
 
 
@@ -123,17 +239,17 @@ export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
         place: (search: Wayfinder.Search, objects: Wayfinder.Start) => Wayfinder.Search,
     ): Promise<void> {
 
-        const constellation = this.sdk.state.constellation!
+        const document = this.sdk.state.document!
 
-        const selected      = this.sdk.selectors.getSelectedObjects(constellation)
+        const selected      = this.sdk.selectors.getSelectedObjects(document)
         const objectTypeRid = OObject.getTypeRid(selected[0])
 
-        this.setTraversing(true)
+        this.sdk.actions.setTraversing(true)
 
         try {
             const objectType = await OntologySDK.fetch(OntologySDK.query.objectType.get(objectTypeRid))
 
-            if (this.sdk.state.constellation!.meta.rid !== constellation.meta.rid)
+            if (this.sdk.state.document!.meta.rid !== document.meta.rid)
                 return
 
             const keys   = selected.map(rid => OObject.getPrimaryKey(rid))
@@ -147,9 +263,9 @@ export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
                 }],
             }
 
-            this.sdk.actions.view.setDetails(null)
+            this.sdk.actions.setDetails(null)
 
-            this.open(place(this.sdk.state.view.search.search, objects))
+            this.open(place(this.sdk.state.wayfinder.search, objects))
         }
         catch (error) {
             this.log.error('placing the selection failed', describeError(error))
@@ -158,42 +274,7 @@ export class WayfinderActions extends ActionGroup<ConstellationSDKImpl> {
             })
         }
         finally {
-            this.setTraversing(false)
+            this.sdk.actions.setTraversing(false)
         }
-    }
-
-
-
-    private traverse(traversal: Traversal): Promise<Wayfinder.Traversal> {
-
-        const { wayfinder } = OntologySDK.query
-
-        const constellation = this.sdk.state.constellation!
-        const starts        = this.sdk.selectors.getSelectedObjects(constellation)
-
-        switch (traversal) {
-            case 'all':
-                return OntologySDK.fetch(wayfinder.getNeighbors({ starts }))
-
-            case 'canvas':
-                return OntologySDK.fetch(wayfinder.getLinks({
-                    starts,
-                    within: Object.values(constellation.nodes).map(node => node.objectRid),
-                }))
-
-            case 'shortest':
-                return OntologySDK.fetch(wayfinder.getShortestPaths({ starts }))
-
-            case 'shared':
-                return OntologySDK.fetch(wayfinder.getSharedNeighbors({ starts }))
-        }
-    }
-
-
-
-    private setTraversing(traversing: boolean): void {
-        this.sdk.setState(state => {
-            state.view.traversing = traversing
-        })
     }
 }

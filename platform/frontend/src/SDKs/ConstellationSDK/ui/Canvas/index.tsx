@@ -30,9 +30,13 @@ const NO_EXPANSION: ConstellationSDK.Expansion = {}
 
 export function ConstellationCanvas() {
 
-    const { nodes, edges, selection, expansion = NO_EXPANSION, edgeType } = ConstellationSDK.useStore(state => state.constellation!)
+    const [document, details, arrangements] = ConstellationSDK.useStore(s => [
+        s.document!,
+        s.details,
+        s.arrangements,
+    ] as const)
 
-    const [details, arrangements] = ConstellationSDK.useStore(({ view }) => [view.details, view.arrangements] as const)
+    const { nodes, edges, selection, expansion = NO_EXPANSION, edgeType } = document
 
     const request = useMemo(() => getGraphRequest(nodes, edges), [nodes, edges])
 
@@ -73,7 +77,7 @@ export function ConstellationCanvas() {
 
         const observer = new ResizeObserver(() => {
             cancelAnimationFrame(frame)
-            frame = requestAnimationFrame(() => ConstellationSDK.actions.view.fit())
+            frame = requestAnimationFrame(() => ConstellationSDK.actions.canvas.fit())
         })
 
         frame = requestAnimationFrame(() => observer.observe(area))
@@ -115,7 +119,7 @@ export function ConstellationCanvas() {
                         <ControlButton
                             aria-label='Fit graph'
                             disabled={!nodeDrivers.length}
-                            onClick={() => ConstellationSDK.actions.view.fit()}
+                            onClick={() => ConstellationSDK.actions.canvas.fit()}
                         >
                             <Icon name='zoom-to-fit' />
                         </ControlButton>

@@ -52,7 +52,7 @@ export function createCanvasCallbacks(setNodeDrivers: Dispatch<SetStateAction<No
             setNodeDrivers(drivers => applyNodeChanges(changes, drivers))
 
             if (selected.size || deselected.size) {
-                const selection = new Set(ConstellationSDK.state.constellation!.selection)
+                const selection = new Set(ConstellationSDK.state.document!.selection)
 
                 for (const rid of getMemberRids(deselected))
                     selection.delete(rid)
@@ -60,32 +60,32 @@ export function createCanvasCallbacks(setNodeDrivers: Dispatch<SetStateAction<No
                 for (const rid of getMemberRids(selected))
                     selection.add(rid)
 
-                ConstellationSDK.actions.graph.select(selection)
+                ConstellationSDK.actions.document.select(selection)
             }
 
             if (Object.keys(positions).length)
-                ConstellationSDK.actions.graph.setPositions(positions)
+                ConstellationSDK.actions.document.setPositions(positions)
         },
 
         onNodesDelete: (nodes) => {
             const ids = new Set(nodes.map(node => node.id))
 
-            ConstellationSDK.actions.graph.remove(getMemberRids(ids))
+            ConstellationSDK.actions.document.remove(getMemberRids(ids))
         },
 
         onNodeDoubleClick: (_event, node) => {
-            ConstellationSDK.actions.graph.select(getMemberRids(new Set([node.id])))
-            ConstellationSDK.actions.view.setDetails('selection')
+            ConstellationSDK.actions.document.select(getMemberRids(new Set([node.id])))
+            ConstellationSDK.actions.setDetails('selection')
         },
 
         // The menu acts on the selection.
         onNodeContextMenu: (_event, node) => {
             if (!node.selected)
-                ConstellationSDK.actions.graph.select(getMemberRids(new Set([node.id])))
+                ConstellationSDK.actions.document.select(getMemberRids(new Set([node.id])))
         },
 
         onEdgeClick: (_event, edge) => {
-            ConstellationSDK.actions.view.setDetails(edge.id as Graph.Edge.Id)
+            ConstellationSDK.actions.setDetails(edge.id as Graph.Edge.Id)
         },
     } satisfies ReactFlowProps<NodeDriver, EdgeDriver>
 }
@@ -95,7 +95,7 @@ export function createCanvasCallbacks(setNodeDrivers: Dispatch<SetStateAction<No
 // A group on the canvas stands for every object in it.
 function getMemberRids(canvasRids: Set<string>) {
 
-    const { nodes } = ConstellationSDK.state.constellation!
+    const { nodes } = ConstellationSDK.state.document!
 
     return Object.values(nodes)
         .filter(node => canvasRids.has(getCanvasRid(node)))

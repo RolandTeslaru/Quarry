@@ -5,17 +5,13 @@ import { Popover } from '@quarry/standard-ui/foundations/popover'
 import { LinkTypeSelector, type LinkTypeSelection } from '@/SDKs/OntologySDK/ui/LinkTypeSelector'
 import { getBackingFilters, withBackingFilters } from '@/SDKs/OntologySDK/ui/LinkTypeSelector/backing'
 import { number } from '@/utils/format'
+import type { StepLinksChange } from '../../../../reducers/wayfinder'
 
 import Filter     = Ontology.Query.Filter
 import LinkType   = Ontology.LinkType
 import ObjectType = Ontology.ObjectType
 import Wayfinder  = Ontology.Wayfinder
 import Hop        = Ontology.Wayfinder.Hop
-
-// What picking links changes on a step.
-export interface StepLinksChange extends Pick<Wayfinder.Step, 'types' | 'filters'> {
-    hops: Hop.Details[]
-}
 
 interface Props {
     // The ways the step can go, whatever it follows.

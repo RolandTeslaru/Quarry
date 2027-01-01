@@ -1,73 +1,77 @@
 import { Ontology } from '@quarry/shared/domain'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
 import { Select } from '@quarry/standard-ui/foundations/select'
+import { ConstellationSDK } from '../../../../sdk'
 import { Node } from './Node'
 import { getSummary, ObjectFilters } from './ObjectFilters'
-import { StepLinks, type StepLinksChange } from './StepLinks'
+import { StepLinks } from './StepLinks'
 
 import Wayfinder = Ontology.Wayfinder
 import Hop       = Ontology.Wayfinder.Hop
 
 interface Props {
-    types:     Wayfinder.Relationships['types']
-    hops:      Hop.Details[]
-    index:     number
-    length:    number
-    minimized: boolean
-    value:     Wayfinder.Step
-    onChange:  (step: Wayfinder.Step) => void
-    onRemove:  () => void
-    onToggle:  () => void
-
-    onLinksChange: (changes: StepLinksChange) => void
+    relationships: Wayfinder.Relationships
+    hops:          Hop.Details[]        // the ways it can go
+    index:         number
 }
 
 
 
-export function StepCard(props: Props) {
+export function StepCard({ relationships, hops, index }: Props) {
 
-    const { types, hops, index, length, minimized, value, onChange, onRemove, onToggle, onLinksChange } = props
+    const { types } = relationships
 
-    const last     = index === length - 1
-    const selected = new Set(value.hops.map(Hop.getKey))
+    const [step, length, isMinimized] = ConstellationSDK.useStore(s => [
+        s.wayfinder.search.steps[index],
+        s.wayfinder.search.steps.length,
+        s.wayfinder.minimized.has(index),
+    ])
+
+    const { actions } = ConstellationSDK
+
+    const isLast   = index === length - 1
+    const selected = new Set(step.hops.map(Hop.getKey))
     const options  = hops.filter(hop => !selected.size || selected.has(Hop.getKey(hop)))
     const targets  = new Set(options.map(option => option.target))
+    const summary  = getSummary(step, types)
 
-    function update(changes: Partial<Wayfinder.Step>) {
-        onChange({
-            ...value,
-            ...changes,
-        })
-    }
-
-    const summary = getSummary(value, types)
-
-    if (value.optional)
+    if (step.optional)
         summary.push('can be skipped')
 
-    if (value.repeat > 1)
-        summary.push(`repeats up to ${value.repeat} times`)
+    if (step.repeat > 1)
+        summary.push(`repeats up to ${step.repeat} times`)
+
+    let title = `Step ${index + 1}`
+
+    if (isLast)
+        title = 'End'
+
+    let handleRemove: (() => void) | undefined
+
+    // A search has at least one step.
+    if (length > 1)
+        handleRemove = () => actions.wayfinder.removeStep(relationships.hops, index)
 
     return (
         <>
             <div className='relative flex justify-center py-4'>
                 <span className='absolute inset-y-0 left-1/2 border-l-2' />
-                <StepLinks hops={hops} value={value} onChange={onLinksChange} />
+                <StepLinks hops={hops} value={step} onChange={changes => actions.wayfinder.setStepLinks(index, changes)} />
             </div>
 
             <Node
-                title={last ? 'End' : `Step ${index + 1}`}
+                title={title}
                 summary={summary}
                 flagClassName='text-primary'
-                minimized={minimized}
-                onToggle={onToggle}
-                onRemove={length > 1 ? onRemove : undefined}
+                minimized={isMinimized}
+                onToggle={() => actions.wayfinder.toggleMinimized(index)}
+                onRemove={handleRemove}
             >
                 <ObjectFilters
                     types={types}
                     include={rid => targets.has(rid)}
-                    value={value}
-                    onChange={({ types, filters }) => update({
+                    value={step}
+                    onChange={({ types, filters }) => actions.wayfinder.updateStep(index, {
                         types,
                         filters,
                     })}
@@ -76,15 +80,15 @@ export function StepCard(props: Props) {
                 <div className='flex items-center gap-2 border-t py-1 pr-1 pl-2.5 type-secondary'>
                     <label className='mr-auto flex items-center gap-1.5'>
                         <Checkbox
-                            checked={value.optional}
-                            onCheckedChange={checked => update({ optional: checked === true })}
+                            checked={step.optional}
+                            onCheckedChange={checked => actions.wayfinder.updateStep(index, { optional: checked === true })}
                         />
                         Allow skip
                     </label>
                     Repeat
                     <Select.Root
-                        value={String(value.repeat)}
-                        onValueChange={repeat => update({ repeat: Number(repeat) })}
+                        value={String(step.repeat)}
+                        onValueChange={repeat => actions.wayfinder.updateStep(index, { repeat: Number(repeat) })}
                     >
                         <Select.Trigger size='xs' className='w-14' aria-label='Maximum visits'>
                             <Select.Value />
@@ -97,10 +101,10 @@ export function StepCard(props: Props) {
                     </Select.Root>
                 </div>
 
-                {value.optional && !last && (
+                {step.optional && !isLast && (
                     <Select.Root
-                        value={String(value.skipThrough ?? index)}
-                        onValueChange={through => update({ skipThrough: Number(through) })}
+                        value={String(step.skipThrough ?? index)}
+                        onValueChange={through => actions.wayfinder.updateStep(index, { skipThrough: Number(through) })}
                     >
                         <Select.Trigger size='sm' aria-label='Skip through' className='mx-1 mb-1 w-auto'><Select.Value /></Select.Trigger>
                         <Select.Content>
@@ -113,10 +117,10 @@ export function StepCard(props: Props) {
                     </Select.Root>
                 )}
 
-                {index > 0 && value.repeat > 1 && (
+                {index > 0 && step.repeat > 1 && (
                     <Select.Root
-                        value={String(value.repeatFrom ?? index)}
-                        onValueChange={from => update({ repeatFrom: Number(from) })}
+                        value={String(step.repeatFrom ?? index)}
+                        onValueChange={from => actions.wayfinder.updateStep(index, { repeatFrom: Number(from) })}
                     >
                         <Select.Trigger size='sm' aria-label='Repeat from' className='mx-1 mb-1 w-auto'><Select.Value /></Select.Trigger>
                         <Select.Content>

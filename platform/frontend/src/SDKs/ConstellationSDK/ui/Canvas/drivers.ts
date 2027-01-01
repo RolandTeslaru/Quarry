@@ -111,7 +111,7 @@ export function reconcileNodeDrivers(
 export function reconcileEdgeDrivers(
     previous:  EdgeDriver[],
     nodes:     ConstellationSDK.OpenConstellation['nodes'],
-    details:   ConstellationSDK.View['details'],
+    details:   ConstellationSDK.State['details'],
     edgeType:  Constellation['edgeType'],
     expansion: ConstellationSDK.Expansion,
     graph:     Wayfinder.Graph | undefined,

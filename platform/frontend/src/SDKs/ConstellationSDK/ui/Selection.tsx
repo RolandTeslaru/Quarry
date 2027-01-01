@@ -40,18 +40,18 @@ interface Props {
 
 export function Selection({ graph }: Props) {
 
-    const [constellation, details] = ConstellationSDK.useStore(({ constellation, view }) => [
-        constellation!,
-        view.details,
+    const [document, details] = ConstellationSDK.useStore(({ document, details }) => [
+        document!,
+        details,
     ] as const)
 
-    const { nodes } = constellation
+    const { nodes } = document
 
     const edge = details && details !== 'selection'
         ? getCanvasEdges(nodes, getEdges(nodes, graph.links))[details]
         : undefined
 
-    const starts = ConstellationSDK.selectors.getSelectedObjects(constellation)
+    const starts = ConstellationSDK.selectors.getSelectedObjects(document)
 
     const items = getItemsByObject(graph.items)
 
@@ -102,7 +102,7 @@ export function Selection({ graph }: Props) {
                         key={JSON.stringify(starts)}
                         starts={starts}
                         types={graph.types}
-                        onSelect={objects => ConstellationSDK.actions.graph.select(
+                        onSelect={objects => ConstellationSDK.actions.document.select(
                             objects.map(objectRid => selected[objectRid].rid),
                         )}
                     />
@@ -119,7 +119,7 @@ export function Selection({ graph }: Props) {
                             key={start}
                             className='h-auto w-full justify-start gap-2 p-2'
                             variant='minimal'
-                            onClick={() => ConstellationSDK.actions.graph.select([selected[start].rid])}
+                            onClick={() => ConstellationSDK.actions.document.select([selected[start].rid])}
                         >
                             {type && <ObjectInstanceIcon ui={type.ui} size={24} />}
                             <span className='truncate'>{item?.title ?? OObject.getPrimaryKey(start)}</span>
@@ -130,7 +130,7 @@ export function Selection({ graph }: Props) {
             </div>
 
             <div className='flex shrink-0 flex-col gap-2 border-t p-3'>
-                <Button variant='minimal' icon='link' onClick={() => ConstellationSDK.actions.graph.selectLinked({ keepSelection: false })}>
+                <Button variant='minimal' icon='link' onClick={() => ConstellationSDK.actions.document.selectLinked({ keepSelection: false })}>
                     Select linked objects
                     <span className='type-secondary ml-auto'>L</span>
                 </Button>
@@ -138,7 +138,7 @@ export function Selection({ graph }: Props) {
                     <Button
                         variant='minimal'
                         icon='ungroup-objects'
-                        onClick={() => ConstellationSDK.actions.graph.ungroup(grouped.map(node => node.rid))}
+                        onClick={() => ConstellationSDK.actions.document.ungroup(grouped.map(node => node.rid))}
                     >
                         Ungroup
                         <span className='type-secondary ml-auto tabular-nums'>{number(grouped.length)}</span>

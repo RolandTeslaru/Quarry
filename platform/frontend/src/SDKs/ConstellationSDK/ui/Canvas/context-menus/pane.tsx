@@ -9,7 +9,7 @@ import { ConstellationSDK } from '../../../sdk'
 
 export function PaneMenuItems() {
 
-    const isEmpty = ConstellationSDK.useStore(state => !Object.keys(state.constellation!.nodes).length)
+    const isEmpty = ConstellationSDK.useStore(state => !Object.keys(state.document!.nodes).length)
 
     const canUndo = useStore(ConstellationSDK.history, history => history.pastStates.length > 0)
     const canRedo = useStore(ConstellationSDK.history, history => history.futureStates.length > 0)
@@ -24,12 +24,12 @@ export function PaneMenuItems() {
                 <ContextMenu.Shortcut className='pl-3 tracking-normal'>A</ContextMenu.Shortcut>
             </ContextMenu.Item>
             <ContextMenu.Separator />
-            <ContextMenu.Item disabled={isEmpty} onSelect={() => actions.graph.selectAll()}>
+            <ContextMenu.Item disabled={isEmpty} onSelect={() => actions.document.selectAll()}>
                 <Icon name='select' />
                 Select all
                 <ContextMenu.Shortcut className='pl-3 tracking-normal'>{formatShortcut('Mod+A')}</ContextMenu.Shortcut>
             </ContextMenu.Item>
-            <ContextMenu.Item disabled={isEmpty} onSelect={() => actions.view.fit()}>
+            <ContextMenu.Item disabled={isEmpty} onSelect={() => actions.canvas.fit()}>
                 <Icon name='zoom-to-fit' />
                 Fit graph
                 <ContextMenu.Shortcut className='pl-3 tracking-normal'>F</ContextMenu.Shortcut>
@@ -40,7 +40,7 @@ export function PaneMenuItems() {
                 </ContextMenu.SubTrigger>
                 <ContextMenu.SubContent>
                     {Object.keys(LAYOUTS).map(layout => (
-                        <ContextMenu.Item key={layout} onSelect={() => actions.graph.arrange(layout)}>
+                        <ContextMenu.Item key={layout} onSelect={() => actions.document.arrange(layout)}>
                             <Icon name={LAYOUTS[layout].icon} />
                             {LAYOUTS[layout].label}
                             {layout === 'left-to-right' && (

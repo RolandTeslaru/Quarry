@@ -70,10 +70,8 @@ interface Backing {
 
 function BackingFilters({ objectTypeRid, linkTypeRids }: Backing) {
 
-    const [links, actions] = LinkTypeSelectorContext.useStore((s, sdk) => [s.links, sdk.actions])
-
-    const [, [request]] = LinkTypeSelectorContext.useWith(
-        () => null,
+    const [[links, actions], [request]] = LinkTypeSelectorContext.useWith(
+        (s, sdk) => [s.links, sdk.actions],
         query => [query.objectType.get(objectTypeRid)],
     )
 

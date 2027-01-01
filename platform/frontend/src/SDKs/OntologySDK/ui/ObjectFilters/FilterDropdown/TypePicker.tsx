@@ -12,9 +12,11 @@ interface Props {
 
 export function TypePicker({ side, children }: Props) {
 
-    const rids = ObjectFiltersContext.useStore(s => s.selectors.objectTypeRids(s))
-
-    const [count, actions] = ObjectFiltersContext.useStore((s, sdk) => [s.filters.length, sdk.actions])
+    const [rids, count, actions] = ObjectFiltersContext.useStore((s, sdk) => [
+        s.selectors.objectTypeRids(s),
+        s.filters.length,
+        sdk.actions,
+    ])
 
     const available = new Set(useFilterableObjectTypes().data)
 

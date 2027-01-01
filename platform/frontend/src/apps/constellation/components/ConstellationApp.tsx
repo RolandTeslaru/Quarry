@@ -28,7 +28,7 @@ export function ConstellationApp() {
         }
 
         function beforeUnload(event: BeforeUnloadEvent) {
-            if (!ConstellationSDK.state.constellation?.isDirty)
+            if (!ConstellationSDK.state.document?.isDirty)
                 return
 
             void ConstellationSDK.actions.flush()
@@ -58,11 +58,15 @@ function Workspace() {
 
     const app = App.useApp()
 
-    const { graph: actions, history, view } = ConstellationSDK.actions
+    const { actions } = ConstellationSDK
 
-    const { meta, nodes, edges, edgeType, selection, isDirty } = ConstellationSDK.useStore(state => state.constellation!)
+    const [document, rightSidebarOpen, details] = ConstellationSDK.useStore(s => [
+        s.document!,
+        s.rightSidebarOpen,
+        s.details,
+    ] as const)
 
-    const [sidebar, details] = ConstellationSDK.useStore(({ view }) => [view.sidebar, view.details] as const)
+    const { meta, nodes, edges, edgeType, selection, isDirty } = document
 
     const canUndo = useStore(ConstellationSDK.history, history => history.pastStates.length > 0)
     const canRedo = useStore(ConstellationSDK.history, history => history.futureStates.length > 0)
@@ -104,9 +108,9 @@ function Workspace() {
                         <Button
                             variant='minimal'
                             icon='panel-stats'
-                            aria-label={sidebar ? 'Hide sidebar' : 'Show sidebar'}
-                            aria-pressed={sidebar}
-                            onClick={() => view.setSidebar(!sidebar)}
+                            aria-label={rightSidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+                            aria-pressed={rightSidebarOpen}
+                            onClick={actions.toggleRightSidebar}
                         />
                     </Overlay.Panel>
                 </App.Float.Header>
@@ -118,31 +122,31 @@ function Workspace() {
                             label='Add'
                             onClick={() => ConstellationSDK.dialogs.object.openSelector()}
                         />
-                        <LayoutMenu disabled={isEmpty} onSelect={layout => actions.arrange(layout)} />
+                        <LayoutMenu disabled={isEmpty} onSelect={layout => actions.document.arrange(layout)} />
                         <App.Float.Toolbar.Group label='Undo/redo'>
                             <App.Float.Toolbar.Button
                                 icon='undo'
                                 label='Undo'
                                 disabled={!canUndo}
-                                onClick={() => history.undo()}
+                                onClick={() => actions.history.undo()}
                             />
                             <App.Float.Toolbar.Button
                                 icon='redo'
                                 label='Redo'
                                 disabled={!canRedo}
-                                onClick={() => history.redo()}
+                                onClick={() => actions.history.redo()}
                             />
                         </App.Float.Toolbar.Group>
                         <EdgeTypeMenu
                             value={edgeType}
                             disabled={isEmpty}
-                            onSelect={type => actions.setEdgeType(type)}
+                            onSelect={type => actions.document.setEdgeType(type)}
                         />
                         <App.Float.Toolbar.Item
                             icon='group-objects'
                             label='Group'
                             disabled={selected.size < 2 || types.size > 1}
-                            onClick={() => actions.group(selection)}
+                            onClick={() => actions.document.group(selection)}
                         />
                     </App.Float.Toolbar.Root>
 
@@ -179,14 +183,14 @@ function Workspace() {
                     )}
                 </div>
 
-                <App.RightSidebar className={sidebar ? 'flex w-88 flex-col overflow-hidden' : 'hidden'}>
-                    <Activity mode={sidebar ? 'visible' : 'hidden'}>
+                <App.RightSidebar className={rightSidebarOpen ? 'flex w-88 flex-col overflow-hidden' : 'hidden'}>
+                    <Activity mode={rightSidebarOpen ? 'visible' : 'hidden'}>
                         <WayfinderPanel />
                     </Activity>
                 </App.RightSidebar>
             </App.Float.Overlay>
 
-            <Drawer.Root direction='right' autoFocus open={details !== null} onClose={() => view.setDetails(null)}>
+            <Drawer.Root direction='right' autoFocus open={details !== null} onClose={() => actions.setDetails(null)}>
                 <Drawer.Content aria-describedby={undefined} className='surface-panel shadow-xl'>
                     <Drawer.Header className='flex-row items-center justify-between border-b'>
                         <Drawer.Title>{details && details !== 'selection' ? 'Relationship details' : 'Object details'}</Drawer.Title>

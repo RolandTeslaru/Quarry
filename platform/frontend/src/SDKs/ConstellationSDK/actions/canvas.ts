@@ -11,25 +11,10 @@ const FIT = {
     durationMs: SLIDE_MS,
 }
 
-export class ViewActions extends ActionGroup<ConstellationSDKImpl> {
+export class CanvasActions extends ActionGroup<ConstellationSDKImpl> {
 
-    protected readonly log = log.withContext('Constellation.Actions.View')
+    protected readonly log = log.withContext('Constellation.Actions.Canvas')
 
-
-
-    public setSidebar(open: boolean): void {
-        this.sdk.setState(state => {
-            state.view.sidebar = open
-        })
-    }
-
-
-
-    public setDetails(details: ConstellationSDK.View['details']): void {
-        this.sdk.setState(state => {
-            state.view.details = details
-        })
-    }
 
 
     // Fits the graph into the part of the canvas that nothing covers.
@@ -42,7 +27,7 @@ export class ViewActions extends ActionGroup<ConstellationSDKImpl> {
         if (!reactFlow || !area)
             return
 
-        const { constellation, view } = this.sdk.state
+        const { document, arrangements } = this.sdk.state
 
         const { x, y, zoom } = getViewportForBounds(
             reactFlow.getNodesBounds(reactFlow.getNodes()),
@@ -54,7 +39,7 @@ export class ViewActions extends ActionGroup<ConstellationSDKImpl> {
         )
 
         // Not when it opens: only once something has moved.
-        const animate = (constellation!.expansion || view.arrangements > 0) && !prefersReducedMotion()
+        const animate = (document!.expansion || arrangements > 0) && !prefersReducedMotion()
 
         void reactFlow.setViewport({
             x: x + area.offsetLeft,
@@ -70,7 +55,7 @@ export class ViewActions extends ActionGroup<ConstellationSDKImpl> {
     public slideFrom(previous: ConstellationSDK.OpenConstellation['nodes']): void {
         // The canvas has taken the new positions by the next frame.
         window.requestAnimationFrame(() => {
-            const { nodes } = this.sdk.state.constellation!
+            const { nodes } = this.sdk.state.document!
 
             slideNodes(this.sdk.runtime.canvas.current, getCanvasNodes(previous), getCanvasNodes(nodes))
         })

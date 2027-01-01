@@ -3,7 +3,6 @@ import type { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { Popover } from '@quarry/standard-ui/foundations/popover'
-import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { ConstellationSDK } from '../../../sdk'
 
 type Search = Ontology.Wayfinder.Search
@@ -12,34 +11,25 @@ type Search = Ontology.Wayfinder.Search
 
 export function Nav() {
 
-    const search = ConstellationSDK.useStore(state => state.view.search.search)
+    const name = ConstellationSDK.useStore(s => s.wayfinder.search.name)
 
-    const { graph, wayfinder } = ConstellationSDK.actions
-
-    // A search already saved under this name is replaced.
-    function handleSave() {
-        const { searches } = ConstellationSDK.state.constellation!
-        const others = searches.filter(item => item.name !== search.name)
-
-        graph.setSearches([...others, search])
-        NotificationSDK.toast.success(`Saved search ${search.name}`)
-    }
+    const { actions } = ConstellationSDK
 
     return (
         <div className='flex shrink-0 items-start gap-1 border-b p-2'>
             <Input size='sm' maxLength={100} aria-label='Search name'
-                value={search.name}
-                onChange={event => wayfinder.update({ name: event.target.value })}
+                value={name}
+                onChange={event => actions.wayfinder.rename(event.target.value)}
             />
 
             <Button variant='minimal' icon='floppy-disk' aria-label='Save search in graph'
-                disabled={!search.name.trim()}
-                onClick={handleSave}
+                disabled={!name.trim()}
+                onClick={actions.wayfinder.save}
             />
 
             <SavedSearchPopover />
 
-            <Button variant='minimal' icon='plus' aria-label='New search' onClick={() => wayfinder.open()} />
+            <Button variant='minimal' icon='plus' aria-label='New search' onClick={() => actions.wayfinder.open()} />
         </div>
     )
 }
@@ -48,17 +38,15 @@ export function Nav() {
 
 function SavedSearchPopover() {
 
-    const searches = ConstellationSDK.useStore(state => state.constellation!.searches)
+    const searches = ConstellationSDK.useStore(s => s.document!.searches)
+
+    const { actions } = ConstellationSDK
 
     const [open, setOpen] = useState(false)
 
     function handleSelect(search: Search) {
         setOpen(false)
-        ConstellationSDK.actions.wayfinder.open(search)
-    }
-
-    function handleRemove(search: Search) {
-        ConstellationSDK.actions.graph.setSearches(searches.filter(item => item !== search))
+        actions.wayfinder.open(search)
     }
 
     return (
@@ -81,7 +69,7 @@ function SavedSearchPopover() {
                         </Button>
 
                         <Button icon='cross' variant='minimal' aria-label={`Remove ${search.name}`}
-                            onClick={() => handleRemove(search)}
+                            onClick={() => actions.wayfinder.removeSaved(search)}
                         />
                     </div>
                 ))}
