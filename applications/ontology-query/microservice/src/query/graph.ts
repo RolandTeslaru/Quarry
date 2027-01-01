@@ -2,18 +2,13 @@ import { BadRequestException } from '@nestjs/common';
 import type { QueryExecutorProvider } from 'kysely';
 import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
-import type { OntologyStorageService } from '@quarry/ontology-storage-microservice';
-import type { Relationship } from '../services/wayfinder/relationships';
+import type { Join, Sources } from './joins';
 
 import Hop = Ontology.Wayfinder.Hop;
 
 
 
-export function getGraphSchema(
-    trx:    QueryExecutorProvider,
-    tables: OntologyStorageService.Tables,
-    links:  GQL.Schema['links'],
-): GQL.Schema {
+export function getGraphSchema(trx: QueryExecutorProvider, { tables, links }: Sources): GQL.Schema {
 
     const nodes: GQL.Schema['nodes'] = {};
 
@@ -31,27 +26,27 @@ export function getGraphSchema(
 
 
 
-export function getRoute(relations: Relationship[], hops: Hop[]) {
+export function getRoute(joins: Join[], hops: Hop[]) {
 
-    const byHop = new Map(relations.map(relation => [
-        Hop.getKey(relation.hop),
-        relation,
+    const byHop = new Map(joins.map(join => [
+        Hop.getKey(join.hop),
+        join,
     ]));
 
     return hops.map(hop => {
-        const relation = byHop.get(Hop.getKey(hop));
+        const join = byHop.get(Hop.getKey(hop));
 
-        if (!relation)
+        if (!join)
             throw new BadRequestException('This relationship is unavailable');
 
-        return relation;
+        return join;
     });
 }
 
 
 
 // The objects along a route are n0, n1, …; the intermediary between n0 and n1 is m0.
-export function getRouteQuery(route: Relationship[]): GQL.Query {
+export function getRouteQuery(route: Join[]): GQL.Query {
 
     const names = ['n0'];
     const paths: GQL.Path[] = [];

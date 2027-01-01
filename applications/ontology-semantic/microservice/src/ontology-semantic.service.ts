@@ -5,6 +5,7 @@ import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { ActionTypeService } from './services/action-type/action-type.service';
 import { LinkTypeService } from './services/link-type/link-type.service';
 import { ObjectTypeService } from './services/object-type/object-type.service';
+import { ResourceCollector } from './services/resource-collector/resource-collector';
 
 @Injectable()
 export class OntologySemanticService {
@@ -13,6 +14,7 @@ export class OntologySemanticService {
         public readonly objectTypes: ObjectTypeService,
         public readonly linkTypes:   LinkTypeService,
         public readonly actionTypes: ActionTypeService,
+        public readonly collector:   ResourceCollector,
     ) {}
 
 

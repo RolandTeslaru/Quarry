@@ -4,8 +4,7 @@ import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { OntologySemanticService } from '@quarry/ontology-semantic-microservice';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { ObjectRepository } from './object.repository';
-import type { ScopeCompiler } from './scope/compiler';
-import { getLinkMap } from './services/wayfinder/relationships';
+import { getJoins, type Sources } from './query/joins';
 import { WayfinderService } from './services/wayfinder/wayfinder.service';
 
 import API         = Ontology.API.Object;
@@ -116,15 +115,15 @@ export class OntologyQueryService {
 
     // ── Helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private async getScopeSources(principal: Principal, filters: Filter[]): Promise<ScopeCompiler.Sources> {
+    private async getScopeSources(principal: Principal, filters: Filter[]): Promise<Sources> {
 
         const tables = await this.getTables(principal);
 
         if (!filters.some(filter => filter.type === 'linkedTo'))
             return {
                 tables,
-                links:     {},
-                relations: [],
+                joins: [],
+                links: {},
             };
 
         const first = filters[0];
@@ -133,13 +132,11 @@ export class OntologyQueryService {
             throw new BadRequestException('Select one object type before filtering by links');
 
         // Nested scopes can follow any readable link from either endpoint.
-        const linkTypes            = await this.semantic.linkTypes.getAll(principal);
-        const { links, relations } = getLinkMap(tables, linkTypes, first.rids);
+        const linkTypes = await this.semantic.linkTypes.getAll(principal);
 
         return {
             tables,
-            links,
-            relations,
+            ...getJoins(tables, linkTypes),
         };
     }
 

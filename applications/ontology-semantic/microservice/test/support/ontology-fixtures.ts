@@ -17,6 +17,7 @@ export class OntologyHarness extends ResourceHarness {
     public readonly objectTypes = this.get(OntologySemanticService).objectTypes;
     public readonly linkTypes   = this.get(OntologySemanticService).linkTypes;
     public readonly actionTypes = this.get(OntologySemanticService).actionTypes;
+    public readonly collector   = this.get(OntologySemanticService).collector;
 
 
 

@@ -3,7 +3,7 @@ import type { GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
 import type { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { getGraphSchema } from '../query/graph';
-import type { getLinkMap } from '../services/wayfinder/relationships';
+import type { Sources } from '../query/joins';
 import { getEdges } from './links';
 import { containsText, getColumns, getMatches, getPropertyJoin, getTable, matchesType, type Top } from './match';
 
@@ -12,10 +12,6 @@ import Scope      = Ontology.Query.Scope;
 import ObjectType = Ontology.ObjectType;
 
 export namespace ScopeCompiler {
-
-    export interface Sources extends Pick<ReturnType<typeof getLinkMap>, 'links' | 'relations'> {
-        tables: OntologyStorageService.Tables;
-    }
 
     export interface Row {
         rid:         ObjectType.Rid;
@@ -41,7 +37,7 @@ export class ScopeCompiler {
 
     public constructor(
         private readonly trx:     QueryExecutorProvider,
-        private readonly sources: ScopeCompiler.Sources,
+        private readonly sources: Sources,
     ) {}
 
 
@@ -169,13 +165,13 @@ export class ScopeCompiler {
 
     private getLinkedCondition(filter: Filter.LinkedTo, types: Set<ObjectType.Rid>, key: RawBuilder<unknown>) {
 
-        const { tables, links, relations } = this.sources;
+        const { tables, joins } = this.sources;
 
-        this.schema ??= getGraphSchema(this.trx, tables, links);
+        this.schema ??= getGraphSchema(this.trx, this.sources);
 
         const selectBacking = (scope: Scope, rid: ObjectType.Rid) => this.select(scope, [tables[rid]], {});
 
-        const route = getEdges(filter, types, relations, this.schema, selectBacking);
+        const route = getEdges(filter, types, joins, this.schema, selectBacking);
 
         if (!route)
             return sql`false`;

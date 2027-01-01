@@ -152,6 +152,14 @@ export class LinkTypeService {
 
 
 
+    // The ones with any of these object types on either end, or storing the link.
+    @Transactional()
+    public async getAllByObjectTypes(principal: Principal, objectTypeRids: ObjectType.Rid[]): Promise<LinkType[]> {
+        return this.repository.getAllByObjectTypes(principal, objectTypeRids);
+    }
+
+
+
     @Transactional()
     public async list(principal: Principal, request: Partial<API.List.Request> = {}): Promise<API.List.Response> {
 

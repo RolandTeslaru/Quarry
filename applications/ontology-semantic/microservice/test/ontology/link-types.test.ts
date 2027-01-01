@@ -195,6 +195,32 @@ describe('link types', () => {
         ))).rejects.toThrow(/to: not there/);
     });
 
+    it('collects both ends of a link and the object type storing it, from any of them', async () => {
+        const { linkType } = await harness.linkTypes.create(user, request(
+            { from: side(officer, 'collectedEntities'), to: side(entity, 'collectedOfficers') },
+            { kind: 'object', objectTypeRid: position.rid, foreignKeys: { from: 'officerId', to: 'entityId' } },
+        ));
+
+        const all = [officer.rid, entity.rid, position.rid].sort();
+
+        const byLinkType = await harness.collector.collectAllFromLinkTypes(user, [linkType.rid], []);
+
+        expect(byLinkType.linkTypes).toEqual([linkType]);
+        expect(byLinkType.objectTypes.map(objectType => objectType.rid).sort()).toEqual(all);
+
+        for (const rid of all) {
+            const { linkTypes, objectTypes } = await harness.collector.collectAllFromObjectTypes(user, [rid]);
+
+            expect(linkTypes).toContainEqual(linkType);
+            expect(objectTypes.map(objectType => objectType.rid)).toEqual(expect.arrayContaining(all));
+        }
+
+        const unlinked = await harness.collector.collectAllFromLinkTypes(user, [], [officer.rid]);
+
+        expect(unlinked.linkTypes).toEqual([]);
+        expect(unlinked.objectTypes.map(objectType => objectType.rid)).toEqual([officer.rid]);
+    });
+
     it('through an intermediary object type: how a link gets properties of its own', async () => {
         const { linkType, mappingHealth } = await harness.linkTypes.create(user, request(
             { from: side(officer, 'heldPositionsAt'), to: side(entity, 'positionHolders') },

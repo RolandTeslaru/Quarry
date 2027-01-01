@@ -4,6 +4,7 @@ import { OntologySemanticService } from './ontology-semantic.service';
 import { ActionTypeModule } from './services/action-type/action-type.module';
 import { LinkTypeModule } from './services/link-type/link-type.module';
 import { ObjectTypeModule } from './services/object-type/object-type.module';
+import { ResourceCollector } from './services/resource-collector/resource-collector';
 
 @Module({
     imports: [
@@ -12,7 +13,10 @@ import { ObjectTypeModule } from './services/object-type/object-type.module';
         ActionTypeModule,
     ],
     controllers: [OntologySemanticController],
-    providers:   [OntologySemanticService],
+    providers:   [
+        OntologySemanticService,
+        ResourceCollector,
+    ],
     exports:     [OntologySemanticService],
 })
 export class OntologySemanticModule {}

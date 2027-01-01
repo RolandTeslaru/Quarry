@@ -141,6 +141,25 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
     @Transactional()
     @Repository.Operation()
+    public async getAllByObjectTypes(principal: Principal, objectTypeRids: ObjectType.Rid[]): Promise<LinkType[]> {
+
+        const rows = await this.trx
+            .selectFrom('ontology.link_type as l')
+            .innerJoin('library.resource as r', 'r.rid', 'l.rid')
+            .selectAll('r')
+            .select(['l.ontology_rid', 'l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
+            .where(usesAny(objectTypeRids))
+            .where(isLive('r.rid'))
+            .orderBy(SORTS.name)
+            .execute();
+
+        return rows.map(OntologyDB.LinkType.fromJoined);
+    }
+
+
+
+    @Transactional()
+    @Repository.Operation()
     public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
 
         const { offset, limit, searchText, sort, match } = request;
@@ -184,16 +203,11 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
     @Repository.Operation()
     public async getForeignKeys(principal: Principal, holders: ObjectType.Rid[]): Promise<LinkType.ForeignKey[]> {
 
-        // A key can live on one endpoint or on the object backing a relationship.
         const rows = await this.trx
             .selectFrom('ontology.link_type as l')
             .select(['l.from_object_type_rid', 'l.to_object_type_rid', 'l.sides', 'l.backing'])
             .where(isLive('l.rid'))
-            .where(eb => eb.or([
-                eb('l.from_object_type_rid', 'in', holders),
-                eb('l.to_object_type_rid', 'in', holders),
-                sql<boolean>`l.backing ->> 'objectTypeRid' = any(${holders}::text[])`,
-            ]))
+            .where(usesAny(holders))
             .execute();
 
         const selected = new Set(holders);
@@ -296,6 +310,17 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
         await this.library.lineage.replace(principal, rid, Foundations.MAIN_BRANCH, edges);   // joins this transaction
     }
 
+}
+
+
+
+// On either end, or storing the link.
+function usesAny(objectTypeRids: ObjectType.Rid[]) {
+    return sql<boolean>`(
+        l.from_object_type_rid = any(${objectTypeRids}::text[])
+        or l.to_object_type_rid = any(${objectTypeRids}::text[])
+        or l.backing ->> 'objectTypeRid' = any(${objectTypeRids}::text[])
+    )`;
 }
 
 

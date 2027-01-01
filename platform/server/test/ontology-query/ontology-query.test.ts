@@ -131,6 +131,29 @@ describe('Ontology Query reads on the tabular index', () => {
 
         vi.spyOn(semantic.objectTypes, 'getAll').mockResolvedValue(objectTypes);
 
+        // They aren't in the database: the collector's lookups search the mocked lists.
+        vi.spyOn(semantic.objectTypes, 'getMany').mockImplementation(async (caller, rids) => {
+            const found = await semantic.objectTypes.getAll(caller);
+
+            return Object.fromEntries(
+                found.filter(type => rids.includes(type.rid)).map(type => [type.rid, type]),
+            );
+        });
+
+        vi.spyOn(semantic.linkTypes, 'getMany').mockImplementation(async (caller, rids) => {
+            const found = await semantic.linkTypes.getAll(caller);
+
+            return Object.fromEntries(
+                found.filter(link => rids.includes(link.rid)).map(link => [link.rid, link]),
+            );
+        });
+
+        vi.spyOn(semantic.linkTypes, 'getAllByObjectTypes').mockImplementation(async (caller, rids) => {
+            const found = await semantic.linkTypes.getAll(caller);
+
+            return found.filter(link => Ontology.LinkType.getObjectTypeRids(link).some(rid => rids.includes(rid)));
+        });
+
         const pool  = new Pool({ connectionString: requireEnv('HOLOCRON_TABULAR_INDEX_MIGRATION_URL') });
         const owner = new Kysely({ dialect: new PostgresDialect({ pool }) });
 
@@ -736,11 +759,12 @@ describe('Ontology Query reads on the tabular index', () => {
 
             const backed = crewOn('both', 'F-1');
 
+            // No object stores this link, so there's nothing for the scope to match.
             expect(await search({
                 ...backed,
                 links: [{
+                    ...backed.links![0],
                     linkTypeRid: profile.rid,
-                    direction:   'both',
                 }],
             })).toEqual([]);
         }

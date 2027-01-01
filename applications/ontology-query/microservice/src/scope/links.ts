@@ -2,7 +2,7 @@ import { sql, type RawBuilder } from 'kysely';
 import type { GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
 import { getRoute, getRouteQuery } from '../query/graph';
-import type { Relationship } from '../services/wayfinder/relationships';
+import type { Join } from '../query/joins';
 import { matchesType } from './match';
 
 import Filter     = Ontology.Query.Filter;
@@ -10,8 +10,8 @@ import ObjectType = Ontology.ObjectType;
 import LinkType   = Ontology.LinkType;
 import Scope      = Ontology.Query.Scope;
 
-interface FollowedRelation {
-    relation:      Relationship;
+interface FollowedJoin {
+    join:          Join;
     backingScope?: Scope;
 }
 
@@ -24,7 +24,7 @@ interface FollowedRelation {
 export function getEdges(
     filter:        Filter.LinkedTo,
     starts:        Set<ObjectType.Rid>,
-    relations:     Relationship[],
+    joins:         Join[],
     schema:        GQL.Schema,
     selectBacking: (scope: Scope, rid: ObjectType.Rid) => RawBuilder<unknown>,
 ) {
@@ -35,8 +35,8 @@ export function getEdges(
 
     const targets = new Set<ObjectType.Rid>();
 
-    for (const { relation, backingScope } of getFollowedRelations(relations, links)) {
-        const { hop } = relation;
+    for (const { join, backingScope } of getFollowedJoins(joins, links)) {
+        const { hop } = join;
         const { source, target, intermediary } = hop;
 
         if (hop.origin || !starts.has(source))
@@ -59,7 +59,7 @@ export function getEdges(
         targets.add(target);
 
         // GQL supplies only the resolved identifiers. Kysely binds the scope's values.
-        const { text } = getRouteQuery([relation]).compile('postgres', schema);
+        const { text } = getRouteQuery([join]).compile('postgres', schema);
 
         branches.push(sql`
             select ${source}::text as source, n0, ${target}::text as target, n1
@@ -78,13 +78,13 @@ export function getEdges(
 
 
 
-// Without links, every relation is followed. A link that goes both ways has two.
-function getFollowedRelations(relations: Relationship[], links: Filter.LinkedTo['links']): FollowedRelation[] {
+// Without links, every join is followed. A link that goes both ways has two.
+function getFollowedJoins(joins: Join[], links: Filter.LinkedTo['links']): FollowedJoin[] {
 
     if (!links)
-        return relations.map(relation => ({ relation }));
+        return joins.map(join => ({ join }));
 
-    const followed: FollowedRelation[] = [];
+    const followed: FollowedJoin[] = [];
 
     for (const { linkTypeRid, direction, backingScope } of links) {
         const hops = LinkType.getSides(direction).map(side => ({
@@ -92,9 +92,9 @@ function getFollowedRelations(relations: Relationship[], links: Filter.LinkedTo[
             side,
         }));
 
-        for (const relation of getRoute(relations, hops))
+        for (const join of getRoute(joins, hops))
             followed.push({
-                relation,
+                join,
                 backingScope,
             });
     }

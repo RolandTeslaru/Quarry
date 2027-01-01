@@ -1,34 +1,26 @@
 import { BadRequestException } from '@nestjs/common';
 import { gql, type GQL } from '@quarry/gql';
 import { Ontology } from '@quarry/shared/domain';
-import { getRoute, getRouteQuery } from '../../query/graph';
-import type { Connection } from './relationships';
-import { getConnection, getConnections, uniqueLinks, type Graph } from './traversal';
+import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
+import { getRouteQuery } from '../../query/graph';
+import type { Join } from '../../query/joins';
 
 import Filter    = Ontology.Query.Filter;
-import Link      = Ontology.Link;
 import Wayfinder = Ontology.Wayfinder;
-import OObject   = Ontology.Object;
+import Tables    = OntologyStorageService.Tables;
 
 
 
-export async function getPaths(graph: Graph, path: Wayfinder.Path) {
+// One query for the whole route, with each step's filters. None if its hops don't follow on from each other.
+export function getPathQuery(tables: Tables, route: Join[], path: Wayfinder.Path): GQL.Query | null {
 
     const { start, hops } = path;
-
-    const route = getRoute(graph.relations, hops);
-
-    const links: Link[] = [];
-    const empty = {
-        links,
-        partial: false,
-    };
 
     let type  = start.objectTypeRid;
     let query = getRouteQuery(route);
 
     for (const filter of start.filters) {
-        assertProperty(graph, type, filter);
+        assertProperty(tables, type, filter);
         query = query.where(getCondition('n0', filter));
     }
 
@@ -36,7 +28,7 @@ export async function getPaths(graph: Graph, path: Wayfinder.Path) {
         const { filters } = hops[index];
 
         if (type !== hop.source)
-            return empty;
+            return null;
 
         type = hop.target;
 
@@ -47,28 +39,19 @@ export async function getPaths(graph: Graph, path: Wayfinder.Path) {
             const rid      = filter.on === 'link' ? hop.intermediary : type;
             const variable = filter.on === 'link' ? intermediary : target;
 
-            assertProperty(graph, rid, filter);
+            assertProperty(tables, rid, filter);
             query = query.where(getCondition(variable, filter));
         }
     }
 
-    const { rows, partial } = await graph.match([query]);
-
-    for (const { row } of rows)
-        for (const [index, { hop }] of route.entries())
-            links.push(getConnection(row, hop, index).link);
-
-    return {
-        links: uniqueLinks(links),
-        partial,
-    };
+    return query;
 }
 
 
 
-function assertProperty(graph: Graph, rid: Ontology.ObjectType.Rid | undefined, filter: Filter.Property) {
+function assertProperty(tables: Tables, rid: Ontology.ObjectType.Rid | undefined, filter: Filter.Property) {
 
-    const properties = rid && graph.tables[rid]?.objectType.properties;
+    const properties = rid && tables[rid]?.objectType.properties;
 
     if (!properties || rid !== filter.objectTypeRid || !Object.hasOwn(properties, filter.property))
         throw new BadRequestException('Unknown property for this relationship');
@@ -101,57 +84,4 @@ function getCondition(variable: string, filter: Filter.Property): GQL.Expression
             return gql.and(...bounds);
         }
     }
-}
-
-
-
-// Breadth-first, one logical hop at a time, so an object-backed link counts once.
-export async function getShortestPaths(graph: Graph, starts: OObject.Rid[]) {
-
-    const [source, target] = starts;
-
-    const visited = new Set([source]);
-    const parents = new Map<OObject.Rid, Connection>();
-
-    let frontier = [source];
-    let partial  = false;
-
-    const links: Link[] = [];
-
-    for (let depth = 0; depth < Wayfinder.MAX_DEPTH && frontier.length; depth++) {
-        const result = await getConnections(graph, frontier);
-
-        partial ||= result.partial;
-        frontier = [];
-
-        for (const connection of result.connections) {
-            const { end } = connection;
-
-            if (visited.has(end))
-                continue;
-
-            visited.add(end);
-            parents.set(end, connection);
-            frontier.push(end);
-        }
-
-        if (parents.has(target)) {
-            let current = parents.get(target);
-
-            while (current) {
-                links.unshift(current.link);
-                current = parents.get(current.start);
-            }
-
-            return {
-                links,
-                partial,
-            };
-        }
-    }
-
-    return {
-        links,
-        partial: partial || frontier.length > 0,
-    };
 }

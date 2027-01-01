@@ -7,6 +7,7 @@ import { Repository } from '@quarry/platform-kernel/db/transactional';
 import { OntologyStorageService } from '@quarry/ontology-storage-microservice';
 import { ObjectDatabase } from './object.database';
 import { rethrowQueryError } from './query/errors';
+import type { Sources } from './query/joins';
 import { getSelect } from './query/select';
 import { ScopeCompiler } from './scope/compiler';
 import { containsText, getRankedCandidates, getTable } from './scope/match';
@@ -160,7 +161,7 @@ export class ObjectRepository extends Repository<unknown> {
     @Repository.Operation()
     public async search(
         principal: Principal,
-        sources:   ScopeCompiler.Sources,
+        sources:   Sources,
         request:   Quicksearch.Request,
     ): Promise<Quicksearch.Response> {
 
@@ -243,7 +244,7 @@ export class ObjectRepository extends Repository<unknown> {
     @Repository.Operation()
     public async getFilterCounts(
         principal: Principal,
-        sources:   ScopeCompiler.Sources,
+        sources:   Sources,
         request:   Quicksearch.FilterCounts.Request,
     ): Promise<Quicksearch.FilterCounts.Response> {
 
@@ -267,7 +268,7 @@ export class ObjectRepository extends Repository<unknown> {
     @Repository.Operation()
     public async getFilterValues(
         principal: Principal,
-        sources:   ScopeCompiler.Sources,
+        sources:   Sources,
         request:   Quicksearch.FilterValues.Request,
     ): Promise<Quicksearch.FilterValues.Response> {
 
