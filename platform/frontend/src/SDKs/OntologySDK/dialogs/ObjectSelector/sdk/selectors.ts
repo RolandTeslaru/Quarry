@@ -23,28 +23,28 @@ export type ObjectSelectorSelectors = typeof selectors
 export const selectors = {
 
     // Objects can be ticked. Otherwise a condition matches them.
-    canChoose({ condition }: State): boolean {
-        return condition.operator === 'in'
+    canChoose(s: State): boolean {
+        return s.condition.operator === 'in'
     },
 
     // "present" and "missing" only name a condition, so there's no list.
-    showsObjects({ condition }: State): boolean {
-        return condition.operator === 'in' || condition.operator === 'contains'
+    showsObjects(s: State): boolean {
+        return s.condition.operator === 'in' || s.condition.operator === 'contains'
     },
 
-    searchText(state: State): string {
-        if (selectors.canChoose(state))
-            return state.views[state.currentTab].text
+    searchText(s: State): string {
+        if (selectors.canChoose(s))
+            return s.views[s.currentTab].text
 
-        return state.condition.value
+        return s.condition.value
     },
 
     // What the server is asked: the All tab's view, or the objects a condition matches.
-    searchRequest(state: State): Quicksearch.Request {
-        const { all }       = state.views
-        const lockedFilters = selectors.lockedFilters(state)
+    searchRequest(s: State): Quicksearch.Request {
+        const { all }       = s.views
+        const lockedFilters = selectors.lockedFilters(s)
 
-        if (!selectors.canChoose(state))
+        if (!selectors.canChoose(s))
             return {
                 ...INITIAL_VIEW,
                 filters: lockedFilters,
@@ -66,9 +66,9 @@ export const selectors = {
     },
 
     // What the dialog was opened with, and the filter a condition makes.
-    lockedFilters({ options, condition }: State): Filter[] {
-        const { filters: lockedFilters = NONE } = options
-        const { operator, value, property }     = condition
+    lockedFilters(s: State): Filter[] {
+        const { filters: lockedFilters = NONE } = s.options
+        const { operator, value, property }     = s.condition
 
         const [objectTypeRid] = getTypeRids(lockedFilters)
 
@@ -88,23 +88,23 @@ export const selectors = {
     },
 
     // The part of this that the All tab's filters are about.
-    allFilters(state: State): ObjectFilters {
-        const { text, filters } = state.views.all
+    allFilters(s: State): ObjectFilters {
+        const { text, filters } = s.views.all
 
-        const canChoose = selectors.canChoose(state)
+        const canChoose = selectors.canChoose(s)
 
         return {
             text:          canChoose ? text : '',
             filters:       canChoose ? filters : NONE,
-            lockedFilters: selectors.lockedFilters(state),
+            lockedFilters: selectors.lockedFilters(s),
             readOnly:      !canChoose,
             selectors:     filterSelectors,
         }
     },
 
     // And the Selected tab's. The ticked objects are narrowed on their own.
-    selectedFilters({ views }: State): ObjectFilters {
-        const { text, filters } = views.selected
+    selectedFilters(s: State): ObjectFilters {
+        const { text, filters } = s.views.selected
 
         return {
             text,
@@ -116,24 +116,26 @@ export const selectors = {
     },
 
     // Not until it's known which property a condition is on. It would match everything.
-    canSearch({ condition }: State): boolean {
-        return condition.operator !== 'contains' || !condition.value || condition.property !== null
+    canSearch(s: State): boolean {
+        const { operator, value, property } = s.condition
+
+        return operator !== 'contains' || !value || property !== null
     },
 
     // The one object type the filters name, if it's only one.
-    objectTypeRid(state: State): ObjectType.Rid | null {
-        const rids = getTypeRids(selectors.searchRequest(state).filters)
+    objectTypeRid(s: State): ObjectType.Rid | null {
+        const rids = getTypeRids(selectors.searchRequest(s).filters)
 
         return rids.length === 1 ? rids[0] : null
     },
 
     // The ticked objects, narrowed by the Selected tab's own search and types.
-    selectedObjects({ chosen, views }: State): OObject.Meta[] {
-        const { text, filters } = views.selected
+    selectedObjects(s: State): OObject.Meta[] {
+        const { text, filters } = s.views.selected
 
         const typeRids = new Set(getTypeRids(filters))
 
-        return [...chosen.values()].filter(({ rid, title }) => {
+        return [...s.chosen.values()].filter(({ rid, title }) => {
             if (typeRids.size && !typeRids.has(OObject.getTypeRid(rid)))
                 return false
 
@@ -142,21 +144,21 @@ export const selectors = {
     },
 
     // The ticked objects' types, and those already narrowed to: unticking a type's last object keeps it there to undo.
-    selectedTypeRids({ chosen, views }: State): ObjectType.Rid[] {
+    selectedTypeRids(s: State): ObjectType.Rid[] {
         return [...new Set([
-            ...getTypeRids(views.selected.filters),
-            ...getObjectTypeRids(chosen.values()),
+            ...getTypeRids(s.views.selected.filters),
+            ...getObjectTypeRids(s.chosen.values()),
         ])]
     },
 
-    getCondition({ chosen, condition }: State): ObjectCondition {
-        const { operator, value } = condition
+    getCondition(s: State): ObjectCondition {
+        const { operator, value } = s.condition
 
         switch (operator) {
             case 'in':
                 return {
                     operator,
-                    objects: [...chosen.values()],
+                    objects: [...s.chosen.values()],
                 }
             case 'contains':
                 return {
@@ -168,11 +170,11 @@ export const selectors = {
         }
     },
 
-    canConfirm(state: State): boolean {
-        const { options, multiple, chosen, condition } = state
+    canConfirm(s: State): boolean {
+        const { options, multiple, chosen, condition } = s
 
         // Opened with objects ticked, it can also be confirmed with none.
-        if (selectors.canChoose(state))
+        if (selectors.canChoose(s))
             return chosen.size > 0 || (multiple && getInitial(options).objects.length > 0)
 
         return condition.operator !== 'contains' || condition.value.length > 0

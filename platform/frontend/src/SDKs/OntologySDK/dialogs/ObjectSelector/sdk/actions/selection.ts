@@ -23,13 +23,13 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
 
 
     public choose(items: OObject.Meta[], checked: boolean): void {
-        this.sdk.setState(state => reducers.choose(state, items, checked))
+        this.sdk.setState(s => reducers.choose(s, items, checked))
     }
 
 
 
     public clear(): void {
-        this.sdk.setState(state => reducers.clearChosen(state))
+        this.sdk.setState(s => reducers.clearChosen(s))
     }
 
 
@@ -43,7 +43,7 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
 
         const run = ++this.run
 
-        this.sdk.setState(state => reducers.updateAllSelectionRequest(state, {
+        this.sdk.setState(s => reducers.updateAllSelectionRequest(s, {
             ...INITIAL_ALL_SELECTION_REQUEST,
             pending: true,
         }))
@@ -57,7 +57,7 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
             if (run !== this.run)
                 return
 
-            this.sdk.setState(state => reducers.updateAllSelectionRequest(state, { total }))
+            this.sdk.setState(s => reducers.updateAllSelectionRequest(s, { total }))
 
             if (total <= SELECT_ALL_LIMIT)
                 await this.selectFirst()
@@ -66,7 +66,7 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
             if (run !== this.run)
                 return
 
-            this.sdk.setState(state => reducers.updateAllSelectionRequest(state, { error: errorMessage(error) }))
+            this.sdk.setState(s => reducers.updateAllSelectionRequest(s, { error: errorMessage(error) }))
         }
     }
 
@@ -101,9 +101,9 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
 
         this.run++
 
-        this.sdk.setState(state => {
-            reducers.choose(state, items, true)
-            reducers.updateAllSelectionRequest(state, { pending: false })
+        this.sdk.setState(s => {
+            reducers.choose(s, items, true)
+            reducers.updateAllSelectionRequest(s, { pending: false })
         })
     }
 
@@ -113,6 +113,6 @@ export class SelectionActions extends ActionGroup<ObjectSelectorLocalSDK> {
     public stop(): void {
         this.run++
 
-        this.sdk.setState(state => reducers.updateAllSelectionRequest(state, { pending: false }))
+        this.sdk.setState(s => reducers.updateAllSelectionRequest(s, { pending: false }))
     }
 }

@@ -11,12 +11,12 @@ export class ViewActions extends ActionGroup<ObjectSelectorLocalSDK> {
 
 
     public setTab(tab: Tab): void {
-        this.sdk.setState(state => reducers.setTab(state, tab))
+        this.sdk.setState(s => reducers.setTab(s, tab))
     }
 
 
 
     public setText(text: string): void {
-        this.sdk.setState(state => reducers.setText(state, text))
+        this.sdk.setState(s => reducers.setText(s, text))
     }
 }

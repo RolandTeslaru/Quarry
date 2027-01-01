@@ -42,30 +42,30 @@ export class Actions extends ActionGroup<ObjectFiltersLocalSDK> {
 
 
     public set(position: number, filter: Filter): void {
-        this.sdk.setState(state => reducers.set(state, position, filter))
+        this.sdk.setState(s => reducers.set(s, position, filter))
     }
 
 
 
     public remove(position: number): void {
-        this.sdk.setState(state => reducers.remove(state, position))
+        this.sdk.setState(s => reducers.remove(s, position))
     }
 
 
 
     public setObjectTypes(rids: ObjectType.Rid[]): void {
-        this.sdk.setState(state => reducers.setObjectTypes(state, rids))
+        this.sdk.setState(s => reducers.setObjectTypes(s, rids))
     }
 
 
 
     public toggleObjectType(rid: ObjectType.Rid): void {
-        this.sdk.setState(state => reducers.toggleObjectType(state, rid))
+        this.sdk.setState(s => reducers.toggleObjectType(s, rid))
     }
 
 
 
     public clear(): void {
-        this.sdk.setState(state => reducers.clear(state))
+        this.sdk.setState(s => reducers.clear(s))
     }
 }

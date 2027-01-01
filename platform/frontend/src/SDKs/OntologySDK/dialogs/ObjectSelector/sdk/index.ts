@@ -44,12 +44,12 @@ export class ObjectSelectorLocalSDK extends BaseSDK<State> {
         this.filters = {
             all: new ObjectFiltersLocalSDK(scopeStore(this.useStore, {
                 read:     selectors.allFilters,
-                write:    state => state.views.all,
+                write:    s => s.views.all,
                 onChange: reducers.clearInspected,
             })),
             selected: new ObjectFiltersLocalSDK(scopeStore(this.useStore, {
                 read:     selectors.selectedFilters,
-                write:    state => state.views.selected,
+                write:    s => s.views.selected,
                 onChange: reducers.clearInspected,
             })),
         }

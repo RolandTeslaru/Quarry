@@ -12,33 +12,31 @@ export type ObjectFiltersSelectors = typeof selectors
 export const selectors = {
 
     // What's shown and sent.
-    all({ lockedFilters, filters }: State): Filter[] {
-        return [...lockedFilters, ...filters]
+    all(s: State): Filter[] {
+        return [...s.lockedFilters, ...s.filters]
     },
 
     // Those a filter starts from, by its place among all of them.
-    before(state: State, step: number): Filter[] {
-        return selectors.all(state).slice(0, step)
+    before(s: State, step: number): Filter[] {
+        return selectors.all(s).slice(0, step)
     },
 
-    objectTypeRids(state: State): ObjectType.Rid[] {
-        return getTypeRids(selectors.all(state))
+    objectTypeRids(s: State): ObjectType.Rid[] {
+        return getTypeRids(selectors.all(s))
     },
 
     // The one they start from. Properties and links can only be filtered on with exactly one.
-    objectTypeRid(state: State): ObjectType.Rid | null {
-        const rids = selectors.objectTypeRids(state)
+    objectTypeRid(s: State): ObjectType.Rid | null {
+        const rids = selectors.objectTypeRids(s)
 
         return rids.length === 1 ? rids[0] : null
     },
 
-    canAdd(state: State): boolean {
-        const { lockedFilters, readOnly } = state
-
+    canAdd(s: State): boolean {
         // With several locked object types, there's nothing left to filter on.
-        if (readOnly || (lockedFilters.length > 0 && !selectors.objectTypeRid(state)))
+        if (s.readOnly || (s.lockedFilters.length > 0 && !selectors.objectTypeRid(s)))
             return false
 
-        return selectors.all(state).length < MAX_FILTERS
+        return selectors.all(s).length < MAX_FILTERS
     },
 }

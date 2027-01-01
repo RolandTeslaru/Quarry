@@ -24,16 +24,16 @@ export class ConditionActions extends ActionGroup<ObjectSelectorLocalSDK> {
         try {
             const { primaryKey } = await OntologySDK.fetch(OntologySDK.query.objectType.get(rid))
 
-            this.sdk.setState(state => reducers.updateCondition(state, { property: primaryKey }))
+            this.sdk.setState(s => reducers.updateCondition(s, { property: primaryKey }))
         }
         catch (error) {
-            this.sdk.setState(state => reducers.updateCondition(state, { error: errorMessage(error) }))
+            this.sdk.setState(s => reducers.updateCondition(s, { error: errorMessage(error) }))
         }
     }
 
 
 
     public changeOperator(operator: Operator): void {
-        this.sdk.setState(state => reducers.setOperator(state, operator))
+        this.sdk.setState(s => reducers.setOperator(s, operator))
     }
 }

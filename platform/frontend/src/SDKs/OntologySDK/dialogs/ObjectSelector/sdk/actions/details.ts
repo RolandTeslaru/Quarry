@@ -11,12 +11,12 @@ export class DetailsActions extends ActionGroup<ObjectSelectorLocalSDK> {
 
 
     public inspect(item: Ontology.Object.Meta): void {
-        this.sdk.setState(state => reducers.inspect(state, item))
+        this.sdk.setState(s => reducers.inspect(s, item))
     }
 
 
 
     public toggle(): void {
-        this.sdk.setState(state => reducers.toggleDetails(state))
+        this.sdk.setState(s => reducers.toggleDetails(s))
     }
 }
