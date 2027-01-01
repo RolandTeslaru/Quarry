@@ -42,8 +42,8 @@ export function TypeCardSkeleton() {
 export function PropertyRoles({ isTitle, isPrimaryKey }: { isTitle: boolean; isPrimaryKey: boolean }) {
     return (
         <>
-            {isTitle && <span className='rounded-sm bg-teal-500/15 px-1.5 type-secondary text-teal-700'>Title</span>}
-            {isPrimaryKey && <span className='rounded-sm bg-violet-500/15 px-1.5 type-secondary text-violet-700'>Primary key</span>}
+            {isTitle && <span className='rounded-sm bg-teal-500/15 px-1.5 type-secondary text-teal-700 dark:text-teal-300'>Title</span>}
+            {isPrimaryKey && <span className='rounded-sm bg-violet-500/15 px-1.5 type-secondary text-violet-700 dark:text-violet-300'>Primary key</span>}
         </>
     )
 }

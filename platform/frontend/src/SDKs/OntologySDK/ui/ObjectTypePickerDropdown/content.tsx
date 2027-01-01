@@ -116,7 +116,7 @@ function TypeList() {
         emptyText = 'Nothing selected yet.'
 
     const skeleton = (
-        <ListView.Skeleton striped={false} count={6} iconClassName='size-5'
+        <ListView.Skeleton striped={false} count={6} iconClassName='size-5' rowClassName='px-1'
             aria-label='Loading object types'
             checkbox={multiple}
         />
@@ -133,7 +133,7 @@ function TypeList() {
 
             <div className='grid min-h-0 flex-1 grid-cols-2 overflow-hidden rounded-b-lg border-t'>
                 <Command.List key={search} label='Object types' aria-multiselectable={multiple}
-                    className='overflow-y-auto border-r p-1.5'
+                    className='overflow-y-auto border-r'
                 >
                     {!isOnSelectedTab && (
                         <Pagination.QueryResult request={request} skeleton={skeleton}>
@@ -144,12 +144,12 @@ function TypeList() {
                     {isOnSelectedTab && (
                         <>
                             {selected.isLoading && skeleton}
-                            <ErrorNotice error={selected.error} />
+                            <div className='px-3'><ErrorNotice error={selected.error} /></div>
                             {rows}
                         </>
                     )}
 
-                    {isLoaded && !types.length && <p className='p-1.5 type-secondary'>{emptyText}</p>}
+                    {isLoaded && !types.length && <p className='px-3 py-2 type-secondary'>{emptyText}</p>}
                 </Command.List>
 
                 {active && <Preview rid={active as Rid} />}

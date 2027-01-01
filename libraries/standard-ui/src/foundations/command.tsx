@@ -11,11 +11,12 @@ function Root(props: ComponentProps<typeof CommandPrimitive>) {
 
 
 
+// Its highlight runs from edge to edge, so the list around it has no padding.
 function Item({ className, ...props }: ComponentProps<typeof CommandPrimitive.Item>) {
     return (
         <CommandPrimitive.Item
             className={cn(
-                'flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm select-none',
+                'flex h-8 cursor-pointer items-center gap-2 px-3 text-sm select-none',
                 'data-[selected=true]:bg-highlight data-[selected=true]:text-highlight-foreground',
                 className,
             )}
