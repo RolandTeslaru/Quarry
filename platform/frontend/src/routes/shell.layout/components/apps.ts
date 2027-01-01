@@ -18,6 +18,7 @@ import { mediasetsApp } from '@/apps/mediasets/definition'
 import { minimalDemoApp } from '@/apps/minimal-demo/definition'
 import { objectExplorerApp } from '@/apps/object-explorer/definition'
 import { ontologyStudioApp } from '@/apps/ontology-studio/definition'
+import { uiPlaygroundApp } from '@/apps/ui-playground/definition'
 
 /**
  * Every app in the workspace, from each app's own definition. The router mounts
@@ -40,6 +41,7 @@ export const APPS: App.Definition[] = [
     directoryApp,
     architectureApp,
     libraryNextApp,
+    uiPlaygroundApp,
     // Test apps for the shell and AppKit; no backend.
     layoutDemoApp,
     minimalDemoApp,

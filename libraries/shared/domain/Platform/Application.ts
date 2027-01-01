@@ -24,6 +24,7 @@ export namespace Application {
         "architecture",
         "layout-demo",                                   // test apps: the shell's layouts
         "minimal-demo",
+        "ui-playground",
     ])
     export type  Id = z.infer<typeof Id>
 }

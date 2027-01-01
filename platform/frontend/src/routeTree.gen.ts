@@ -30,6 +30,7 @@ import { Route as MediasetsRouteRouteImport } from './apps/mediasets/routes/rout
 import { Route as MinimalDemoRouteRouteImport } from './apps/minimal-demo/routes/route'
 import { Route as ObjectExplorerRouteRouteImport } from './apps/object-explorer/routes/route'
 import { Route as OntologyStudioRouteRouteImport } from './apps/ontology-studio/routes/route'
+import { Route as UiPlaygroundRouteRouteImport } from './apps/ui-playground/routes/route'
 import { Route as playgroundBlueprintIndexRouteImport } from './routes/playground/blueprint/index'
 import { Route as playgroundStandardIndexRouteImport } from './routes/playground/standard/index'
 import { Route as ArchitectureIndexRouteImport } from './apps/architecture/routes/index'
@@ -58,6 +59,7 @@ import { Route as MinimalDemoIndexRouteImport } from './apps/minimal-demo/routes
 import { Route as ObjectExplorerIndexRouteImport } from './apps/object-explorer/routes/index'
 import { Route as ObjectExplorerRidRouteImport } from './apps/object-explorer/routes/$rid'
 import { Route as OntologyStudioIndexRouteImport } from './apps/ontology-studio/routes/index'
+import { Route as UiPlaygroundIndexRouteImport } from './apps/ui-playground/routes/index'
 import { Route as CodeWorkspacesRidIndexRouteImport } from './apps/code-workspaces/routes/$rid/index'
 import { Route as CodeWorkspacesRidBranchesRouteImport } from './apps/code-workspaces/routes/$rid/branches'
 import { Route as CodeWorkspacesRidChecksRouteImport } from './apps/code-workspaces/routes/$rid/checks'
@@ -174,6 +176,11 @@ const ObjectExplorerRouteRoute = ObjectExplorerRouteRouteImport.update({
 const OntologyStudioRouteRoute = OntologyStudioRouteRouteImport.update({
   id: '/ontology-studio',
   path: '/ontology-studio',
+  getParentRoute: () => shellDotlayoutIndexRoute,
+} as any)
+const UiPlaygroundRouteRoute = UiPlaygroundRouteRouteImport.update({
+  id: '/ui-playground',
+  path: '/ui-playground',
   getParentRoute: () => shellDotlayoutIndexRoute,
 } as any)
 const playgroundBlueprintIndexRoute =
@@ -316,6 +323,11 @@ const OntologyStudioIndexRoute = OntologyStudioIndexRouteImport.update({
   path: '/',
   getParentRoute: () => OntologyStudioRouteRoute,
 } as any)
+const UiPlaygroundIndexRoute = UiPlaygroundIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UiPlaygroundRouteRoute,
+} as any)
 const CodeWorkspacesRidIndexRoute = CodeWorkspacesRidIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -409,6 +421,7 @@ export interface FileRoutesByFullPath {
   '/minimal-demo': typeof MinimalDemoRouteRouteWithChildren
   '/object-explorer': typeof ObjectExplorerRouteRouteWithChildren
   '/ontology-studio': typeof OntologyStudioRouteRouteWithChildren
+  '/ui-playground': typeof UiPlaygroundRouteRouteWithChildren
   '/playground/blueprint': typeof playgroundBlueprintIndexRoute
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
@@ -436,6 +449,7 @@ export interface FileRoutesByFullPath {
   '/minimal-demo/': typeof MinimalDemoIndexRoute
   '/object-explorer/': typeof ObjectExplorerIndexRoute
   '/ontology-studio/': typeof OntologyStudioIndexRoute
+  '/ui-playground/': typeof UiPlaygroundIndexRoute
   '/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
   '/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
@@ -480,6 +494,7 @@ export interface FileRoutesByTo {
   '/minimal-demo': typeof MinimalDemoIndexRoute
   '/object-explorer': typeof ObjectExplorerIndexRoute
   '/ontology-studio': typeof OntologyStudioIndexRoute
+  '/ui-playground': typeof UiPlaygroundIndexRoute
   '/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
   '/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
@@ -517,6 +532,7 @@ export interface FileRoutesById {
   '/_shell/minimal-demo': typeof MinimalDemoRouteRouteWithChildren
   '/_shell/object-explorer': typeof ObjectExplorerRouteRouteWithChildren
   '/_shell/ontology-studio': typeof OntologyStudioRouteRouteWithChildren
+  '/_shell/ui-playground': typeof UiPlaygroundRouteRouteWithChildren
   '/playground/blueprint': typeof playgroundBlueprintIndexRoute
   '/playground/standard': typeof playgroundStandardIndexRoute
   '/_shell/code-workspaces/$rid': typeof CodeWorkspacesRidRouteRouteWithChildren
@@ -545,6 +561,7 @@ export interface FileRoutesById {
   '/_shell/minimal-demo/': typeof MinimalDemoIndexRoute
   '/_shell/object-explorer/': typeof ObjectExplorerIndexRoute
   '/_shell/ontology-studio/': typeof OntologyStudioIndexRoute
+  '/_shell/ui-playground/': typeof UiPlaygroundIndexRoute
   '/_shell/code-workspaces/$rid/branches': typeof CodeWorkspacesRidBranchesRoute
   '/_shell/code-workspaces/$rid/checks': typeof CodeWorkspacesRidChecksRoute
   '/_shell/code-workspaces/$rid/pull-requests': typeof CodeWorkspacesRidPullRequestsRoute
@@ -582,6 +599,7 @@ export interface FileRouteTypes {
     | '/minimal-demo'
     | '/object-explorer'
     | '/ontology-studio'
+    | '/ui-playground'
     | '/playground/blueprint'
     | '/playground/standard'
     | '/code-workspaces/$rid'
@@ -609,6 +627,7 @@ export interface FileRouteTypes {
     | '/minimal-demo/'
     | '/object-explorer/'
     | '/ontology-studio/'
+    | '/ui-playground/'
     | '/code-workspaces/$rid/branches'
     | '/code-workspaces/$rid/checks'
     | '/code-workspaces/$rid/pull-requests'
@@ -653,6 +672,7 @@ export interface FileRouteTypes {
     | '/minimal-demo'
     | '/object-explorer'
     | '/ontology-studio'
+    | '/ui-playground'
     | '/code-workspaces/$rid/branches'
     | '/code-workspaces/$rid/checks'
     | '/code-workspaces/$rid/pull-requests'
@@ -689,6 +709,7 @@ export interface FileRouteTypes {
     | '/_shell/minimal-demo'
     | '/_shell/object-explorer'
     | '/_shell/ontology-studio'
+    | '/_shell/ui-playground'
     | '/playground/blueprint'
     | '/playground/standard'
     | '/_shell/code-workspaces/$rid'
@@ -717,6 +738,7 @@ export interface FileRouteTypes {
     | '/_shell/minimal-demo/'
     | '/_shell/object-explorer/'
     | '/_shell/ontology-studio/'
+    | '/_shell/ui-playground/'
     | '/_shell/code-workspaces/$rid/branches'
     | '/_shell/code-workspaces/$rid/checks'
     | '/_shell/code-workspaces/$rid/pull-requests'
@@ -888,6 +910,13 @@ declare module '@tanstack/react-router' {
       path: '/ontology-studio'
       fullPath: '/ontology-studio'
       preLoaderRoute: typeof OntologyStudioRouteRouteImport
+      parentRoute: typeof shellDotlayoutIndexRoute
+    }
+    '/_shell/ui-playground': {
+      id: '/_shell/ui-playground'
+      path: '/ui-playground'
+      fullPath: '/ui-playground'
+      preLoaderRoute: typeof UiPlaygroundRouteRouteImport
       parentRoute: typeof shellDotlayoutIndexRoute
     }
     '/playground/blueprint': {
@@ -1085,6 +1114,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/ontology-studio/'
       preLoaderRoute: typeof OntologyStudioIndexRouteImport
       parentRoute: typeof OntologyStudioRouteRoute
+    }
+    '/_shell/ui-playground/': {
+      id: '/_shell/ui-playground/'
+      path: '/'
+      fullPath: '/ui-playground/'
+      preLoaderRoute: typeof UiPlaygroundIndexRouteImport
+      parentRoute: typeof UiPlaygroundRouteRoute
     }
     '/_shell/code-workspaces/$rid/': {
       id: '/_shell/code-workspaces/$rid/'
@@ -1441,6 +1477,17 @@ const OntologyStudioRouteRouteChildren: OntologyStudioRouteRouteChildren = {
 const OntologyStudioRouteRouteWithChildren =
   OntologyStudioRouteRoute._addFileChildren(OntologyStudioRouteRouteChildren)
 
+interface UiPlaygroundRouteRouteChildren {
+  UiPlaygroundIndexRoute: typeof UiPlaygroundIndexRoute
+}
+
+const UiPlaygroundRouteRouteChildren: UiPlaygroundRouteRouteChildren = {
+  UiPlaygroundIndexRoute: UiPlaygroundIndexRoute,
+}
+
+const UiPlaygroundRouteRouteWithChildren =
+  UiPlaygroundRouteRoute._addFileChildren(UiPlaygroundRouteRouteChildren)
+
 interface shellDotlayoutIndexRouteChildren {
   ArchitectureRouteRoute: typeof ArchitectureRouteRouteWithChildren
   CodeWorkspacesRouteRoute: typeof CodeWorkspacesRouteRouteWithChildren
@@ -1459,6 +1506,7 @@ interface shellDotlayoutIndexRouteChildren {
   MinimalDemoRouteRoute: typeof MinimalDemoRouteRouteWithChildren
   ObjectExplorerRouteRoute: typeof ObjectExplorerRouteRouteWithChildren
   OntologyStudioRouteRoute: typeof OntologyStudioRouteRouteWithChildren
+  UiPlaygroundRouteRoute: typeof UiPlaygroundRouteRouteWithChildren
 }
 
 const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
@@ -1479,6 +1527,7 @@ const shellDotlayoutIndexRouteChildren: shellDotlayoutIndexRouteChildren = {
   MinimalDemoRouteRoute: MinimalDemoRouteRouteWithChildren,
   ObjectExplorerRouteRoute: ObjectExplorerRouteRouteWithChildren,
   OntologyStudioRouteRoute: OntologyStudioRouteRouteWithChildren,
+  UiPlaygroundRouteRoute: UiPlaygroundRouteRouteWithChildren,
 }
 
 const shellDotlayoutIndexRouteWithChildren =

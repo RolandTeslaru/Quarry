@@ -1,5 +1,6 @@
 import { createContext, useLayoutEffect, useRef, useState, type ReactNode, type TransitionEvent } from 'react'
 import { cn } from '../utils/cn'
+import { AnimateDimensions } from './animateDimensions'
 
 interface PushOptions {
     keepParentMounted?: boolean     // true unless said otherwise: the panel underneath stays as it was
@@ -24,6 +25,8 @@ interface Stack {
 }
 
 interface Props {
+    // The active panel's own size, or whatever the stack is given.
+    width?:     'auto' | 'fill'
     height?:    'auto' | 'fill'
     className?: string
     children:   ReactNode
@@ -42,7 +45,7 @@ export const PanelStackContext = createContext<PanelStackActions>(null!)
  *
  *   stack.push(<StagingPanel plan={plan} />)
  */
-export function PanelStack({ height = 'auto', className, children }: Props) {
+export function PanelStack({ width = 'fill', height = 'auto', className, children }: Props) {
 
     const [{ panels, active, previous }, setStack] = useState<Stack>({
         panels:   [],
@@ -86,10 +89,11 @@ export function PanelStack({ height = 'auto', className, children }: Props) {
         },
     }))
 
-    const viewport = useRef<HTMLDivElement>(null)
-    const current  = useRef<HTMLDivElement>(null)
+    const current = useRef<HTMLDivElement>(null)
 
-    const fill = height === 'fill'
+    const fill     = height === 'fill'
+    const fitWidth = width === 'auto'
+    const sliding  = active !== previous
 
     function finishSlide() {
         setStack(({ panels, active }) => ({
@@ -123,26 +127,6 @@ export function PanelStack({ height = 'auto', className, children }: Props) {
             finishSlide()
     }, [active])
 
-    useLayoutEffect(() => {
-
-        const container = viewport.current
-        const panel     = current.current
-
-        if (!container || !panel || fill)
-            return
-
-        const resize = () => {
-            container.style.height = `${panel.offsetHeight}px`
-        }
-
-        resize()
-
-        const observer = new ResizeObserver(resize)
-        observer.observe(panel)
-
-        return () => observer.disconnect()
-    }, [active, fill])
-
     function isMounted(level: number) {
 
         if (level === active || level === previous)
@@ -156,12 +140,13 @@ export function PanelStack({ height = 'auto', className, children }: Props) {
 
     return (
         <PanelStackContext value={actions}>
-            <div
-                ref={viewport}
-                className={cn(
-                    'relative overflow-clip transition-[height] duration-200 ease-out motion-reduce:transition-none',
-                    className,
-                )}
+            {/* Only the active panel takes up room, so its size is the stack's. A panel can slide its own width, which
+                is followed as it goes: the stack only slides from one panel to another. */}
+            <AnimateDimensions
+                width={fitWidth}
+                height={!fill}
+                className={cn(!sliding && 'transition-[height]', className)}
+                contentClassName={cn('relative max-h-[inherit]', fill && 'h-full', fitWidth && 'max-w-[inherit]')}
             >
                 {layers.map(({ id, element }, level) => isMounted(level) && (
                     <div
@@ -170,10 +155,11 @@ export function PanelStack({ height = 'auto', className, children }: Props) {
                         inert={level !== active}
                         tabIndex={-1}
                         className={cn(
-                            'flex max-h-[inherit] w-full flex-col outline-none transition-transform duration-200 ease-out',
+                            'flex max-h-[inherit] flex-col outline-none transition-transform duration-200 ease-out',
                             'motion-reduce:transition-none',
                             fill ? 'h-full' : 'overflow-y-auto',
-                            level !== active && 'absolute inset-x-0 top-0',
+                            fitWidth ? 'w-max max-w-[inherit]' : 'w-full',
+                            level !== active && 'absolute top-0 left-0',
                             level < active && '-translate-x-full',
                             level > active && 'translate-x-full',
                             level === active && previous < active && 'starting:translate-x-full',
@@ -184,7 +170,7 @@ export function PanelStack({ height = 'auto', className, children }: Props) {
                         {element}
                     </div>
                 ))}
-            </div>
+            </AnimateDimensions>
         </PanelStackContext>
     )
 }
