@@ -1,7 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core'
 import { ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { Ontology } from '@quarry/shared/domain'
-import { ObjectCard } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectCard'
+import { ObjectCard } from '@/SDKs/OntologySDK/ui/objects/ObjectCard'
 import { DEFAULT_OBJECT_TYPE_UI, ObjectInstanceIcon, TYPE_ACCENTS } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { Mention, MissingMention } from './Mention'
 import { useMentions } from './MentionsProvider'

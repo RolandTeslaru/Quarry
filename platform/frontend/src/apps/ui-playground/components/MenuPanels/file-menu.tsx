@@ -9,11 +9,12 @@ import { Input } from '@quarry/standard-ui/foundations/input'
 import { PanelStackContext } from '@quarry/standard-ui/foundations/panelStack'
 import { Icon } from '@quarry/standard-ui/icons'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
+import { Panel, PanelError, PanelItem, StackedContext } from '@/components/StackedMenu'
+import type { Confirmation } from '@/components/StackedMenu/ConfirmPanel'
 import { ResourceIcon } from '@/components/ResourceIcon'
-import { ConfirmPanel, openConfirmDialog, type Confirmation } from './confirmation'
+import { openConfirmDialog, PlaygroundConfirmPanel } from './confirmation'
 import type { SampleFile } from './files'
 import { sendRequest, SettingsContext } from './settings'
-import { Panel, PanelError, PanelItem, StackedContext } from './stacked-menu'
 
 interface Props {
     file:     SampleFile
@@ -97,7 +98,7 @@ function TrashPanel({ file, confirmation }: TrashPanelProps) {
         label = 'Breaks 1 thing that uses it'
 
     return (
-        <ConfirmPanel confirmation={confirmation}>
+        <PlaygroundConfirmPanel confirmation={confirmation}>
             {count > 0 && (
                 <Button size='sm' variant='minimal' endIcon='chevron-right'
                     className='mt-1 -ml-2.5 self-start'
@@ -106,7 +107,7 @@ function TrashPanel({ file, confirmation }: TrashPanelProps) {
                     {label}
                 </Button>
             )}
-        </ConfirmPanel>
+        </PlaygroundConfirmPanel>
     )
 }
 

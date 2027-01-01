@@ -6,8 +6,8 @@ import { Icon } from '@quarry/standard-ui/icons'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { IndexationNotice } from '@/SDKs/OntologySDK/ui/IndexationStatus'
 import { ObjectInstanceIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
-import { ObjectPreview } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectPreview'
-import { ObjectProperties } from '@/SDKs/OntologySDK/ui/ObjectSearch/ObjectProperties'
+import { ObjectPreview } from '@/SDKs/OntologySDK/ui/objects/ObjectPreview'
+import { ObjectProperties } from '@/SDKs/OntologySDK/ui/objects/ObjectProperties'
 import { Empty } from '@/components/Empty'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ListView } from '@/components/ListView'
@@ -67,7 +67,7 @@ function ObjectRow({ item, type }: ObjectProps) {
                             shouldBounce={false}
                             className='h-auto w-full justify-start gap-3 px-2 py-2.5 text-left font-normal'
                         >
-                            <ObjectPreview item={item} type={type} />
+                            <ObjectPreview item={item} ui={type?.ui} />
                             <Icon name='chevron-right' className='text-muted-foreground' />
                         </Button>
                     </Drawer.Trigger>

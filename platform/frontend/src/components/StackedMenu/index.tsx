@@ -71,7 +71,14 @@ export function StackedMenu({ open, onOpenChange, trigger, atPointer = false, ch
 
 
 
-export function StackedPopover({ open, onOpenChange, trigger, children }: SurfaceProps) {
+interface StackedPopoverProps extends SurfaceProps {
+    // Which edge of the trigger it lines up with.
+    align?: 'start' | 'center' | 'end'
+}
+
+
+
+export function StackedPopover({ open, onOpenChange, trigger, align = 'start', children }: StackedPopoverProps) {
 
     const back = useRef<(() => void) | null>(null)
 
@@ -86,7 +93,7 @@ export function StackedPopover({ open, onOpenChange, trigger, children }: Surfac
     return (
         <Popover.Root open={open} onOpenChange={onOpenChange}>
             <Popover.Trigger asChild>{trigger}</Popover.Trigger>
-            <Popover.Content align='start' className='p-0' onEscapeKeyDown={handleEscape}>
+            <Popover.Content align={align} className='p-0' onEscapeKeyDown={handleEscape}>
                 <Stack close={() => onOpenChange(false)} back={back}>{children}</Stack>
             </Popover.Content>
         </Popover.Root>
@@ -133,6 +140,9 @@ export function PanelItem({ icon, variant, panel, children }: PanelItemProps) {
 interface PanelProps {
     // With the way back. Left out by a question, where Cancel goes back.
     title?:     ReactNode
+
+    // Goes back a panel, unless there's nothing to go back to.
+    onBack?:    () => void
     className?: string
     children:   ReactNode
 }
@@ -140,26 +150,28 @@ interface PanelProps {
 
 
 // A panel in a menu or a popover.
-export function Panel({ title, className, children }: PanelProps) {
+export function Panel({ title, onBack, className, children }: PanelProps) {
 
     const stack    = use(PanelStackContext)
     const { back } = use(StackedContext)
 
+    const goBack = onBack ?? stack.pop
+
     useEffect(() => {
         const previous = back.current
-        back.current = stack.pop
+        back.current = goBack
 
         return () => {
             back.current = previous
         }
-    }, [back, stack])
+    }, [back, goBack])
 
     return (
         // The menu would take letters to jump between its items, and Tab to do nothing.
         <section className={cn('flex min-h-0 w-90 flex-col', className)} onKeyDown={event => event.stopPropagation()}>
             {title && (
                 <header className='flex shrink-0 items-start gap-0.5 pt-1 pr-2 pl-0.5'>
-                    <Button variant='minimal' size='icon-sm' icon='chevron-left' aria-label='Back' onClick={stack.pop} />
+                    <Button variant='minimal' size='icon-sm' icon='chevron-left' aria-label='Back' onClick={goBack} />
                     <h3 className='min-w-0 flex-1 py-1 text-sm font-medium wrap-anywhere'>{title}</h3>
                 </header>
             )}

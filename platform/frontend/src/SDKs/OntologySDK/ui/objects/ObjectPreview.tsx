@@ -3,16 +3,16 @@ import { ObjectInstanceIcon } from '../OntologyIcons'
 
 interface Props {
     item:  Ontology.Object.Meta
-    type:  Ontology.ObjectType.Meta | Ontology.ObjectType | undefined
+    ui?:   Ontology.ObjectType.Ui       // its type's
     size?: number
 }
 
 
 
-export function ObjectPreview({ item, type, size = 24 }: Props) {
+export function ObjectPreview({ item, ui, size = 24 }: Props) {
     return (
         <>
-            {type && <ObjectInstanceIcon ui={type.ui} size={size} />}
+            {ui && <ObjectInstanceIcon ui={ui} size={size} />}
             <span className='min-w-0 flex-1 truncate font-medium'>{item.title || Ontology.Object.getPrimaryKey(item.rid)}</span>
         </>
     )

@@ -1,8 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { UseInfiniteQueryResult } from '@tanstack/react-query'
 
 interface Props {
-    request:  Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFetchingNextPage' | 'fetchNextPage'>
+    // An infinite query, or anything that can show more.
+    request: {
+        hasNextPage:        boolean
+        isFetchingNextPage: boolean
+        fetchNextPage:      () => unknown
+    }
     skeleton: ReactNode
 }
 

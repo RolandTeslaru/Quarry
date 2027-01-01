@@ -2,9 +2,10 @@ import { use, useState } from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { PanelStackContext } from '@quarry/standard-ui/foundations/panelStack'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
-import { ConfirmPanel, openConfirmDialog, type Confirmation } from './confirmation'
+import { StackedContext, StackedPopover } from '@/components/StackedMenu'
+import type { Confirmation } from '@/components/StackedMenu/ConfirmPanel'
+import { openConfirmDialog, PlaygroundConfirmPanel } from './confirmation'
 import { sendRequest, SettingsContext } from './settings'
-import { StackedContext, StackedPopover } from './stacked-menu'
 
 interface Audience {
     label: string
@@ -82,7 +83,7 @@ function AudienceList({ value, onChange }: AudienceListProps) {
         }
 
         if (settings.confirmIn === 'panel')
-            return stack.push(<ConfirmPanel confirmation={share} />)
+            return stack.push(<PlaygroundConfirmPanel confirmation={share} />)
 
         close()
         openConfirmDialog(share)

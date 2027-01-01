@@ -1,7 +1,7 @@
 import { openExecuteActionDialog, openTrashActionTypeDialog } from './action-type-dialogs'
 import { openCreateActionTypeDialog } from './ActionTypeWizard'
 import { openCreateLinkTypeDialog, openTrashLinkTypeDialog } from './link-type-dialogs'
-import { openObjectSelectorDialog } from './object-selector-dialog'
+import { openObjectSelectorDialog } from './ObjectSelector'
 import { openCreateObjectTypeDialog, openTrashObjectTypeDialog } from './object-type-dialogs'
 
 // By what they're about, as the actions are: OntologySDK.dialogs.objectType.openCreate().

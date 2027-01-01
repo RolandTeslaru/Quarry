@@ -6,7 +6,7 @@ import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { number } from '@/utils/format'
 import { OntologySDK } from '../sdk'
-import { ObjectPreview } from './ObjectSearch/ObjectPreview'
+import { ObjectPreview } from './objects/ObjectPreview'
 
 import OObject = Ontology.Object
 
@@ -86,7 +86,7 @@ export function ObjectInstanceInput(props: Props) {
                 onClick={open}
             >
                 {first && typeRid ? (
-                    <ObjectPreview item={first} type={types?.data?.[typeRid]} size={18} />
+                    <ObjectPreview item={first} ui={types?.data?.[typeRid]?.ui} size={18} />
                 ) : (
                     <>
                         <Icon name='select' />

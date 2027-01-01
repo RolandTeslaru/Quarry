@@ -3,7 +3,7 @@ import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { OntologySDK } from '../../sdk'
 import { ObjectInstanceIcon } from '../OntologyIcons'
-import { InspectorProperties } from './ObjectInspector'
+import { ObjectDetails } from './ObjectDetails'
 
 interface Props {
     item: Ontology.Object.Meta
@@ -37,7 +37,7 @@ export function ObjectCard({ item, type }: Props) {
 
             <ErrorNotice error={error} />
             {pending && !error && <Skeleton className='h-32' />}
-            {definition.data && object.data !== undefined && <InspectorProperties object={object.data} type={definition.data} />}
+            {definition.data && object.data !== undefined && <ObjectDetails object={object.data} type={definition.data} />}
         </div>
     )
 }

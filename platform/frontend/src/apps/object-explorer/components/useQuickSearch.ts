@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { Ontology } from '@quarry/shared/domain'
-import { OntologySDK } from '../../sdk'
+import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 
 
 
-export function useObjectSearch(request: Ontology.Query.Quicksearch.Request, scope?: Ontology.Query.Filter) {
+export function useQuickSearch(request: Ontology.Query.Quicksearch.Request) {
 
     // Keep the type catalog subscribed while the next page or search is loading.
     const results = useQuery({
@@ -12,7 +12,7 @@ export function useObjectSearch(request: Ontology.Query.Quicksearch.Request, sco
         placeholderData: keepPreviousData,
     })
 
-    const typeRids = scope?.type === 'objectType' ? scope.rids : results.data?.objectTypeRids ?? []
+    const typeRids = results.data?.objectTypeRids ?? []
     const first    = request.filters[0]
     const selected = first?.type === 'objectType' && first.rids.length === 1 ? first.rids[0] : null
 

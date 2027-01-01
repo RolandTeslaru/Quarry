@@ -257,6 +257,7 @@ export class ObjectRepository extends Repository<unknown> {
                 before: result.counts[index],
                 after:  result.counts[index + 1],
             })),
+            total: result.counts[filters.length],
         };
     }
 

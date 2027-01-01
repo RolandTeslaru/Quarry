@@ -37,6 +37,7 @@ export namespace Quicksearch {
                 before: Count,
                 after:  Count,
             })),
+            total: Count,       // after every filter, or all of them without any
         })
         export type Response = z.infer<typeof Response>
     }

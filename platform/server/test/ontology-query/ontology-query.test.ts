@@ -525,6 +525,17 @@ describe('Ontology Query reads on the tabular index', () => {
                 after:  1,
             },
         ]);
+        expect(result.total).toBe(1);
+
+        const unfiltered = await queries.getFilterCounts(principal, {
+            text,
+            filters: [],
+        });
+
+        expect(unfiltered).toEqual({
+            steps: [],
+            total: 4,
+        });
 
         const request = Quicksearch.FilterValues.Request.parse({
             text,

@@ -4,7 +4,7 @@ import { ListView } from '@/components/ListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { FileMenuItems } from './file-menu'
 import { SAMPLE_FILES, type SampleFile } from './files'
-import { StackedMenu } from './stacked-menu'
+import { StackedMenu } from '@/components/StackedMenu'
 
 
 

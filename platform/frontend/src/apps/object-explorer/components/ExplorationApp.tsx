@@ -6,12 +6,12 @@ import { Popover } from '@quarry/standard-ui/foundations/popover'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { App } from '@/AppKit'
 import { ObjectExplorerSDK } from '@/SDKs/ObjectExplorerSDK/sdk'
-import { useObjectSearch } from '@/SDKs/OntologySDK/ui/ObjectSearch/useObjectSearch'
 import { FIRST_PAGE } from '@/SDKs/OntologySDK/queries'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { ResourceDetails } from '@/components/ResourceDetails'
 import { AdvancedSearch } from './AdvancedSearch'
 import { QuickSearch } from './QuickSearch'
+import { useQuickSearch } from './useQuickSearch'
 
 const route = getRouteApi('/_shell/object-explorer/$rid')
 
@@ -42,7 +42,7 @@ export function ExplorationApp() {
         },
     }
 
-    const { results, types, selected, selection } = useObjectSearch(request)
+    const { results, types, selected, selection } = useQuickSearch(request)
 
     return (
         <App.Overlay>
