@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Forge, type Library } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
@@ -9,7 +8,6 @@ import { Empty } from '@/components/Empty'
 import { ResourceLink } from '@/components/ResourceLink'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
-import { BuildResourceFilter } from './BuildResourceFilter'
 
 const STATUS_OPTIONS = Forge.Build.Status.options.map(status => ({
     value: status,
@@ -18,7 +16,13 @@ const STATUS_OPTIONS = Forge.Build.Status.options.map(status => ({
 }))
 
 const COLUMNS: DataListView.Column<Forge.API.Build.List.Request>[] = [
-    { label: 'Builds' },
+    {
+        label:  'Builds',
+        filter: {
+            by:     'resourceRids',
+            picker: { label: 'Select resources…', icon: 'folder-open', open: selectResources },
+        },
+    },
     { label: 'Branch', className: 'w-24' },
     { label: 'Started', sort: 'createdAt', direction: 'desc', className: 'w-44' },
     {
@@ -40,31 +44,20 @@ export function BuildTable() {
         query => [query.build.list(list.params)],
     )
 
-    const { resourceRids } = list.params
-
-    let empty: ReactNode = (
-        <Empty
-            icon='build'
-            title='No builds yet'
-            description='Build a dataset and it shows here: what it built, and how it went.'
-        />
-    )
-
-    if (resourceRids.length > 0)
-        empty = 'No builds match this filter.'
-
     return (
         <DataListView.Root list={list} request={request}>
-            <DataListView.Toolbar>
-                <BuildResourceFilter value={resourceRids} onChange={rids => list.set({ resourceRids: rids })} />
-            </DataListView.Toolbar>
-
             <DataListView.Table
                 onCard
                 aria-label='Builds'
                 request={request}
                 columns={COLUMNS}
-                empty={empty}
+                empty={
+                    <Empty
+                        icon='build'
+                        title='No builds yet'
+                        description='Build a dataset and it shows here: what it built, and how it went.'
+                    />
+                }
             >
                 {build => (
                     <ListView.Row key={build.rid} onClick={() => void navigate({ to: '/forge/builds/$rid', params: { rid: build.rid } })}>
@@ -83,6 +76,26 @@ export function BuildTable() {
             <DataListView.Pagination />
         </DataListView.Root>
     )
+}
+
+// Opens beside the first one chosen, if it's loaded.
+function selectResources(chosen: string[], onSelect: (rids: string[]) => void) {
+
+    const rids  = chosen as Library.Resource.Rid[]
+    const first = LibrarySDK.state.resources[rids[0]]
+
+    let initialCwd: Library.Resource.Rid | undefined
+
+    if (first && first.parentRid)
+        initialCwd = first.parentRid
+
+    LibrarySDK.dialogs.resource.openSelector({
+        accept:           ['dataset', 'object-type'],
+        multiple:         true,
+        initialSelection: rids,
+        initialCwd,
+        onSelect,
+    })
 }
 
 interface TargetResourceProps {

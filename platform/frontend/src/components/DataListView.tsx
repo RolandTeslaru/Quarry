@@ -404,11 +404,15 @@ function FilterSubmenu({ filter }: FilterSubmenuProps) {
 
     const chosen = list.getFilter(filter.by)
 
+    function handleChange(values: string[]) {
+        list.filterBy(filter.by, values)
+    }
+
     function toggle(value: string, checked: boolean) {
         if (checked)
-            list.filterBy(filter.by, [...chosen, value])
+            handleChange([...chosen, value])
         else
-            list.filterBy(filter.by, chosen.filter(other => other !== value))
+            handleChange(chosen.filter(other => other !== value))
     }
 
     return (
@@ -419,7 +423,14 @@ function FilterSubmenu({ filter }: FilterSubmenuProps) {
             </DropdownMenu.SubTrigger>
 
             <DropdownMenu.SubContent className='w-48'>
-                {filter.options.map(option => (
+                {'picker' in filter && (
+                    <DropdownMenu.Item onSelect={() => filter.picker.open(chosen, handleChange)}>
+                        <Icon name={filter.picker.icon} />
+                        {filter.picker.label}
+                    </DropdownMenu.Item>
+                )}
+
+                {'options' in filter && filter.options.map(option => (
                     <DropdownMenu.CheckboxItem
                         key={option.value}
                         checked={chosen.includes(option.value)}
@@ -435,7 +446,7 @@ function FilterSubmenu({ filter }: FilterSubmenuProps) {
                 {chosen.length > 0 && (
                     <>
                         <DropdownMenu.Separator />
-                        <DropdownMenu.Item onSelect={() => list.filterBy(filter.by, [])}>
+                        <DropdownMenu.Item onSelect={() => handleChange([])}>
                             <Icon name='cross' />
                             Clear filter
                         </DropdownMenu.Item>
@@ -514,14 +525,25 @@ export namespace DataListView {
     /** What `useList` returns. */
     export type List<Request extends ListRequest> = ReturnType<typeof useList<Request>>
 
-    /** What a column can be narrowed to, chosen from its header. */
-    export interface ColumnFilter<By extends string = string> {
+    /** What a column can be narrowed to, chosen from its header: a few options, or what a picker selects. */
+    export type ColumnFilter<By extends string = string> = OptionsFilter<By> | PickerFilter<By>
+
+    interface OptionsFilter<By extends string> {
         by:      By                             // the request's array of chosen values: empty for any
         options: readonly {
             value: string
             label: string
             icon?: ReactNode
         }[]
+    }
+
+    interface PickerFilter<By extends string> {
+        by:     By
+        picker: {
+            label: string
+            icon:  IconName
+            open:  (chosen: string[], onSelect: (values: string[]) => void) => void
+        }
     }
 
     export interface Column<Request extends ListRequest = ListRequest> {
