@@ -2,11 +2,13 @@ import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Icon } from '@quarry/standard-ui/icons'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ActionTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
+import { StackedDropdownMenu } from '@/components/StackedMenu'
 import { KIND_LABELS } from '../constants'
 import { ObjectTypeName } from './ObjectTypeName'
 
@@ -77,24 +79,19 @@ interface ActionTypeMenuProps {
 
 
 
-/** What a row offers: executing it, and trashing it. */
+/** What a row offers: executing it, and what any resource does. */
 function ActionTypeMenu({ actionType }: ActionTypeMenuProps) {
     return (
-        <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-                <Button variant='minimal' size='sm' icon='more' aria-label={`${actionType.name} actions`} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align='end' className='w-48'>
-                <DropdownMenu.Item onSelect={() => OntologySDK.dialogs.actionType.openExecute(actionType)}>
-                    <Icon name='take-action' />
-                    Execute…
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.actionType.openTrash(actionType)}>
-                    <Icon name='trash' />
-                    Move to trash
-                </DropdownMenu.Item>
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
+        <StackedDropdownMenu
+            align='end'
+            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${actionType.name} actions`} />}
+        >
+            <DropdownMenu.Item onSelect={() => OntologySDK.dialogs.actionType.openExecute(actionType)}>
+                <Icon name='take-action' />
+                Execute…
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <ResourceMenu.Items resource={actionType} exclude={['openIn', 'move']} />
+        </StackedDropdownMenu>
     )
 }

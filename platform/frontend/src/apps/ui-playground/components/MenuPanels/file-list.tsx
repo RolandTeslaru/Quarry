@@ -1,10 +1,10 @@
-import { useState, type MouseEvent } from 'react'
+import { useState } from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { ListView } from '@/components/ListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
+import { StackedContextMenu, StackedDropdownMenu } from '@/components/StackedMenu'
 import { FileMenuItems } from './file-menu'
 import { SAMPLE_FILES, type SampleFile } from './files'
-import { StackedMenu } from '@/components/StackedMenu'
 
 
 
@@ -62,42 +62,24 @@ interface FileRowProps {
 
 function FileRow({ file, onRename, onTrash }: FileRowProps) {
 
-    const [buttonOpen, setButtonOpen]   = useState(false)
-    const [pointerOpen, setPointerOpen] = useState(false)
-    const [pointer, setPointer]         = useState({ left: 0, top: 0 })
-
-    function handleContextMenu(event: MouseEvent) {
-        event.preventDefault()
-        setPointer({ left: event.clientX, top: event.clientY })
-        setPointerOpen(true)
-    }
-
     const items = <FileMenuItems file={file} onRename={onRename} onTrash={onTrash} />
 
     return (
-        <ListView.Row onContextMenu={handleContextMenu}>
-            <ListView.Cell>
-                <div className='flex items-center gap-2'>
-                    <ResourceIcon type={file.type} />
-                    <span className='min-w-0 flex-1 truncate'>{file.name}</span>
+        <StackedContextMenu items={items}>
+            <ListView.Row>
+                <ListView.Cell>
+                    <div className='flex items-center gap-2'>
+                        <ResourceIcon type={file.type} />
+                        <span className='min-w-0 flex-1 truncate'>{file.name}</span>
 
-                    <StackedMenu
-                        open={buttonOpen}
-                        onOpenChange={setButtonOpen}
-                        trigger={<Button variant='minimal' size='icon-xs' icon='more' aria-label={`Actions for ${file.name}`} />}
-                    >
-                        {items}
-                    </StackedMenu>
-
-                    <StackedMenu atPointer
-                        open={pointerOpen}
-                        onOpenChange={setPointerOpen}
-                        trigger={<span aria-hidden className='pointer-events-none fixed' style={pointer} />}
-                    >
-                        {items}
-                    </StackedMenu>
-                </div>
-            </ListView.Cell>
-        </ListView.Row>
+                        <StackedDropdownMenu
+                            trigger={<Button variant='minimal' size='icon-xs' icon='more' aria-label={`Actions for ${file.name}`} />}
+                        >
+                            {items}
+                        </StackedDropdownMenu>
+                    </div>
+                </ListView.Cell>
+            </ListView.Row>
+        </StackedContextMenu>
     )
 }

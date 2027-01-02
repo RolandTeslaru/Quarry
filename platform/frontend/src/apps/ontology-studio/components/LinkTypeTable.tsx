@@ -3,10 +3,12 @@ import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Icon } from '@quarry/standard-ui/icons'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
+import { StackedDropdownMenu } from '@/components/StackedMenu'
 import { ObjectTypeFilter } from './ObjectTypeFilter'
 import { ObjectTypeName } from './ObjectTypeName'
 
@@ -119,28 +121,23 @@ interface LinkTypeMenuProps {
 
 
 
-/** What a row offers: opening it, and trashing it. */
+/** What a row offers: opening it, and what any resource does. */
 function LinkTypeMenu({ linkType }: LinkTypeMenuProps) {
+
     const navigate = useNavigate()
 
     return (
-        <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-                <Button variant='minimal' size='sm' icon='more' aria-label={`${linkType.name} actions`} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align='end' className='w-48'>
-                <DropdownMenu.Item
-                    onSelect={() => void navigate({ to: '/ontology-studio/link-types/$rid', params: { rid: linkType.rid } })}
-                >
-                    <Icon name='document-open' />
-                    Open
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.linkType.openTrash(linkType)}>
-                    <Icon name='trash' />
-                    Move to trash
-                </DropdownMenu.Item>
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
+        <StackedDropdownMenu
+            align='end'
+            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${linkType.name} actions`} />}
+        >
+            <DropdownMenu.Item
+                onSelect={() => void navigate({ to: '/ontology-studio/link-types/$rid', params: { rid: linkType.rid } })}
+            >
+                <Icon name='document-open' />
+                Open
+            </DropdownMenu.Item>
+            <ResourceMenu.Items resource={linkType} exclude={['move']} />
+        </StackedDropdownMenu>
     )
 }

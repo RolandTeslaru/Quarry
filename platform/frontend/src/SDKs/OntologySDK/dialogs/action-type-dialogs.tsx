@@ -10,7 +10,6 @@ import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '../sdk'
 import { ObjectInstanceInput } from '../ui/ObjectInstanceInput'
 import { ActionTypeIcon } from '../ui/OntologyIcons'
@@ -191,11 +190,6 @@ function ParameterField({ form, apiName, parameter }: ParameterFieldProps) {
 }
 
 
-
-/** The Library's trash dialog, trashing through Ontology so its lists drop it. */
-export function openTrashActionTypeDialog(actionType: ActionType) {
-    LibrarySDK.dialogs.resource.openTrash(actionType, () => OntologySDK.actions.actionType.trash(actionType))
-}
 
 // A field per parameter: required ones must be filled; each reads as its parameter's type.
 function getSchema(actionType: ActionType) {

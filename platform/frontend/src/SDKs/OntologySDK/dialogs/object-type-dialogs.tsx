@@ -22,7 +22,6 @@ import { PropertyRoleFields } from '../ui/properties/PropertyRoleFields'
 import { useProperties } from '../ui/properties/useProperties'
 import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
 import { ObjectTypeUiPicker } from '../ui/ObjectTypeUiPicker'
-import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '../sdk'
 
 // The create request, with the form's messages: properties are rows, in order, until they're submitted.
@@ -502,9 +501,4 @@ function PropertiesSkeleton() {
             {SKELETON_ROWS.map(row => <Skeleton key={row} className='h-7 w-full' />)}
         </div>
     )
-}
-
-/** The Library's trash dialog, trashing through Ontology so its lists drop it. */
-export function openTrashObjectTypeDialog(objectType: Ontology.ObjectType.Meta) {
-    LibrarySDK.dialogs.resource.openTrash(objectType, () => OntologySDK.actions.objectType.trash(objectType))
 }

@@ -28,6 +28,12 @@ interface Props {
     // Whether a second click right after the first is ignored.
     guardsClicks?: boolean
 
+    // Until what it does is known.
+    disabled?: boolean
+
+    // Left off when `onApprove` reports its own failure.
+    showsError?: boolean
+
     // Goes back a panel, unless there's nothing to go back to.
     onCancel?: () => void
 
@@ -38,7 +44,9 @@ interface Props {
 
 
 // A panel that asks before something happens, and waits until it has.
-export function ConfirmPanel({ confirmation, guardsClicks = true, onCancel, children }: Props) {
+export function ConfirmPanel(props: Props) {
+
+    const { confirmation, guardsClicks = true, disabled, showsError = true, onCancel, children } = props
 
     const { title, description, approveLabel, intent, onApprove } = confirmation
 
@@ -77,13 +85,15 @@ export function ConfirmPanel({ confirmation, guardsClicks = true, onCancel, chil
                         <h3 className='text-sm font-medium wrap-anywhere'>{title}</h3>
                         <p className='type-secondary mt-1'>{description}</p>
                         {children}
-                        <PanelError error={error} />
+                        {showsError && <PanelError error={error} />}
                     </div>
                 </div>
 
                 <div className='mt-2 flex justify-end gap-1'>
                     <Button size='sm' variant='minimal' disabled={pending} onClick={handleCancel}>Cancel</Button>
-                    <Button size='sm' intent={intent} loading={pending} onClick={handleApprove}>{approveLabel}</Button>
+                    <Button size='sm' intent={intent} disabled={disabled} loading={pending} onClick={handleApprove}>
+                        {approveLabel}
+                    </Button>
                 </div>
             </div>
         </Panel>

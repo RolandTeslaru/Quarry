@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Spinner } from '@quarry/standard-ui/foundations/spinner'
-import { Icon } from '@quarry/standard-ui/icons'
 import type { DataConnection } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
 import { DataConnectionSDK } from '../sdk'
@@ -11,6 +9,8 @@ import { RunHistory } from './RunHistory'
 import { Empty } from '@/components/Empty'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { ListView } from '@/components/ListView'
+import { PanelItem, StackedDropdownMenu } from '@/components/StackedMenu'
+import { ConfirmPanel } from '@/components/StackedMenu/ConfirmPanel'
 import { useTask } from '@/hooks/useTask'
 
 interface Props {
@@ -111,16 +111,32 @@ interface SyncMenuProps {
 
 function SyncMenu({ sync }: SyncMenuProps) {
     return (
-        <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-                <Button variant='minimal' size='sm' icon='more' aria-label={`${sync.name} actions`} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align='end' className='w-48'>
-                <DropdownMenu.Item variant='destructive' onSelect={() => DataConnectionSDK.dialogs.sync.openDelete(sync)}>
-                    <Icon name='trash' />
-                    Delete…
-                </DropdownMenu.Item>
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
+        <StackedDropdownMenu
+            align='end'
+            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${sync.name} actions`} />}
+        >
+            <PanelItem icon='trash' variant='destructive'
+                panel={<DeletePanel sync={sync} />}
+            >
+                Delete…
+            </PanelItem>
+        </StackedDropdownMenu>
+    )
+}
+
+
+
+function DeletePanel({ sync }: SyncMenuProps) {
+    return (
+        <ConfirmPanel
+            confirmation={{
+                title:        `Delete “${sync.name}”?`,
+                description:  'Its dataset stays, with the data it has, but no longer updates. This can’t be undone.',
+                approveLabel: 'Delete',
+                intent:       'danger',
+                onApprove:    () => DataConnectionSDK.actions.sync.delete(sync),
+            }}
+            showsError={false}
+        />
     )
 }

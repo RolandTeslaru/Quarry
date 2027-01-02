@@ -3,7 +3,11 @@ import { api, describeError, errorMessage } from '@/SDKs/api'
 import { ActionGroup, log } from '@quarry/standard-ui/SDKs/core'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
+import { QuerySDK } from '@/SDKs/QuerySDK/sdk'
 import type { LibrarySDKImpl } from '../sdk'
+
+// An app's list has less of a resource than the Library does.
+type Summary = Pick<Library.Resource.Base, 'rid' | 'name' | 'parentRid'>
 
 /** `LibrarySDK.actions.resource` */
 export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
@@ -43,20 +47,16 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
     }
 
     /** Under another project or folder. The server refuses a cycle, or a parent the user can't write to. */
-    public async move(resource: Library.Resource.Base, parentRid: Library.Resource.Rid): Promise<void> {
+    public async move(resource: Summary, parentRid: Library.Resource.Rid): Promise<void> {
         try {
             await Library.API.Resource.move(api, resource.rid, { parentRid })
 
-            this.sdk.setState(state => {
-                state.resources[resource.rid].parentRid = parentRid
+            this.sdk.setState(({ resources }) => {
+                if (resource.rid in resources)
+                    resources[resource.rid].parentRid = parentRid
             })
 
-            // Both folders' contents change, and every path through the resource.
-            void this.sdk.invalidate(this.sdk.query.resource.listChildren(parentRid))
-            void this.sdk.invalidate({ queryKey: ['library', 'path'] })
-
-            if (resource.parentRid)
-                void this.sdk.invalidate(this.sdk.query.resource.listChildren(resource.parentRid))
+            this.refreshEverywhere()
 
             NotificationSDK.toast.success(`Moved ${resource.name}`)
         } catch (error) {
@@ -68,38 +68,24 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
     }
 
     /** The server refuses a name a sibling already has, or a resource the user can't write to; the caller shows why. */
-    public async rename(resource: Library.Resource.Base, request: Library.API.Resource.Rename.Request): Promise<void> {
+    public async rename(resource: Summary, request: Library.API.Resource.Rename.Request): Promise<void> {
         await Library.API.Resource.rename(api, resource.rid, request)
 
-        this.sdk.setState(state => {
-            state.resources[resource.rid].name = request.name
+        // An app's list can have one the Library hasn't read.
+        this.sdk.setState(({ resources }) => {
+            if (resource.rid in resources)
+                resources[resource.rid].name = request.name
         })
 
-        // Lists sort by name, and paths, lineage reads and recents carry it.
-        if (resource.parentRid)
-            void this.sdk.invalidate(this.sdk.query.resource.listChildren(resource.parentRid))
-        else
-            void this.sdk.invalidate(this.sdk.query.project.list)
-
-        void this.sdk.invalidate({ queryKey: ['library', 'path'] })
-        void this.sdk.invalidate({ queryKey: ['library', 'lineage'] })
-        void AuditSDK.invalidate({ queryKey: ['audit', 'recents'] })
+        this.refreshEverywhere()
     }
 
     /** With everything under it: out of every list, path and lineage read, into the trash until it's purged. */
-    public async trash(resource: Pick<Library.Resource.Base, 'rid' | 'name' | 'parentRid'>): Promise<void> {
+    public async trash(resource: Summary): Promise<void> {
         try {
             await Library.API.Resource.trash(api, resource.rid)
 
-            if (resource.parentRid)
-                void this.sdk.invalidate(this.sdk.query.resource.listChildren(resource.parentRid))
-            else
-                void this.sdk.invalidate(this.sdk.query.project.list)
-
-            void this.sdk.invalidate(this.sdk.query.resource.listTrash)
-            void this.sdk.invalidate({ queryKey: ['library', 'path'] })
-            void this.sdk.invalidate({ queryKey: ['library', 'lineage'] })
-            void AuditSDK.invalidate({ queryKey: ['audit', 'recents'] })
+            this.refreshEverywhere()
 
             NotificationSDK.toast.success(`Moved ${resource.name} to the trash`)
         } catch (error) {
@@ -133,8 +119,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         try {
             await Library.API.Resource.restore(api, { rids: resources.map(resource => resource.rid) })
 
-            void this.sdk.invalidate({ queryKey: ['library'] })
-            void AuditSDK.invalidate({ queryKey: ['audit', 'recents'] })
+            this.refreshEverywhere()
 
             NotificationSDK.toast.success(`Restored ${label}`)
         } catch (error) {
@@ -157,7 +142,7 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         try {
             await Library.API.Resource.purge(api, { rids: resources.map(resource => resource.rid) })
 
-            void this.sdk.invalidate(this.sdk.query.resource.listTrash)
+            this.refreshEverywhere()
 
             NotificationSDK.toast.success(`Purged ${label}`)
         } catch (error) {
@@ -202,6 +187,14 @@ export class ResourceActions extends ActionGroup<LibrarySDKImpl> {
         })
 
         return data
+    }
+
+    // Any app can show the resource, so every query is out of date; only what's on screen reloads at once.
+    // Not the ones that skip a window focus too: reloading those reruns SQL, or opens an IDE session.
+    private refreshEverywhere(): void {
+        void QuerySDK.client.invalidateQueries({
+            predicate: query => !query.observers.some(observer => observer.options.refetchOnWindowFocus === false),
+        })
     }
 }
 

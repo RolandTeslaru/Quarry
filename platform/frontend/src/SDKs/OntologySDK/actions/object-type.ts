@@ -168,13 +168,4 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
             throw error
         }
     }
-
-
-
-    /** Into the Library's trash, which reports how it went; then out of every list, theirs and those naming it. */
-    public async trash(objectType: Ontology.ObjectType.Meta): Promise<void> {
-        await LibrarySDK.actions.resource.trash(objectType)
-
-        await this.sdk.invalidate({ queryKey: ['ontology'] })
-    }
 }

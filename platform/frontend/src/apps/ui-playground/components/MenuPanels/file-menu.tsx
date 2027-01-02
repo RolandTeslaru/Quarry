@@ -3,13 +3,12 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { PanelStackContext } from '@quarry/standard-ui/foundations/panelStack'
 import { Icon } from '@quarry/standard-ui/icons'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
-import { Panel, PanelError, PanelItem, StackedContext } from '@/components/StackedMenu'
+import { MenuContext, Panel, PanelError, PanelItem, StackedContext } from '@/components/StackedMenu'
 import type { Confirmation } from '@/components/StackedMenu/ConfirmPanel'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { openConfirmDialog, PlaygroundConfirmPanel } from './confirmation'
@@ -26,6 +25,7 @@ interface Props {
 
 export function FileMenuItems({ file, onRename, onTrash }: Props) {
 
+    const Menu     = use(MenuContext)
     const settings = use(SettingsContext)
 
     const trash: Confirmation = {
@@ -45,23 +45,23 @@ export function FileMenuItems({ file, onRename, onTrash }: Props) {
 
     return (
         <>
-            <DropdownMenu.Item>
+            <Menu.Item>
                 <Icon name='folder-open' />
                 Open
-            </DropdownMenu.Item>
+            </Menu.Item>
             <PanelItem icon='edit' panel={<RenamePanel file={file} onRename={onRename} />}>Rename…</PanelItem>
-            <DropdownMenu.Sub>
-                <DropdownMenu.SubTrigger>
+            <Menu.Sub>
+                <Menu.SubTrigger>
                     <Icon name='duplicate' />
                     Copy
-                </DropdownMenu.SubTrigger>
-                <DropdownMenu.SubContent>
-                    <DropdownMenu.Item>Name</DropdownMenu.Item>
-                    <DropdownMenu.Item>Link</DropdownMenu.Item>
-                </DropdownMenu.SubContent>
-            </DropdownMenu.Sub>
+                </Menu.SubTrigger>
+                <Menu.SubContent>
+                    <Menu.Item>Name</Menu.Item>
+                    <Menu.Item>Link</Menu.Item>
+                </Menu.SubContent>
+            </Menu.Sub>
 
-            <DropdownMenu.Separator />
+            <Menu.Separator />
 
             {settings.confirmIn === 'panel' && (
                 <PanelItem icon='trash' variant='destructive' panel={<TrashPanel file={file} confirmation={trash} />}>
@@ -69,10 +69,10 @@ export function FileMenuItems({ file, onRename, onTrash }: Props) {
                 </PanelItem>
             )}
             {settings.confirmIn === 'dialog' && (
-                <DropdownMenu.Item variant='destructive' onSelect={() => openConfirmDialog(trash)}>
+                <Menu.Item variant='destructive' onSelect={() => openConfirmDialog(trash)}>
                     <Icon name='trash' />
                     Move to trash…
-                </DropdownMenu.Item>
+                </Menu.Item>
             )}
         </>
     )

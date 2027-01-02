@@ -5,11 +5,13 @@ import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Icon } from '@quarry/standard-ui/icons'
 import { Forge } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { getTriggerLabel } from '@/SDKs/ForgeSDK/ui/scheduleTriggers'
 import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { Empty } from '@/components/Empty'
 import { ListView } from '@/components/ListView'
+import { StackedDropdownMenu } from '@/components/StackedMenu'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { TargetResource } from './BuildTable'
 
@@ -99,42 +101,42 @@ interface ScheduleMenuProps {
  * failure.
  */
 function ScheduleMenu({ schedule }: ScheduleMenuProps) {
+
     const editable = schedule.target.type !== 'connecting'
 
     return (
-        <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-                <Button variant='minimal' size='sm' icon='more' aria-label={`${schedule.name} actions`} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align='end' className='w-48'>
-                <DropdownMenu.Item disabled={!editable} onSelect={() => ForgeSDK.dialogs.schedule.openEdit(schedule)}>
-                    <Icon name='edit' />
-                    Edit…
-                </DropdownMenu.Item>
-                {schedule.paused
-                    ? (
-                        <DropdownMenu.Item onSelect={() => void ForgeSDK.actions.schedule.resume(schedule).catch(() => {})}>
-                            <Icon name='play' />
-                            Resume
-                        </DropdownMenu.Item>
-                    )
-                    : (
-                        <DropdownMenu.Item onSelect={() => void ForgeSDK.actions.schedule.pause(schedule).catch(() => {})}>
-                            <Icon name='pause' />
-                            Pause
-                        </DropdownMenu.Item>
-                    )}
-                <DropdownMenu.Item onSelect={() => void ForgeSDK.actions.schedule.run(schedule).catch(() => {})}>
-                    <Icon name='build' />
-                    Run now
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item variant='destructive' onSelect={() => ForgeSDK.dialogs.schedule.openTrash(schedule)}>
-                    <Icon name='trash' />
-                    Move to trash
-                </DropdownMenu.Item>
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
+        <StackedDropdownMenu
+            align='end'
+            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${schedule.name} actions`} />}
+        >
+            <DropdownMenu.Item disabled={!editable} onSelect={() => ForgeSDK.dialogs.schedule.openEdit(schedule)}>
+                <Icon name='edit' />
+                Edit…
+            </DropdownMenu.Item>
+            {schedule.paused
+                ? (
+                    <DropdownMenu.Item onSelect={() => void ForgeSDK.actions.schedule.resume(schedule).catch(() => {})}>
+                        <Icon name='play' />
+                        Resume
+                    </DropdownMenu.Item>
+                )
+                : (
+                    <DropdownMenu.Item onSelect={() => void ForgeSDK.actions.schedule.pause(schedule).catch(() => {})}>
+                        <Icon name='pause' />
+                        Pause
+                    </DropdownMenu.Item>
+                )}
+            <DropdownMenu.Item onSelect={() => void ForgeSDK.actions.schedule.run(schedule).catch(() => {})}>
+                <Icon name='build' />
+                Run now
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <ResourceMenu.Items
+                resource={schedule}
+                exclude={['openIn', 'move']}
+                trashDescription='It stops starting builds. The builds it already started stay in Forge.'
+            />
+        </StackedDropdownMenu>
     )
 }
 

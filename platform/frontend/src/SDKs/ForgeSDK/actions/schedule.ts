@@ -83,12 +83,6 @@ export class ScheduleActions extends ActionGroup<ForgeSDKImpl> {
             NotificationSDK.toast.success(`${schedule.name} started a build`)
     }
 
-    /** Into the Library's trash, which reports how it went; then out of the list of schedules. */
-    public async trash(schedule: Forge.Schedule): Promise<void> {
-        await LibrarySDK.actions.resource.trash(schedule)
-        await this.sdk.invalidate(this.sdk.query.schedules)
-    }
-
     // Pausing, resuming or running it: the schedule as it is after, and the list refreshed.
     private async change(
         schedule: Forge.Schedule,

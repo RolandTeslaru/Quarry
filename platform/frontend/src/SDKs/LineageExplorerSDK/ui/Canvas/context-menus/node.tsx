@@ -1,17 +1,13 @@
-import { useRouter } from '@tanstack/react-router'
 import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { Icon } from '@quarry/standard-ui/icons'
 import { formatShortcut } from '@/components/Graph/shortcuts'
-import { resourceRoute } from '@/routes/shell.layout/components/apps'
-import { OpenInSubMenu } from '@/SDKs/LibrarySDK/ui/LibraryExplorer/context-menus/open-in'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { LineageExplorerSDK } from '../../../sdk'
 
 
 
 // They act on the selection, which a right-click makes this node if it isn't part of it.
 export function NodeMenuItems() {
-
-    const router = useRouter()
 
     const [nodes, selection] = LineageExplorerSDK.useDocument(d => [d.nodes, d.selection])
 
@@ -75,9 +71,7 @@ export function NodeMenuItems() {
                     </ContextMenu.Item>
                 </ContextMenu.SubContent>
             </ContextMenu.Sub>
-            {single && (
-                <OpenInSubMenu url={router.buildLocation(resourceRoute(first.type, first.rid)).href} />
-            )}
+            {single && <ResourceMenu.OpenIn resource={first} />}
             <ContextMenu.Separator />
             <ContextMenu.Item onSelect={() => graph.keepOnly(selection)}>
                 <Icon name='filter-keep' />

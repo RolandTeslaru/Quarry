@@ -1,5 +1,17 @@
-import { createContext, use, useEffect, useRef, type PointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
+import {
+    createContext,
+    use,
+    useEffect,
+    useRef,
+    useState,
+    type MouseEvent,
+    type PointerEvent,
+    type ReactElement,
+    type ReactNode,
+    type RefObject,
+} from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
+import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { PanelStack, PanelStackContext } from '@quarry/standard-ui/foundations/panelStack'
 import { Popover } from '@quarry/standard-ui/foundations/popover'
@@ -30,25 +42,35 @@ function Stack({ close, back, children }: StackedValue & { children: ReactNode }
 
 
 
+// The parts both menus have, from the one these are in: a list of items can then be shown in either.
+type Menu = Pick<typeof DropdownMenu, 'Item' | 'Sub' | 'SubTrigger' | 'SubContent' | 'Separator'>
+
+export const MenuContext = createContext<Menu>(DropdownMenu)
+
+
+
 interface SurfaceProps {
-    open:         boolean
-    onOpenChange: (open: boolean) => void
-    trigger:      ReactElement
-    children:     ReactNode
-}
-
-interface StackedMenuProps extends SurfaceProps {
-    // For a right click: opens there instead of at the trigger, which is then only an anchor.
-    atPointer?: boolean
+    // Only for a caller that decides when it's open. Otherwise it keeps that itself.
+    open?:         boolean
+    onOpenChange?: (open: boolean) => void
 }
 
 
 
-// A menu whose items can slide to a panel in the same place.
-export function StackedMenu({ open, onOpenChange, trigger, atPointer = false, children }: StackedMenuProps) {
+function useSurface({ open: controlled, onOpenChange }: SurfaceProps) {
+
+    const [open, setOpen] = useState(false)
 
     const back = useRef<(() => void) | null>(null)
 
+    function handleOpenChange(next: boolean) {
+        setOpen(next)
+
+        if (onOpenChange)
+            onOpenChange(next)
+    }
+
+    // Goes back a panel. On the first one, it closes.
     function handleEscape(event: KeyboardEvent) {
         if (!back.current)
             return
@@ -57,11 +79,37 @@ export function StackedMenu({ open, onOpenChange, trigger, atPointer = false, ch
         back.current()
     }
 
+    return {
+        open:  controlled ?? open,
+        close: () => handleOpenChange(false),
+        back,
+        handleOpenChange,
+        handleEscape,
+    }
+}
+
+
+
+interface TriggeredProps extends SurfaceProps {
+    trigger:  ReactElement
+    children: ReactNode
+
+    // Which edge of the trigger it lines up with.
+    align?: 'start' | 'center' | 'end'
+}
+
+
+
+// A dropdown whose items can slide to a panel in the same place.
+export function StackedDropdownMenu({ trigger, align = 'start', children, ...surface }: TriggeredProps) {
+
+    const { open, close, back, handleOpenChange, handleEscape } = useSurface(surface)
+
     return (
-        <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
+        <DropdownMenu.Root open={open} onOpenChange={handleOpenChange}>
             <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
-            <DropdownMenu.Content align='start' pointer={!atPointer} className='p-0' onEscapeKeyDown={handleEscape}>
-                <Stack close={() => onOpenChange(false)} back={back}>
+            <DropdownMenu.Content align={align} className='p-0' onEscapeKeyDown={handleEscape}>
+                <Stack close={close} back={back}>
                     <div className='min-w-52 p-1'>{children}</div>
                 </Stack>
             </DropdownMenu.Content>
@@ -71,30 +119,48 @@ export function StackedMenu({ open, onOpenChange, trigger, atPointer = false, ch
 
 
 
-interface StackedPopoverProps extends SurfaceProps {
-    // Which edge of the trigger it lines up with.
-    align?: 'start' | 'center' | 'end'
+interface StackedContextMenuProps extends SurfaceProps {
+    items: ReactNode
+
+    // What's right-clicked, as one element.
+    children: ReactElement
+
+    // Before it opens. Prevent the event to leave it closed.
+    onContextMenu?: (event: MouseEvent) => void
 }
 
 
 
-export function StackedPopover({ open, onOpenChange, trigger, align = 'start', children }: StackedPopoverProps) {
+// The same on a right click.
+export function StackedContextMenu({ items, onContextMenu, children, ...surface }: StackedContextMenuProps) {
 
-    const back = useRef<(() => void) | null>(null)
-
-    function handleEscape(event: KeyboardEvent) {
-        if (!back.current)
-            return
-
-        event.preventDefault()
-        back.current()
-    }
+    const { open, close, back, handleOpenChange, handleEscape } = useSurface(surface)
 
     return (
-        <Popover.Root open={open} onOpenChange={onOpenChange}>
+        <ContextMenu.Root open={open} onOpenChange={handleOpenChange}>
+            <ContextMenu.Trigger asChild onContextMenu={onContextMenu}>{children}</ContextMenu.Trigger>
+            <ContextMenu.Content className='overflow-hidden p-0' onEscapeKeyDown={handleEscape}>
+                <MenuContext value={ContextMenu}>
+                    <Stack close={close} back={back}>
+                        <div className='min-w-52 p-1'>{items}</div>
+                    </Stack>
+                </MenuContext>
+            </ContextMenu.Content>
+        </ContextMenu.Root>
+    )
+}
+
+
+
+export function StackedPopover({ trigger, align = 'start', children, ...surface }: TriggeredProps) {
+
+    const { open, close, back, handleOpenChange, handleEscape } = useSurface(surface)
+
+    return (
+        <Popover.Root open={open} onOpenChange={handleOpenChange}>
             <Popover.Trigger asChild>{trigger}</Popover.Trigger>
             <Popover.Content align={align} className='p-0' onEscapeKeyDown={handleEscape}>
-                <Stack close={() => onOpenChange(false)} back={back}>{children}</Stack>
+                <Stack close={close} back={back}>{children}</Stack>
             </Popover.Content>
         </Popover.Root>
     )
@@ -114,6 +180,7 @@ interface PanelItemProps {
 // Slides to a panel, where an ordinary item would act and close the menu.
 export function PanelItem({ icon, variant, panel, children }: PanelItemProps) {
 
+    const Menu  = use(MenuContext)
     const stack = use(PanelStackContext)
 
     function handleSelect(event: Event) {
@@ -128,10 +195,10 @@ export function PanelItem({ icon, variant, panel, children }: PanelItemProps) {
     }
 
     return (
-        <DropdownMenu.Item variant={variant} onSelect={handleSelect} onPointerLeave={handlePointerLeave}>
+        <Menu.Item variant={variant} onSelect={handleSelect} onPointerLeave={handlePointerLeave}>
             <Icon name={icon} />
             {children}
-        </DropdownMenu.Item>
+        </Menu.Item>
     )
 }
 

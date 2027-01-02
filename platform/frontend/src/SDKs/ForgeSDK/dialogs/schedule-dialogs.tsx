@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
-import { AlertDialog } from '@quarry/standard-ui/foundations/alertDialog'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
@@ -134,25 +133,6 @@ export function openCreateScheduleDialog(args: { parentRid?: Library.Resource.Ri
 export function openEditScheduleDialog(schedule: Schedule) {
     DialogSDK.actions.push(`edit-schedule-${schedule.rid}`, dialog => (
         <EditScheduleWizard schedule={schedule} dialog={dialog} />
-    ))
-}
-
-/** Asks before trashing: it stops firing. */
-export function openTrashScheduleDialog(schedule: Schedule) {
-    DialogSDK.actions.push(`trash-schedule-${schedule.rid}`, dialog => (
-        <DialogSDK.AlertTemplate
-            {...dialog}
-            type='danger'
-            className='w-[min(480px,calc(100vw-32px))]'
-            approveLabel='Move to trash'
-            // The action reports its own failure.
-            onApprove={() => void ForgeSDK.actions.schedule.trash(schedule).catch(() => {})}
-        >
-            <AlertDialog.Title>Move “{schedule.name}” to the trash?</AlertDialog.Title>
-            <AlertDialog.Description>
-                It stops starting builds. The builds it already started stay in Forge.
-            </AlertDialog.Description>
-        </DialogSDK.AlertTemplate>
     ))
 }
 

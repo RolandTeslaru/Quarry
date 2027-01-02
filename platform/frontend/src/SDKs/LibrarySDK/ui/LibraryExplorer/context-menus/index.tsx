@@ -1,17 +1,20 @@
 import { useState, type MouseEvent, type ReactNode } from 'react'
-import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { Library } from '@quarry/shared/domain'
+import { StackedContextMenu } from '@/components/StackedMenu'
 import { ResourceMenuItems } from './resource'
 
 interface Props {
     children: ReactNode
 }
 
+
+
 /**
  * Right-click on a card or a tree row (after PretzelGraph's LibraryContextMenu): one menu for
  * the whole area, aimed at the item under the pointer by its `data-library-rid`.
  */
 export function LibraryContextMenu({ children }: Props) {
+
     const [rid, setRid] = useState<Library.Resource.Rid | null>(null)
 
     function aim(event: MouseEvent) {
@@ -28,15 +31,8 @@ export function LibraryContextMenu({ children }: Props) {
     }
 
     return (
-        <ContextMenu.Root>
-            <ContextMenu.Trigger asChild onContextMenu={aim}>
-                <div className='contents'>
-                    {children}
-                </div>
-            </ContextMenu.Trigger>
-            <ContextMenu.Content className='w-48'>
-                {rid && <ResourceMenuItems rid={rid} />}
-            </ContextMenu.Content>
-        </ContextMenu.Root>
+        <StackedContextMenu onContextMenu={aim} items={rid && <ResourceMenuItems rid={rid} />}>
+            <div className='contents'>{children}</div>
+        </StackedContextMenu>
     )
 }

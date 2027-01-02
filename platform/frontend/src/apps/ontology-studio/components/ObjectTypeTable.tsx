@@ -3,12 +3,14 @@ import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Icon } from '@quarry/standard-ui/icons'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { OBJECT_TYPE_STATUSES, ObjectTypeStatus } from '@/SDKs/OntologySDK/ui/ObjectTypeStatus'
 import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
+import { StackedDropdownMenu } from '@/components/StackedMenu'
 import { useTask } from '@/hooks/useTask'
 
 const STATUS_OPTIONS = Ontology.ObjectType.Status.options.map(status => ({
@@ -91,6 +93,7 @@ interface ObjectTypeMenuProps {
 
 /** What a row offers: opening it, indexing it, and trashing it. */
 function ObjectTypeMenu({ objectType }: ObjectTypeMenuProps) {
+
     const navigate     = useNavigate()
     const [, withTask] = useTask()
     const { actions }  = OntologySDK
@@ -98,38 +101,32 @@ function ObjectTypeMenu({ objectType }: ObjectTypeMenuProps) {
     const { rid, initialization } = objectType
 
     return (
-        <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-                <Button variant='minimal' size='sm' icon='more' aria-label={`${objectType.name} actions`} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align='end' className='w-48'>
+        <StackedDropdownMenu
+            align='end'
+            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${objectType.name} actions`} />}
+        >
+            <DropdownMenu.Item
+                onSelect={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid } })}
+            >
+                <Icon name='document-open' />
+                Open
+            </DropdownMenu.Item>
+            {initialization === 'failed' && (
+                <DropdownMenu.Item onSelect={withTask(() => actions.objectType.retryInitialization(rid))}>
+                    <Icon name='refresh' />
+                    Retry initialization
+                </DropdownMenu.Item>
+            )}
+            {initialization !== 'failed' && (
                 <DropdownMenu.Item
-                    onSelect={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid } })}
+                    disabled={initialization === 'pending'}
+                    onSelect={withTask(() => actions.objectType.startIndexation(objectType))}
                 >
-                    <Icon name='document-open' />
-                    Open
+                    <Icon name='anvil' />
+                    Index
                 </DropdownMenu.Item>
-                {initialization === 'failed' && (
-                    <DropdownMenu.Item onSelect={withTask(() => actions.objectType.retryInitialization(rid))}>
-                        <Icon name='refresh' />
-                        Retry initialization
-                    </DropdownMenu.Item>
-                )}
-                {initialization !== 'failed' && (
-                    <DropdownMenu.Item
-                        disabled={initialization === 'pending'}
-                        onSelect={withTask(() => actions.objectType.startIndexation(objectType))}
-                    >
-                        <Icon name='anvil' />
-                        Index
-                    </DropdownMenu.Item>
-                )}
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.objectType.openTrash(objectType)}>
-                    <Icon name='trash' />
-                    Move to trash
-                </DropdownMenu.Item>
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
+            )}
+            <ResourceMenu.Items resource={objectType} exclude={['move']} />
+        </StackedDropdownMenu>
     )
 }

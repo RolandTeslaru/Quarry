@@ -1,7 +1,7 @@
 import { openCreateFolderDialog } from './folder-dialogs'
 import { openCreateProjectDialog } from './project-dialogs'
 import { openLibrarySelectorDialog } from './library-selector-dialog'
-import { openPurgeResourcesDialog, openRenameResourceDialog, openTrashResourceDialog } from './resource-dialogs'
+import { openPurgeResourcesDialog, openRenameResourceDialog } from './resource-dialogs'
 
 // By what they're about, as the actions are: LibrarySDK.dialogs.resource.openSelector().
 export function _createLibraryDialogs_() {
@@ -15,7 +15,6 @@ export function _createLibraryDialogs_() {
         resource: {
             openSelector: openLibrarySelectorDialog,
             openRename:   openRenameResourceDialog,
-            openTrash:    openTrashResourceDialog,
             openPurge:    openPurgeResourcesDialog,
         },
     }

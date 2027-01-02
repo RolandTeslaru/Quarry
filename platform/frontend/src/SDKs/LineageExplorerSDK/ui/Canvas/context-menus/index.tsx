@@ -1,6 +1,7 @@
 import { useState, type MouseEvent, type ReactElement } from 'react'
 import type { Graph } from '@quarry/shared/domain'
 import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
+import { MenuContext } from '@/components/StackedMenu'
 import { ConnectionMenuItems } from './connection'
 import { NodeMenuItems } from './node'
 import { PaneMenuItems } from './pane'
@@ -39,9 +40,11 @@ export function CanvasContextMenu({ children }: Props) {
         <ContextMenu.Root>
             <ContextMenu.Trigger asChild onContextMenu={handleContextMenu}>{children}</ContextMenu.Trigger>
             <ContextMenu.Content>
-                {target.type === 'node' && <NodeMenuItems />}
-                {target.type === 'connection' && <ConnectionMenuItems id={target.id} />}
-                {target.type === 'pane' && <PaneMenuItems />}
+                <MenuContext value={ContextMenu}>
+                    {target.type === 'node' && <NodeMenuItems />}
+                    {target.type === 'connection' && <ConnectionMenuItems id={target.id} />}
+                    {target.type === 'pane' && <PaneMenuItems />}
+                </MenuContext>
             </ContextMenu.Content>
         </ContextMenu.Root>
     )

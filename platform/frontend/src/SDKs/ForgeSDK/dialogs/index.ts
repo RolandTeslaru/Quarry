@@ -1,4 +1,4 @@
-import { openCreateScheduleDialog, openEditScheduleDialog, openTrashScheduleDialog } from './schedule-dialogs'
+import { openCreateScheduleDialog, openEditScheduleDialog } from './schedule-dialogs'
 
 // By what they're about, as the actions are: ForgeSDK.dialogs.schedule.openCreate().
 export function _createForgeDialogs_() {
@@ -6,7 +6,6 @@ export function _createForgeDialogs_() {
         schedule: {
             openCreate: openCreateScheduleDialog,
             openEdit:   openEditScheduleDialog,
-            openTrash:  openTrashScheduleDialog,
         },
     }
 }

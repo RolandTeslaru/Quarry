@@ -46,11 +46,4 @@ export class ActionTypeActions extends ActionGroup<OntologySDKImpl> {
 
         return edits
     }
-
-    /** Into the Library's trash, which reports how it went; then out of every list of action types. */
-    public async trash(actionType: Ontology.ActionType): Promise<void> {
-        await LibrarySDK.actions.resource.trash(actionType)
-
-        await this.sdk.invalidate(this.sdk.query.actionTypes)
-    }
 }

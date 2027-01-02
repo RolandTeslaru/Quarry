@@ -32,15 +32,12 @@ const AUDIENCES: Record<string, Audience> = {
 // Most choices apply at once. The one with consequences asks first.
 export function SharingPopover() {
 
-    const [open, setOpen]         = useState(false)
     const [audience, setAudience] = useState('project')
 
     const { label, icon } = AUDIENCES[audience]
 
     return (
         <StackedPopover
-            open={open}
-            onOpenChange={setOpen}
             trigger={<Button icon={icon} endIcon='caret-down'>{label}</Button>}
         >
             <AudienceList value={audience} onChange={setAudience} />

@@ -17,31 +17,25 @@ import { RESOURCE_TYPE_LABELS } from '@/routes/shell.layout/components/apps'
 import { LibrarySDK } from '../sdk'
 
 // The rename request, with what the form says when the name is missing.
-const RenameSchema = Library.API.Resource.Rename.Request.extend({
+export const RenameSchema = Library.API.Resource.Rename.Request.extend({
     name: z.string().trim().min(1, 'Name it').pipe(Library.Resource.Name),
 })
 
-type RenameInput  = z.input<typeof RenameSchema>
-type RenameOutput = z.output<typeof RenameSchema>
+export type RenameInput  = z.input<typeof RenameSchema>
+export type RenameOutput = z.output<typeof RenameSchema>
 
-/** An app whose own lists hold the resource passes its rename action, which refreshes them too. */
-export function openRenameResourceDialog<T extends Library.Resource.Base>(
-    resource: T,
-    rename: (resource: T, request: Library.API.Resource.Rename.Request) => Promise<void> =
-        (resource, request) => LibrarySDK.actions.resource.rename(resource, request),
-) {
+export function openRenameResourceDialog(resource: Library.Resource.Base) {
     DialogSDK.actions.push(`rename-resource-${resource.rid}`, dialog => (
-        <RenameResourceDialog resource={resource} rename={request => rename(resource, request)} dialog={dialog} />
+        <RenameResourceDialog resource={resource} dialog={dialog} />
     ))
 }
 
 interface RenameResourceDialogProps {
     resource: Library.Resource.Base
-    rename:   (request: Library.API.Resource.Rename.Request) => Promise<void>
     dialog:   DialogSDK.TemplateProps
 }
 
-function RenameResourceDialog({ resource, rename, dialog }: RenameResourceDialogProps) {
+function RenameResourceDialog({ resource, dialog }: RenameResourceDialogProps) {
     const form = useForm<RenameInput, unknown, RenameOutput>({
         resolver:      zodResolver(RenameSchema),
         defaultValues: { name: resource.name },
@@ -51,7 +45,7 @@ function RenameResourceDialog({ resource, rename, dialog }: RenameResourceDialog
 
     async function submit(values: RenameOutput) {
         try {
-            await rename(values)
+            await LibrarySDK.actions.resource.rename(resource, values)
 
             DialogSDK.actions.pop(dialog.entry.dialogId)
         }
@@ -97,71 +91,11 @@ function RenameResourceDialog({ resource, rename, dialog }: RenameResourceDialog
     )
 }
 
-/**
- * Asks before trashing: what goes with it, and what stops working until it's restored. An app whose own lists
- * hold the resource passes its trash action, which refreshes them too.
- */
-export function openTrashResourceDialog<T extends TrashedResource>(
-    resource: T,
-    trash: (resource: T) => Promise<void> = resource => LibrarySDK.actions.resource.trash(resource),
-) {
-    DialogSDK.actions.push(`trash-resource-${resource.rid}`, dialog => (
-        <TrashResourceDialog resource={resource} trash={() => trash(resource)} dialog={dialog} />
-    ))
-}
-
 /** Asks before purging, which can't be undone: what goes with them, and what stays broken. */
 export function openPurgeResourcesDialog(resources: Library.Resource.Base[], onPurged?: () => void) {
     DialogSDK.actions.push('purge-resources', dialog => (
         <PurgeResourcesDialog resources={resources} onPurged={onPurged} dialog={dialog} />
     ))
-}
-
-// What trashing needs of it: a list's summary of a resource will do.
-type TrashedResource = Pick<Library.Resource.Base, 'rid' | 'name' | 'type' | 'parentRid'>
-
-interface TrashResourceDialogProps {
-    resource: TrashedResource
-    trash:    () => Promise<void>
-    dialog:   DialogSDK.TemplateProps
-}
-
-function TrashResourceDialog({ resource, trash, dialog }: TrashResourceDialogProps) {
-    const [, [impactRequest]] = LibrarySDK.useWith(
-        () => null,
-        query => [query.resource.getImpact([resource.rid])],
-    )
-
-    // A project or folder takes what's in it along: "they", not "it".
-    const words = Library.Resource.CONTAINERS.includes(resource.type)
-        ? { subject: 'It and everything in it leave', them: 'them', theyre: 'they’re' }
-        : { subject: 'It leaves', them: 'it', theyre: 'it’s' }
-
-    return (
-        <DialogSDK.AlertTemplate
-            {...dialog}
-            type='warning'
-            className='w-[min(560px,calc(100vw-32px))]'
-            approveLabel='Move to trash'
-            approveDisabled={impactRequest.isPending}
-            // The action reports its own failure.
-            onApprove={() => void trash().catch(() => {})}
-        >
-            <AlertDialog.Title>Move “{resource.name}” to the trash?</AlertDialog.Title>
-            <AlertDialog.Description>
-                {words.subject} the Library, and nothing can use {words.them}. You can restore {words.them} from the trash
-                for {Library.Resource.TRASH_RETENTION_DAYS} days; after that, {words.theyre} purged for good.
-            </AlertDialog.Description>
-
-            <ImpactLists
-                request={impactRequest}
-                roots={[resource]}
-                contentsTitle='Also moved to the trash'
-                brokenTitle='Stops working'
-                brokenNote='These use it, and break until it’s restored.'
-            />
-        </DialogSDK.AlertTemplate>
-    )
 }
 
 interface PurgeResourcesDialogProps {

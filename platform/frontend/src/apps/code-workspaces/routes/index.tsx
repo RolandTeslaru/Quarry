@@ -8,11 +8,13 @@ import { CodeWorkspace, type Library } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { CodeWorkspaceSDK } from '@/SDKs/CodeWorkspaceSDK/sdk'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { DataListView } from '@/components/DataListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ListView } from '@/components/ListView'
+import { StackedDropdownMenu } from '@/components/StackedMenu'
 import { CodeReview } from '../components/CodeReview'
 
 /** The home's tabs: Recent is the default; All workspaces lives in `?view=all`. */
@@ -164,30 +166,21 @@ interface WorkspaceMenuProps {
     workspace: Library.Resource.Base
 }
 
-/** What a row offers: opening it, renaming it, and trashing it. */
+/** What a row offers: opening it, and what any resource does. */
 function WorkspaceMenu({ workspace }: WorkspaceMenuProps) {
+
     const navigate = useNavigate()
 
     return (
-        <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-                <Button variant='minimal' size='sm' icon='more' aria-label={`${workspace.name} actions`} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align='end' className='w-48'>
-                <DropdownMenu.Item onSelect={() => void navigate(resourceRoute(workspace.type, workspace.rid))}>
-                    <Icon name='document-open' />
-                    Open
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => CodeWorkspaceSDK.dialogs.workspace.openRename(workspace)}>
-                    <Icon name='edit' />
-                    Rename…
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item variant='destructive' onSelect={() => CodeWorkspaceSDK.dialogs.workspace.openTrash(workspace)}>
-                    <Icon name='trash' />
-                    Move to trash
-                </DropdownMenu.Item>
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
+        <StackedDropdownMenu
+            align='end'
+            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${workspace.name} actions`} />}
+        >
+            <DropdownMenu.Item onSelect={() => void navigate(resourceRoute(workspace.type, workspace.rid))}>
+                <Icon name='document-open' />
+                Open
+            </DropdownMenu.Item>
+            <ResourceMenu.Items resource={workspace} exclude={['move']} />
+        </StackedDropdownMenu>
     )
 }

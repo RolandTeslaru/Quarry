@@ -77,9 +77,6 @@ export const buttonVariants = cva(
                     [--button-neon-hover:var(--color-amber-200)]
                     dark:[--button-fg:var(--color-amber-400)]
                     dark:[--button-solid-fg:var(--color-yellow-950)]
-                    dark:[--button-bg:var(--color-yellow-600)]
-                    dark:[--button-hover:var(--color-yellow-500)]
-                    dark:[--button-border:var(--color-yellow-500)]
                     dark:[--button-neon-fg:var(--color-yellow-100)]
                     dark:[--button-neon-bg:color-mix(in_srgb,var(--color-amber-400)_50%,transparent)]
                     dark:[--button-neon-hover:color-mix(in_srgb,var(--color-amber-400)_80%,transparent)]`,

@@ -4,11 +4,12 @@ import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Icon } from '@quarry/standard-ui/icons'
 import type { Keychain } from '@quarry/shared/domain'
 import { KeychainSDK } from '@/SDKs/KeychainSDK/sdk'
-import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { Empty } from '@/components/Empty'
 import { ListView } from '@/components/ListView'
+import { StackedDropdownMenu } from '@/components/StackedMenu'
 
 const COLUMNS: DataListView.Column<Keychain.API.Credential.List.Request>[] = [
     { label: 'Name', sort: 'name' },
@@ -75,34 +76,17 @@ interface CredentialMenuProps {
 }
 
 function CredentialMenu({ credential, canEdit, onEdit }: CredentialMenuProps) {
-    function rename() {
-        LibrarySDK.dialogs.resource.openRename(credential, (credential, request) => KeychainSDK.actions.credential.rename(credential, request))
-    }
-
-    function trash() {
-        LibrarySDK.dialogs.resource.openTrash(credential, () => KeychainSDK.actions.credential.trash(credential))
-    }
-
     return (
-        <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-                <Button variant='minimal' size='sm' icon='more' aria-label={`${credential.name} actions`} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align='end' className='w-48'>
-                <DropdownMenu.Item disabled={!canEdit} onSelect={onEdit}>
-                    <Icon name='key' />
-                    Edit values…
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={rename}>
-                    <Icon name='edit' />
-                    Rename…
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item variant='destructive' onSelect={trash}>
-                    <Icon name='trash' />
-                    Move to trash
-                </DropdownMenu.Item>
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
+        <StackedDropdownMenu
+            align='end'
+            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${credential.name} actions`} />}
+        >
+            <DropdownMenu.Item disabled={!canEdit} onSelect={onEdit}>
+                <Icon name='key' />
+                Edit values…
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <ResourceMenu.Items resource={credential} exclude={['openIn', 'move']} />
+        </StackedDropdownMenu>
     )
 }
