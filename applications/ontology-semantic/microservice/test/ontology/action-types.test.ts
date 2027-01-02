@@ -129,7 +129,7 @@ describe('action types', () => {
 
         const all = await harness.actionTypes.list(user);
         const own = await harness.actionTypes.list(user, {
-            objectTypeRid: objectType.rid,
+            objectTypeRids: [objectType.rid],
         });
 
         expect(all.objectTypes).toBeUndefined();
@@ -239,7 +239,7 @@ describe('action types', () => {
 
         expect((await API.get(api, actionType.rid)).actionType).toEqual(actionType);
         const result = await API.list(api, {
-            objectTypeRid:          objectType.rid,
+            objectTypeRids:         [objectType.rid],
             includeObjectTypeMetas: true,
         });
 

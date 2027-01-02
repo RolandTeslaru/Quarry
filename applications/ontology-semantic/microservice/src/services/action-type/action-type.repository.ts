@@ -98,7 +98,7 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
         request:   Ontology.API.ActionType.List.Request,
     ): Promise<Ontology.API.ActionType.List.Response> {
 
-        const { offset, limit, searchText, sort, objectTypeRid } = request;
+        const { offset, limit, searchText, sort, objectTypeRids } = request;
 
         let matches = this.selectJoined();
 
@@ -111,11 +111,11 @@ export class ActionTypeRepository extends Repository<OntologyDB.Tables> {
             ]));
         }
 
-        if (objectTypeRid)
+        if (objectTypeRids.length)
             matches = matches.where('a.rid', 'in', eb => eb
                 .selectFrom('ontology.action_type_object_type as w')
                 .select('w.action_type_rid')
-                .where('w.object_type_rid', '=', objectTypeRid),
+                .where('w.object_type_rid', 'in', objectTypeRids),
             );
 
         const rows = await matches

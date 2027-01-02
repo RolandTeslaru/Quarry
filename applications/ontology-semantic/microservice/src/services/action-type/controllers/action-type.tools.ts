@@ -22,7 +22,7 @@ export class ActionTypeTools {
 
     @Tool({
         name:         MCP.Tool.Name.parse('quarry_ontology_list_action_types'),
-        description:  'List actions and effects across projects or for a single object type.',
+        description:  'List actions and effects across projects or for some object types.',
         inputSchema:  Tools.List.Request,
         outputSchema: Tools.List.Response,
         annotations:  { readOnlyHint: true },

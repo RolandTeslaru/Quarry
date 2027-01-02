@@ -7,13 +7,13 @@ import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { StackedDropdownMenu } from '@/components/StackedMenu'
-import { ObjectTypeFilter } from './ObjectTypeFilter'
+import { ObjectTypeDropdown } from './ObjectTypeDropdown'
 import { ObjectTypeName } from './ObjectTypeName'
 
 const COLUMNS: DataListView.Column<Ontology.API.LinkType.List.Request>[] = [
-    { label: 'From' },
+    { label: 'From', filter: { by: 'fromObjectTypeRids', dropdown: ObjectTypeDropdown } },
     { label: 'Link', sort: 'displayName', className: 'w-36' },
-    { label: 'To', className: 'w-59' },
+    { label: 'To', className: 'w-59', filter: { by: 'toObjectTypeRids', dropdown: ObjectTypeDropdown } },
     { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-32' },
     { label: 'Actions', hidden: true, className: 'w-14' },
 ]
@@ -30,60 +30,14 @@ export function LinkTypeTable() {
         query => [query.linkType.list(list.params)],
     )
 
-    const { match } = list.params
-
-    let from: Ontology.ObjectType.Rid[] = []
-    let to:   Ontology.ObjectType.Rid[] = []
-
-    let emptyText = 'No link types yet.'
-
-    if (match && match.type === 'directional') {
-        from      = match.fromObjectTypeRids ?? []
-        to        = match.toObjectTypeRids ?? []
-        emptyText = 'No link types between these object types.'
-    }
-
-    // An end without object types isn't filtered.
-    function handleEndsChange(from: Ontology.ObjectType.Rid[], to: Ontology.ObjectType.Rid[]) {
-
-        if (!from.length && !to.length)
-            return list.set({ match: undefined })
-
-        const ends: Ontology.API.LinkType.List.Match = {
-            type:      'directional',
-            direction: 'forward',
-        }
-
-        if (from.length)
-            ends.fromObjectTypeRids = from
-
-        if (to.length)
-            ends.toObjectTypeRids = to
-
-        list.set({ match: ends })
-    }
-
     return (
         <DataListView.Root list={list} request={request}>
-            <DataListView.Toolbar>
-                <ObjectTypeFilter
-                    label='From'
-                    value={from}
-                    onChange={rids => handleEndsChange(rids, to)}
-                />
-                <ObjectTypeFilter
-                    label='To'
-                    value={to}
-                    onChange={rids => handleEndsChange(from, rids)}
-                />
-            </DataListView.Toolbar>
-
             <DataListView.Table
                 onCard
                 aria-label='Link types'
                 request={request}
                 columns={COLUMNS}
-                empty={emptyText}
+                empty='No link types yet.'
             >
                 {(linkType, { objectTypes = {} }) => (
                     <ListView.Row

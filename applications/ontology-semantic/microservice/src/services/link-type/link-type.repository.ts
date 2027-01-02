@@ -162,7 +162,7 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
     @Repository.Operation()
     public async list(principal: Principal, request: API.List.Request): Promise<API.List.Response> {
 
-        const { offset, limit, searchText, sort, match } = request;
+        const { offset, limit, searchText, sort, match, fromObjectTypeRids, toObjectTypeRids } = request;
 
         let links = this.trx
             .selectFrom('ontology.link_type as l')
@@ -173,6 +173,12 @@ export class LinkTypeRepository extends Repository<OntologyDB.Tables> {
 
         if (match)
             links = links.where(getMatchCondition(match));
+
+        if (fromObjectTypeRids.length)
+            links = links.where('l.from_object_type_rid', 'in', fromObjectTypeRids);
+
+        if (toObjectTypeRids.length)
+            links = links.where('l.to_object_type_rid', 'in', toObjectTypeRids);
 
         if (searchText) {
             const pattern = getContainsPattern(searchText);

@@ -10,11 +10,12 @@ import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { StackedDropdownMenu } from '@/components/StackedMenu'
 import { KIND_LABELS } from '../constants'
+import { ObjectTypeDropdown } from './ObjectTypeDropdown'
 import { ObjectTypeName } from './ObjectTypeName'
 
 const COLUMNS: DataListView.Column<Ontology.API.ActionType.List.Request>[] = [
     { label: 'Name', sort: 'name' },
-    { label: 'Object types', className: 'w-36' },
+    { label: 'Object types', className: 'w-36', filter: { by: 'objectTypeRids', dropdown: ObjectTypeDropdown } },
     { label: 'Action', className: 'w-28' },
     { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-44' },
     { label: 'Actions', hidden: true, className: 'w-14' },

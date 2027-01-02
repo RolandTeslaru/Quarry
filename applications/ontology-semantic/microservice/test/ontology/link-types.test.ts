@@ -276,6 +276,14 @@ describe('link types', () => {
         expect(await list('both', entity, officer)).toContainEqual(linkType);
         expect(await list('both', entity, entity)).not.toContainEqual(linkType);
 
+        const fromOfficer = await harness.linkTypes.list(user, { fromObjectTypeRids: [officer.rid, position.rid] });
+        const fromEntity  = await harness.linkTypes.list(user, { fromObjectTypeRids: [entity.rid] });
+        const between     = await harness.linkTypes.list(user, { fromObjectTypeRids: [officer.rid], toObjectTypeRids: [entity.rid] });
+
+        expect(fromOfficer.items).toContainEqual(linkType);
+        expect(fromEntity.items).not.toContainEqual(linkType);
+        expect(between.items).toContainEqual(linkType);
+
         const { edges } = await harness.library.lineage.getUpstream(user, linkType.rid, Foundations.MAIN_BRANCH);
 
         expect(edges.map(edge => edge.upstreamRid)).toContain(position.rid);

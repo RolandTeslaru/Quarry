@@ -40,7 +40,7 @@ export namespace ActionType {
 
         export const Request = ResourceAPI.List.Request.omit({ query: true }).extend({
             searchText:             z.string().trim().default(""),
-            objectTypeRid:          ObjectTypeD.Rid.optional(),
+            objectTypeRids:         ObjectTypeD.Rid.array().default([]),       // that write any of these; empty: any
             includeObjectTypeMetas: z.boolean().optional(),
         })
         export type  Request = z.infer<typeof Request>

@@ -26,7 +26,11 @@ export namespace LinkType {
 
     export namespace List {
 
-        export const Request = API.List.Request.omit({ includeObjectTypeMetas: true }).extend({
+        export const Request = API.List.Request.omit({
+            includeObjectTypeMetas: true,
+            fromObjectTypeRids:     true,       // `match` says it for a tool
+            toObjectTypeRids:       true,
+        }).extend({
             searchText: API.List.Request.shape.searchText.describe(
                 "Match part of the name, or of either side's, ignoring case.",
             ),

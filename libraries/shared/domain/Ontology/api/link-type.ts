@@ -64,6 +64,8 @@ export namespace LinkType {
 
         export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
             match:                  Match.optional(),
+            fromObjectTypeRids:     ObjectTypeD.Rid.array().default([]),       // empty: any
+            toObjectTypeRids:       ObjectTypeD.Rid.array().default([]),       // empty: any
             includeObjectTypeMetas: z.boolean().optional(),
             searchText:             z.string().trim().default(""),
             sort:                   Sort.generateSchema(["name", "displayName", "updatedAt"]).default({

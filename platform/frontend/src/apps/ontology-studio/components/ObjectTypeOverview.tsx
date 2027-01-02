@@ -106,7 +106,7 @@ function PropertyRow({ objectType, apiName }: PropertyRowProps) {
 function ActionTypesCard({ objectType }: Props) {
 
     const request = Pagination.useScroll(offset => OntologySDK.query.actionType.list({
-        objectTypeRid: objectType.rid,
+        objectTypeRids: [objectType.rid],
         offset,
     }))
 

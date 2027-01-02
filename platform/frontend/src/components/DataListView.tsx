@@ -1,9 +1,8 @@
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ComponentProps, type ComponentType, type ReactElement, type ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { z } from 'zod'
 import { Badge } from '@quarry/standard-ui/foundations/Badge'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { ButtonGroup } from '@quarry/standard-ui/foundations/button-group'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
@@ -148,55 +147,6 @@ function Search({ placeholder, list: given, className, onSearch }: SearchProps) 
 
 
 
-interface FilterProps {
-    label:    string
-    active:   boolean
-    onClear:  () => void
-    children: ReactNode
-}
-
-
-
-/**
- * One of the list's filters: what opens it, with a cross to clear it while it's on.
- *
- *   <DataListView.Filter label='Status' active={…} onClear={…}>
- *       <DropdownMenu.Trigger asChild><DataListView.FilterButton label='Status'>Failed</DataListView.FilterButton></…>
- *   </DataListView.Filter>
- */
-function Filter({ label, active, onClear, children }: FilterProps) {
-    return (
-        <ButtonGroup aria-label={`${label} filter`}>
-            {children}
-            {active && (
-                <Button
-                    size='sm'
-                    intent='active'
-                    icon='cross'
-                    className='px-1.5'
-                    aria-label={`Clear the ${label} filter`}
-                    onClick={onClear}
-                />
-            )}
-        </ButtonGroup>
-    )
-}
-
-
-
-/** What a filter keeps, as its button: `Status: Failed`, or any without children. */
-function FilterButton({ label, children, ...props }: ComponentProps<typeof Button> & { label: string }) {
-    return (
-        <Button size='sm' intent={children ? 'active' : 'none'} endIcon='caret-down' className='max-w-60' {...props}>
-            <span className='truncate'>
-                <span className={cn(!children && 'text-muted-foreground')}>{label}:</span> {children || 'any'}
-            </span>
-        </Button>
-    )
-}
-
-
-
 // Any list's column: the keys it sorts and filters by are checked where it's declared.
 type AnyColumn = Omit<DataListView.Column, 'filter'> & { filter?: DataListView.ColumnFilter }
 
@@ -270,6 +220,13 @@ function ColumnHeader(column: AnyColumn) {
 
     const current = getDirection(list, sort)
 
+    if (filter && 'dropdown' in filter)
+        return (
+            <ListView.Column className={className}>
+                <ColumnDropdown label={label} filter={filter} />
+            </ListView.Column>
+        )
+
     if (filter)
         return (
             <ListView.Column className={className} aria-sort={ARIA_SORT[current ?? 'none']}>
@@ -316,14 +273,58 @@ function getDirection(list: List, sort: string | undefined): Direction | undefin
 
 
 
-interface ColumnMenuProps {
-    column: AnyColumn
-    filter: DataListView.ColumnFilter
+interface FilterHeaderProps extends ComponentProps<typeof Button> {
+    label: string
+    /** How many values its filter has. */
+    count: number
 }
 
 
 
-/** A column's header that opens how to sort and filter by it, with how many values are chosen beside its label. */
+// A filtered column's header: what opens it, with how many values are chosen beside its label.
+function FilterHeader({ label, count, ...props }: FilterHeaderProps) {
+    return (
+        <Button variant='minimal' size='sm' endIcon='caret-down' className={HEADER_BUTTON} {...props}>
+            {label}
+            {count > 0 && <Badge variant='active' size='sm'>{count}</Badge>}
+        </Button>
+    )
+}
+
+
+
+interface ColumnDropdownProps {
+    label:  string
+    filter: DataListView.DropdownFilter
+}
+
+
+
+// Opens what the values are chosen from straight away, without a menu in between.
+function ColumnDropdown({ label, filter }: ColumnDropdownProps) {
+
+    const { list } = useContext(DataListViewContext)!
+
+    const Dropdown = filter.dropdown
+    const chosen   = list.getFilter(filter.by)
+
+    return (
+        <Dropdown value={chosen} onChange={values => list.filterBy(filter.by, values)}>
+            <FilterHeader label={label} count={chosen.length} />
+        </Dropdown>
+    )
+}
+
+
+
+interface ColumnMenuProps {
+    column: AnyColumn
+    filter: DataListView.MenuFilter
+}
+
+
+
+/** A column's header that opens how to sort and filter by it. */
 function ColumnMenu({ column, filter }: ColumnMenuProps) {
 
     const { label, sort, sortLabels } = column
@@ -341,10 +342,7 @@ function ColumnMenu({ column, filter }: ColumnMenuProps) {
     return (
         <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-                <Button variant='minimal' size='sm' endIcon={icon} className={HEADER_BUTTON}>
-                    {label}
-                    {chosen.length > 0 && <Badge variant='active' size='sm'>{chosen.length}</Badge>}
-                </Button>
+                <FilterHeader label={label} count={chosen.length} endIcon={icon} />
             </DropdownMenu.Trigger>
 
             <DropdownMenu.Content className='w-36'>
@@ -393,7 +391,7 @@ function SortSubmenu({ sort, labels = DEFAULT_SORT_LABELS }: SortSubmenuProps) {
 
 
 interface FilterSubmenuProps {
-    filter: DataListView.ColumnFilter
+    filter: DataListView.MenuFilter
 }
 
 
@@ -511,8 +509,6 @@ export const DataListView = {
     Root,
     Toolbar,
     Search,
-    Filter,
-    FilterButton,
     Table,
     Pagination: Pages,
 }
@@ -525,8 +521,11 @@ export namespace DataListView {
     /** What `useList` returns. */
     export type List<Request extends ListRequest> = ReturnType<typeof useList<Request>>
 
-    /** What a column can be narrowed to, chosen from its header: a few options, or what a picker selects. */
-    export type ColumnFilter<By extends string = string> = OptionsFilter<By> | PickerFilter<By>
+    /** What a column can be narrowed to, chosen from its header: a few options, what a picker selects, or a dropdown's. */
+    export type ColumnFilter<By extends string = string> = MenuFilter<By> | DropdownFilter<By>
+
+    /** The ones in the header's menu, beside how to sort. */
+    export type MenuFilter<By extends string = string> = OptionsFilter<By> | PickerFilter<By>
 
     interface OptionsFilter<By extends string> {
         by:      By                             // the request's array of chosen values: empty for any
@@ -544,6 +543,18 @@ export namespace DataListView {
             icon:  IconName
             open:  (chosen: string[], onSelect: (values: string[]) => void) => void
         }
+    }
+
+    /** The header opens it directly, so its column has no menu to sort from. */
+    export interface DropdownFilter<By extends string = string> {
+        by:       By
+        dropdown: ComponentType<FilterDropdownProps>
+    }
+
+    export interface FilterDropdownProps {
+        value:    string[]
+        onChange: (values: string[]) => void
+        children: ReactElement                  // the header, which opens it
     }
 
     export interface Column<Request extends ListRequest = ListRequest> {
