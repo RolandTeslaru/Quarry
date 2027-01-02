@@ -1,6 +1,6 @@
 import { customIcons, type CustomIconName } from './custom'
 import { iconLoaders } from './loaders'
-import type { IconGrid, PathIconName } from './types'
+import type { IconDrawing, PathIconName } from './types'
 
 const loadedPaths = new Map<string, readonly string[]>()
 const pendingPaths = new Map<string, Promise<readonly string[]>>()
@@ -10,18 +10,18 @@ export function isIconName(name: string): name is PathIconName {
 }
 
 // Ours are bundled: there from the first frame.
-export function getIconPaths(name: PathIconName, grid: IconGrid): readonly string[] | undefined {
+export function getIconPaths(name: PathIconName, drawing: IconDrawing): readonly string[] | undefined {
     if (isCustomIconName(name))
-        return customIcons[name][grid]
+        return getCustomPaths(name, drawing)
 
-    return loadedPaths.get(`${grid}:${name}`)
+    return loadedPaths.get(`${drawing}:${name}`)
 }
 
-export function loadIconPaths(name: PathIconName, grid: IconGrid): Promise<readonly string[]> {
+export function loadIconPaths(name: PathIconName, drawing: IconDrawing): Promise<readonly string[]> {
     if (isCustomIconName(name))
-        return Promise.resolve(customIcons[name][grid])
+        return Promise.resolve(getCustomPaths(name, drawing))
 
-    const key = `${grid}:${name}`
+    const key = `${drawing}:${name}`
     const loaded = loadedPaths.get(key)
 
     if (loaded) {
@@ -34,7 +34,10 @@ export function loadIconPaths(name: PathIconName, grid: IconGrid): Promise<reado
         return pending
     }
 
-    const request = iconLoaders[name][grid]()
+    const loaders = iconLoaders[name]
+    const load    = loaders[drawing] ?? loaders.outline
+
+    const request = load()
         .then(module => {
             loadedPaths.set(key, module.default)
             return module.default
@@ -50,4 +53,9 @@ export function loadIconPaths(name: PathIconName, grid: IconGrid): Promise<reado
 
 function isCustomIconName(name: string): name is CustomIconName {
     return Object.hasOwn(customIcons, name)
+}
+
+// None of ours has a filled drawing of its own.
+function getCustomPaths(name: CustomIconName, drawing: IconDrawing) {
+    return customIcons[name][drawing === 'classic' ? 'classic' : 'outline']
 }

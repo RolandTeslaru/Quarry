@@ -1,7 +1,7 @@
 import { createContext, useContext, type ComponentProps } from 'react'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Tooltip } from '@quarry/standard-ui/foundations/Tooltip'
-import type { IconName } from '@quarry/standard-ui/icons'
+import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Definition } from './definition'
 
@@ -119,7 +119,7 @@ function LeftNavItem({ icon, label, active = false, disabled = false, onSelect }
                 <span className='inline-flex'>
                     <Button
                         variant='minimal'
-                        icon={icon}
+                        icon={<Icon name={icon} filled={active} />}
                         aria-label={label}
                         aria-pressed={active}
                         disabled={disabled}

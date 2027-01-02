@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Popover } from '@quarry/standard-ui/foundations/popover'
+import { Icon } from '@quarry/standard-ui/icons'
 import { LinkTypeSelector, type LinkTypeSelection } from '@/SDKs/OntologySDK/ui/LinkTypeSelector'
 import { getBackingFilters, withBackingFilters } from '@/SDKs/OntologySDK/ui/LinkTypeSelector/backing'
 import { number } from '@/utils/format'
@@ -51,7 +52,7 @@ export function StepLinks({ hops, value, onChange }: Props) {
     return (
         <Popover.Root open={open} onOpenChange={setOpen}>
             <Popover.Trigger asChild>
-                <Button icon='link' size='sm' endIcon='caret-down' className='max-w-full rounded-full'
+                <Button icon={<Icon name='link' classic />} size='sm' endIcon='caret-down' className='max-w-full rounded-full'
                     disabled={!available.length}
                 >
                     <span className='truncate'>{getLabel(value, hops)}</span>

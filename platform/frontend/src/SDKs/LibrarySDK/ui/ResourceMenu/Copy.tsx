@@ -39,7 +39,7 @@ export function Copy({ resource }: Props) {
                     RID
                 </Menu.Item>
                 <Menu.Item disabled={!path.length} onSelect={() => void copy(Library.Resource.getPath(path), 'Path copied')}>
-                    <Icon name='path' />
+                    <Icon name='root-folder' />
                     Path
                 </Menu.Item>
                 <Menu.Item onSelect={() => void copy(link, 'Link copied')}>

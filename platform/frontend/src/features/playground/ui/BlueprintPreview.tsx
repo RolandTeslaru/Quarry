@@ -6,16 +6,10 @@ import { blueprintControls } from './blueprint-controls'
 import { blueprintOverlays } from './blueprint-overlays'
 import { blueprintContent } from './blueprint-content'
 import { Icons } from '@blueprintjs/icons'
-import { loadIconPaths } from '@quarry/standard-ui/icons'
 import blueprintStyles from './blueprint.css?inline'
 
-Icons.setLoaderOptions({
-    loader: async (name, grid) => {
-        const paths = await loadIconPaths(name, grid)
-
-        return [...paths]
-    },
-})
+// Blueprint's own drawings, all in one file: its default loads each by a path Vite can't follow.
+Icons.setLoaderOptions({ loader: 'all' })
 
 const examples: Record<SampleId, ComponentType<PreviewExampleProps>> = {
     colors: BlueprintColorSheet,

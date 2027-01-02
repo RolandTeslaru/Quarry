@@ -13,7 +13,7 @@ export function InitializationStatus({ status }: Props) {
     if (status === 'failed')
         return (
             <span className='flex shrink-0 items-center gap-1 text-xs text-destructive'>
-                <Icon name='error' size={13} />
+                <Icon name='error' filled size={13} />
                 Setup failed
             </span>
         )

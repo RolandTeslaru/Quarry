@@ -52,9 +52,9 @@ export const AlertTemplate: DialogSDK.AlertTemplate = ({
                 {type === 'danger' && (
                     <div className='relative pl-9 pr-5 pt-9 mb-auto'>
                         <div className='relative'>
-                            <Icon name='warning-sign' size={60} className={'text-destructive!'} />
+                            <Icon name='warning-sign' size={60} filled className={'text-destructive!'} />
                             <Icon name='warning-sign'
-                                size={60}
+                                size={60} filled
                                 className={`animate-ping absolute top-0 left-0 !text-destructive`}
                             />
                         </div>
@@ -63,9 +63,9 @@ export const AlertTemplate: DialogSDK.AlertTemplate = ({
                 {type === 'warning' && (
                     <div className='relative pl-9 pr-5 pt-9 mb-auto'>
                         <div className='relative'>
-                            <Icon name='warning-sign' size={60} className={'!text-yellow-400'} />
+                            <Icon name='warning-sign' size={60} filled className={'!text-yellow-400'} />
                             <Icon name='warning-sign'
-                                size={60}
+                                size={60} filled
                                 className={`animate-ping absolute top-0 left-0 !text-yellow-400`}
                             />
                         </div>

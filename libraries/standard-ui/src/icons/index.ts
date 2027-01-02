@@ -1,5 +1,5 @@
 export { Icon, LazyIcon } from './Icon'
-export { isIconName, loadIconPaths } from './iconLoader'
+export { isIconName } from './iconLoader'
 export { isBrandIconName, type BrandIconName } from './brands'
 export { useIconPaths } from './useIconPaths'
 export { FolderFlatIllustration, FolderFrontIllustration, FolderIllustration, type FolderIllustrationProps } from './illustrations/folder'

@@ -106,8 +106,8 @@ export function ConfirmPanel(props: Props) {
 function Sign({ intent }: Pick<Confirmation, 'intent'>) {
     return (
         <div className='relative m-1.5 size-10 shrink-0'>
-            <Icon name='warning-sign' size={40} className={ICON_COLORS[intent]} />
-            <Icon name='warning-sign' size={40} className={cn('absolute inset-0 animate-ping', ICON_COLORS[intent])} />
+            <Icon name='warning-sign' size={40} filled className={ICON_COLORS[intent]} />
+            <Icon name='warning-sign' size={40} filled className={cn('absolute inset-0 animate-ping', ICON_COLORS[intent])} />
         </div>
     )
 }

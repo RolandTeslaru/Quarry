@@ -22,8 +22,8 @@ export const BUILD_STATUSES: Record<Forge.Build.Status, BuildStatusLook> = {
 // Each on its own, without its badge. Their own size and colour: a menu sets both on icons that don't insist.
 export const BUILD_STATUS_ICONS: Record<Forge.Build.Status, ReactNode> = {
     running:   <Spinner className='size-3.5' />,
-    succeeded: <Icon name='tick-circle' className='size-3.5 text-emerald-600!' />,
-    failed:    <Icon name='error' className='size-3.5 text-destructive!' />,
+    succeeded: <Icon name='tick-circle' filled className='size-3.5 text-emerald-600!' />,
+    failed:    <Icon name='error' filled className='size-3.5 text-destructive!' />,
     canceled:  <Icon name='disable' className='size-3.5 text-muted-foreground' />,
 }
 

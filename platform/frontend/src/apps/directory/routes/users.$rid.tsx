@@ -77,7 +77,7 @@ function IdCard({ user }: { user: Identity.User }) {
         <Card.Root className='grid grid-cols-[1fr_2fr] gap-0 py-0'>
             <div className='p-4'>
                 <div className='grid aspect-square place-items-center rounded-md bg-orange-500/15 text-orange-600'>
-                    <Icon name='person' size={112} />
+                    <Icon name='person' size={112} classic />
                 </div>
             </div>
 

@@ -48,7 +48,7 @@ export function NodeMenuItems() {
                     </ContextMenu.Item>
                     {selected.length === 2 && (
                         <ContextMenu.Item disabled={traversing} onSelect={() => void actions.explore.follow('shortest')}>
-                            <Icon name='path' />
+                            <Icon name='route' />
                             Shortest path
                             <ContextMenu.Shortcut className='pl-3 tracking-normal'>P</ContextMenu.Shortcut>
                         </ContextMenu.Item>
@@ -76,7 +76,7 @@ export function NodeMenuItems() {
                 </ContextMenu.SubTrigger>
                 <ContextMenu.SubContent>
                     <ContextMenu.Item disabled={!placeable} onSelect={() => void actions.wayfinder.startHere()}>
-                        <Icon name='flag' className='text-emerald-500!' />
+                        <Icon name='flag' filled className='text-emerald-500!' />
                         Start from here
                     </ContextMenu.Item>
                     <ContextMenu.Item
@@ -87,7 +87,7 @@ export function NodeMenuItems() {
                         Add as step
                     </ContextMenu.Item>
                     <ContextMenu.Item disabled={!placeable} onSelect={() => void actions.wayfinder.endHere()}>
-                        <Icon name='flag' className='text-primary!' />
+                        <Icon name='flag' filled className='text-primary!' />
                         End here
                     </ContextMenu.Item>
                 </ContextMenu.SubContent>

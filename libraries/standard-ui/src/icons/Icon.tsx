@@ -3,7 +3,7 @@ import { Spinner } from '../foundations/spinner'
 import { cn } from '../utils/cn'
 import { useIconPaths } from './useIconPaths'
 import { brandIconLoaders, isBrandIconName, type BrandIconName } from './brands'
-import type { IconProps, PathIconName } from './types'
+import type { IconDrawing, IconProps, PathIconName } from './types'
 
 export function Icon(props: IconProps) {
     if (props.name === 'spinner')
@@ -15,7 +15,7 @@ export function Icon(props: IconProps) {
     return <PathIcon {...props} name={props.name} />
 }
 
-function SpinnerIcon({ name: _, size = 16, title, className, ...props }: IconProps) {
+function SpinnerIcon({ name: _, filled: _filled, classic: _classic, size = 16, title, className, ...props }: IconProps) {
     return (
         <Spinner
             width={size}
@@ -32,7 +32,7 @@ function SpinnerIcon({ name: _, size = 16, title, className, ...props }: IconPro
 // One lazy component per logo, made on first use: a new one each render would remount it.
 const brandIcons = new Map<BrandIconName, ComponentType<SVGProps<SVGSVGElement>>>()
 
-function BrandIcon({ name, size = 16, title, className, ...props }: IconProps & { name: BrandIconName }) {
+function BrandIcon({ name, filled: _filled, classic: _classic, size = 16, title, className, ...props }: IconProps & { name: BrandIconName }) {
     let Logo = brandIcons.get(name)
 
     if (!Logo) {
@@ -59,10 +59,24 @@ function BrandIcon({ name, size = 16, title, className, ...props }: IconProps & 
     )
 }
 
-function PathIcon({ name, size = 16, title, className, ...props }: IconProps & { name: PathIconName }) {
-    const grid = size < 20 ? 16 : 20
-    const { paths, failed } = useIconPaths(name, grid)
+function PathIcon({ name, size = 16, title, filled = false, classic = false, className, ...props }: IconProps & { name: PathIconName }) {
+    let drawing: IconDrawing = 'outline'
+    let grid = 16
+
+    if (filled)
+        drawing = 'filled'
+
+    if (classic) {
+        drawing = 'classic'
+        grid = 20
+    }
+
+    const { paths, failed } = useIconPaths(name, drawing)
     const hasLabel = Boolean(title || props['aria-label'] || props['aria-labelledby'])
+
+    // Only the older drawings cut their holes this way.
+    const fillRule = classic ? 'evenodd' : undefined
+
     let loadState = 'loading'
 
     if (failed) {
@@ -86,7 +100,7 @@ function PathIcon({ name, size = 16, title, className, ...props }: IconProps & {
             {...props}
         >
             {title && <title>{title}</title>}
-            {paths?.map((path, index) => <path key={index} d={path} fillRule='evenodd' />)}
+            {paths?.map((path, index) => <path key={index} d={path} fillRule={fillRule} />)}
         </svg>
     )
 }

@@ -109,7 +109,7 @@ interface GlyphIconProps {
 
 /** The icon drawn whole in the base colour, then its chosen parts over it. */
 function GlyphIcon({ glyph, size }: GlyphIconProps) {
-    const { paths } = useIconPaths(glyph.icon, 20)
+    const { paths } = useIconPaths(glyph.icon, 'classic')
 
     const path = paths?.join(' ')
     const parts = useMemo(() => (path ? splitParts(path) : []), [path])

@@ -115,7 +115,7 @@ export function PropertyList({ position, objectType, allowLinkedTo, keyPropertie
                         className={ROW}
                         onClick={handleSelectLinkedTo}
                     >
-                        <Icon name='link' className='w-5 text-muted-foreground' />
+                        <Icon name='link' classic className='w-5 text-muted-foreground' />
                         <span className='flex-1 text-left'>Linked to</span>
                         <Icon name='chevron-right' className='text-muted-foreground' />
                     </Button>

@@ -115,7 +115,7 @@ function OntologyStudioHome() {
                                 <DropdownMenu.Content align='end' className='w-72'>
                                     {NEW_ITEMS.map(item => (
                                         <DropdownMenu.Item key={item.title} variant='primary' onSelect={item.open} className='items-start py-1.5'>
-                                            <Icon name={item.icon} className='mt-0.5' />
+                                            <Icon name={item.icon} filled className='mt-0.5' />
                                             <span className='flex min-w-0 flex-col gap-0.5'>
                                                 {item.title}
                                                 <span className='text-xs text-muted-foreground'>{item.description}</span>

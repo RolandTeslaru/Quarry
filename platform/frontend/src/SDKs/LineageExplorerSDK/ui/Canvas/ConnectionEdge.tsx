@@ -60,7 +60,7 @@ export function ConnectionEdge({ id, source, target, data }: EdgeProps<Connectio
                     )}
                     style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
                 >
-                    <Icon name='link' size={12} className='text-muted-foreground' />
+                    <Icon name='link' size={12} classic className='text-muted-foreground' />
                     {number(linkTypes.length)}
                 </Popover.Trigger>
             </EdgeLabelRenderer>

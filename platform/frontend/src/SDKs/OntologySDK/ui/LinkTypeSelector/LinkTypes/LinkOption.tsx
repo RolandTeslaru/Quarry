@@ -97,7 +97,7 @@ function BackingHint() {
         <Tooltip.Root>
             <Tooltip.Trigger asChild>
                 <span className='flex shrink-0 text-muted-foreground in-data-[selected=true]:text-current'>
-                    <Icon name='cube' size={14} />
+                    <Icon name='cube' size={14} classic />
                     <span className='sr-only'>Backed by an object type:</span>
                 </span>
             </Tooltip.Trigger>

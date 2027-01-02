@@ -90,7 +90,7 @@ function ObjectTypeHeader({ ui }: { ui: Ontology.ObjectType.Ui }) {
 
     return (
         <div className={cn('flex h-6 items-center justify-center border-b-2 border-current bg-foreground', accent.inverse)}>
-            <Icon name={isIconName(ui.icon) ? ui.icon : 'cube'} size={14} />
+            <Icon name={isIconName(ui.icon) ? ui.icon : 'cube'} size={14} classic />
         </div>
     )
 }

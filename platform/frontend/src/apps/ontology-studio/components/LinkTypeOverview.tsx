@@ -61,7 +61,7 @@ function Header({ linkType, objectTypes }: Props) {
         <header className='flex flex-col gap-0.5 pt-2'>
             <h1 className='flex min-w-0 items-center gap-2 type-page-title'>
                 <ObjectTypeTitle objectType={objectTypes[from.objectTypeRid]} />
-                <Icon name='link' size={14} className='shrink-0 text-muted-foreground' />
+                <Icon name='link' size={14} classic className='shrink-0 text-muted-foreground' />
                 <ObjectTypeTitle objectType={objectTypes[to.objectTypeRid]} />
             </h1>
             <span className='type-secondary'>

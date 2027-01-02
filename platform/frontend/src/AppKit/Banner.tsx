@@ -97,7 +97,7 @@ export function Banner({ className, grid, children }: BannerProps) {
 
 
 export function BannerSymbol({ name }: { name: PathIconName }) {
-    const { paths } = useIconPaths(name, 20)
+    const { paths } = useIconPaths(name, 'classic')
 
     return <path d={paths?.join(' ')} fillRule='evenodd' stroke='none' />
 }

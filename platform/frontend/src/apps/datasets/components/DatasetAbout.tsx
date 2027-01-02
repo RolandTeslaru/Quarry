@@ -286,7 +286,7 @@ function FreshnessLabel({ tone, icon, children }: FreshnessLabelProps) {
                 tone === 'muted' && 'text-muted-foreground',
             )}
         >
-            <Icon name={icon} size={12} className='shrink-0' />
+            <Icon name={icon} size={12} filled={tone !== 'muted'} className='shrink-0' />
             {children}
         </span>
     )

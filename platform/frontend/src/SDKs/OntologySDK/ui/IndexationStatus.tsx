@@ -76,9 +76,9 @@ function getIcon(status: Exclude<Holocron.Pipeline.Status, 'idle'>): ReactNode {
         return <Spinner className='size-3.5' />
 
     if (status === 'failed')
-        return <Icon name='error' size={14} className='text-destructive' />
+        return <Icon name='error' filled size={14} className='text-destructive' />
 
-    return <Icon name='tick-circle' size={14} className='text-emerald-600' />
+    return <Icon name='tick-circle' filled size={14} className='text-emerald-600' />
 }
 
 

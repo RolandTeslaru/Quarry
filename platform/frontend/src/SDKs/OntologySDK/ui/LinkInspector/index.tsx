@@ -40,7 +40,7 @@ export function LinkInspector({ link, name, items, types, defaultOpen = false, o
                 <DownArrow />
 
                 <div className='flex items-center gap-2 py-1'>
-                    <Icon name='link' className='w-5 shrink-0 text-muted-foreground' />
+                    <Icon name='link' classic className='w-5 shrink-0 text-muted-foreground' />
                     <h3 className='text-sm font-semibold'>{name}</h3>
                 </div>
 

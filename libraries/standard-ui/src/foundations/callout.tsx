@@ -36,7 +36,7 @@ export function Callout({ intent = 'none', title, icon, children, className, ...
             className={cn('flex items-start gap-3 rounded-lg p-4 text-sm', intentClasses[intent], className)}
             {...props}
         >
-            {resolvedIcon && <Icon name={resolvedIcon} className='mt-0.5' />}
+            {resolvedIcon && <Icon name={resolvedIcon} filled={!icon} className='mt-0.5' />}
 
             <div className='min-w-0 flex-1 space-y-1'>
                 {title && <div className='font-semibold'>{title}</div>}

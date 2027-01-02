@@ -13,11 +13,11 @@ interface StatusLook {
 export const OBJECT_TYPE_STATUSES: Record<Ontology.ObjectType.Status, StatusLook> = {
     'setup-failed': {
         label: 'Setup failed',
-        icon:  <Icon name='error' className='size-3.5 text-destructive!' />,
+        icon:  <Icon name='error' filled className='size-3.5 text-destructive!' />,
     },
     'indexing-failed': {
         label: 'Indexing failed',
-        icon:  <Icon name='error' className='size-3.5 text-destructive!' />,
+        icon:  <Icon name='error' filled className='size-3.5 text-destructive!' />,
     },
     'not-indexed': {
         label: 'Not indexed',
@@ -33,7 +33,7 @@ export const OBJECT_TYPE_STATUSES: Record<Ontology.ObjectType.Status, StatusLook
     },
     'indexed': {
         label: 'Indexed',
-        icon:  <Icon name='tick-circle' className='size-3.5 text-emerald-600!' />,
+        icon:  <Icon name='tick-circle' filled className='size-3.5 text-emerald-600!' />,
     },
 }
 

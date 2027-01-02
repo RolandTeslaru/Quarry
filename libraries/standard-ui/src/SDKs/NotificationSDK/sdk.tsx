@@ -26,10 +26,10 @@ export class NotificationSDKImpl {
                 position='top-center'
                 richColors
                 icons={{
-                    success: <Icon name='tick-circle' size={20} />,
-                    info:    <Icon name='info-sign' size={20} />,
-                    warning: <Icon name='warning-sign' size={20} />,
-                    error:   <Icon name='error' size={20} />,
+                    success: <Icon name='tick-circle' size={20} filled />,
+                    info:    <Icon name='info-sign' size={20} filled />,
+                    warning: <Icon name='warning-sign' size={20} filled />,
+                    error:   <Icon name='error' size={20} filled />,
                     loading: <Spinner className='size-5' />,
                 }}
                 style={TOASTER_COLORS}

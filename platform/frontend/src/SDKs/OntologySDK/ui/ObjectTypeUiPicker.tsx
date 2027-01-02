@@ -68,7 +68,7 @@ export function ObjectTypeUiPicker({
                                 value.icon === icon && 'bg-accent text-foreground',
                             )}
                         >
-                            <Icon name={icon} size={14} />
+                            <Icon name={icon} size={14} classic />
                         </button>
                     ))}
                 </div>
