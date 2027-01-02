@@ -20,7 +20,7 @@ export namespace Exploration {
             branch:      Foundations.Branch.default(Foundations.MAIN_BRANCH),
             nodes:       ExplorationD.Schema.shape.nodes.default({}),
             legend:      ExplorationD.Schema.shape.legend.default(Legend.DEFAULT),
-            edgeType:    ExplorationD.Schema.shape.edgeType.default("bezier"),
+            appearance:  ExplorationD.Schema.shape.appearance.default(ExplorationD.Appearance.DEFAULT),
         })
         export type  Request = z.infer<typeof Request>
 
@@ -53,13 +53,13 @@ export namespace Exploration {
         export type  Response = z.infer<typeof Response>
     }
 
-    /** Replaces what's on the canvas, its legend, how its edges are drawn and the branch they're read on. Keep the nodes the graph left out: they may be someone else's to see. */
+    /** Replaces what's on the canvas, its legend, how it's drawn and the branch they're read on. Keep the nodes the graph left out: they may be someone else's to see. */
     export namespace Save {
         export const Request = z.object({
-            nodes:    ExplorationD.Schema.shape.nodes,
-            legend:   ExplorationD.Schema.shape.legend,
-            edgeType: ExplorationD.Schema.shape.edgeType,
-            branch:   ExplorationD.Schema.shape.branch,
+            nodes:      ExplorationD.Schema.shape.nodes,
+            legend:     ExplorationD.Schema.shape.legend,
+            appearance: ExplorationD.Schema.shape.appearance,
+            branch:     ExplorationD.Schema.shape.branch,
         })
         export type  Request = z.infer<typeof Request>
 

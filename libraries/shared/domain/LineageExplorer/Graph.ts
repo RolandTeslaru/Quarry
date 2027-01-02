@@ -70,7 +70,7 @@ export namespace Graph {
         }
 
         for (const lineageEdge of edges) {
-            const edge = Edge.create(lineageEdge, exploration.edgeType)
+            const edge = Edge.create(lineageEdge, exploration.appearance.edgeType)
 
             graph.edges[GraphDomain.Edge.getId(edge)] = edge
         }

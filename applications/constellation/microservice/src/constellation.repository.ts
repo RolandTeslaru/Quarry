@@ -42,8 +42,11 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
 
         const row = await this.trx
             .insertInto('constellation.constellation')
-            .values({ rid: values.rid })
-            .returning(['nodes', 'links', 'searches', 'edge_type'])
+            .values({
+                rid:        values.rid,
+                appearance: json(Constellation.Appearance.DEFAULT),
+            })
+            .returning(['nodes', 'links', 'searches', 'appearance'])
             .executeTakeFirstOrThrow();
 
         return ConstellationDB.toDomain(this.resource, row);
@@ -88,7 +91,7 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
             .selectFrom('constellation.constellation as constellation')
             .innerJoin('library.resource as resource', 'resource.rid', 'constellation.rid')
             .selectAll('resource')
-            .select(['constellation.nodes', 'constellation.links', 'constellation.searches', 'constellation.edge_type'])
+            .select(['constellation.nodes', 'constellation.links', 'constellation.searches', 'constellation.appearance'])
             .where('constellation.rid', '=', rid)
             .executeTakeFirst();
 
@@ -126,15 +129,15 @@ export class ConstellationRepository extends Repository<ConstellationDB.Tables> 
     @Transactional()
     @Repository.Operation()
     public async save(principal: Principal, rid: Constellation.Rid, request: API.Save.Request): Promise<void> {
-        const { nodes, links, searches, edgeType } = request;
+        const { nodes, links, searches, appearance } = request;
 
         const result = await this.trx
             .updateTable('constellation.constellation')
             .set({
-                nodes:     json(nodes),
-                links:     json(links),
-                searches:  json(searches),
-                edge_type: edgeType,
+                nodes:      json(nodes),
+                links:      json(links),
+                searches:   json(searches),
+                appearance: json(appearance),
             })
             .where('rid', '=', rid)
             .executeTakeFirst();

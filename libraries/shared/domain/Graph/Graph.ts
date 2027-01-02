@@ -46,6 +46,10 @@ export namespace Graph {
         export const Type = z.enum(["straight", "bezier", "smooth-step"])
         export type  Type = z.infer<typeof Type>
 
+        /** What an edge's arrow looks like. */
+        export const Arrows = z.enum(["filled", "open", "none"])
+        export type  Arrows = z.infer<typeof Arrows>
+
         export const Schema = z.object({
             sourceRid: Node.Rid,
             targetRid: Node.Rid,

@@ -67,25 +67,24 @@ function Exploration({ rid }: Props) {
                     <App.Float.Nav>
                         <App.Float.Nav.Start>
                             <App.Float.Nav.Icon glyph={lineageExplorerApp.glyph} />
-                            <App.Float.Nav.Rows>
+                            {/* Its folders go when the tools need the room. */}
+                            <App.Float.Nav.Rows className='@max-[66rem]/header:[&_li:not(:last-child)]:hidden'>
                                 <ResourceBreadcrumbs rid={rid} />
                             </App.Float.Nav.Rows>
                         </App.Float.Nav.Start>
 
-                        <App.Float.Nav.End>
+                        <App.Float.Nav.End className='pr-0'>
                             <LineageBranchSelect />
                         </App.Float.Nav.End>
+
+                        <LineageToolbar />
                     </App.Float.Nav>
 
                     {/* Outside the bar, which would otherwise change width with every edit. */}
                     {isDirty && <span className='mt-surface-gap type-secondary'>Unsaved</span>}
                 </App.Float.Header>
 
-                {/* Over the legend's column too: the graph is wide, and the legend no taller than the toolbar. */}
-                <div className='pointer-events-none! flex min-w-0 flex-col [grid-column:content-start/right-end] [grid-row:2]'>
-                    <LineageToolbar />
-                    <div ref={LineageExplorerSDK.runtime.viewport} className='min-h-0 flex-1' />
-                </div>
+                <div ref={LineageExplorerSDK.runtime.viewport} className='pointer-events-none! [grid-area:content]' />
 
                 {isLegendVisible && <LineageLegend />}
             </App.Float.Overlay>

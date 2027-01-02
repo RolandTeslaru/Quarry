@@ -66,17 +66,19 @@ interface BoardProps {
 
 function Board({ constellation, graph }: BoardProps) {
 
+    const { appearance } = constellation
+
     const theme = useDocumentTheme()
 
     const nodes = useMemo(() => getNodes(constellation.nodes), [constellation])
 
-    const loaded = useMemo(() => getNodeDrivers(getCanvasNodes(nodes), graph), [nodes, graph])
+    const loaded = useMemo(() => getNodeDrivers(getCanvasNodes(nodes), graph, appearance), [nodes, graph, appearance])
 
     const edges = useMemo(() => {
         const connections = getCanvasEdges(nodes, getEdges(nodes, graph.links))
 
-        return getEdgeDrivers(connections, graph, constellation.edgeType)
-    }, [nodes, graph, constellation.edgeType])
+        return getEdgeDrivers(connections, graph, appearance)
+    }, [nodes, graph, appearance])
 
     // React Flow measures and selects its nodes through these changes.
     const [drivers, setDrivers, applyChanges] = useNodesState(loaded)

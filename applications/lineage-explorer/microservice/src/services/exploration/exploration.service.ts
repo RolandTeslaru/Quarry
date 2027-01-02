@@ -34,7 +34,7 @@ export class ExplorationService {
             branch:      request.branch,
             nodes:       request.nodes,
             legend:      request.legend,
-            edgeType:    request.edgeType,
+            appearance:  request.appearance,
         });
     }
 

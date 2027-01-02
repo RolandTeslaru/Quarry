@@ -16,7 +16,7 @@ export interface Document extends GraphDomain.Document<Graph.Node, Graph.Edge> {
 
     legend: Legend
 
-    edgeType: Exploration["edgeType"]
+    appearance: Exploration["appearance"]
 
     /** The branch the edges are read on. */
     branch: Exploration["branch"]
@@ -43,7 +43,7 @@ export namespace Document {
     export type Direction = "upstream" | "downstream"
 
     export function create(exploration: Exploration, graph: Graph, view: Ontology.View): Document {
-        const { nodes, legend, edgeType, branch, ...meta } = exploration
+        const { nodes, legend, appearance, branch, ...meta } = exploration
 
         const hiddenNodes: Exploration["nodes"] = {}
 
@@ -58,7 +58,7 @@ export namespace Document {
             exploration: meta,
             hiddenNodes,
             legend,
-            edgeType,
+            appearance,
             branch,
             view,
             selection:   [],

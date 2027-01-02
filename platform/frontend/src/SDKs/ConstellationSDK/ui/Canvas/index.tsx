@@ -36,7 +36,7 @@ export function ConstellationCanvas() {
         s.arrangements,
     ] as const)
 
-    const { nodes, edges, selection, expansion = NO_EXPANSION, edgeType } = document
+    const { nodes, edges, selection, expansion = NO_EXPANSION, appearance } = document
 
     const request = useMemo(() => getGraphRequest(nodes, edges), [nodes, edges])
 
@@ -58,13 +58,13 @@ export function ConstellationCanvas() {
     // Before paint, so the canvas never shows a frame behind the SDK. While new objects load, it keeps what it had.
     useLayoutEffect(() => {
         if (!isLoading)
-            setNodeDrivers(drivers => reconcileNodeDrivers(drivers, nodes, selection, expansion, graph))
-    }, [nodes, selection, expansion, graph, isLoading, setNodeDrivers])
+            setNodeDrivers(drivers => reconcileNodeDrivers(drivers, nodes, selection, appearance, expansion, graph))
+    }, [nodes, selection, appearance, expansion, graph, isLoading, setNodeDrivers])
 
     useLayoutEffect(() => {
         if (!isLoading)
-            setEdgeDrivers(drivers => reconcileEdgeDrivers(drivers, nodes, details, edgeType, expansion, graph))
-    }, [nodes, details, edgeType, expansion, graph, isLoading, setEdgeDrivers])
+            setEdgeDrivers(drivers => reconcileEdgeDrivers(drivers, nodes, details, appearance, expansion, graph))
+    }, [nodes, details, appearance, expansion, graph, isLoading, setEdgeDrivers])
 
     // Fits the graph when it changes size, when it's laid out, and when the space for it does.
     useEffect(() => {

@@ -46,16 +46,16 @@ export class ExplorationRepository extends Repository<LineageExplorerDB.Tables> 
         branch:      Foundations.Branch;
         nodes:       Exploration['nodes'];
         legend:      LineageExplorer.Legend;
-        edgeType:    Exploration['edgeType'];
+        appearance:  Exploration['appearance'];
     }): Promise<Exploration> {
         const exploration = await this.trx
             .insertInto('lineage_explorer.exploration')
             .values({
-                rid:       values.rid,
-                branch:    values.branch,
-                nodes:     json(values.nodes),
-                legend:    json(values.legend),
-                edge_type: values.edgeType,
+                rid:        values.rid,
+                branch:     values.branch,
+                nodes:      json(values.nodes),
+                legend:     json(values.legend),
+                appearance: json(values.appearance),
             })
             .returningAll()
             .executeTakeFirstOrThrow();
@@ -73,7 +73,7 @@ export class ExplorationRepository extends Repository<LineageExplorerDB.Tables> 
             .selectFrom('lineage_explorer.exploration as e')
             .innerJoin('library.resource as r', 'r.rid', 'e.rid')
             .selectAll('r')
-            .select(['e.branch', 'e.nodes', 'e.legend', 'e.edge_type'])
+            .select(['e.branch', 'e.nodes', 'e.legend', 'e.appearance'])
             .where('e.rid', '=', rid)
             .where('r.trashed_at', 'is', null)
             .executeTakeFirst();
@@ -81,9 +81,9 @@ export class ExplorationRepository extends Repository<LineageExplorerDB.Tables> 
         if (!row)
             return null;
 
-        const { branch, nodes, legend, edge_type, ...resource } = row;
+        const { branch, nodes, legend, appearance, ...resource } = row;
 
-        return LineageExplorerDB.Exploration.toDomain({ rid, type: 'lineage-exploration', branch, nodes, legend, edge_type }, resource);
+        return LineageExplorerDB.Exploration.toDomain({ rid, type: 'lineage-exploration', branch, nodes, legend, appearance }, resource);
     }
 
 
@@ -140,10 +140,10 @@ export class ExplorationRepository extends Repository<LineageExplorerDB.Tables> 
         requireAffected(await this.trx
             .updateTable('lineage_explorer.exploration')
             .set({
-                nodes:     json(request.nodes),
-                legend:    json(request.legend),
-                edge_type: request.edgeType,
-                branch:    request.branch,
+                nodes:      json(request.nodes),
+                legend:     json(request.legend),
+                appearance: json(request.appearance),
+                branch:     request.branch,
             })
             .where('rid', '=', rid)
             .executeTakeFirst());

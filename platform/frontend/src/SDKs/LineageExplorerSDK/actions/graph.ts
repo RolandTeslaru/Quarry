@@ -210,9 +210,9 @@ export class GraphActions extends ActionGroup<LineageExplorerSDKImpl> {
         })
     }
 
-    public setEdgeType(type: LineageExplorer.Document['edgeType']): void {
+    public setAppearance(changes: Partial<LineageExplorer.Document['appearance']>): void {
         this.sdk.setDocument(d => {
-            d.reducers.lineage.setEdgeType(d, type)
+            d.reducers.lineage.setAppearance(d, changes)
         })
     }
 

@@ -6,13 +6,12 @@ import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 export namespace ConstellationDB {
 
     export const Row = Constellation.Schema.pick({
-        rid:      true,
-        type:     true,
-        nodes:    true,
-        links:    true,
-        searches: true,
-    }).extend({
-        edge_type: Constellation.Schema.shape.edgeType,
+        rid:        true,
+        type:       true,
+        nodes:      true,
+        links:      true,
+        searches:   true,
+        appearance: true,
     });
     export type Row = z.infer<typeof Row>;
 
@@ -22,13 +21,13 @@ export namespace ConstellationDB {
     export const toDomain = (resource: LibraryDB.Resource.Row, graph: Omit<Row, 'rid' | 'type'>): Constellation =>
         Constellation.Schema.parse({
             ...LibraryDB.Resource.toBase(resource),
-            nodes:    graph.nodes,
-            links:    graph.links,
-            searches: graph.searches,
-            edgeType: graph.edge_type,
+            nodes:      graph.nodes,
+            links:      graph.links,
+            searches:   graph.searches,
+            appearance: graph.appearance,
         });
 
     export interface Tables extends LibraryDB.ReadTables {
-        'constellation.constellation': Table<typeof Row, 'type' | 'nodes' | 'links' | 'searches' | 'edge_type'>;
+        'constellation.constellation': Table<typeof Row, 'type' | 'nodes' | 'links' | 'searches'>;
     }
 }

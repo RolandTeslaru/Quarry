@@ -36,7 +36,7 @@ export function LineageCanvas() {
     const document     = LineageExplorerSDK.useDocument(d => d)
     const expandedFrom = LineageExplorerSDK.useStore(state => state.expandedFrom)
 
-    const { nodes, edges, view, selection } = document
+    const { nodes, edges, view, selection, appearance } = document
 
     const { data } = useStaleness()
 
@@ -78,8 +78,8 @@ export function LineageCanvas() {
     }, [canvas, view, selection, expandedFrom, legend, staleness, setNodeDrivers])
 
     useLayoutEffect(() => {
-        setEdgeDrivers(drivers => reconcileEdgeDrivers(drivers, canvas.edges, canvas.connections, expandedFrom !== null))
-    }, [canvas, expandedFrom, setEdgeDrivers])
+        setEdgeDrivers(drivers => reconcileEdgeDrivers(drivers, canvas.edges, canvas.connections, appearance.arrows, expandedFrom !== null))
+    }, [canvas, appearance, expandedFrom, setEdgeDrivers])
 
     // Once, when it opens: a lineage is often wider than the screen, so later changes leave the view where it is.
     useEffect(() => {

@@ -117,10 +117,10 @@ export class ExplorationActions extends ActionGroup<LineageExplorerSDKImpl> {
 
         try {
             const { exploration } = await LineageExplorer.API.Exploration.save(api, rid, {
-                nodes:    this.sdk.selectors.exploration.getSavedNodes(document),
-                legend:   document.legend,
-                edgeType: document.edgeType,
-                branch:   document.branch,
+                nodes:      this.sdk.selectors.exploration.getSavedNodes(document),
+                legend:     document.legend,
+                appearance: document.appearance,
+                branch:     document.branch,
             })
 
             if (hasSameContent(this.sdk.state, { document })) {

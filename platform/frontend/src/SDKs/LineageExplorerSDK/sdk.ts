@@ -141,13 +141,13 @@ export class LineageExplorerSDKImpl extends BaseSDK<LineageExplorerSDK.State> {
 }
 
 /**
- * What's saved, and what's a step to undo: the nodes, the legend, how edges are drawn and the branch. Not the edges
+ * What's saved, and what's a step to undo: the nodes, the legend, how it's drawn and the branch. Not the edges
  * themselves: they're read again after nodes change, and undoing brings back the edges they had. Nor the selection.
  */
 export function hasSameContent(past: Step, current: Step): boolean {
     return past.document?.nodes === current.document?.nodes
         && past.document?.legend === current.document?.legend
-        && past.document?.edgeType === current.document?.edgeType
+        && past.document?.appearance === current.document?.appearance
         && past.document?.branch === current.document?.branch
 }
 

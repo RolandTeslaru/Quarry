@@ -1,6 +1,7 @@
 import { replaceEqualDeep } from '@tanstack/react-query'
-import { MarkerType, type Edge } from '@xyflow/react'
+import type { Edge } from '@xyflow/react'
 import { Graph, type LineageExplorer } from '@quarry/shared/domain'
+import { getArrow } from '@/components/Graph/edges'
 import { EDGE_ENTER, getEntrance } from '@/components/Graph/slide'
 import type { NodeDriver } from './Node'
 
@@ -52,6 +53,7 @@ export function reconcileEdgeDrivers(
     previous:    EdgeDriver[],
     edges:       LineageExplorer.Graph.Edge[],
     connections: Record<Graph.Edge.Id, LineageExplorer.Graph.Connection>,
+    arrows:      Graph.Edge.Arrows,
     isExpanding: boolean,
 ): EdgeDriver[] {
 
@@ -76,11 +78,7 @@ export function reconcileEdgeDrivers(
             className: getClassName(id),
             data:      { type: edge.type },
             // Upstream feeds downstream.
-            markerEnd: {
-                type:   MarkerType.ArrowClosed,
-                width:  20,
-                height: 20,
-            },
+            markerEnd:  getArrow(arrows, { width: 20, height: 20 }),
             deletable:  false,
             selectable: false,
             focusable:  false,

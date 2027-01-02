@@ -1,19 +1,16 @@
 import { Activity, useEffect, useMemo } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
-import { useStore } from 'zustand'
-import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Drawer } from '@quarry/standard-ui/foundations/drawer'
 import { App } from '@/AppKit'
 import { ConstellationSDK } from '@/SDKs/ConstellationSDK/sdk'
-import { getCanvasRid, getGraphRequest } from '@/SDKs/ConstellationSDK/selectors'
+import { getGraphRequest } from '@/SDKs/ConstellationSDK/selectors'
 import { ConstellationCanvas } from '@/SDKs/ConstellationSDK/ui/Canvas'
 import { Selection } from '@/SDKs/ConstellationSDK/ui/Selection'
+import { ConstellationToolbar } from '@/SDKs/ConstellationSDK/ui/Toolbar'
 import { WayfinderPanel } from '@/SDKs/ConstellationSDK/ui/Wayfinder'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ErrorNotice } from '@/components/ErrorNotice'
-import { EdgeTypeMenu } from '@/components/Graph/EdgeTypeMenu'
-import { LayoutMenu } from '@/components/Graph/LayoutMenu'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { Overlay } from '@/components/overlay'
 
@@ -66,16 +63,10 @@ function Workspace() {
         s.details,
     ] as const)
 
-    const { meta, nodes, edges, edgeType, selection, isDirty } = document
-
-    const canUndo = useStore(ConstellationSDK.history, history => history.pastStates.length > 0)
-    const canRedo = useStore(ConstellationSDK.history, history => history.futureStates.length > 0)
+    const { meta, nodes, edges, isDirty } = document
 
     const request = useMemo(() => getGraphRequest(nodes, edges), [nodes, edges])
     const isEmpty = !request.starts.length
-
-    const selected = new Set(selection.map(id => getCanvasRid(nodes[id])))
-    const types    = new Set(selection.map(id => Ontology.Object.getTypeRid(nodes[id].objectRid)))
 
     const [, [inspection]] = OntologySDK.useWith(
         () => null,
@@ -93,12 +84,15 @@ function Workspace() {
             <App.Float.Overlay className="pr-0! [grid-template-areas:'nav_nav_right'_'left_content_right']">
                 <App.Float.Header className='mr-surface-gap'>
                     <App.Float.Nav>
-                        <App.Float.Nav.Start className='pr-3'>
+                        <App.Float.Nav.Start>
                             <App.Float.Nav.Icon glyph={app.glyph} />
-                            <App.Float.Nav.Rows>
+                            {/* Its folders go when the tools need the room. */}
+                            <App.Float.Nav.Rows className='@max-[66rem]/header:[&_li:not(:last-child)]:hidden'>
                                 <ResourceBreadcrumbs rid={meta.rid} />
                             </App.Float.Nav.Rows>
                         </App.Float.Nav.Start>
+
+                        <ConstellationToolbar />
                     </App.Float.Nav>
 
                     {/* Outside the bar, which would otherwise change width with every edit. */}
@@ -116,40 +110,6 @@ function Workspace() {
                 </App.Float.Header>
 
                 <div className='flex min-w-0 flex-col [grid-area:content] pointer-events-none!'>
-                    <App.Float.Toolbar.Root aria-label='Canvas tools' className='pointer-events-auto'>
-                        <App.Float.Toolbar.Item
-                            icon='plus'
-                            label='Add'
-                            onClick={() => ConstellationSDK.dialogs.object.openSelector()}
-                        />
-                        <LayoutMenu disabled={isEmpty} onSelect={layout => actions.document.arrange(layout)} />
-                        <App.Float.Toolbar.Group label='Undo/redo'>
-                            <App.Float.Toolbar.Button
-                                icon='undo'
-                                label='Undo'
-                                disabled={!canUndo}
-                                onClick={() => actions.history.undo()}
-                            />
-                            <App.Float.Toolbar.Button
-                                icon='redo'
-                                label='Redo'
-                                disabled={!canRedo}
-                                onClick={() => actions.history.redo()}
-                            />
-                        </App.Float.Toolbar.Group>
-                        <EdgeTypeMenu
-                            value={edgeType}
-                            disabled={isEmpty}
-                            onSelect={type => actions.document.setEdgeType(type)}
-                        />
-                        <App.Float.Toolbar.Item
-                            icon='group-objects'
-                            label='Group'
-                            disabled={selected.size < 2 || types.size > 1}
-                            onClick={() => actions.document.group(selection)}
-                        />
-                    </App.Float.Toolbar.Root>
-
                     {inspection.isError && (
                         <div className='pointer-events-auto self-center'>
                             <ErrorNotice error={inspection.error} />

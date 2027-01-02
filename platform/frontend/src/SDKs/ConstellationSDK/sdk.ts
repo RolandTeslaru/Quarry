@@ -107,7 +107,7 @@ export class ConstellationSDKImpl extends BaseSDK<ConstellationSDK.State> {
 function hasSameCanvases(past: Step, current: Step): boolean {
     return past.document?.nodes === current.document?.nodes
         && past.document?.edges === current.document?.edges
-        && past.document?.edgeType === current.document?.edgeType
+        && past.document?.appearance === current.document?.appearance
 }
 
 
@@ -134,7 +134,7 @@ export namespace ConstellationSDK {
         meta:       Constellation.Meta
         selection:  Graph.Node.Rid[]
         searches:   Constellation['searches']
-        edgeType:   Constellation['edgeType']
+        appearance: Constellation['appearance']
         expansion?: Expansion
     }
 

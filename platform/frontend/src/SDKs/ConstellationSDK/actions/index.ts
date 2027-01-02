@@ -216,7 +216,7 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
     // The constellation as it was when the save began: by the end, it can have changed or another can be open.
     private async save(document: ConstellationSDK.OpenConstellation): Promise<void> {
 
-        const { meta, nodes, edges, searches, edgeType } = document
+        const { meta, nodes, edges, searches, appearance } = document
 
         const placements = this.sdk.selectors.getPlacements(nodes)
         const links      = this.sdk.selectors.getLinks(edges)
@@ -226,7 +226,7 @@ export class ConstellationActions extends ActionGroup<ConstellationSDKImpl> {
                 nodes: placements,
                 links,
                 searches,
-                edgeType,
+                appearance,
             })
 
             const current = this.sdk.state.document
@@ -266,14 +266,14 @@ function sameContent(a: ConstellationSDK.OpenConstellation, b: ConstellationSDK.
     return a.nodes === b.nodes
         && a.edges === b.edges
         && a.searches === b.searches
-        && a.edgeType === b.edgeType
+        && a.appearance === b.appearance
 }
 
 
 
 function createOpenConstellation(constellation: Constellation): ConstellationSDK.OpenConstellation {
 
-    const { nodes: placements, links, searches, edgeType, ...meta } = constellation
+    const { nodes: placements, links, searches, appearance, ...meta } = constellation
 
     const nodes = getNodes(placements)
 
@@ -281,7 +281,7 @@ function createOpenConstellation(constellation: Constellation): ConstellationSDK
         meta,
         nodes,
         searches,
-        edgeType,
+        appearance,
         selection: [],
         edges:     getEdges(nodes, links),
         isDirty:   false,

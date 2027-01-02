@@ -35,7 +35,7 @@ function Header({ className, ...props }: ComponentProps<'div'>) {
         <div
             data-slot='app-header'
             className={cn(
-                `pointer-events-none! flex items-center gap-3 [grid-area:nav]
+                `pointer-events-none! @container/header flex items-center gap-3 [grid-area:nav]
                 *:pointer-events-auto *:data-[slot=app-nav]:min-w-0`,
                 className,
             )}

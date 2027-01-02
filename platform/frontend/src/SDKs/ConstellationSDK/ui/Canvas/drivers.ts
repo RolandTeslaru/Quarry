@@ -1,6 +1,6 @@
 import { replaceEqualDeep } from '@tanstack/react-query'
-import { MarkerType } from '@xyflow/react'
 import { type Constellation, type Graph, Ontology } from '@quarry/shared/domain'
+import { getArrow } from '@/components/Graph/edges'
 import { getEntrance, getHopDelay } from '@/components/Graph/slide'
 import type { ConstellationSDK } from '../../sdk'
 import { getCanvasEdges, getCanvasNodes, getEdges, getItemsByObject } from '../../selectors'
@@ -17,7 +17,10 @@ import OObject   = Ontology.Object
 export function getNodeDrivers(
     canvasNodes: Record<Graph.Node.Rid, ConstellationSDK.CanvasNode>,
     graph:       Wayfinder.Graph | undefined,
+    appearance:  Constellation.Appearance,
 ): NodeDriver[] {
+
+    const { showNames, showTypes } = appearance
 
     const items = getItemsByObject(graph?.items ?? [])
 
@@ -33,6 +36,8 @@ export function getNodeDrivers(
                 type:  graph?.types[OObject.getTypeRid(objectRid)],
                 title: items[objectRid]?.title,
                 count: groupRid && members.length,
+                showNames,
+                showTypes,
             },
         }
     })
@@ -43,8 +48,12 @@ export function getNodeDrivers(
 export function getEdgeDrivers(
     connections: ConstellationSDK.OpenConstellation['edges'],
     graph:       Wayfinder.Graph,
-    edgeType:    Constellation['edgeType'],
+    appearance:  Constellation.Appearance,
 ): EdgeDriver[] {
+
+    const { edgeType, arrows, showLinkLabels } = appearance
+
+    const markerEnd = getArrow(arrows, { color: 'var(--muted-foreground)' })
 
     const names: Record<string, string> = {}
 
@@ -66,12 +75,9 @@ export function getEdgeDrivers(
         target:    connection.targetRid,
         type:      'relationship',
         deletable: false,
-        label:     getLabel(connection),
+        label:     showLinkLabels ? getLabel(connection) : undefined,
         data:      { type: edgeType },
-        markerEnd: {
-            type:  MarkerType.ArrowClosed,
-            color: 'var(--muted-foreground)',
-        },
+        markerEnd,
     }))
 }
 
@@ -79,11 +85,12 @@ export function getEdgeDrivers(
 
 // A driver that didn't change stays the same object, so React Flow doesn't draw it again.
 export function reconcileNodeDrivers(
-    previous:  NodeDriver[],
-    nodes:     ConstellationSDK.OpenConstellation['nodes'],
-    selection: Graph.Node.Rid[],
-    expansion: ConstellationSDK.Expansion,
-    graph:     Wayfinder.Graph | undefined,
+    previous:   NodeDriver[],
+    nodes:      ConstellationSDK.OpenConstellation['nodes'],
+    selection:  Graph.Node.Rid[],
+    appearance: Constellation.Appearance,
+    expansion:  ConstellationSDK.Expansion,
+    graph:      Wayfinder.Graph | undefined,
 ): NodeDriver[] {
 
     const canvasNodes = getCanvasNodes(nodes)
@@ -91,7 +98,7 @@ export function reconcileNodeDrivers(
     const selected    = new Set(selection)
     const delays      = getDelays(expansion)
 
-    const drivers = getNodeDrivers(canvasNodes, graph).map(driver => {
+    const drivers = getNodeDrivers(canvasNodes, graph, appearance).map(driver => {
         const id          = driver.id as Graph.Node.Rid
         const existing    = byId[id]
         const { members } = canvasNodes[id]
@@ -109,12 +116,12 @@ export function reconcileNodeDrivers(
 
 
 export function reconcileEdgeDrivers(
-    previous:  EdgeDriver[],
-    nodes:     ConstellationSDK.OpenConstellation['nodes'],
-    details:   ConstellationSDK.State['details'],
-    edgeType:  Constellation['edgeType'],
-    expansion: ConstellationSDK.Expansion,
-    graph:     Wayfinder.Graph | undefined,
+    previous:   EdgeDriver[],
+    nodes:      ConstellationSDK.OpenConstellation['nodes'],
+    details:    ConstellationSDK.State['details'],
+    appearance: Constellation.Appearance,
+    expansion:  ConstellationSDK.Expansion,
+    graph:      Wayfinder.Graph | undefined,
 ): EdgeDriver[] {
 
     if (!graph)
@@ -131,14 +138,14 @@ export function reconcileEdgeDrivers(
         return ends.length ? Math.max(...ends) : undefined
     }
 
-    const drivers = getEdgeDrivers(canvasEdges, graph, edgeType).map(driver => {
+    const drivers = getEdgeDrivers(canvasEdges, graph, appearance).map(driver => {
         const existing = byId[driver.id]
 
         return replaceEqualDeep(existing, {
             ...driver,
             selected: driver.id === details,
             data: {
-                type:    edgeType,
+                type:    appearance.edgeType,
                 delayMs: existing ? existing.data?.delayMs : getDelay(driver),
             },
         })

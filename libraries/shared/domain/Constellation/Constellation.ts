@@ -36,23 +36,44 @@ export namespace Constellation {
     }
     export type Node = z.infer<typeof Node.Schema>
 
+    // How the graph is drawn, whatever's in it.
+    export namespace Appearance {
+
+        export const Schema = z.object({
+            edgeType:       Graph.Edge.Type,
+            arrows:         Graph.Edge.Arrows,
+            showLinkLabels: z.boolean(),
+            showNames:      z.boolean(),        // under the objects
+            showTypes:      z.boolean(),        // and under those, their object types
+        })
+
+        export const DEFAULT: Appearance = {
+            edgeType:       "straight",
+            arrows:         "filled",
+            showLinkLabels: true,
+            showNames:      true,
+            showTypes:      false,
+        }
+    }
+    export type Appearance = z.infer<typeof Appearance.Schema>
+
     export const Schema = Resource.Base.extend({
-        rid:       Rid,
-        type:      z.literal("constellation"),
-        parentRid: Resource.Rid,
-        nodes:     Node.Placement.array(),
-        links:     Link.Schema.array(),
-        searches:  Wayfinder.Search.array(),
-        edgeType:  Graph.Edge.Type,
+        rid:        Rid,
+        type:       z.literal("constellation"),
+        parentRid:  Resource.Rid,
+        nodes:      Node.Placement.array(),
+        links:      Link.Schema.array(),
+        searches:   Wayfinder.Search.array(),
+        appearance: Appearance.Schema,
     })
 
     export namespace Meta {
 
         export const Schema = Constellation.Schema.omit({
-            nodes:    true,
-            links:    true,
-            searches: true,
-            edgeType: true,
+            nodes:      true,
+            links:      true,
+            searches:   true,
+            appearance: true,
         })
     }
     export type Meta = z.infer<typeof Meta.Schema>

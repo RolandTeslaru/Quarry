@@ -6,7 +6,7 @@ import { EDGE_ENTER } from '@/components/Graph/slide'
 import type { NodeDriver } from './ObjectNode'
 
 type Data = {
-    type:     Constellation['edgeType']
+    type:     Constellation.Appearance['edgeType']
     /** How long its objects wait before they slide in, if they're new. */
     delayMs?: number
 }

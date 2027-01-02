@@ -11,6 +11,9 @@ type Data = {
     title?:    string
     /** How many objects a group holds. */
     count?:    number
+
+    showNames: boolean
+    showTypes: boolean
 }
 
 export type NodeDriver = Node<Data, 'object'>
@@ -24,13 +27,16 @@ const HANDLE = 'size-0! min-h-0! min-w-0! border-0! opacity-0'
 
 export const ObjectNode = memo(function ObjectNode({ data, selected }: NodeProps<NodeDriver>) {
 
-    const { objectRid, type, title, count } = data
+    const { objectRid, type, title, count, showNames, showTypes } = data
 
     const ui   = type?.ui ?? DEFAULT_OBJECT_TYPE_UI
     const name = count ? type?.name : title ?? Ontology.Object.getPrimaryKey(objectRid)
 
+    // A group's name is its type's already.
+    const showsType = showTypes && type && !(count && showNames)
+
     return (
-        <div className='relative flex w-40 flex-col items-center gap-1.5'>
+        <div title={name} className='relative flex w-40 flex-col items-center gap-1.5'>
             <Handle type='target' position={Position.Left} className={HANDLE} />
             <div className={cn('relative', count && 'mb-3')}>
                 {count && (
@@ -50,15 +56,21 @@ export const ObjectNode = memo(function ObjectNode({ data, selected }: NodeProps
                     </span>
                 )}
             </div>
-            <div
-                className={cn(
-                    'surface-board max-w-full truncate px-1 text-xs font-medium',
-                    selected && 'text-primary',
-                )}
-                title={name}
-            >
-                {name}
-            </div>
+            {showNames && (
+                <div
+                    className={cn(
+                        'surface-board max-w-full truncate px-1 text-xs font-medium',
+                        selected && 'text-primary',
+                    )}
+                >
+                    {name}
+                </div>
+            )}
+            {showsType && (
+                <div className={cn('surface-board max-w-full truncate px-1 type-secondary', showNames && '-mt-1.5')}>
+                    {type.name}
+                </div>
+            )}
             {/* The box React Flow draws around nodes selected by dragging. */}
             {selected && (
                 <div className='pointer-events-none absolute -inset-2 rounded-lg border border-primary/30 bg-primary/8' />

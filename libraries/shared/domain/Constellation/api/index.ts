@@ -48,10 +48,10 @@ export namespace API {
     export namespace Save {
 
         export const Request = Constellation.Schema.pick({
-            nodes:    true,
-            links:    true,
-            searches: true,
-            edgeType: true,
+            nodes:      true,
+            links:      true,
+            searches:   true,
+            appearance: true,
         }).refine(({ nodes, links }) => {
             const objects = new Set(nodes.map(node => node.objectRid))
 

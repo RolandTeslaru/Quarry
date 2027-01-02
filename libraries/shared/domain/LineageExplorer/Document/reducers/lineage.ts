@@ -19,8 +19,8 @@ export interface LineageReducers {
 
     setView: (document: Document, view: Document["view"]) => void
 
-    /** How every edge is drawn, now and as edges are read again. Saved with the exploration. */
-    setEdgeType: (document: Document, type: Document["edgeType"]) => void
+    /** How the graph is drawn, now and as edges are read again. Saved with the exploration. */
+    setAppearance: (document: Document, changes: Partial<Document["appearance"]>) => void
 
     /** Another branch, with the edges among the nodes on it. Saved with the exploration. */
     setBranch: (document: Document, branch: Document["branch"], lineageEdges: Lineage.Edge[]) => void
@@ -57,7 +57,7 @@ export const lineageReducers: LineageReducers = {
         d.edges = {}
 
         for (const lineageEdge of lineageEdges) {
-            const edge = Graph.Edge.create(lineageEdge, d.edgeType)
+            const edge = Graph.Edge.create(lineageEdge, d.appearance.edgeType)
 
             d.edges[GraphDomain.Edge.getId(edge)] = edge
         }
@@ -67,11 +67,11 @@ export const lineageReducers: LineageReducers = {
         d.view = view
     },
 
-    setEdgeType: (d, type) => {
-        d.edgeType = type
+    setAppearance: (d, changes) => {
+        Object.assign(d.appearance, changes)
 
         for (const edge of Object.values(d.edges))
-            edge.type = type
+            edge.type = d.appearance.edgeType
 
         d.isDirty = true
     },

@@ -30,7 +30,7 @@ describe('explorations', () => {
         branch:      MAIN,
         nodes,
         legend:      LineageExplorer.Legend.DEFAULT,
-        edgeType:    'bezier',
+        appearance:  LineageExplorer.Exploration.Appearance.DEFAULT,
     });
 
     it('is a library resource', async () => {
@@ -92,24 +92,25 @@ describe('explorations', () => {
         });
     });
 
-    it('save replaces the nodes, the legend, the edge type and the branch', async () => {
+    it('save replaces the nodes, the legend, the appearance and the branch', async () => {
         const projectRid = await harness.createProject(user);
         const { a, b } = await harness.createFolders(user, projectRid, ['a', 'b']);
         const exploration = await create(projectRid, { [a]: { x: 0, y: 0 } });
         const legend = { type: 'resource-type', isVisible: false } as const;
+        const appearance = { edgeType: 'straight', arrows: 'none' } as const;
 
-        const saved = await harness.explorations.save(user, exploration.rid, { nodes: { [b]: { x: 10, y: 20 } }, legend, edgeType: 'straight', branch: FEATURE });
+        const saved = await harness.explorations.save(user, exploration.rid, { nodes: { [b]: { x: 10, y: 20 } }, legend, appearance, branch: FEATURE });
 
         expect(saved.nodes).toEqual({ [b]: { x: 10, y: 20 } });
         expect(saved.legend).toEqual(legend);
-        expect(saved.edgeType).toBe('straight');
+        expect(saved.appearance).toEqual(appearance);
         expect(saved.branch).toBe(FEATURE);
 
         const opened = await harness.explorations.open(user, exploration.rid, APPLICATION);
 
         expect(opened.exploration.nodes).toEqual({ [b]: { x: 10, y: 20 } });
         expect(opened.exploration.legend).toEqual(legend);
-        expect(opened.exploration.edgeType).toBe('straight');
+        expect(opened.exploration.appearance).toEqual(appearance);
         expect(opened.exploration.branch).toBe(FEATURE);
         expect(Object.keys(opened.graph.nodes)).toEqual([b]);
     });
@@ -122,7 +123,7 @@ describe('explorations', () => {
         await harness.grant(user, projectRid, viewer, 'viewer');
 
         await expect(harness.explorations.open(viewer, exploration.rid, APPLICATION)).resolves.toMatchObject({ exploration: { rid: exploration.rid } });
-        await expect(harness.explorations.save(viewer, exploration.rid, { nodes: {}, legend: LineageExplorer.Legend.DEFAULT, edgeType: 'bezier', branch: MAIN })).rejects.toBeInstanceOf(NotFoundException);
+        await expect(harness.explorations.save(viewer, exploration.rid, { nodes: {}, legend: LineageExplorer.Legend.DEFAULT, appearance: LineageExplorer.Exploration.Appearance.DEFAULT, branch: MAIN })).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('someone who can only discover it can\'t open it', async () => {

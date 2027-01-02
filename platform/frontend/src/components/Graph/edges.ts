@@ -1,4 +1,4 @@
-import { getBezierPath, getSmoothStepPath, getStraightPath, Position } from '@xyflow/react'
+import { getBezierPath, getSmoothStepPath, getStraightPath, MarkerType, Position, type EdgeMarker } from '@xyflow/react'
 import type { Graph } from '@quarry/shared/domain'
 import type { IconName } from '@quarry/standard-ui/icons'
 
@@ -29,6 +29,25 @@ export const EDGE_TYPES: Record<Graph.Edge.Type, { label: string; icon: IconName
         label: 'Right-angled',
         icon:  'step-chart',
     },
+}
+
+export const ARROWS: Record<Graph.Edge.Arrows, string> = {
+    filled: 'Filled',
+    open:   'Open',
+    none:   'None',
+}
+
+
+
+export function getArrow(arrows: Graph.Edge.Arrows, style: Omit<EdgeMarker, 'type'>): EdgeMarker | undefined {
+
+    if (arrows === 'none')
+        return undefined
+
+    return {
+        ...style,
+        type: arrows === 'open' ? MarkerType.Arrow : MarkerType.ArrowClosed,
+    }
 }
 
 

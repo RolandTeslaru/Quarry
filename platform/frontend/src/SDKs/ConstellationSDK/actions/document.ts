@@ -159,10 +159,10 @@ export class DocumentActions extends ActionGroup<ConstellationSDKImpl> {
 
 
 
-    public setEdgeType(edgeType: Constellation['edgeType']): void {
+    public setAppearance(changes: Partial<Constellation['appearance']>): void {
         this.sdk.actions.edit(document => {
-            document.edgeType = edgeType
-            document.isDirty  = true
+            Object.assign(document.appearance, changes)
+            document.isDirty = true
         })
     }
 

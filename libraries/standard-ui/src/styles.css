@@ -188,7 +188,7 @@ code {
     --radius-4xl: calc(var(--radius) + 16px);
 
     /* The space between surfaces: the Dock, an app's nav, its sidebars, the window's edge. */
-    --surface-gap: 4px;
+    --surface-gap: 8px;
 
     /* Font families */
     --font-sans: 'Geist Variable', system-ui, sans-serif;
