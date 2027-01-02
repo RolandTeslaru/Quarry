@@ -35,14 +35,14 @@ export const ObjectNode = memo(function ObjectNode({ data, selected }: NodeProps
             <div className={cn('relative', count && 'mb-3')}>
                 {count && (
                     <>
-                        <ObjectInstanceIcon ui={ui} size={56} className='absolute top-3 left-3 rounded-md' />
-                        <ObjectInstanceIcon ui={ui} size={56} className={cn('absolute top-1.5 left-1.5 rounded-md', LAYER_EDGE)} />
+                        <ObjectInstanceIcon ui={ui} size={56} className='absolute top-3 left-3' />
+                        <ObjectInstanceIcon ui={ui} size={56} className={cn('absolute top-1.5 left-1.5', LAYER_EDGE)} />
                     </>
                 )}
                 <ObjectInstanceIcon
                     ui={ui}
                     size={56}
-                    className={cn('relative rounded-md', count && LAYER_EDGE, selected && 'ring-4 ring-primary/20')}
+                    className={cn('relative', count && LAYER_EDGE, selected && 'ring-4 ring-primary/20')}
                 />
                 {count && (
                     <span className='surface absolute -top-2 -right-3 rounded-full border px-1.5 text-xs font-medium tabular-nums'>

@@ -1,15 +1,10 @@
-import { useState } from 'react'
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
-import { Icon } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
-import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { IndexationNotice } from '@/SDKs/OntologySDK/ui/IndexationStatus'
+import { LinkInspector } from '@/SDKs/OntologySDK/ui/LinkInspector'
+import { ObjectInspector } from '@/SDKs/OntologySDK/ui/ObjectInspector'
 import { ObjectInstanceIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
-import { ObjectProperties } from '@/SDKs/OntologySDK/ui/objects/ObjectProperties'
-import { Details, Detail } from '@/components/Details'
-import { ErrorNotice } from '@/components/ErrorNotice'
 import { number } from '@/utils/format'
 import { ConstellationSDK } from '../sdk'
 import { getCanvasEdges, getEdges, getItemsByObject, getNodesByObject } from '../selectors'
@@ -20,17 +15,8 @@ import Wayfinder = Ontology.Wayfinder
 import Hop       = Ontology.Wayfinder.Hop
 import OObject   = Ontology.Object
 
-// The label and the value of each row, uneven like real ones.
-const SKELETON_ROWS = [
-    ['w-10', 'w-20'],
-    ['w-14', 'w-28'],
-    ['w-16', 'w-24'],
-    ['w-12', 'w-36'],
-    ['w-18', 'w-20'],
-    ['w-14', 'w-16'],
-    ['w-20', 'w-32'],
-    ['w-12', 'w-24'],
-]
+// Room for the drawer's close button.
+const HEADER = 'pr-14'
 
 interface Props {
     graph: Wayfinder.Graph
@@ -60,35 +46,42 @@ export function Selection({ graph }: Props) {
     for (const hop of graph.hops)
         names[Hop.getKey(hop)] = hop.name
 
+    const selected = getNodesByObject(nodes)
+
+    function inspect(objectRid: OObject.Rid) {
+        ConstellationSDK.actions.document.select([selected[objectRid].rid])
+        ConstellationSDK.actions.setDetails('selection')
+    }
+
     if (edge)
         return (
-            <div className='overflow-y-auto p-4'>
-                {edge.links.map(link => (
-                    <section key={Link.getId(link)} className='mb-4 flex flex-col gap-3'>
-                        <h3 className='type-section-title'>
-                            {names[Hop.getKey(Hop.getForLink(link))]}
-                        </h3>
-                        <Details>
-                            <Detail label='From'>{items[link.from]?.title ?? OObject.getPrimaryKey(link.from)}</Detail>
-                            <Detail label='To'>{items[link.to]?.title ?? OObject.getPrimaryKey(link.to)}</Detail>
-                        </Details>
-                        {link.intermediary && (
-                            <Intermediary objectRid={link.intermediary.objectRid} initiallyOpen={edge.links.length === 1} />
-                        )}
-                    </section>
-                ))}
-            </div>
+            <>
+                <ListHeader title='Links' count={edge.links.length} />
+
+                <div className='min-h-0 flex-1 overflow-y-auto'>
+                    {edge.links.map(link => (
+                        <LinkInspector
+                            key={Link.getId(link)}
+                            link={link}
+                            name={names[Hop.getKey(Hop.getForLink(link))]}
+                            items={items}
+                            types={graph.types}
+                            defaultOpen={edge.links.length === 1}
+                            onInspect={inspect}
+                        />
+                    ))}
+                </div>
+            </>
         )
 
     if (!starts.length)
         return (
-            <p className='type-secondary p-4'>
+            <p className={cn('type-secondary p-4', HEADER)}>
                 Select an object to inspect it. Shift-drag to select an area, or hold ⌘ / Ctrl to select several objects.
             </p>
         )
 
-    const selected = getNodesByObject(nodes)
-    const types    = new Set(starts.map(start => OObject.getTypeRid(start)))
+    const types = new Set(starts.map(start => OObject.getTypeRid(start)))
 
     const grouped = starts
         .map(start => selected[start])
@@ -96,38 +89,50 @@ export function Selection({ graph }: Props) {
 
     return (
         <>
-            <div className='min-h-0 flex-1 overflow-y-auto p-4'>
-                {starts.length > 1 && (
-                    <Histogram
-                        key={JSON.stringify(starts)}
-                        starts={starts}
-                        types={graph.types}
-                        onSelect={objects => ConstellationSDK.actions.document.select(
-                            objects.map(objectRid => selected[objectRid].rid),
-                        )}
-                    />
-                )}
-                {starts.map(start => {
-                    const type = graph.types[OObject.getTypeRid(start)]
-                    const item = items[start]
+            {starts.length === 1 && (
+                <>
+                    <ObjectInspector rid={starts[0]} headerClassName={HEADER} />
 
-                    if (starts.length === 1)
-                        return <Properties key={start} objectRid={start} />
+                    <div className='border-t px-4 py-2 empty:hidden'>
+                        <IndexationNotice objectTypeRid={OObject.getTypeRid(starts[0])} />
+                    </div>
+                </>
+            )}
 
-                    return (
-                        <Button
-                            key={start}
-                            className='h-auto w-full justify-start gap-2 p-2'
-                            variant='minimal'
-                            onClick={() => ConstellationSDK.actions.document.select([selected[start].rid])}
-                        >
-                            {type && <ObjectInstanceIcon ui={type.ui} size={24} />}
-                            <span className='truncate'>{item?.title ?? OObject.getPrimaryKey(start)}</span>
-                            {!item && <span className='type-secondary'>Unavailable</span>}
-                        </Button>
-                    )
-                })}
-            </div>
+            {starts.length > 1 && (
+                <>
+                    <ListHeader title='Objects' count={starts.length} />
+
+                    <div className='min-h-0 flex-1 overflow-y-auto p-4'>
+                        <Histogram
+                            key={JSON.stringify(starts)}
+                            starts={starts}
+                            types={graph.types}
+                            onSelect={objects => ConstellationSDK.actions.document.select(
+                                objects.map(objectRid => selected[objectRid].rid),
+                            )}
+                        />
+
+                        {starts.map(start => {
+                            const type = graph.types[OObject.getTypeRid(start)]
+                            const item = items[start]
+
+                            return (
+                                <Button
+                                    key={start}
+                                    className='h-auto w-full justify-start gap-2 p-2'
+                                    variant='minimal'
+                                    onClick={() => ConstellationSDK.actions.document.select([selected[start].rid])}
+                                >
+                                    {type && <ObjectInstanceIcon ui={type.ui} size={24} />}
+                                    <span className='truncate'>{item?.title ?? OObject.getPrimaryKey(start)}</span>
+                                    {!item && <span className='type-secondary'>Unavailable</span>}
+                                </Button>
+                            )
+                        })}
+                    </div>
+                </>
+            )}
 
             <div className='flex shrink-0 flex-col gap-2 border-t p-3'>
                 <Button variant='minimal' icon='link' onClick={() => ConstellationSDK.actions.document.selectLinked({ keepSelection: false })}>
@@ -157,110 +162,19 @@ export function Selection({ graph }: Props) {
     )
 }
 
-interface IntermediaryProps {
-    objectRid:     OObject.Rid
-    initiallyOpen: boolean
+
+
+interface ListHeaderProps {
+    title: string
+    count: number
 }
 
 
 
-// An edge can stand for hundreds of links, so each one's properties load when it's opened.
-function Intermediary({ objectRid, initiallyOpen }: IntermediaryProps) {
-
-    const [open, setOpen] = useState(initiallyOpen)
-
-    if (open)
-        return <Properties objectRid={objectRid} />
-
+function ListHeader({ title, count }: ListHeaderProps) {
     return (
-        <Button
-            size='xs'
-            variant='minimal'
-            icon='chevron-down'
-            className='-ml-1.5 self-start'
-            onClick={() => setOpen(true)}
-        >
-            Show properties
-        </Button>
-    )
-}
-
-interface PropertiesProps {
-    objectRid: OObject.Rid
-}
-
-
-
-function Properties({ objectRid }: PropertiesProps) {
-
-    const [, [definition, object]] = OntologySDK.useWith(
-        () => null,
-        query => [
-            query.objectType.get(OObject.getTypeRid(objectRid)),
-            query.object.get(objectRid),
-        ],
-    )
-
-    if (definition.isError || object.isError)
-        return <ErrorNotice error={definition.error ?? object.error} />
-
-    if (definition.isPending || object.isPending)
-        return <PropertiesSkeleton />
-
-    if (!object.data)
-        return <p className='type-secondary'>Object unavailable</p>
-
-    const type = definition.data
-    const { rid, properties, title } = object.data
-
-    return (
-        <section className='flex flex-col gap-4'>
-            <div className='flex items-center gap-3'>
-                <ObjectInstanceIcon ui={type.ui} size={40} />
-                <div className='min-w-0'>
-                    <h3 className='type-section-title wrap-anywhere'>{title}</h3>
-                    <span className='type-secondary wrap-anywhere'>{type.name} · {OObject.getPrimaryKey(rid)}</span>
-                </div>
-            </div>
-
-            <IndexationNotice objectTypeRid={type.rid} />
-
-            <h4 className='flex items-center gap-2 border-t pt-4 text-sm font-medium'>
-                <Icon name='properties' />
-                Properties
-            </h4>
-            <ObjectProperties properties={properties} definitions={type.properties} />
-        </section>
-    )
-}
-
-
-
-// The same shape and heights as Properties, so nothing moves when it loads.
-function PropertiesSkeleton() {
-    return (
-        <div role='status' aria-label='Loading properties' className='flex flex-col gap-4'>
-            <div className='flex items-center gap-3'>
-                <Skeleton className='size-10 bg-foreground/10' />
-                <div className='flex h-12 flex-col justify-evenly'>
-                    <Skeleton className='h-4 w-36 bg-foreground/10' />
-                    <Skeleton className='h-3 w-24 bg-foreground/10' />
-                </div>
-            </div>
-
-            <div className='flex h-9.25 items-end gap-2 border-t'>
-                <Skeleton className='my-0.5 size-4 rounded-sm bg-foreground/10' />
-                <Skeleton className='my-1 h-3 w-18 bg-foreground/10' />
-            </div>
-
-            <div className='flex flex-col gap-2.5'>
-                {SKELETON_ROWS.map(([label, value], index) => (
-                    <div key={index} className='grid h-5 grid-cols-[6.5rem_1fr] items-center gap-x-3'>
-                        <Skeleton className={cn('h-3 bg-foreground/10', label)} />
-                        <Skeleton className={cn('h-3 bg-foreground/10', value)} />
-                    </div>
-                ))}
-            </div>
-        </div>
+        <h3 className={cn('type-section-title shrink-0 border-b p-4', HEADER)}>
+            {title} <span className='font-normal text-muted-foreground tabular-nums'>({number(count)})</span>
+        </h3>
     )
 }

@@ -190,14 +190,19 @@ function Workspace() {
                 </App.RightSidebar>
             </App.Float.Overlay>
 
-            <Drawer.Root direction='right' autoFocus open={details !== null} onClose={() => actions.setDetails(null)}>
-                <Drawer.Content aria-describedby={undefined} className='surface-panel shadow-xl'>
-                    <Drawer.Header className='flex-row items-center justify-between border-b'>
-                        <Drawer.Title>{details && details !== 'selection' ? 'Relationship details' : 'Object details'}</Drawer.Title>
-                        <Drawer.Close asChild>
-                            <Button variant='minimal' icon='cross' aria-label='Close details' />
-                        </Drawer.Close>
-                    </Drawer.Header>
+            {/* Dragging selects text: without a handle, `handleOnly` keeps the drawer still. */}
+            <Drawer.Root direction='right' handleOnly autoFocus open={details !== null} onClose={() => actions.setDetails(null)}>
+                <Drawer.Content
+                    aria-describedby={undefined}
+                    className='surface-panel select-text! shadow-xl data-[vaul-drawer-direction=right]:sm:max-w-lg'
+                >
+                    <Drawer.Title className='sr-only'>Selection details</Drawer.Title>
+                    <Drawer.Close asChild>
+                        <Button
+                            variant='minimal' icon='cross' className='absolute top-3 right-3 z-10'
+                            aria-label='Close details'
+                        />
+                    </Drawer.Close>
 
                     {graph && <Selection graph={graph} />}
                 </Drawer.Content>

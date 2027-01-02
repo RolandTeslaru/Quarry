@@ -65,14 +65,14 @@ function Layout({ dialog, children }: LayoutProps) {
     return (
         <DialogSDK.TripleSplitTemplate
             {...dialog}
-            className='h-[min(40rem,calc(100dvh-4rem))] w-max [--panel-width:min(21rem,27vw)]'
+            className='h-[min(46rem,calc(100dvh-4rem))] w-max [--panel-width:min(23rem,27vw)]'
             leftSidebarClassName={cn(
                 SIDEBAR,
                 'w-[min(17rem,24vw)] gap-0',
                 showsFilters && 'w-(--panel-width)',
             )}
             contentClassName={cn(
-                '@container w-[58rem] max-w-[calc(100vw-2rem-2*var(--panel-width))] flex-none gap-0 p-0',
+                '@container w-[64rem] max-w-[calc(100vw-2rem-2*var(--panel-width))] flex-none gap-0 p-0',
                 !detailsOpen && 'rounded-r-xl border-r',
             )}
             rightSidebarClassName={cn(

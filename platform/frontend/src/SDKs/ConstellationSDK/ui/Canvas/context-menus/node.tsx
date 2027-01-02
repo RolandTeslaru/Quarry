@@ -1,4 +1,5 @@
 import { Ontology } from '@quarry/shared/domain'
+import { AnimateDimensions } from '@quarry/standard-ui/foundations/animateDimensions'
 import { Badge } from '@quarry/standard-ui/foundations/Badge'
 import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
 import { Icon } from '@quarry/standard-ui/icons'
@@ -6,6 +7,7 @@ import { formatShortcut } from '@/components/Graph/shortcuts'
 import { number } from '@/utils/format'
 import { ConstellationSDK } from '../../../sdk'
 import { getCanvasRid } from '../../../selectors'
+import { CopyMenu } from './copy'
 import { Relationships } from './relationships'
 
 
@@ -63,7 +65,9 @@ export function NodeMenuItems() {
                         <ContextMenu.Shortcut className='pl-3 tracking-normal'>{formatShortcut('Mod+Alt+S')}</ContextMenu.Shortcut>
                     </ContextMenu.Item>
                     <ContextMenu.Separator />
-                    <Relationships />
+                    <AnimateDimensions height>
+                        <Relationships />
+                    </AnimateDimensions>
                 </ContextMenu.SubContent>
             </ContextMenu.Sub>
             <ContextMenu.Sub>
@@ -108,11 +112,6 @@ export function NodeMenuItems() {
                         <Icon name='cube' />
                         Objects of the same type
                     </ContextMenu.Item>
-                    <ContextMenu.Item onSelect={() => actions.document.selectAll()}>
-                        <Icon name='select' />
-                        All objects
-                        <ContextMenu.Shortcut className='pl-3 tracking-normal'>{formatShortcut('Mod+A')}</ContextMenu.Shortcut>
-                    </ContextMenu.Item>
                 </ContextMenu.SubContent>
             </ContextMenu.Sub>
             <ContextMenu.Item onSelect={() => actions.setDetails('selection')}>
@@ -120,6 +119,7 @@ export function NodeMenuItems() {
                 Show
                 <ContextMenu.Shortcut className='pl-3 tracking-normal'>I</ContextMenu.Shortcut>
             </ContextMenu.Item>
+            <CopyMenu objectRids={selected.map(node => node.objectRid)} />
             <ContextMenu.Separator />
             {canvasNodes.size > 1 && (
                 <ContextMenu.Item disabled={types.size > 1} onSelect={() => actions.document.group(selection)}>

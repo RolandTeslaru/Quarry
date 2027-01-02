@@ -80,7 +80,7 @@ export function Glyph({ glyph, size = 28, bare = false, className }: Props) {
     return (
         <span
             aria-hidden
-            className={cn('inline-grid shrink-0 place-items-center rounded-[22%]', glyph.tile, className)}
+            className={cn('inline-grid shrink-0 place-items-center rounded-[11%]', glyph.tile, className)}
             style={{ width: size, height: size }}
         >
             {mark}
