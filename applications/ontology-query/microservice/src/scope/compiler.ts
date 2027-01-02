@@ -178,10 +178,7 @@ export class ScopeCompiler {
 
         const { edges, targets } = route;
 
-        const conditions = [sql`edge.n0 = ${key}`];
-
-        if (types.size > 1)
-            conditions.push(sql`edge.source = s.rid`);
+        const conditions: RawBuilder<unknown>[] = [];
 
         // GQL already resolves both endpoints of an edge. Only narrower scopes need another lookup.
         const { targetScope } = filter;
@@ -195,7 +192,13 @@ export class ScopeCompiler {
             )`);
         }
 
-        return sql`exists (select 1 from (${edges}) edge ${getWhere(conditions)})`;
+        const followed = sql`from (${edges}) edge ${getWhere(conditions)}`;
+
+        // `in` finds the linked objects once. `exists` would follow the links again for every object.
+        if (types.size > 1)
+            return sql`(s.rid, ${key}) in (select edge.source, edge.n0 ${followed})`;
+
+        return sql`${key} in (select edge.n0 ${followed})`;
     }
 }
 
