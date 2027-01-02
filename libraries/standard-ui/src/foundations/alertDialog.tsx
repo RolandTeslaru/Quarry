@@ -76,7 +76,7 @@ const Content: AlertDialogComponents.Content = ({
                data-[state=open]:zoom-in-70 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2
                data-[state=open]:slide-in-from-top-[48%]
                `,
-                          'surface-elevated rounded-2xl border shadow-2xl shadow-neutral-500/60 dark:shadow-black/60',
+                          'surface-elevated rounded-xl border shadow-2xl shadow-neutral-500/60 dark:shadow-black/60',
                           blockTransparency && '[--material-opacity:100%] backdrop-blur-none!',
                       ),
                 className,

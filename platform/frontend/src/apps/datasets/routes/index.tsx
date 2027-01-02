@@ -7,6 +7,7 @@ import { Dataset } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { DataListView } from '@/components/DataListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
@@ -109,6 +110,7 @@ const COLUMNS: DataListView.Column<Dataset.API.List.Request>[] = [
     { label: 'Name', sort: 'name' },
     { label: 'Latest version', className: 'w-36' },
     { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-56' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
 ]
 
 interface DatasetsViewProps {
@@ -143,6 +145,10 @@ function DatasetsView({ list }: DatasetsViewProps) {
                         </ListView.Cell>
                         <ListView.Cell secondary>{number(dataset.lastSequence)}</ListView.Cell>
                         <ListView.Cell secondary><DateTime value={dataset.updatedAt} /></ListView.Cell>
+                        {/* The menu's clicks reach the row through its portal: they stop here. */}
+                        <ListView.Cell onClick={event => event.stopPropagation()}>
+                            <ResourceMenu.RowMenu resource={dataset} onOpen={() => void navigate(resourceRoute(dataset.type, dataset.rid))} />
+                        </ListView.Cell>
                     </ListView.Row>
                 )}
             </DataListView.Table>

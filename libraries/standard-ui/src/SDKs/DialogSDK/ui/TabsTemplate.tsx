@@ -58,7 +58,7 @@ export const TabsTemplate: DialogSDK.TabsTemplate = ({
                     {children}
                     <div
                         className={cn(
-                            'surface-elevated-sidebar rounded-l-2xl border border-r-separator min-w-[200px] p-2 pt-3 flex flex-col gap-2 ',
+                            'surface-elevated-sidebar rounded-l-xl border border-r-separator min-w-[200px] p-2 pt-3 flex flex-col gap-2 ',
                             sidebarClassName,
                         )}
                         style={{ ...surfaceStyle, ...delayStyle }}
@@ -93,7 +93,7 @@ export const TabsTemplate: DialogSDK.TabsTemplate = ({
                     <ScrollArea.Root
                         style={{ ...surfaceStyle, ...delayStyle }}
                         className={cn(
-                            'surface-elevated rounded-r-2xl border-y border-r flex flex-col h-[600px] gap-4 px-3 w-full ',
+                            'surface-elevated rounded-r-xl border-y border-r flex flex-col h-[600px] gap-4 px-3 w-full ',
                             contentClassName,
                         )}
                     >

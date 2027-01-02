@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { Library } from '@quarry/shared/domain'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { DataListView } from './DataListView'
 import { DateTime } from './DateTime'
@@ -10,6 +11,7 @@ import { ResourceIcon } from './ResourceIcon'
 const COLUMNS: DataListView.Column<Library.API.Resource.List.Request>[] = [
     { label: 'Name', sort: 'name' },
     { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-56' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
 ]
 
 interface Props extends Pick<ComponentProps<typeof DataListView.Root>, 'list'> {
@@ -41,6 +43,10 @@ export function ResourceTable({ list, request, noun, empty }: Props) {
                             </span>
                         </ListView.Cell>
                         <ListView.Cell secondary><DateTime value={resource.updatedAt} /></ListView.Cell>
+                        {/* The menu's clicks reach the row through its portal: they stop here. */}
+                        <ListView.Cell onClick={event => event.stopPropagation()}>
+                            <ResourceMenu.RowMenu resource={resource} onOpen={() => void navigate(resourceRoute(resource.type, resource.rid))} />
+                        </ListView.Cell>
                     </ListView.Row>
                 )}
             </DataListView.Table>

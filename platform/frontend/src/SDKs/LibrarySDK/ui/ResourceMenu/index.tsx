@@ -1,7 +1,8 @@
 import { Fragment, use, type ReactNode } from 'react'
+import { Button } from '@quarry/standard-ui/foundations/button'
 import { Icon } from '@quarry/standard-ui/icons'
 import { Library } from '@quarry/shared/domain'
-import { MenuContext, PanelItem } from '@/components/StackedMenu'
+import { MenuContext, PanelItem, StackedDropdownMenu } from '@/components/StackedMenu'
 import { LibrarySDK } from '../../sdk'
 import { Copy } from './Copy'
 import { OpenIn } from './OpenIn'
@@ -24,9 +25,25 @@ interface OpenProps {
     onOpen: () => void
 }
 
+interface RowMenuProps extends ResourceProps, OpenProps {}
+
 interface ItemsProps extends TrashProps, Partial<OpenProps> {
     // The ones that make no sense where this is: moving, on a page that doesn't show folders.
     exclude?: readonly Item[]
+}
+
+
+
+/** The "…" of a row in an app's list, when the app has no items of its own to add. */
+function RowMenu({ resource, onOpen }: RowMenuProps) {
+    return (
+        <StackedDropdownMenu
+            align='end'
+            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${resource.name} actions`} />}
+        >
+            <Items resource={resource} exclude={['move']} onOpen={onOpen} />
+        </StackedDropdownMenu>
+    )
 }
 
 
@@ -146,6 +163,7 @@ function Trash({ resource, trashDescription }: TrashProps) {
 
 
 export const ResourceMenu = {
+    RowMenu,
     Items,
     Open,
     OpenIn,

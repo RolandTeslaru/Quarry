@@ -98,7 +98,7 @@ function LibraryHome({ view }: LibraryHomeProps) {
 
                         <Tabs.Content value='recents'>
                             <Home.Body>
-                                <Home.Recents list={recents} />
+                                <Home.Recents list={recents} showMenu={false} />
                             </Home.Body>
                         </Tabs.Content>
                     </Tabs.Root>

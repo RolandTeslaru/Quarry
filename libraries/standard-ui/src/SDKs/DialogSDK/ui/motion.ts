@@ -21,7 +21,7 @@ export function useAnimationDelay(isOpen: boolean): React.CSSProperties {
 }
 
 export const SPLIT_SHELL = `
-    rounded-2xl flex flex-row
+    rounded-xl flex flex-row
     before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit]
     before:shadow-2xl before:shadow-neutral-500/60 dark:before:shadow-black/60
     data-[state=open]:before:animate-[dialog-fade-in_150ms_ease-in-out_300ms_both]

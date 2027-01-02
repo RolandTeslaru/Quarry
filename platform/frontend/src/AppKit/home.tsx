@@ -4,6 +4,7 @@ import { Card } from '@quarry/standard-ui/foundations/card'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import { Audit, type Library } from '@quarry/shared/domain'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
@@ -244,7 +245,7 @@ const RECENT_COLUMNS: DataListView.Column<Audit.API.AccessEvent.Recents.Request>
     { label: 'Opened', sort: 'openedAt', direction: 'desc', className: 'w-32' },
 ]
 
-const MENU_COLUMN: DataListView.Column = { label: 'Actions', hidden: true, className: 'w-14' }
+const MENU_COLUMN: DataListView.Column<Audit.API.AccessEvent.Recents.Request> = { label: 'Actions', hidden: true, className: 'w-14' }
 
 interface RecentsProps extends Pick<ComponentProps<typeof ListView.Root>, 'onCard'> {
     className?: string
@@ -252,8 +253,8 @@ interface RecentsProps extends Pick<ComponentProps<typeof ListView.Root>, 'onCar
     list?:      DataListView.List<Audit.API.AccessEvent.Recents.Request>
     /** A search above it. */
     search?:    boolean
-    /** What a row's menu offers. */
-    menu?:      (resource: Library.Resource.Base) => ReactNode
+    /** The "…" at the end of a row. */
+    showMenu?:  boolean
 }
 
 /**
@@ -262,7 +263,7 @@ interface RecentsProps extends Pick<ComponentProps<typeof ListView.Root>, 'onCar
  *
  *   <Home.Body><Home.Recents /></Home.Body>
  */
-function Recents({ className, list: given, search = false, onCard = true, menu }: RecentsProps) {
+function Recents({ className, list: given, search = false, onCard = true, showMenu = true }: RecentsProps) {
     const app      = useApp()
     const navigate = useNavigate()
 
@@ -273,6 +274,11 @@ function Recents({ className, list: given, search = false, onCard = true, menu }
         () => null,
         query => [query.accessEvent.recents(list.params)],
     )
+
+    let columns = RECENT_COLUMNS
+
+    if (showMenu)
+        columns = [...RECENT_COLUMNS, MENU_COLUMN]
 
     function open({ type, rid }: Library.Resource.Base) {
         const opens = app.opens[type]
@@ -293,7 +299,7 @@ function Recents({ className, list: given, search = false, onCard = true, menu }
                     onCard={onCard}
                     aria-label='Recently opened'
                     request={request}
-                    columns={menu ? [...RECENT_COLUMNS, MENU_COLUMN] : RECENT_COLUMNS}
+                    columns={columns}
                     empty={`Nothing opened yet. What you open in ${app.label} shows up here.`}
                 >
                     {({ resource, parentName, openedAt }) => (
@@ -307,7 +313,11 @@ function Recents({ className, list: given, search = false, onCard = true, menu }
                             <ListView.Cell secondary>{parentName}</ListView.Cell>
                             <ListView.Cell secondary><DateTime relative value={openedAt} /></ListView.Cell>
                             {/* The menu's clicks reach the row through its portal: they stop here. */}
-                            {menu && <ListView.Cell onClick={event => event.stopPropagation()}>{menu(resource)}</ListView.Cell>}
+                            {showMenu && (
+                                <ListView.Cell onClick={event => event.stopPropagation()}>
+                                    <ResourceMenu.RowMenu resource={resource} onOpen={() => open(resource)} />
+                                </ListView.Cell>
+                            )}
                         </ListView.Row>
                     )}
                 </DataListView.Table>

@@ -176,7 +176,7 @@ function openCustomDialog() {
 
     DialogSDK.actions.push(dialogId, (props) => (
         <DialogSDK.UnstyledTemplate {...props} className='w-[min(420px,calc(100vw-32px))]'>
-            <div className='surface-elevated rounded-2xl border p-5 shadow-xl' style={props.surfaceStyle}>
+            <div className='surface-elevated rounded-xl border p-5 shadow-xl' style={props.surfaceStyle}>
                 <Dialog.Header>
                     <Dialog.Title>Custom surface</Dialog.Title>
                     <Dialog.Description>

@@ -6,6 +6,7 @@ import { DataConnection } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { DataConnectionSDK } from '@/SDKs/DataConnectionSDK/sdk'
+import { ResourceMenu } from '@/SDKs/LibrarySDK/ui/ResourceMenu'
 import { DataListView } from '@/components/DataListView'
 import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
@@ -103,6 +104,7 @@ const COLUMNS: DataListView.Column<DataConnection.API.Source.List.Request>[] = [
     { label: 'Name', sort: 'name' },
     { label: 'Source type', className: 'w-48' },
     { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-56' },
+    { label: 'Actions', hidden: true, className: 'w-14' },
 ]
 
 interface SourcesViewProps {
@@ -137,6 +139,10 @@ function SourcesView({ list }: SourcesViewProps) {
                         </ListView.Cell>
                         <ListView.Cell secondary>{definitions[source.definitionId]?.displayName ?? source.definitionId}</ListView.Cell>
                         <ListView.Cell secondary><DateTime value={source.updatedAt} /></ListView.Cell>
+                        {/* The menu's clicks reach the row through its portal: they stop here. */}
+                        <ListView.Cell onClick={event => event.stopPropagation()}>
+                            <ResourceMenu.RowMenu resource={source} onOpen={() => void navigate(resourceRoute(source.type, source.rid))} />
+                        </ListView.Cell>
                     </ListView.Row>
                 )}
             </DataListView.Table>

@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
 import { CodeWorkspaceIllustration } from '@quarry/standard-ui/icons'
-import { CodeWorkspace, type Library } from '@quarry/shared/domain'
+import { CodeWorkspace } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
 import { CodeWorkspaceSDK } from '@/SDKs/CodeWorkspaceSDK/sdk'
@@ -13,7 +13,6 @@ import { ResourceIcon } from '@/components/ResourceIcon'
 import { DateTime } from '@/components/DateTime'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 import { ListView } from '@/components/ListView'
-import { StackedDropdownMenu } from '@/components/StackedMenu'
 import { CodeReview } from '../components/CodeReview'
 
 /** The home's tabs: Recent is the default; All workspaces lives in `?view=all`. */
@@ -96,9 +95,7 @@ function CodeWorkspacesHome() {
                     </Home.Toolbar>
 
                     <Home.Body>
-                        {view === 'recent' && (
-                            <Home.Recents menu={workspace => <WorkspaceMenu workspace={workspace} />} />
-                        )}
+                        {view === 'recent' && <Home.Recents />}
                         {view === 'all' && <WorkspacesView list={workspaces} />}
                     </Home.Body>
                 </Tabs.Root>
@@ -150,7 +147,7 @@ function WorkspacesView({ list }: WorkspacesViewProps) {
                         <ListView.Cell secondary><DateTime value={workspace.updatedAt} /></ListView.Cell>
                         {/* The menu's clicks reach the row through its portal: they stop here. */}
                         <ListView.Cell onClick={event => event.stopPropagation()}>
-                            <WorkspaceMenu workspace={workspace} />
+                            <ResourceMenu.RowMenu resource={workspace} onOpen={() => void navigate(resourceRoute(workspace.type, workspace.rid))} />
                         </ListView.Cell>
                     </ListView.Row>
                 )}
@@ -158,28 +155,5 @@ function WorkspacesView({ list }: WorkspacesViewProps) {
 
             <DataListView.Pagination />
         </DataListView.Root>
-    )
-}
-
-interface WorkspaceMenuProps {
-    workspace: Library.Resource.Base
-}
-
-/** What a row offers. */
-function WorkspaceMenu({ workspace }: WorkspaceMenuProps) {
-
-    const navigate = useNavigate()
-
-    return (
-        <StackedDropdownMenu
-            align='end'
-            trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${workspace.name} actions`} />}
-        >
-            <ResourceMenu.Items
-                resource={workspace}
-                exclude={['move']}
-                onOpen={() => void navigate(resourceRoute(workspace.type, workspace.rid))}
-            />
-        </StackedDropdownMenu>
     )
 }

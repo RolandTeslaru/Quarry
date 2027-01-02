@@ -113,7 +113,7 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
             >
                 <div
                     className={cn(
-                        'surface-elevated-sidebar flex w-60 shrink-0 flex-col gap-1 rounded-l-2xl border border-r-separator px-3 pt-3 pb-4',
+                        'surface-elevated-sidebar flex w-60 shrink-0 flex-col gap-1 rounded-l-xl border border-r-separator px-3 pt-3 pb-4',
                         sidebarClassName,
                     )}
                     style={{ ...surfaceStyle, ...delayStyle }}
@@ -166,7 +166,7 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
                     autoComplete='off'
                     onSubmit={handleSubmit}
                     className={cn(
-                        'surface-elevated relative flex w-[480px] shrink-0 flex-col rounded-r-2xl border-y border-r',
+                        'surface-elevated relative flex w-[480px] shrink-0 flex-col rounded-r-xl border-y border-r',
                         contentClassName,
                     )}
                     style={{ ...surfaceStyle, ...delayStyle }}
