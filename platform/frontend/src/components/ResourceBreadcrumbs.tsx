@@ -1,83 +1,129 @@
 import { Fragment, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { AnimateDimensions } from '@quarry/standard-ui/foundations/animateDimensions'
 import { Breadcrumb } from '@quarry/standard-ui/foundations/breadcrumb'
+import { Button } from '@quarry/standard-ui/foundations/button'
+import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
+import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
 import type { Library } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
+import { ResourceIcon } from '@/components/ResourceIcon'
 import { resourceRoute } from '@/routes/shell.layout/components/apps'
 
 interface Props {
     rid:   Library.Resource.Rid
     /** A crumb before the resource's folders: the app's own root, as the Library's. */
     root?: ReactNode
-    /** The most characters the folders and the name take together; past it, the folders are cut short, never the name. */
-    limit?: number
+    /** The most characters a whole path takes. Past it, only the first folder and the name show. */
+    maxLength?: number
 }
 
-/** Every app's default: a path stays on one line of the navbar. */
-const DEFAULT_LIMIT = 30
+
 
 /** An app navbar's breadcrumbs for a library resource: its folders, then its name as the title. */
-export function ResourceBreadcrumbs({ rid, root, limit = DEFAULT_LIMIT }: Props) {
+export function ResourceBreadcrumbs({ rid, root, maxLength = 40 }: Props) {
+
     const [path, [pathRequest]] = LibrarySDK.useWith(
         state => LibrarySDK.selectors.path(state, rid),
         query => [query.resource.getPath(rid)],
     )
 
-    const resource = path.at(-1)
-    const ancestors = path.slice(0, -1)
-    const name = resource?.name ?? (pathRequest.isPending ? 'Loading…' : 'Not found')
+    const names  = path.map(resource => resource.name)
+    const length = names.join('').length
 
-    const room = limit - name.length
-    const crumbs = fitCrumbs(ancestors, room)
-    const shortened = crumbs.length < ancestors.length || crumbs.at(-1)?.label !== ancestors.at(-1)?.name
+    let folders = path.slice(0, -1)
+    let hidden: typeof folders = []
+
+    if (length > maxLength) {
+        hidden  = folders.slice(1)
+        folders = folders.slice(0, 1)
+    }
+
+    const isLoading = pathRequest.isPending && !names.length
 
     return (
-        <App.Nav.Breadcrumbs>
-            {root && (
-                <>
-                    <Breadcrumb.Item>{root}</Breadcrumb.Item>
-                    <Breadcrumb.Separator />
-                </>
-            )}
+        <AnimateDimensions width shrinkToFit>
+            <App.Nav.Breadcrumbs>
+                {root && (
+                    <>
+                        <Breadcrumb.Item>{root}</Breadcrumb.Item>
+                        <Breadcrumb.Separator />
+                    </>
+                )}
 
-            {crumbs.map(({ ancestor, label }) => (
-                <Fragment key={ancestor.rid}>
+                {folders.map(folder => (
+                    <Fragment key={folder.rid}>
+                        <Breadcrumb.Item>
+                            <Breadcrumb.Link asChild>
+                                <Link {...resourceRoute(folder.type, folder.rid)} title={folder.name}>{folder.name}</Link>
+                            </Breadcrumb.Link>
+                        </Breadcrumb.Item>
+                        <Breadcrumb.Separator />
+                    </Fragment>
+                ))}
+
+                {hidden.length > 0 && (
+                    <>
+                        <Breadcrumb.Item>
+                            <HiddenFolders folders={hidden} />
+                        </Breadcrumb.Item>
+                        <Breadcrumb.Separator />
+                    </>
+                )}
+
+                {isLoading && <PathSkeleton />}
+
+                {!isLoading && (
                     <Breadcrumb.Item>
-                        <Breadcrumb.Link asChild>
-                            <Link {...resourceRoute(ancestor.type, ancestor.rid)} title={ancestor.name}>{label}</Link>
-                        </Breadcrumb.Link>
+                        <App.Nav.Title>{names.at(-1) ?? 'Not found'}</App.Nav.Title>
                     </Breadcrumb.Item>
-                    <Breadcrumb.Separator />
-                </Fragment>
-            ))}
-
-            {shortened && (
-                <>
-                    <Breadcrumb.Item title={ancestors.map(ancestor => ancestor.name).join(' / ')}>…</Breadcrumb.Item>
-                    <Breadcrumb.Separator />
-                </>
-            )}
-
-            <Breadcrumb.Item>
-                <App.Nav.Title>{name}</App.Nav.Title>
-            </Breadcrumb.Item>
-        </App.Nav.Breadcrumbs>
+                )}
+            </App.Nav.Breadcrumbs>
+        </AnimateDimensions>
     )
 }
 
-// The folders that fit in `room` characters, from the top: each whole while it fits, the one that runs over cut short
-// to what's left, the rest left out.
-function fitCrumbs<Ancestor extends { name: string }>(ancestors: Ancestor[], room: number) {
-    const crumbs: { ancestor: Ancestor, label: string }[] = []
 
-    for (const ancestor of ancestors) {
-        if (room <= 0)
-            break
 
-        crumbs.push({ ancestor, label: ancestor.name.slice(0, room) })
-        room -= ancestor.name.length
-    }
+interface HiddenFoldersProps {
+    folders: Library.Resource.Base[]
+}
 
-    return crumbs
+// The "…" in a long path: a menu of the folders it stands for, from the top down.
+function HiddenFolders({ folders }: HiddenFoldersProps) {
+    return (
+        <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+                <Button variant='minimal' size='icon-xxs' icon='more' aria-label='Show the folders in between' />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align='start'>
+                {folders.map(folder => (
+                    <DropdownMenu.Item key={folder.rid} asChild>
+                        <Link {...resourceRoute(folder.type, folder.rid)}>
+                            <ResourceIcon type={folder.type} />
+                            {folder.name}
+                        </Link>
+                    </DropdownMenu.Item>
+                ))}
+            </DropdownMenu.Content>
+        </DropdownMenu.Root>
+    )
+}
+
+
+
+// A folder and a name: the least a path has.
+function PathSkeleton() {
+    return (
+        <>
+            <Breadcrumb.Item className='h-5 min-w-0'>
+                <Skeleton role='status' aria-label='Loading the path' className='h-3.5 w-28' />
+            </Breadcrumb.Item>
+            <Breadcrumb.Separator />
+            <Breadcrumb.Item className='h-5 min-w-0'>
+                <Skeleton className='h-3.5 w-36' />
+            </Breadcrumb.Item>
+        </>
+    )
 }

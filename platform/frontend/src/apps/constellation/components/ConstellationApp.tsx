@@ -86,8 +86,7 @@ function Workspace() {
                     <App.Float.Nav>
                         <App.Float.Nav.Start>
                             <App.Float.Nav.Icon glyph={app.glyph} />
-                            {/* Its folders go when the tools need the room. */}
-                            <App.Float.Nav.Rows className='@max-[66rem]/header:[&_li:not(:last-child)]:hidden'>
+                            <App.Float.Nav.Rows>
                                 <ResourceBreadcrumbs rid={meta.rid} />
                             </App.Float.Nav.Rows>
                         </App.Float.Nav.Start>

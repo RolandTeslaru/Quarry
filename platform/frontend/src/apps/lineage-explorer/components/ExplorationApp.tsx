@@ -67,8 +67,7 @@ function Exploration({ rid }: Props) {
                     <App.Float.Nav>
                         <App.Float.Nav.Start>
                             <App.Float.Nav.Icon glyph={lineageExplorerApp.glyph} />
-                            {/* Its folders go when the tools need the room. */}
-                            <App.Float.Nav.Rows className='@max-[66rem]/header:[&_li:not(:last-child)]:hidden'>
+                            <App.Float.Nav.Rows>
                                 <ResourceBreadcrumbs rid={rid} />
                             </App.Float.Nav.Rows>
                         </App.Float.Nav.Start>

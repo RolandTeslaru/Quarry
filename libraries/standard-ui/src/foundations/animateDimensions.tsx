@@ -9,6 +9,10 @@ interface Props {
     // Gets no smaller while something inside is busy loading, so it doesn't shrink and grow back.
     holdWhileBusy?: boolean
 
+    // Where there's less room than the content needs, the content gets narrower too (and can shorten its text),
+    // instead of being cut off at the end. Only with `width`.
+    shrinkToFit?: boolean
+
     className?:        string
     contentClassName?: string        // the limits go here: a smallest or largest size
     children:          ReactNode
@@ -26,6 +30,7 @@ export function AnimateDimensions({
     width = false,
     height = false,
     holdWhileBusy = false,
+    shrinkToFit = false,
     className,
     contentClassName,
     children,
@@ -34,7 +39,7 @@ export function AnimateDimensions({
     const frameRef   = useRef<HTMLDivElement>(null)
     const contentRef = useRef<HTMLDivElement>(null)
 
-    useLayoutEffect(() => {
+    function resize() {
 
         const frame   = frameRef.current
         const content = contentRef.current
@@ -42,19 +47,32 @@ export function AnimateDimensions({
         if (!frame || !content)
             return
 
-        const resize = () => {
-            const settledWidth  = `${content.offsetWidth}px`
-            const settledHeight = `${content.offsetHeight}px`
+        // What it needs, not what it was shrunk to.
+        if (shrinkToFit)
+            content.style.maxWidth = 'none'
 
-            if (width)
-                frame.style.width = settledWidth
+        const settledWidth  = `${content.offsetWidth}px`
+        const settledHeight = `${content.offsetHeight}px`
 
-            if (height)
-                frame.style.height = settledHeight
+        if (shrinkToFit)
+            content.style.maxWidth = ''
 
-            frame.style.setProperty('--settled-width', settledWidth)
-            frame.style.setProperty('--settled-height', settledHeight)
-        }
+        if (width)
+            frame.style.width = settledWidth
+
+        if (height)
+            frame.style.height = settledHeight
+
+        frame.style.setProperty('--settled-width', settledWidth)
+        frame.style.setProperty('--settled-height', settledHeight)
+    }
+
+    useLayoutEffect(() => {
+
+        const content = contentRef.current
+
+        if (!content)
+            return
 
         resize()
 
@@ -62,7 +80,13 @@ export function AnimateDimensions({
         observer.observe(content)
 
         return () => observer.disconnect()
-    }, [width, height])
+    }, [width, height, shrinkToFit])
+
+    // Content held to the frame's width doesn't change size when it needs more, so the observer wouldn't notice.
+    useLayoutEffect(() => {
+        if (shrinkToFit)
+            resize()
+    })
 
     return (
         <div
@@ -78,6 +102,7 @@ export function AnimateDimensions({
                 ref={contentRef}
                 className={cn(
                     width && 'w-max',
+                    shrinkToFit && 'max-w-full',
                     holdWhileBusy && width && 'has-aria-busy:min-w-(--settled-width)',
                     holdWhileBusy && height && 'has-aria-busy:min-h-(--settled-height)',
                     contentClassName,

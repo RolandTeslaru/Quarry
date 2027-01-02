@@ -62,7 +62,7 @@ function ResourceRoute() {
                     <App.Nav.Icon glyph={libraryApp.glyph} />
                     <App.Nav.Rows>
                         {/* The open folder's path, its name the page's title, as every app's resource page has it. */}
-                        <ResourceBreadcrumbs rid={rid} root={<LibraryRootLink />} />
+                        <ResourceBreadcrumbs rid={rid} root={<LibraryRootLink />} maxLength={80} />
                     </App.Nav.Rows>
                 </App.Nav.Start>
 
