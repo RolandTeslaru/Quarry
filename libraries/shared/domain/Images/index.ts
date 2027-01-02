@@ -15,4 +15,14 @@ export namespace Images {
 
     export const getImage = (name: string, tag: string): Kubes.Image =>
         Kubes.Image.Schema.parse(`${name}:${tag}`)
+
+    /** Every image a server at this tag runs. */
+    export const getAll = (tag: string): Kubes.Image[] => [
+        getImage(CodeWorkspaceIDE.NAME, tag),
+        getImage(PythonTransforms.NAME, tag),
+    ]
+
+    /** Built on the cluster's own Docker: no registry has it, so it can't be pulled. */
+    export const isLocal = (image: Kubes.Image): boolean =>
+        image.endsWith(`:${DEFAULT_TAG}`)
 }

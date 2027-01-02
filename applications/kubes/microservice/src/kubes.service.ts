@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { EnvironService } from './services/environ/environ.service';
+import { ImageHolderService } from './services/image-holder/image-holder.service';
 import { JobService } from './services/job/job.service';
 
 
@@ -24,11 +25,13 @@ import { JobService } from './services/job/job.service';
 //   jobs.exec             one process in it
 //   jobs.stream           a process left running, its output as it comes
 //   jobs.delete           gone, with whatever still runs in it
+//   imageHolder.hold      the server's images, pulled to every node and kept from Kubernetes' disk cleanup
 @Injectable()
 export class KubesService {
 
     constructor(
-        public readonly environs: EnvironService,
-        public readonly jobs:     JobService,
+        public readonly environs:    EnvironService,
+        public readonly jobs:        JobService,
+        public readonly imageHolder: ImageHolderService,
     ) {}
 }

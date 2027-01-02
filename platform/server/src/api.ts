@@ -3,6 +3,8 @@ import './load-env';
 
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { KubesService } from '@quarry/kubes-microservice';
+import { Images } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { MainServerModule } from './main-server.module';
 import { db } from '@quarry/platform-kernel/db/pool';
@@ -28,6 +30,11 @@ async function bootstrap(): Promise<void> {
     await app.listen(port);
 
     log.info('API listening', { port });
+
+    const images = Images.getAll(process.env.QUARRY_IMAGE_TAG ?? Images.DEFAULT_TAG);
+
+    // Not awaited: pulling them may take minutes.
+    void app.get(KubesService).imageHolder.hold(images);
 }
 
 bootstrap().catch((error: unknown) => {
