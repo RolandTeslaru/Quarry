@@ -30,10 +30,23 @@ const OBJECT_TYPE_COLUMNS = [
     'o.initialization_error',
 ] as const;
 
+// Its pipeline only has a say once it's initialized.
+const STATUS = sql<Ontology.ObjectType.Status>`
+    CASE
+        WHEN o.initialization = 'pending' THEN 'initializing'
+        WHEN o.initialization = 'failed'  THEN 'setup-failed'
+        WHEN p.status = 'indexing'        THEN 'indexing'
+        WHEN p.status = 'indexed'         THEN 'indexed'
+        WHEN p.status = 'failed'          THEN 'indexing-failed'
+        ELSE 'not-indexed'
+    END
+`;
+
 const SORTS = {
     name:      sql`lower(r.name)`,
     apiName:   sql`lower(o.api_name)`,
     updatedAt: sql`r.updated_at`,
+    status:    sql`array_position(${Ontology.ObjectType.Status.options}::text[], ${STATUS})`,
 };
 
 
@@ -209,7 +222,7 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
         request:   API.List.Request,
     ): Promise<API.List.Response> {
 
-        const { offset, limit, searchText, sort, rids, backingDatasetRid } = request;
+        const { offset, limit, searchText, sort, rids, backingDatasetRid, includeStatus, statuses } = request;
 
         let matches = this.selectMetas(searchText);
 
@@ -219,16 +232,40 @@ export class ObjectTypeRepository extends Repository<OntologyDB.Tables> {
         if (backingDatasetRid)
             matches = matches.where('o.backing_dataset_rid', '=', backingDatasetRid);
 
+        const filtered   = statuses.length > 0;
+        const withStatus = includeStatus || filtered || sort.by === 'status';
+
         const rows = await matches
+            .$if(withStatus, query => query
+                .leftJoin('holocron.pipeline as p', 'p.object_type_rid', 'o.rid')
+                .select(STATUS.as('status')))
+            .$if(filtered, query => query.where(STATUS, 'in', statuses))
             .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy(SORTS.name)
             .orderBy('r.rid')
             .offset(offset)
             .limit(limit + 1)
             .execute();
 
-        const objectTypes = rows.map(OntologyDB.ObjectType.fromMetaJoined);
+        const { items, nextOffset } = Pagination.Offset.toPage(rows, request);
 
-        return Pagination.Offset.toPage(objectTypes, request);
+        const page: API.List.Response = {
+            items: items.map(OntologyDB.ObjectType.fromMetaJoined),
+            nextOffset,
+        };
+
+        if (!includeStatus)
+            return page;
+
+        const statusByRid: Record<Ontology.ObjectType.Rid, Ontology.ObjectType.Status> = {};
+
+        for (const { rid, status } of items)
+            statusByRid[rid as Ontology.ObjectType.Rid] = status!;
+
+        return {
+            ...page,
+            statuses: statusByRid,
+        };
     }
 
 

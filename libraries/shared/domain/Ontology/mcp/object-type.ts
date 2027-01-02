@@ -17,7 +17,10 @@ export namespace ObjectType {
 
     export namespace List {
 
-        export const Request = API.List.Request.extend({
+        export const Request = API.List.Request.omit({
+            includeStatus: true,
+            statuses:      true,
+        }).extend({
             searchText: API.List.Request.shape.searchText.describe("Match part of the name or API name, ignoring case."),
         })
         export type Request = z.infer<typeof Request>

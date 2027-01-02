@@ -61,7 +61,7 @@ function OntologyStudioHome() {
     const view: HomeView = Route.useSearch().view ?? 'object-types'
 
     // Here, not in their tabs: their searches are in the toolbar.
-    const objectTypes = DataListView.useList(Ontology.API.ObjectType.List.Request)
+    const objectTypes = DataListView.useList(Ontology.API.ObjectType.List.Request, { includeStatus: true })
     const actionTypes = DataListView.useList(Ontology.API.ActionType.List.Request, { includeObjectTypeMetas: true })
 
     const fetching = useIsFetching({ queryKey: ONTOLOGY_KEY }) > 0

@@ -1,10 +1,13 @@
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { z } from 'zod'
+import { Badge } from '@quarry/standard-ui/foundations/Badge'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { ButtonGroup } from '@quarry/standard-ui/foundations/button-group'
+import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { SearchInput } from '@quarry/standard-ui/foundations/searchInput'
 import { Skeleton } from '@quarry/standard-ui/foundations/skeleton'
+import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Foundations } from '@quarry/shared/domain'
 import { ErrorNotice } from './ErrorNotice'
@@ -28,6 +31,8 @@ interface List {
     search:     (text: string) => void
     sortBy:     (by: string, direction: Direction) => void
     openPage:   (offset: number) => void
+    getFilter:  (by: string) => string[]
+    filterBy:   (by: string, values: string[]) => void
 }
 
 interface Page<Item = unknown> {
@@ -84,6 +89,8 @@ function useList<Request extends ListRequest>(schema: z.ZodType<Request>, given:
         search:     (text: string) => set({ [searchField]: text } as Partial<Request>),
         sortBy:     (by: string, direction: Direction) => set({ sort: { by, direction } } as Partial<Request>),
         openPage:   (offset: number) => set({ offset } as Partial<Request>),
+        getFilter:  (by: string) => params[by as keyof Request] as string[],
+        filterBy:   (by: string, values: string[]) => set({ [by]: values } as Partial<Request>),
     }
 }
 
@@ -190,9 +197,12 @@ function FilterButton({ label, children, ...props }: ComponentProps<typeof Butto
 
 
 
+// Any list's column: the keys it sorts and filters by are checked where it's declared.
+type AnyColumn = Omit<DataListView.Column, 'filter'> & { filter?: DataListView.ColumnFilter }
+
 interface TableProps<T extends Page> extends Pick<ComponentProps<typeof ListView.Root>, 'size' | 'onCard' | 'aria-label'> {
     request:  PageRequest<T>
-    columns:  readonly DataListView.Column[]
+    columns:  readonly AnyColumn[]
     empty:    ReactNode
     /** An item's row. The page has what came beside its items. */
     children: (item: T['items'][number], page: T) => ReactNode
@@ -209,7 +219,11 @@ function Table<T extends Page>({ request, columns, empty, children, ...props }: 
     if (error)
         return <ErrorNotice error={error} />
 
-    if (page && !page.items.length) {
+    const filtered = columns.some(({ filter }) => filter && list.getFilter(filter.by).length > 0)
+    const isEmpty  = page && !page.items.length
+
+    // While a column filters, its header stays: that's where the filter is cleared.
+    if (isEmpty && !filtered) {
         const { searchText } = list
 
         if (searchText)
@@ -229,6 +243,11 @@ function Table<T extends Page>({ request, columns, empty, children, ...props }: 
             <ListView.Body>
                 {!page && <SkeletonRows columns={columns} count={list.params.limit} />}
                 {page && page.items.map(item => children(item, page))}
+                {isEmpty && (
+                    <ListView.Row>
+                        <ListView.Cell secondary colSpan={columns.length}>Nothing matches this filter.</ListView.Cell>
+                    </ListView.Row>
+                )}
             </ListView.Body>
         </ListView.Root>
     )
@@ -236,35 +255,45 @@ function Table<T extends Page>({ request, columns, empty, children, ...props }: 
 
 
 
-function ColumnHeader({ label, className, hidden, sort, direction = 'asc' }: DataListView.Column) {
+const HEADER_BUTTON = '-mx-1.5 px-1.5 text-[length:inherit] font-normal text-muted-foreground'
+
+
+
+function ColumnHeader(column: AnyColumn) {
+
+    const { label, className, hidden, sort, direction = 'asc', filter } = column
 
     const { list } = useContext(DataListViewContext)!
 
     if (hidden)
         return <ListView.Column className={className}><span className='sr-only'>{label}</span></ListView.Column>
 
+    const current = getDirection(list, sort)
+
+    if (filter)
+        return (
+            <ListView.Column className={className} aria-sort={ARIA_SORT[current ?? 'none']}>
+                <ColumnMenu column={column} filter={filter} />
+            </ListView.Column>
+        )
+
     if (!sort)
         return <ListView.Column className={className}>{label}</ListView.Column>
 
-    const current = list.params.sort.by === sort ? list.params.sort.direction : null
-
     function changeSort() {
         if (current)
-            list.sortBy(sort!, current === 'asc' ? 'desc' : 'asc')
+            list.sortBy(sort!, OPPOSITE[current])
         else
             list.sortBy(sort!, direction)
     }
 
     return (
-        <ListView.Column
-            className={className}
-            aria-sort={current ? ARIA_SORT[current] : 'none'}
-        >
+        <ListView.Column className={className} aria-sort={ARIA_SORT[current ?? 'none']}>
             <Button
                 variant='minimal'
                 size='sm'
                 endIcon={current && SORT_ICONS[current]}
-                className='-mx-1.5 px-1.5 text-[length:inherit] font-normal text-muted-foreground'
+                className={HEADER_BUTTON}
                 onClick={changeSort}
             >
                 {label}
@@ -273,8 +302,149 @@ function ColumnHeader({ label, className, hidden, sort, direction = 'asc' }: Dat
     )
 }
 
-const ARIA_SORT  = { asc: 'ascending', desc: 'descending' } as const
+const ARIA_SORT  = { none: 'none', asc: 'ascending', desc: 'descending' } as const
 const SORT_ICONS = { asc: 'arrow-up', desc: 'arrow-down' } as const
+const OPPOSITE   = { asc: 'desc', desc: 'asc' } as const
+
+
+
+// The direction the list is sorted by this key, if it is.
+function getDirection(list: List, sort: string | undefined): Direction | undefined {
+    if (list.params.sort.by === sort)
+        return list.params.sort.direction
+}
+
+
+
+interface ColumnMenuProps {
+    column: AnyColumn
+    filter: DataListView.ColumnFilter
+}
+
+
+
+/** A column's header that opens how to sort and filter by it, with how many values are chosen beside its label. */
+function ColumnMenu({ column, filter }: ColumnMenuProps) {
+
+    const { label, sort, sortLabels } = column
+
+    const { list } = useContext(DataListViewContext)!
+
+    const chosen  = list.getFilter(filter.by)
+    const current = getDirection(list, sort)
+
+    let icon: IconName = 'caret-down'
+
+    if (current)
+        icon = SORT_ICONS[current]
+
+    return (
+        <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+                <Button variant='minimal' size='sm' endIcon={icon} className={HEADER_BUTTON}>
+                    {label}
+                    {chosen.length > 0 && <Badge variant='active' size='sm'>{chosen.length}</Badge>}
+                </Button>
+            </DropdownMenu.Trigger>
+
+            <DropdownMenu.Content className='w-36'>
+                {sort && <SortSubmenu sort={sort} labels={sortLabels} />}
+                <FilterSubmenu filter={filter} />
+            </DropdownMenu.Content>
+        </DropdownMenu.Root>
+    )
+}
+
+
+
+const DEFAULT_SORT_LABELS: Record<Direction, string> = { asc: 'Ascending', desc: 'Descending' }
+
+interface SortSubmenuProps {
+    sort:    string
+    labels?: Record<Direction, string>
+}
+
+
+
+function SortSubmenu({ sort, labels = DEFAULT_SORT_LABELS }: SortSubmenuProps) {
+
+    const { list } = useContext(DataListViewContext)!
+
+    return (
+        <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger>
+                <Icon name='sort' />
+                Sort by
+            </DropdownMenu.SubTrigger>
+
+            <DropdownMenu.SubContent className='w-40'>
+                <DropdownMenu.RadioGroup
+                    value={getDirection(list, sort) ?? ''}
+                    onValueChange={direction => list.sortBy(sort, direction as Direction)}
+                >
+                    <DropdownMenu.RadioItem value='asc'>{labels.asc}</DropdownMenu.RadioItem>
+                    <DropdownMenu.RadioItem value='desc'>{labels.desc}</DropdownMenu.RadioItem>
+                </DropdownMenu.RadioGroup>
+            </DropdownMenu.SubContent>
+        </DropdownMenu.Sub>
+    )
+}
+
+
+
+interface FilterSubmenuProps {
+    filter: DataListView.ColumnFilter
+}
+
+
+
+function FilterSubmenu({ filter }: FilterSubmenuProps) {
+
+    const { list } = useContext(DataListViewContext)!
+
+    const chosen = list.getFilter(filter.by)
+
+    function toggle(value: string, checked: boolean) {
+        if (checked)
+            list.filterBy(filter.by, [...chosen, value])
+        else
+            list.filterBy(filter.by, chosen.filter(other => other !== value))
+    }
+
+    return (
+        <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger>
+                <Icon name='filter' />
+                Filter by
+            </DropdownMenu.SubTrigger>
+
+            <DropdownMenu.SubContent className='w-48'>
+                {filter.options.map(option => (
+                    <DropdownMenu.CheckboxItem
+                        key={option.value}
+                        checked={chosen.includes(option.value)}
+                        onCheckedChange={checked => toggle(option.value, checked)}
+                        // Stays open, to choose several.
+                        onSelect={event => event.preventDefault()}
+                    >
+                        {option.icon}
+                        {option.label}
+                    </DropdownMenu.CheckboxItem>
+                ))}
+
+                {chosen.length > 0 && (
+                    <>
+                        <DropdownMenu.Separator />
+                        <DropdownMenu.Item onSelect={() => list.filterBy(filter.by, [])}>
+                            <Icon name='cross' />
+                            Clear filter
+                        </DropdownMenu.Item>
+                    </>
+                )}
+            </DropdownMenu.SubContent>
+        </DropdownMenu.Sub>
+    )
+}
 
 
 
@@ -282,7 +452,7 @@ const SKELETON_WIDTHS = ['w-2/5', 'w-3/5', 'w-1/3', 'w-1/2', 'w-1/4']
 
 
 
-function SkeletonRows({ columns, count }: { columns: readonly DataListView.Column[], count: number }) {
+function SkeletonRows({ columns, count }: { columns: readonly AnyColumn[], count: number }) {
     return Array.from({ length: count }, (_, index) => (
         <ListView.Row key={index}>
             {columns.map((column, position) => (
@@ -344,11 +514,23 @@ export namespace DataListView {
     /** What `useList` returns. */
     export type List<Request extends ListRequest> = ReturnType<typeof useList<Request>>
 
+    /** What a column can be narrowed to, chosen from its header. */
+    export interface ColumnFilter<By extends string = string> {
+        by:      By                             // the request's array of chosen values: empty for any
+        options: readonly {
+            value: string
+            label: string
+            icon?: ReactNode
+        }[]
+    }
+
     export interface Column<Request extends ListRequest = ListRequest> {
-        label:      string
-        className?: string
-        hidden?:    boolean                     // read out only: the column of a row's menu
-        sort?:      Request['sort']['by']
-        direction?: Direction                   // of its first click: A to Z unless it says otherwise
+        label:       string
+        className?:  string
+        hidden?:     boolean                        // read out only: the column of a row's menu
+        sort?:       Request['sort']['by']
+        direction?:  Direction                      // of its first click: A to Z unless it says otherwise
+        sortLabels?: Record<Direction, string>      // in its header's menu
+        filter?:     ColumnFilter<keyof Request & string>   // its header opens a menu: sort by, filter by
     }
 }

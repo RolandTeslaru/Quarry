@@ -30,6 +30,18 @@ export namespace ObjectType {
     export const Initialization = z.enum(["pending", "initialized", "failed"])
     export type  Initialization = z.infer<typeof Initialization>
 
+    // Its initialization until that's done, then how its pipeline's latest run went. Lists sort by it in this order:
+    // what needs attention first.
+    export const Status = z.enum([
+        "setup-failed",
+        "indexing-failed",
+        "not-indexed",
+        "initializing",
+        "indexing",
+        "indexed",
+    ])
+    export type  Status = z.infer<typeof Status>
+
 
 
     export const Schema = Resource.Base.extend({

@@ -154,10 +154,10 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
 
 
     /** Its queued edits written, then its pipeline's build started in Forge: resolves once Forge has the build. */
-    public async startIndexation(objectType: Ontology.ObjectType): Promise<void> {
+    public async startIndexation(objectType: Pick<Ontology.ObjectType, 'rid' | 'name'>): Promise<void> {
         try {
             await Holocron.API.Indexation.start(api, objectType.rid)
-            await this.sdk.invalidate(this.sdk.query.objectType.getIndexation(objectType.rid))
+            await this.sdk.invalidate(this.sdk.query.objectTypes)
 
             NotificationSDK.toast.success(`Indexing ${objectType.name}`, { description: 'Forge is building its pipeline.' })
         }

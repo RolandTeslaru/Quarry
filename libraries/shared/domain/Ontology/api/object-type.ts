@@ -49,13 +49,16 @@ export namespace ObjectType {
         export const Request = Pagination.Offset.generateSchema({ limit: 20 }).extend({
             rids:              ObjectTypeD.Rid.array().optional(),
             backingDatasetRid: ObjectTypeD.Schema.shape.backingDatasetRid.optional(),
+            includeStatus:     z.boolean().default(false),
+            statuses:          ObjectTypeD.Status.array().default([]),     // empty: any
             searchText:        z.string().trim().default(""),
-            sort:              Sort.generateSchema(["name", "apiName", "updatedAt"]).default({ by: "name", direction: "asc" }),
+            sort:              Sort.generateSchema(["name", "apiName", "updatedAt", "status"]).default({ by: "name", direction: "asc" }),
         })
         export type  Request = z.infer<typeof Request>
 
         export const Response = z.object({
             items:      ObjectTypeD.Meta.Schema.array(),
+            statuses:   z.record(ObjectTypeD.Rid, ObjectTypeD.Status).optional(),
             nextOffset: Pagination.Offset.Next,
         })
         export type  Response = z.infer<typeof Response>

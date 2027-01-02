@@ -1,20 +1,32 @@
 import { useNavigate } from '@tanstack/react-router'
-import type { Ontology } from '@quarry/shared/domain'
+import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
 import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Icon } from '@quarry/standard-ui/icons'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
-import { InitializationStatus } from '@/SDKs/OntologySDK/ui/InitializationStatus'
+import { OBJECT_TYPE_STATUSES, ObjectTypeStatus } from '@/SDKs/OntologySDK/ui/ObjectTypeStatus'
 import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { DataListView } from '@/components/DataListView'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
+import { useTask } from '@/hooks/useTask'
+
+const STATUS_OPTIONS = Ontology.ObjectType.Status.options.map(status => ({
+    value: status,
+    ...OBJECT_TYPE_STATUSES[status],
+}))
 
 const COLUMNS: DataListView.Column<Ontology.API.ObjectType.List.Request>[] = [
     { label: 'Name', sort: 'name' },
     { label: 'API name', sort: 'apiName', className: 'w-36' },
-    { label: 'Properties', className: 'w-24' },
     { label: 'Last updated', sort: 'updatedAt', direction: 'desc', className: 'w-44' },
+    {
+        label:      'Status',
+        className:  'w-28 text-center',
+        sort:       'status',
+        sortLabels: { asc: 'Failed first', desc: 'Indexed first' },
+        filter:     { by: 'statuses', options: STATUS_OPTIONS },
+    },
     { label: 'Actions', hidden: true, className: 'w-14' },
 ]
 
@@ -24,7 +36,7 @@ interface Props {
 
 
 
-/** Object types: what they're called in apps and in code, how many properties they have, and when they last changed. */
+/** Object types: what they're called in apps and in code, when they last changed, and whether they're indexed. */
 export function ObjectTypeTable({ list }: Props) {
     const navigate = useNavigate()
 
@@ -42,7 +54,7 @@ export function ObjectTypeTable({ list }: Props) {
                 columns={COLUMNS}
                 empty='No object types yet.'
             >
-                {objectType => (
+                {(objectType, { statuses = {} }) => (
                     <ListView.Row
                         key={objectType.rid}
                         onClick={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid: objectType.rid } })}
@@ -51,12 +63,11 @@ export function ObjectTypeTable({ list }: Props) {
                             <span className='flex min-w-0 items-center gap-2'>
                                 <ObjectTypeIcon ui={objectType.ui} />
                                 <span className='truncate'>{objectType.name}</span>
-                                <InitializationStatus status={objectType.initialization} />
                             </span>
                         </ListView.Cell>
                         <ListView.Cell secondary>{objectType.apiName}</ListView.Cell>
-                        <ListView.Cell secondary>{objectType.propertyCount}</ListView.Cell>
                         <ListView.Cell secondary><DateTime value={objectType.updatedAt} /></ListView.Cell>
+                        <ListView.Cell className='text-center'><ObjectTypeStatus status={statuses[objectType.rid]} /></ListView.Cell>
                         {/* The menu's clicks reach the row through its portal: they stop here. */}
                         <ListView.Cell onClick={event => event.stopPropagation()}>
                             <ObjectTypeMenu objectType={objectType} />
@@ -78,9 +89,13 @@ interface ObjectTypeMenuProps {
 
 
 
-/** What a row offers: opening it, and trashing it. */
+/** What a row offers: opening it, indexing it, and trashing it. */
 function ObjectTypeMenu({ objectType }: ObjectTypeMenuProps) {
-    const navigate = useNavigate()
+    const navigate     = useNavigate()
+    const [, withTask] = useTask()
+    const { actions }  = OntologySDK
+
+    const { rid, initialization } = objectType
 
     return (
         <DropdownMenu.Root>
@@ -89,11 +104,26 @@ function ObjectTypeMenu({ objectType }: ObjectTypeMenuProps) {
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align='end' className='w-48'>
                 <DropdownMenu.Item
-                    onSelect={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid: objectType.rid } })}
+                    onSelect={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid } })}
                 >
                     <Icon name='document-open' />
                     Open
                 </DropdownMenu.Item>
+                {initialization === 'failed' && (
+                    <DropdownMenu.Item onSelect={withTask(() => actions.objectType.retryInitialization(rid))}>
+                        <Icon name='refresh' />
+                        Retry initialization
+                    </DropdownMenu.Item>
+                )}
+                {initialization !== 'failed' && (
+                    <DropdownMenu.Item
+                        disabled={initialization === 'pending'}
+                        onSelect={withTask(() => actions.objectType.startIndexation(objectType))}
+                    >
+                        <Icon name='anvil' />
+                        Index
+                    </DropdownMenu.Item>
+                )}
                 <DropdownMenu.Separator />
                 <DropdownMenu.Item variant='destructive' onSelect={() => OntologySDK.dialogs.objectType.openTrash(objectType)}>
                     <Icon name='trash' />

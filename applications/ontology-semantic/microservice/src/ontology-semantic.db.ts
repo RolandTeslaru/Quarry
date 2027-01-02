@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { Dataset, Ontology } from '@quarry/shared/domain';
-import type { Table } from '@quarry/platform-kernel/db/table';
+import { Dataset, Holocron, Ontology } from '@quarry/shared/domain';
+import type { ReadOnly, Table } from '@quarry/platform-kernel/db/table';
 import type { IdentityDB } from '@quarry/platform-kernel/services/Identity/identity.db';
 import { LibraryDB } from '@quarry/platform-kernel/services/Library/library.db';
 
@@ -89,6 +89,15 @@ export namespace OntologyDB {
                 propertyCount:        joined.property_count,
             });
         };
+
+
+
+        // Holocron's table: a list reads its status, and never writes it.
+        export const PipelineRow = z.object({
+            object_type_rid: Ontology.ObjectType.Rid,
+            status:          Holocron.Pipeline.Status,
+        });
+        export type PipelineRow = z.infer<typeof PipelineRow>;
 
 
 
@@ -237,5 +246,6 @@ export namespace OntologyDB {
         'ontology.link_type':               Table<typeof LinkType.Row, 'type'>;
         'ontology.action_type':             Table<typeof ActionType.Row, 'type'>;
         'ontology.action_type_object_type': Table<typeof ActionType.ObjectTypeRow>;
+        'holocron.pipeline':                ReadOnly<Table<typeof ObjectType.PipelineRow>>;
     }
 }
