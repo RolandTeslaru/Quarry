@@ -122,6 +122,13 @@ export namespace Kubernetes {
         }
     }
 
+    /** Keeps one pod on every node. */
+    export namespace DaemonSet {
+
+        export const Name = Kubernetes.Name.generateSchema("DaemonSet", "label", 52)
+        export type  Name = z.infer<typeof Name>
+    }
+
     /** A namespace's request for storage, bound to a volume; pods mount the claim. */
     export namespace PersistentVolumeClaim {
 

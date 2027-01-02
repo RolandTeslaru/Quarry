@@ -27,6 +27,15 @@ export function getMessage(error: unknown): string {
 
 
 
+// As the API takes it: an object with all of these labels.
+export function getLabelSelector(labels: Record<string, string>): string {
+    return Object.entries(labels)
+        .map(([key, value]) => `${key}=${value}`)
+        .join(',');
+}
+
+
+
 export function isReady(pod: k8s.V1Pod): boolean {
     return pod.status?.conditions?.some(condition => condition.type === 'Ready' && condition.status === 'True') ?? false;
 }

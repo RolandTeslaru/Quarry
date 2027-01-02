@@ -1,8 +1,9 @@
 import type * as k8s from '@kubernetes/client-node';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
-import { Kubernetes, Kubes } from '@quarry/shared/domain';
+import { Images, Kubernetes, Kubes } from '@quarry/shared/domain';
 
 import Environ = Kubes.Environ;
+import Image   = Kubes.Image;
 import Spec    = Kubes.Spec;
 
 /** Every pod's one container: what exec runs in. */
@@ -18,7 +19,16 @@ export const LABELS = {
 
 const MANAGED_BY = 'quarry-kubes';
 
-type Kind = 'environ' | 'job';
+type Kind = 'environ' | 'job' | 'image-holder';
+
+/** The one DaemonSet whose containers keep Quarry's images in use (scripts/build-images.mjs restarts it by this name). */
+export const IMAGE_HOLDER = Kubernetes.DaemonSet.Name.parse('kubes-image-holder');
+
+/** How the image holder's pods are found. */
+export const IMAGE_HOLDER_LABELS: Record<string, string> = {
+    [LABELS.managedBy]: MANAGED_BY,
+    [LABELS.kind]:      'image-holder',
+};
 
 /** An environ's own volume, at its directory: what survives it sleeping. */
 const WORK_VOLUME      = 'work';
@@ -116,6 +126,52 @@ export function getJob(name: Kubernetes.Job.Name, owner: Kubes.Owner, spec: Spec
 
 
 
+// A pod on every node with a sleeping container per image. Starting them pulls the images there; while they sleep the
+// images are in use, so Kubernetes' disk cleanup leaves them.
+export function getImageHolder(images: Image[]): k8s.V1DaemonSet {
+    return {
+        apiVersion: 'apps/v1',
+        kind:       'DaemonSet',
+        metadata:   { name: IMAGE_HOLDER, labels: IMAGE_HOLDER_LABELS },
+        spec:       {
+            selector: { matchLabels: IMAGE_HOLDER_LABELS },
+            template: {
+                metadata: { labels: IMAGE_HOLDER_LABELS },
+                spec:     { containers: images.map(getImageHolderContainer) },
+            },
+        },
+    };
+}
+
+
+
+// Named after its image: `quarry/python-transforms:dev` → `python-transforms`.
+function getImageHolderContainer(image: Image): k8s.V1Container {
+
+    const [name] = image.slice(image.lastIndexOf('/') + 1).split(':');
+
+    return {
+        name,
+        image,
+        imagePullPolicy: getImagePullPolicy(image),
+        command:         getSleep('infinity'),
+        resources:       { requests: { cpu: '1m', memory: '8Mi' } },
+        securityContext: {
+            allowPrivilegeEscalation: false,
+            capabilities:             { drop: ['ALL'] },
+        },
+    };
+}
+
+
+
+// A local image is never looked for in a registry: missing, it fails as missing, not as a denied pull from Docker Hub.
+function getImagePullPolicy(image: Image): string {
+    return Images.isLocal(image) ? 'Never' : 'IfNotPresent';
+}
+
+
+
 // Its ports, reachable from outside the cluster: on every node, at a port Kubernetes picks. Named as its StatefulSet,
 // choosing its pod by the label every environ's pod carries; it outlives the pod, so the address holds across sleep.
 export function getNodePortService(environ: Environ, spec: Spec.Environ): k8s.V1Service {
@@ -195,7 +251,7 @@ function getPodSpec(spec: Spec.Base, command: string[], readinessPort?: number):
         containers: [{
             name:            CONTAINER,
             image,
-            imagePullPolicy: 'IfNotPresent',
+            imagePullPolicy: getImagePullPolicy(image),
             command,
             readinessProbe:  readinessPort ? { tcpSocket: { port: readinessPort }, periodSeconds: 1 } : undefined,
             workingDir:      directory,

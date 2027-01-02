@@ -7,8 +7,9 @@ import { Kubernetes } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import { Env } from '../../domain/env';
 import { OnHttpStatus } from './decorators';
-import { collect, getExitCode, getKubeConfig, getMessage, getStuckReason, isReady, sleep } from './utils';
+import { collect, getExitCode, getKubeConfig, getLabelSelector, getMessage, getStuckReason, isReady, sleep } from './utils';
 
+import DaemonSet             = Kubernetes.DaemonSet;
 import Exec                  = Kubernetes.Exec;
 import Job                   = Kubernetes.Job;
 import PersistentVolumeClaim = Kubernetes.PersistentVolumeClaim;
@@ -41,8 +42,8 @@ const FIELD_MANAGER = 'quarry-kubes';
 
 
 
-// Kubernetes' API, in Kubes' namespace: an object per kind — StatefulSets, PersistentVolumeClaims, Services, Jobs, pods —
-// taking and returning Kubernetes' own objects, which the caller builds. Knows nothing of what its callers keep in them.
+// Kubernetes' API, in Kubes' namespace: an object per kind — StatefulSets, DaemonSets, PersistentVolumeClaims, Services,
+// Jobs, pods — taking and returning Kubernetes' own objects, which the caller builds. Knows nothing of what its callers keep in them.
 // Kubernetes' verbs, with one difference: what Kubernetes answers with an expected status (a create's 409, a get's 404)
 // comes back as a value (@OnHttpStatus), not an error.
 @Injectable()
@@ -56,6 +57,7 @@ export class KubernetesService implements OnModuleInit {
     private readonly batch  = this.config.makeApiClient(k8s.BatchV1Api);
 
     public readonly statefulSet           = new StatefulSetMethods(this.apps);
+    public readonly daemonSet             = new DaemonSetMethods(this.apps);
     public readonly persistentVolumeClaim = new PersistentVolumeClaimMethods(this.core);
     public readonly service               = new ServiceMethods(this.core);
     public readonly job                   = new JobMethods(this.batch, this.core);
@@ -107,11 +109,10 @@ export class StatefulSetMethods {
     // Those with all of these labels.
     public async list(labels: Record<string, string>): Promise<k8s.V1StatefulSet[]> {
 
-        const labelSelector = Object.entries(labels)
-            .map(([key, value]) => `${key}=${value}`)
-            .join(',');
-
-        const list = await this.apps.listNamespacedStatefulSet({ namespace: Env.NAMESPACE, labelSelector });
+        const list = await this.apps.listNamespacedStatefulSet({
+            namespace:     Env.NAMESPACE,
+            labelSelector: getLabelSelector(labels),
+        });
 
         return list.items;
     }
@@ -147,6 +148,32 @@ export class StatefulSetMethods {
     // Server-side apply: the whole object as it should be. Created, or updated to match: only what differs changes.
     public async apply(body: k8s.V1StatefulSet): Promise<k8s.V1StatefulSet> {
         return this.apps.patchNamespacedStatefulSet(
+            { name: body.metadata!.name!, namespace: Env.NAMESPACE, body, fieldManager: FIELD_MANAGER, force: true },
+            APPLY_PATCH,
+        );
+    }
+}
+
+
+
+/** DaemonSets, in Kubes' namespace. */
+export class DaemonSetMethods {
+
+    constructor(
+        private readonly apps: k8s.AppsV1Api,
+    ) {}
+
+
+
+    public async get(name: DaemonSet.Name): Promise<k8s.V1DaemonSet> {
+        return this.apps.readNamespacedDaemonSet({ name, namespace: Env.NAMESPACE });
+    }
+
+
+
+    // Server-side apply, as a StatefulSet's.
+    public async apply(body: k8s.V1DaemonSet): Promise<k8s.V1DaemonSet> {
+        return this.apps.patchNamespacedDaemonSet(
             { name: body.metadata!.name!, namespace: Env.NAMESPACE, body, fieldManager: FIELD_MANAGER, force: true },
             APPLY_PATCH,
         );
@@ -290,6 +317,19 @@ export class PodMethods {
     @OnHttpStatus(404, null)
     public async get(name: Pod.Name): Promise<k8s.V1Pod | null> {
         return this.core.readNamespacedPod({ name, namespace: Env.NAMESPACE });
+    }
+
+
+
+    // Those with all of these labels.
+    public async list(labels: Record<string, string>): Promise<k8s.V1Pod[]> {
+
+        const list = await this.core.listNamespacedPod({
+            namespace:     Env.NAMESPACE,
+            labelSelector: getLabelSelector(labels),
+        });
+
+        return list.items;
     }
 
 
