@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { z } from 'zod'
 import { Catalog, Mediaset } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { MediasetsSDK } from '@/SDKs/MediasetsSDK/sdk'
 import { orNotFound } from '@/utils/loader'
 import { MediasetApp } from '../components/MediasetApp'
@@ -23,6 +24,8 @@ export const Route = createFileRoute('/_shell/mediasets/$rid')({
         },
     },
     loader: async ({ params, cause }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         if (cause === 'enter')
             await orNotFound(MediasetsSDK.actions.mediaset.open(params.rid, mediasetsApp.id))
         else if (cause === 'preload')

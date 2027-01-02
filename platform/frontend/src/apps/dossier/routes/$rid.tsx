@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { Dossier } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { DossierSDK } from '@/SDKs/DossierSDK/sdk'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { orNotFound } from '@/utils/loader'
 import { DossierApp } from '../components/DossierApp'
 import { dossierApp } from '../definition'
@@ -18,6 +19,8 @@ export const Route = createFileRoute('/_shell/dossier/$rid')({
         },
     },
     loader: async ({ params, cause, abortController }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         // Going from one dossier straight to another is a 'stay'.
         if (cause === 'enter' || DossierSDK.state.dossier?.rid !== params.rid)
             await orNotFound(DossierSDK.actions.open(params.rid, dossierApp.id, abortController.signal))

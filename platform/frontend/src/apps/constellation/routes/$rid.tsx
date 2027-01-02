@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { Constellation } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { ConstellationSDK } from '@/SDKs/ConstellationSDK/sdk'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { orNotFound } from '@/utils/loader'
 import { ConstellationApp } from '../components/ConstellationApp'
 import { constellationApp } from '../definition'
@@ -18,6 +19,8 @@ export const Route = createFileRoute('/_shell/constellation/$rid')({
         },
     },
     loader: async ({ params, cause, abortController }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         // Going from one constellation straight to another is a 'stay'.
         if (cause === 'enter' || ConstellationSDK.state.document?.meta.rid !== params.rid)
             await orNotFound(ConstellationSDK.actions.open(params.rid, constellationApp.id, abortController.signal))

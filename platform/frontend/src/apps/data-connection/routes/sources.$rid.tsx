@@ -3,6 +3,7 @@ import { App } from '@/AppKit'
 import { DataConnection } from '@quarry/shared/domain'
 import { SourceApp } from '@/apps/data-connection/components/SourceApp'
 import { DataConnectionSDK } from '@/SDKs/DataConnectionSDK/sdk'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { orNotFound } from '@/utils/loader'
 import { dataConnectionApp } from '../definition'
 
@@ -41,6 +42,8 @@ export const Route = createFileRoute('/_shell/data-connection/sources/$rid')({
     // go live until it closes (DataConnectionSDK decides what open means). A hover (preload)
     // only reads; a search change (stay) does neither.
     loader: async ({ params, cause }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         if (cause === 'enter')
             await orNotFound(DataConnectionSDK.actions.source.open(params.rid, dataConnectionApp.id))
         else if (cause === 'preload')

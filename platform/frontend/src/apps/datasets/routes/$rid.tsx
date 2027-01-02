@@ -3,6 +3,7 @@ import { App } from '@/AppKit'
 import { Dataset } from '@quarry/shared/domain'
 import { DatasetApp } from '@/apps/datasets/components/DatasetApp'
 import { DatasetsSDK } from '@/SDKs/DatasetsSDK/sdk'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { orNotFound } from '@/utils/loader'
 import { datasetsApp } from '../definition'
 
@@ -21,6 +22,8 @@ export const Route = createFileRoute('/_shell/datasets/$rid')({
     // (preload) fetches only the metadata — the view and rows are audited reads; a search
     // change (stay) does neither.
     loader: async ({ params, cause }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         if (cause === 'enter')
             await orNotFound(DatasetsSDK.actions.dataset.open(params.rid, datasetsApp.id))
         else if (cause === 'preload')

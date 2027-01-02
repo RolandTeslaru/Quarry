@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { z } from 'zod'
 import { ObjectExplorer, Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { ObjectExplorerSDK } from '@/SDKs/ObjectExplorerSDK/sdk'
 import { orNotFound } from '@/utils/loader'
 import { ExplorationApp } from '../components/ExplorationApp'
@@ -26,6 +27,8 @@ export const Route = createFileRoute('/_shell/object-explorer/$rid')({
         },
     },
     loader: async ({ params, cause, abortController }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         const { exploration } = ObjectExplorerSDK.state
 
         // Going from one exploration straight to another is a 'stay'.

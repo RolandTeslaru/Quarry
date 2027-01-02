@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { ObjectTypeIcon } from '@/SDKs/OntologySDK/ui/OntologyIcons'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
@@ -38,6 +39,8 @@ export const Route = createFileRoute('/_shell/ontology-studio/link-types/$rid')(
     },
     // The link type, then the object types it names, so every part draws at once. One the user can't read stays out.
     loader: async ({ params }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         const linkType = await orNotFound(OntologySDK.fetch(OntologySDK.query.linkType.get(params.rid)))
         const rids = Ontology.LinkType.getObjectTypeRids(linkType)
 

@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { Ontology } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { OntologySDK } from '@/SDKs/OntologySDK/sdk'
 import { IndexationAction } from '@/SDKs/OntologySDK/ui/IndexationAction'
 import { IndexationStatus } from '@/SDKs/OntologySDK/ui/IndexationStatus'
@@ -40,7 +41,11 @@ export const Route = createFileRoute('/_shell/ontology-studio/object-types/$rid'
         },
     },
     // One the user can't read is a 404: the route's not-found.
-    loader: ({ params }) => orNotFound(OntologySDK.fetch(OntologySDK.query.objectType.get(params.rid))),
+    loader: async ({ params }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
+        await orNotFound(OntologySDK.fetch(OntologySDK.query.objectType.get(params.rid)))
+    },
     component: ObjectTypeRoute,
 })
 

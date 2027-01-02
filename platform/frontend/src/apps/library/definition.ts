@@ -6,8 +6,8 @@ export const libraryApp: App.Definition = {
     label:       'Library Explorer',
     description: 'A shared hierarchy of projects and folders for workspace resources.',
     glyph: {
-        illustration: 'folderFlat',
-        tile:         'bg-amber-400/15',
+        illustration: 'folder',
+        tile:         'bg-sky-700/15',     // the blue of the folders in its home's drawing
     },
     to:          '/library',
     group:       'Workspace',

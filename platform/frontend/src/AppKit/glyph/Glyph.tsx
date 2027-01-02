@@ -6,7 +6,7 @@ import {
     ConstellationFlatIllustration,
     DataConnectionFlatIllustration,
     DatasetFlatIllustration,
-    FolderFlatIllustration,
+    FolderIllustration,
     KeychainFlatIllustration,
     LineageFlatIllustration,
     MediasetFlatIllustration,
@@ -43,7 +43,7 @@ export type GlyphDefinition =
     }
 
 const ILLUSTRATIONS = {
-    folderFlat:         FolderFlatIllustration,
+    folder:             FolderIllustration,
     codeWorkspaceFlat:  CodeWorkspaceFlatIllustration,
     dataConnectionFlat: DataConnectionFlatIllustration,
     datasetFlat:        DatasetFlatIllustration,

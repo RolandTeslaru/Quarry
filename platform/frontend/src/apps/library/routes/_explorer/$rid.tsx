@@ -41,6 +41,8 @@ export const Route = createFileRoute('/_shell/library/_explorer/$rid')({
     // Entering opens the project or folder (others were redirected above): it and the audit
     // `open` in one request. A hover (preload) and a search change (stay) don't.
     loader: async ({ params, cause }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         if (cause === 'enter')
             await orNotFound(LibrarySDK.actions.resource.open(params.rid, libraryApp.id))
     },

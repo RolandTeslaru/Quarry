@@ -7,6 +7,7 @@ import { cn } from '@quarry/standard-ui/utils/cn'
 import { CodeWorkspace } from '@quarry/shared/domain'
 import { App } from '@/AppKit'
 import { CodeWorkspaceSDK } from '@/SDKs/CodeWorkspaceSDK/sdk'
+import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { IDESessionFrame } from '@/SDKs/CodeWorkspaceSDK/ui/IDESessionFrame'
 import { ResourceBreadcrumbs } from '@/components/ResourceBreadcrumbs'
 import { useTask } from '@/hooks/useTask'
@@ -28,6 +29,8 @@ export const Route = createFileRoute('/_shell/code-workspaces/$rid')({
     // Entering opens the workspace: it and the audit `open` in one request; then its check runs go live
     // until it closes (CodeWorkspaceSDK decides what open means).
     loader: async ({ params, cause, abortController }) => {
+        void LibrarySDK.prefetch(LibrarySDK.query.resource.getPath(params.rid))     // the breadcrumbs', not waited for
+
         // Going from one workspace straight to another is a 'stay'.
         if (cause === 'enter' || CodeWorkspaceSDK.state.workspace?.rid !== params.rid) {
             await orNotFound(
