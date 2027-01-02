@@ -1,5 +1,3 @@
-import { ContextMenu } from '@quarry/standard-ui/foundations/contextMenu'
-import { Icon } from '@quarry/standard-ui/icons'
 import { Library } from '@quarry/shared/domain'
 import { LibrarySDK } from '../../../sdk'
 import { ResourceMenu } from '../../ResourceMenu'
@@ -21,24 +19,12 @@ export function ResourceMenuItems({ rid }: Props) {
     if (!resource)
         return null
 
-    const isContainer = Library.Resource.CONTAINERS.includes(resource.type)
-    const canOpen     = isContainer || (onItemClick && !isItemDisabled(resource))
+    let handleOpen: (() => void) | undefined
 
-    function handleOpen() {
-        if (isContainer)
-            setCwd(rid)
-        else if (onItemClick)
-            onItemClick(resource)
-    }
+    if (Library.Resource.CONTAINERS.includes(resource.type))
+        handleOpen = () => setCwd(rid)
+    else if (onItemClick && !isItemDisabled(resource))
+        handleOpen = () => onItemClick(resource)
 
-    return (
-        <>
-            {canOpen && (
-                <ContextMenu.Item icon={<Icon name='folder-open' />} onSelect={handleOpen}>
-                    Open here
-                </ContextMenu.Item>
-            )}
-            <ResourceMenu.Items resource={resource} />
-        </>
-    )
+    return <ResourceMenu.Items resource={resource} onOpen={handleOpen} />
 }

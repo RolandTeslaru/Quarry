@@ -1,9 +1,8 @@
 import { useIsFetching } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@quarry/standard-ui/foundations/button'
-import { DropdownMenu } from '@quarry/standard-ui/foundations/dropdownMenu'
 import { Tabs } from '@quarry/standard-ui/foundations/tabs'
-import { CodeWorkspaceIllustration, Icon } from '@quarry/standard-ui/icons'
+import { CodeWorkspaceIllustration } from '@quarry/standard-ui/icons'
 import { CodeWorkspace, type Library } from '@quarry/shared/domain'
 import { Home } from '@/AppKit'
 import { AuditSDK } from '@/SDKs/AuditSDK/sdk'
@@ -166,7 +165,7 @@ interface WorkspaceMenuProps {
     workspace: Library.Resource.Base
 }
 
-/** What a row offers: opening it, and what any resource does. */
+/** What a row offers. */
 function WorkspaceMenu({ workspace }: WorkspaceMenuProps) {
 
     const navigate = useNavigate()
@@ -176,11 +175,11 @@ function WorkspaceMenu({ workspace }: WorkspaceMenuProps) {
             align='end'
             trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${workspace.name} actions`} />}
         >
-            <DropdownMenu.Item onSelect={() => void navigate(resourceRoute(workspace.type, workspace.rid))}>
-                <Icon name='document-open' />
-                Open
-            </DropdownMenu.Item>
-            <ResourceMenu.Items resource={workspace} exclude={['move']} />
+            <ResourceMenu.Items
+                resource={workspace}
+                exclude={['move']}
+                onOpen={() => void navigate(resourceRoute(workspace.type, workspace.rid))}
+            />
         </StackedDropdownMenu>
     )
 }

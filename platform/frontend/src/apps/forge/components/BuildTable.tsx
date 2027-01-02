@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Forge, type Library } from '@quarry/shared/domain'
 import { ForgeSDK } from '@/SDKs/ForgeSDK/sdk'
-import { BuildStatus } from '@/SDKs/ForgeSDK/ui/BuildStatus'
+import { BUILD_STATUS_ICONS, BUILD_STATUSES, BuildStatusIcon } from '@/SDKs/ForgeSDK/ui/BuildStatus'
 import { LibrarySDK } from '@/SDKs/LibrarySDK/sdk'
 import { DataListView } from '@/components/DataListView'
 import { Empty } from '@/components/Empty'
@@ -9,13 +10,24 @@ import { ResourceLink } from '@/components/ResourceLink'
 import { DateTime } from '@/components/DateTime'
 import { ListView } from '@/components/ListView'
 import { BuildResourceFilter } from './BuildResourceFilter'
-import { BuildStatusFilter } from './BuildStatusFilter'
+
+const STATUS_OPTIONS = Forge.Build.Status.options.map(status => ({
+    value: status,
+    label: BUILD_STATUSES[status].label,
+    icon:  BUILD_STATUS_ICONS[status],
+}))
 
 const COLUMNS: DataListView.Column<Forge.API.Build.List.Request>[] = [
-    { label: 'Status', className: 'w-32' },
     { label: 'Builds' },
     { label: 'Branch', className: 'w-24' },
     { label: 'Started', sort: 'createdAt', direction: 'desc', className: 'w-44' },
+    {
+        label:      'Status',
+        className:  'w-28 text-center',
+        sort:       'status',
+        sortLabels: { asc: 'Failed first', desc: 'Succeeded first' },
+        filter:     { by: 'statuses', options: STATUS_OPTIONS },
+    },
 ]
 
 /** The builds the user can see, newest first: each row opens the build's page, its jobs live (and when it finished). */
@@ -28,15 +40,23 @@ export function BuildTable() {
         query => [query.build.list(list.params)],
     )
 
-    const { resourceRids, statuses } = list.params
+    const { resourceRids } = list.params
 
-    const filtered = resourceRids.length > 0 || statuses.length > 0
+    let empty: ReactNode = (
+        <Empty
+            icon='build'
+            title='No builds yet'
+            description='Build a dataset and it shows here: what it built, and how it went.'
+        />
+    )
+
+    if (resourceRids.length > 0)
+        empty = 'No builds match this filter.'
 
     return (
         <DataListView.Root list={list} request={request}>
             <DataListView.Toolbar>
                 <BuildResourceFilter value={resourceRids} onChange={rids => list.set({ resourceRids: rids })} />
-                <BuildStatusFilter value={statuses} onChange={next => list.set({ statuses: next })} />
             </DataListView.Toolbar>
 
             <DataListView.Table
@@ -44,19 +64,10 @@ export function BuildTable() {
                 aria-label='Builds'
                 request={request}
                 columns={COLUMNS}
-                empty={filtered ? 'No builds match these filters.' : (
-                    <Empty
-                        icon='build'
-                        title='No builds yet'
-                        description='Build a dataset and it shows here: what it built, and how it went.'
-                    />
-                )}
+                empty={empty}
             >
                 {build => (
                     <ListView.Row key={build.rid} onClick={() => void navigate({ to: '/forge/builds/$rid', params: { rid: build.rid } })}>
-                        <ListView.Cell>
-                            <BuildStatus status={build.status} />
-                        </ListView.Cell>
                         <ListView.Cell>
                             <div className='flex gap-x-3'>
                                 {build.target.resourceRids.map(rid => <TargetResource key={rid} rid={rid} />)}
@@ -64,6 +75,7 @@ export function BuildTable() {
                         </ListView.Cell>
                         <ListView.Cell secondary>{build.branch}</ListView.Cell>
                         <ListView.Cell secondary><DateTime value={build.createdAt} /></ListView.Cell>
+                        <ListView.Cell className='text-center'><BuildStatusIcon status={build.status} /></ListView.Cell>
                     </ListView.Row>
                 )}
             </DataListView.Table>

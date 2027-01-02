@@ -38,7 +38,7 @@ export namespace Build {
     /** A page of the builds the caller can see, newest first. */
     export namespace List {
         export const Request = Pagination.Offset.generateSchema({ limit: 20, max: 200 }).extend({
-            sort:         Sort.generateSchema(["createdAt"]).default({ by: "createdAt", direction: "desc" }),
+            sort:         Sort.generateSchema(["createdAt", "status"]).default({ by: "createdAt", direction: "desc" }),
             statuses:     BuildD.Status.array().default([]),    // empty: any
             resourceRids: Resource.Rid.array().default([]),     // only those that build one of these; empty: any
             scheduleRid:  Schedule.Rid.optional(),              // only those it started

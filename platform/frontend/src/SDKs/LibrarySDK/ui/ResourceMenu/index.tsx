@@ -9,7 +9,7 @@ import { RenamePanel } from './RenamePanel'
 import type { MenuResource } from './resource'
 import { TrashPanel } from './TrashPanel'
 
-type Item = 'openIn' | 'rename' | 'move' | 'copy' | 'trash'
+type Item = 'open' | 'openIn' | 'rename' | 'move' | 'copy' | 'trash'
 
 interface ResourceProps {
     resource: MenuResource
@@ -20,7 +20,11 @@ interface TrashProps extends ResourceProps {
     trashDescription?: string
 }
 
-interface ItemsProps extends TrashProps {
+interface OpenProps {
+    onOpen: () => void
+}
+
+interface ItemsProps extends TrashProps, Partial<OpenProps> {
     // The ones that make no sense where this is: moving, on a page that doesn't show folders.
     exclude?: readonly Item[]
 }
@@ -30,13 +34,14 @@ interface ItemsProps extends TrashProps {
 /**
  * What any resource offers, in a StackedDropdownMenu or a StackedContextMenu. An app puts its own items before these:
  *
- *   <ResourceMenu.Items resource={workspace} exclude={['move']} />
+ *   <ResourceMenu.Items resource={workspace} exclude={['move']} onOpen={…} />
  */
-function Items({ resource, exclude = [], trashDescription }: ItemsProps) {
+function Items({ resource, exclude = [], onOpen, trashDescription }: ItemsProps) {
 
     const Menu = use(MenuContext)
 
     const items: Record<Item, ReactNode> = {
+        open:   onOpen && <Open onOpen={onOpen} />,
         openIn: <OpenIn resource={resource} />,
         rename: <Rename resource={resource} />,
         move:   <Move resource={resource} />,
@@ -45,6 +50,9 @@ function Items({ resource, exclude = [], trashDescription }: ItemsProps) {
     }
 
     const hidden = new Set(exclude)
+
+    if (!onOpen)
+        hidden.add('open')
 
     if (UNTRASHABLE_TYPES.includes(resource.type))
         hidden.add('trash')
@@ -62,13 +70,28 @@ function Items({ resource, exclude = [], trashDescription }: ItemsProps) {
 }
 
 const GROUPS: Item[][] = [
-    ['openIn'],
+    ['open', 'openIn'],
     ['rename', 'move', 'copy'],
     ['trash'],
 ]
 
 // The ontology's own definitions: objects, links and actions depend on them.
 const UNTRASHABLE_TYPES: Library.Resource.Type[] = ['object-type', 'link-type', 'action-type']
+
+
+
+// In this tab, as clicking it does.
+function Open({ onOpen }: OpenProps) {
+
+    const Menu = use(MenuContext)
+
+    return (
+        <Menu.Item onSelect={onOpen}>
+            <Icon name='document-open' />
+            Open here
+        </Menu.Item>
+    )
+}
 
 
 
@@ -124,6 +147,7 @@ function Trash({ resource, trashDescription }: TrashProps) {
 
 export const ResourceMenu = {
     Items,
+    Open,
     OpenIn,
     Rename,
     Move,

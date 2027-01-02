@@ -131,7 +131,8 @@ export namespace Build {
         })
     }
 
-    export const Status = z.enum(["running", "succeeded", "failed", "canceled"])
+    // Lists sort by it in this order: what needs attention first.
+    export const Status = z.enum(["failed", "running", "canceled", "succeeded"])
     export type  Status = z.infer<typeof Status>
 
     // Schedule.Rid, generated here: Schedule imports Build.

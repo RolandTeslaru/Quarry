@@ -109,7 +109,7 @@ interface ObjectTypeMenuProps {
 
 
 
-/** What a row offers: opening it, indexing it, and trashing it. */
+/** What a row offers: indexing it, and what any resource does. */
 function ObjectTypeMenu({ objectType }: ObjectTypeMenuProps) {
 
     const navigate     = useNavigate()
@@ -123,12 +123,6 @@ function ObjectTypeMenu({ objectType }: ObjectTypeMenuProps) {
             align='end'
             trigger={<Button variant='minimal' size='sm' icon='more' aria-label={`${objectType.name} actions`} />}
         >
-            <DropdownMenu.Item
-                onSelect={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid } })}
-            >
-                <Icon name='document-open' />
-                Open
-            </DropdownMenu.Item>
             {initialization === 'failed' && (
                 <DropdownMenu.Item onSelect={withTask(() => actions.objectType.retryInitialization(rid))}>
                     <Icon name='refresh' />
@@ -144,7 +138,12 @@ function ObjectTypeMenu({ objectType }: ObjectTypeMenuProps) {
                     Index
                 </DropdownMenu.Item>
             )}
-            <ResourceMenu.Items resource={objectType} exclude={['move']} />
+            <DropdownMenu.Separator />
+            <ResourceMenu.Items
+                resource={objectType}
+                exclude={['move']}
+                onOpen={() => void navigate({ to: '/ontology-studio/object-types/$rid', params: { rid } })}
+            />
         </StackedDropdownMenu>
     )
 }

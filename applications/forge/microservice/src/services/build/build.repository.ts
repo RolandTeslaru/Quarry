@@ -14,6 +14,7 @@ import Pagination = Foundations.Pagination;
 
 const SORTS = {
     createdAt: sql`created_at`,
+    status:    sql`array_position(${Forge.Build.Status.options}::text[], status)`,
 };
 
 /** A build as created: the database fills in its status, who and when. */
@@ -79,6 +80,7 @@ export class BuildRepository extends Repository<ForgeDB.Tables> {
 
         const rows = await matches
             .orderBy(SORTS[sort.by], sort.direction)
+            .orderBy('created_at', 'desc')
             .orderBy('rid', sort.direction)
             .offset(offset)
             .limit(limit + 1)
