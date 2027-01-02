@@ -1,4 +1,5 @@
-import { useForm } from 'react-hook-form'
+import { createContext, use } from 'react'
+import { useForm, useFormContext, type FieldPath } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
@@ -25,21 +26,38 @@ type FormInput  = z.input<typeof Schema>
 type FormOutput = z.output<typeof Schema>
 
 const STEPS = [
-    { id: 'name',     title: 'Name',         description: 'What to call this sync.' },
-    { id: 'what',     title: 'What to copy', description: 'What each run copies from the source.' },
-    { id: 'schedule', title: 'Schedule',     description: 'When it runs on its own — or only when you run it.' },
-    { id: 'output',   title: 'Output',       description: 'The dataset each run writes a new version of.' },
-] as const
+    {
+        id:          'name',
+        title:       'Name',
+        description: 'What to call this sync.',
+        fields:      ['name'],
+        component:   NameStep,
+    },
+    {
+        id:          'what',
+        title:       'What to copy',
+        description: 'What each run copies from the source.',
+        fields:      ['config'],
+        component:   WhatToCopyStep,
+    },
+    {
+        id:          'schedule',
+        title:       'Schedule',
+        description: 'When it runs on its own — or only when you run it.',
+        fields:      ['schedule'],
+        component:   ScheduleStep,
+    },
+    {
+        id:          'output',
+        title:       'Output',
+        description: 'The dataset each run writes a new version of.',
+        fields:      ['output'],
+        component:   OutputStep,
+    },
+] as const satisfies readonly DialogSDK.WizardTemplate.Step<FieldPath<FormInput>>[]
 
-type StepId = (typeof STEPS)[number]['id']
-
-/** What each step asks for — validated before Next leaves it. */
-const FIELDS: Record<StepId, (keyof FormInput)[]> = {
-    name:     ['name'],
-    what:     ['config'],
-    schedule: ['schedule'],
-    output:   ['output'],
-}
+// The source's type, for What to copy: the request doesn't name it.
+const DefinitionContext = createContext<DataConnection.Source.Definition>(null!)
 
 /** Files of a source holding them (S3), as Explore picked them: the folder, the pattern, and what to call the sync. */
 export interface FilesPreset {
@@ -110,84 +128,96 @@ function NewSyncDialog({ source, definition, table, files, dialog }: Props) {
     }
 
     return (
-        <Form.Root {...form}>
-            <DialogSDK.WizardTemplate
-                {...dialog}
-                title='Create a sync'
-                steps={STEPS}
-                onNext={step => form.trigger(FIELDS[step.id as StepId])}
-                onSubmit={form.handleSubmit(submit)}
-                submitLabel='Create'
-                submitting={submitting}
-                footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
-                renderStep={step => {
-                    switch (step.id as StepId) {
-                        case 'name':
-                            return (
-                                <Form.Field control={form.control} name='name' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label>Sync name</Form.Label>
-                                        <Form.Control>
-                                            <Input {...field} autoFocus />
-                                        </Form.Control>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )
+        <DefinitionContext value={definition}>
+            <Form.Root {...form}>
+                <DialogSDK.WizardTemplate
+                    {...dialog}
+                    title='Create a sync'
+                    steps={STEPS}
+                    onNext={step => form.trigger(step.fields)}
+                    onSubmit={form.handleSubmit(submit)}
+                    submitLabel='Create'
+                    submitting={submitting}
+                    footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
+                />
+            </Form.Root>
+        </DefinitionContext>
+    )
+}
 
-                        case 'what':
-                            return (
-                                <Form.Field control={form.control} name='config' render={({ field }) => (
-                                    <JSONFieldSchemaRenderer schema={definition.syncConfigSchema} value={field.value} onChange={field.onChange} />
-                                )} />
-                            )
+function NameStep() {
+    const form = useFormContext<FormInput>()
 
-                        case 'schedule':
-                            return (
-                                <Form.Field control={form.control} name='schedule' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label>Schedule</Form.Label>
-                                        <Form.Description>Optional five-field cron expression. Leave empty to run manually.</Form.Description>
-                                        <Form.Control>
-                                            <Input {...field} value={field.value ?? ''} placeholder='0 * * * *' autoFocus />
-                                        </Form.Control>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )
+    return (
+        <Form.Field control={form.control} name='name' render={({ field }) => (
+            <Form.Item>
+                <Form.Label>Sync name</Form.Label>
+                <Form.Control>
+                    <Input {...field} autoFocus />
+                </Form.Control>
+                <Form.Message />
+            </Form.Item>
+        )} />
+    )
+}
 
-                        case 'output':
-                            return (
-                                <>
-                                    <Form.Field control={form.control} name='output.name' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Dataset name</Form.Label>
-                                            <Form.Control>
-                                                <Input {...field} autoFocus />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
+function WhatToCopyStep() {
+    const form = useFormContext<FormInput>()
+    const definition = use(DefinitionContext)
 
-                                    <Form.Field control={form.control} name='output.parentRid' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Location</Form.Label>
-                                            <Form.Control>
-                                                <ResourceInput
-                                                    value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                                                    onChange={location => field.onChange(location.rid)}
-                                                    accept={['project', 'folder']}
-                                                    placeholder='Choose a project or folder…'
-                                                />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-                                </>
-                            )
-                    }
-                }}
-            />
-        </Form.Root>
+    return (
+        <Form.Field control={form.control} name='config' render={({ field }) => (
+            <JSONFieldSchemaRenderer schema={definition.syncConfigSchema} value={field.value} onChange={field.onChange} />
+        )} />
+    )
+}
+
+function ScheduleStep() {
+    const form = useFormContext<FormInput>()
+
+    return (
+        <Form.Field control={form.control} name='schedule' render={({ field }) => (
+            <Form.Item>
+                <Form.Label>Schedule</Form.Label>
+                <Form.Description>Optional five-field cron expression. Leave empty to run manually.</Form.Description>
+                <Form.Control>
+                    <Input {...field} value={field.value ?? ''} placeholder='0 * * * *' autoFocus />
+                </Form.Control>
+                <Form.Message />
+            </Form.Item>
+        )} />
+    )
+}
+
+function OutputStep() {
+    const form = useFormContext<FormInput>()
+
+    return (
+        <>
+            <Form.Field control={form.control} name='output.name' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Dataset name</Form.Label>
+                    <Form.Control>
+                        <Input {...field} autoFocus />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+
+            <Form.Field control={form.control} name='output.parentRid' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Location</Form.Label>
+                    <Form.Control>
+                        <ResourceInput
+                            value={(field.value as Library.Resource.Rid | undefined) ?? null}
+                            onChange={location => field.onChange(location.rid)}
+                            accept={['project', 'folder']}
+                            placeholder='Choose a project or folder…'
+                        />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+        </>
     )
 }

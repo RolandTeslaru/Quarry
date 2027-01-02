@@ -156,7 +156,7 @@ const Footer: DialogComponents.Footer = ({ className, ...rest }) => (
             'flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end',
             'group-data-[layout=standard]/dialog-content:px-4 group-data-[layout=standard]/dialog-content:pb-4',
             // A bar: a split column's body scrolls edge to edge, up to it.
-            'group-data-[layout=split]/dialog-content:border-t group-data-[layout=split]/dialog-content:px-4 group-data-[layout=split]/dialog-content:py-3',
+            'group-data-[layout=split]/dialog-content:border-t group-data-[layout=split]/dialog-content:p-2',
             className,
         )}
         {...rest}

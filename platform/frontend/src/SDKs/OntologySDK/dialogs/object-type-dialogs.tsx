@@ -1,4 +1,4 @@
-import { useForm, type UseFormReturn } from 'react-hook-form'
+import { useForm, useFormContext, type FieldPath, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
@@ -23,6 +23,7 @@ import { useProperties } from '../ui/properties/useProperties'
 import { PropertyTypeIcon } from '../ui/PropertyTypeIcon'
 import { ObjectTypeUiPicker } from '../ui/ObjectTypeUiPicker'
 import { OntologySDK } from '../sdk'
+import { LocationStep } from './LocationStep'
 
 // The create request, with the form's messages: properties are rows, in order, until they're submitted.
 const Schema = Ontology.API.ObjectType.Create.Request
@@ -43,22 +44,40 @@ const Schema = Ontology.API.ObjectType.Create.Request
 type FormInput  = z.input<typeof Schema>
 type FormOutput = z.output<typeof Schema>
 
+type ObjectTypeForm = UseFormReturn<FormInput, unknown, FormOutput>
+
 const STEPS = [
-    { id: 'datasource', title: 'Datasource',    description: 'The dataset it’s built from: each row becomes one object.' },
-    { id: 'metadata',   title: 'Metadata',      description: 'Its name: what people see, and what code calls it.' },
-    { id: 'properties', title: 'Properties',    description: 'The columns that become its properties: the facts shown on each object.' },
-    { id: 'location',   title: 'Save location', description: 'Where it’s kept in the Library.' },
-] as const
+    {
+        id:          'datasource',
+        title:       'Datasource',
+        description: 'The dataset it’s built from: each row becomes one object.',
+        fields:      ['backingDatasetRid'],
+        component:   DatasourceStep,
+    },
+    {
+        id:          'metadata',
+        title:       'Metadata',
+        description: 'Its name: what people see, and what code calls it.',
+        fields:      ['ui', 'name', 'pluralDisplayName', 'apiName', 'description'],
+        component:   MetadataStep,
+    },
+    {
+        id:          'properties',
+        title:       'Properties',
+        description: 'The columns that become its properties: the facts shown on each object.',
+        fields:      ['properties', 'primaryKey', 'titleProperty'],
+        component:   PropertiesStep,
+    },
+    {
+        id:          'location',
+        title:       'Save location',
+        description: 'Where it’s kept in the Library.',
+        fields:      ['parentRid'],
+        component:   LocationStep,
+    },
+] as const satisfies readonly DialogSDK.WizardTemplate.Step<FieldPath<FormInput>>[]
 
-type StepId = (typeof STEPS)[number]['id']
-
-/** What each step asks for — validated before Next leaves it. */
-const FIELDS: Record<StepId, (keyof FormInput)[]> = {
-    datasource: ['backingDatasetRid'],
-    metadata:   ['ui', 'name', 'pluralDisplayName', 'apiName', 'description'],
-    properties: ['properties', 'primaryKey', 'titleProperty'],
-    location:   ['parentRid'],
-}
+type Step = (typeof STEPS)[number]
 
 /** The plural suggested for a name, until the user writes their own: Entity → Entities, Address → Addresses. */
 /** A dataset's name as one object's: `offshore_entities` → "Offshore Entity". */
@@ -128,24 +147,6 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
 
     const submitting = form.formState.isSubmitting
 
-    // Another dataset: its own columns, checked when Next leaves this step. Placed beside it unless placed already.
-    function selectDataset(dataset: Library.Resource.Base) {
-        form.setValue('backingDatasetRid', dataset.rid, { shouldValidate: true })
-        // Emptied, not yet filled: set without the list's own replace, which validates, so there's nothing to complain
-        // about until Next leaves the properties step.
-        form.setValue('properties', [])
-        form.setValue('primaryKey', '')
-        form.setValue('titleProperty', '')
-        form.clearErrors(['properties', 'primaryKey', 'titleProperty'])
-
-        if (!form.getValues('parentRid') && dataset.parentRid)
-            form.setValue('parentRid', dataset.parentRid)
-
-        // Named after its dataset until the user names it; the plural and the API name follow.
-        if (!form.getValues('name'))
-            rename(getSuggestedName(dataset.name))
-    }
-
     /** Its columns, as the properties to start from — or why it has none. Kept when coming back to the same dataset. */
     async function readDataset(): Promise<boolean> {
         const datasetRid = form.getValues('backingDatasetRid') as Dataset.Rid
@@ -168,33 +169,20 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
         }
     }
 
-    async function leaveStep(step: DialogSDK.WizardTemplate.Step): Promise<boolean> {
-        const id = step.id as StepId
+    async function leaveStep(step: Step): Promise<boolean> {
+        let fields: readonly FieldPath<FormInput>[] = step.fields
 
         // No properties: the key and title can't be chosen yet, so only the list is wrong.
-        const fields = id === 'properties' && form.getValues('properties').length === 0 ? ['properties' as const] : FIELDS[id]
+        if (step.id === 'properties' && form.getValues('properties').length === 0)
+            fields = ['properties']
 
         if (!await form.trigger(fields))
             return false
 
-        if (id === 'datasource')
+        if (step.id === 'datasource')
             return readDataset()
 
         return true
-    }
-
-    // The plural and the API name follow the name while they're still what it suggested.
-    function rename(name: string) {
-        const previous = form.getValues('name') ?? ''
-
-        // Validated as they change: an error from an earlier Next clears as soon as it's fixed.
-        form.setValue('name', name, { shouldDirty: true, shouldValidate: true })
-
-        if (form.getValues('pluralDisplayName') === getSuggestedPlural(previous))
-            form.setValue('pluralDisplayName', getSuggestedPlural(name), { shouldValidate: true })
-
-        if (form.getValues('apiName') === Ontology.Naming.getPascalCase(previous))
-            form.setValue('apiName', Ontology.Naming.getPascalCase(name), { shouldValidate: true })
     }
 
     async function submit(request: FormOutput) {
@@ -223,67 +211,69 @@ function ObjectTypeWizard({ parentRid, dialog }: Props) {
                 submitLabel='Create'
                 submitting={submitting}
                 footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
-                renderStep={step => {
-                    switch (step.id as StepId) {
-                        case 'datasource':
-                            return (
-                                <Form.Field control={form.control} name='backingDatasetRid' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label help='The table this object type reads from. Each row becomes one object (one row per company makes one Company object), and the columns you keep become its properties. Pick one with a row per object and a column that tells rows apart.'>Backing dataset</Form.Label>
-                                        <Form.Control>
-                                            <ResourceInput
-                                                value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                                                onChange={selectDataset}
-                                                accept='dataset'
-                                                placeholder='Choose a dataset…'
-                                            />
-                                        </Form.Control>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )
-
-                        case 'metadata':
-                            return <MetadataStep form={form} onRename={rename} />
-
-                        case 'properties':
-                            return (
-                                <PropertiesStep datasetRid={form.getValues('backingDatasetRid') as Dataset.Rid} />
-                            )
-
-                        case 'location':
-                            return (
-                                <Form.Field control={form.control} name='parentRid' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label help='The project or folder in the Library where it’s kept, beside the data and types it belongs with.'>Location</Form.Label>
-                                        <Form.Control>
-                                            <ResourceInput
-                                                value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                                                onChange={location => field.onChange(location.rid)}
-                                                accept={['project', 'folder']}
-                                                placeholder='Choose a project or folder…'
-                                            />
-                                        </Form.Control>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )
-                    }
-                }}
             />
         </Form.Root>
     )
 }
 
-type ObjectTypeForm = UseFormReturn<FormInput, unknown, FormOutput>
+// The plural and the API name follow the name while they're still what it suggested.
+function rename(form: ObjectTypeForm, name: string) {
+    const previous = form.getValues('name') ?? ''
 
-interface MetadataStepProps {
-    form:     ObjectTypeForm
-    onRename: (name: string) => void
+    // Validated as they change: an error from an earlier Next clears as soon as it's fixed.
+    form.setValue('name', name, { shouldDirty: true, shouldValidate: true })
+
+    if (form.getValues('pluralDisplayName') === getSuggestedPlural(previous))
+        form.setValue('pluralDisplayName', getSuggestedPlural(name), { shouldValidate: true })
+
+    if (form.getValues('apiName') === Ontology.Naming.getPascalCase(previous))
+        form.setValue('apiName', Ontology.Naming.getPascalCase(name), { shouldValidate: true })
+}
+
+/** The dataset it's built from. */
+function DatasourceStep() {
+    const form = useFormContext<FormInput, unknown, FormOutput>()
+
+    // Another dataset: its own columns, checked when Next leaves this step. Placed beside it unless placed already.
+    function selectDataset(dataset: Library.Resource.Base) {
+        form.setValue('backingDatasetRid', dataset.rid, { shouldValidate: true })
+        // Emptied, not yet filled: set without the list's own replace, which validates, so there's nothing to complain
+        // about until Next leaves the properties step.
+        form.setValue('properties', [])
+        form.setValue('primaryKey', '')
+        form.setValue('titleProperty', '')
+        form.clearErrors(['properties', 'primaryKey', 'titleProperty'])
+
+        if (!form.getValues('parentRid') && dataset.parentRid)
+            form.setValue('parentRid', dataset.parentRid)
+
+        // Named after its dataset until the user names it; the plural and the API name follow.
+        if (!form.getValues('name'))
+            rename(form, getSuggestedName(dataset.name))
+    }
+
+    return (
+        <Form.Field control={form.control} name='backingDatasetRid' render={({ field }) => (
+            <Form.Item>
+                <Form.Label help='The table this object type reads from. Each row becomes one object (one row per company makes one Company object), and the columns you keep become its properties. Pick one with a row per object and a column that tells rows apart.'>Backing dataset</Form.Label>
+                <Form.Control>
+                    <ResourceInput
+                        value={(field.value as Library.Resource.Rid | undefined) ?? null}
+                        onChange={selectDataset}
+                        accept='dataset'
+                        placeholder='Choose a dataset…'
+                    />
+                </Form.Control>
+                <Form.Message />
+            </Form.Item>
+        )} />
+    )
 }
 
 /** Its icon, names and description. */
-function MetadataStep({ form, onRename }: MetadataStepProps) {
+function MetadataStep() {
+    const form = useFormContext<FormInput, unknown, FormOutput>()
+
     return (
         <>
             <div className='grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-start gap-3'>
@@ -300,7 +290,7 @@ function MetadataStep({ form, onRename }: MetadataStepProps) {
                         <Form.Control>
                             <Input
                                 {...field}
-                                onChange={event => onRename(event.target.value)}
+                                onChange={event => rename(form, event.target.value)}
                                 autoFocus
                             />
                         </Form.Control>
@@ -342,11 +332,9 @@ function MetadataStep({ form, onRename }: MetadataStepProps) {
     )
 }
 
-interface PropertiesStepProps {
-    datasetRid: Dataset.Rid
-}
+function PropertiesStep() {
 
-function PropertiesStep({ datasetRid }: PropertiesStepProps) {
+    const { getValues } = useFormContext<FormInput>()
 
     const {
         form,
@@ -358,7 +346,7 @@ function PropertiesStep({ datasetRid }: PropertiesStepProps) {
         selectColumn,
         addAllColumns,
         addProperty,
-    } = useProperties(datasetRid)
+    } = useProperties(getValues('backingDatasetRid') as Dataset.Rid)
 
     if (versionRequest.isPending)
         return <PropertiesSkeleton />

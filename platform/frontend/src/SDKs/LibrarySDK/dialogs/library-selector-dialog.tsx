@@ -257,7 +257,7 @@ function LibrarySelectorDialog({ dialog, options }: Props) {
                         : <LibraryExplorer.View />}
                 </Dialog.Body>
 
-                <Dialog.Footer className='p-2!'>
+                <Dialog.Footer>
                     <Dialog.Cancel>Cancel</Dialog.Cancel>
                     {multiple && (
                         <Dialog.Action

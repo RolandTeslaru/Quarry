@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form'
+import { useForm, useFormContext, type FieldPath } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useNavigate } from '@tanstack/react-router'
@@ -39,22 +39,37 @@ const schemaFor = (definition: DataConnection.Source.Definition) => DataConnecti
 type FormInput  = z.input<ReturnType<typeof schemaFor>>
 type FormOutput = z.output<ReturnType<typeof schemaFor>>
 
-type StepId = 'details' | 'connection' | 'credential' | 'output'
-
-const STEP: Record<StepId, DialogSDK.WizardTemplate.Step> = {
-    details:    { id: 'details',    title: 'Details',     description: 'Its name, where it lives in the Library, and what it’s for.' },
-    connection: { id: 'connection', title: 'Connection',  description: 'How to reach it.' },
-    credential: { id: 'credential', title: 'Credential',  description: 'The login it connects with, from Keychain.' },
-    output:     { id: 'output',     title: 'Output',      description: 'Where its syncs write their datasets, unless a sync says otherwise.' },
-}
-
-/** What each step asks for — validated before Next leaves it. */
-const FIELDS: Record<StepId, (keyof FormInput)[]> = {
-    details:    ['name', 'parentRid', 'description'],
-    connection: ['config'],
-    credential: ['credentialRid'],
-    output:     ['outputFolderRid'],
-}
+// By id: a source type has only some of them.
+const STEPS = {
+    details: {
+        id:          'details',
+        title:       'Details',
+        description: 'Its name, where it lives in the Library, and what it’s for.',
+        fields:      ['name', 'parentRid', 'description'],
+        component:   DetailsStep,
+    },
+    connection: {
+        id:          'connection',
+        title:       'Connection',
+        description: 'How to reach it.',
+        fields:      ['config'],
+        component:   ConnectionStep,
+    },
+    credential: {
+        id:          'credential',
+        title:       'Credential',
+        description: 'The login it connects with, from Keychain.',
+        fields:      ['credentialRid'],
+        component:   CredentialStep,
+    },
+    output: {
+        id:          'output',
+        title:       'Output',
+        description: 'Where its syncs write their datasets, unless a sync says otherwise.',
+        fields:      ['outputFolderRid'],
+        component:   OutputStep,
+    },
+} as const satisfies Record<string, DialogSDK.WizardTemplate.Step<FieldPath<FormInput>>>
 
 const GALLERY_DIALOG_ID = 'source-gallery'
 
@@ -154,10 +169,10 @@ function SourceWizard({ definition, parentRid, onCreated, dialog }: WizardProps)
     const hasConnectionFields = hasFields(definition.configSchema as Schema)
 
     const steps = [
-        STEP.details,
-        ...(hasConnectionFields ? [STEP.connection] : []),
-        ...(definition.credentialTemplateId ? [STEP.credential] : []),
-        STEP.output,
+        STEPS.details,
+        ...(hasConnectionFields ? [STEPS.connection] : []),
+        ...(definition.credentialTemplateId ? [STEPS.credential] : []),
+        STEPS.output,
     ]
 
     async function submit(values: FormOutput) {
@@ -182,106 +197,112 @@ function SourceWizard({ definition, parentRid, onCreated, dialog }: WizardProps)
                 title={`Connect ${definition.displayName}`}
                 icon={isBrandIconName(definition.icon) ? definition.icon : undefined}
                 steps={steps}
-                onNext={step => form.trigger(FIELDS[step.id as StepId])}
+                onNext={step => form.trigger(step.fields)}
                 onSubmit={form.handleSubmit(submit)}
                 submitLabel='Connect source'
                 submitting={submitting}
                 footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
-                renderStep={step => {
-                    switch (step.id as StepId) {
-                        case 'details':
-                            return (
-                                <>
-                                    <Form.Field control={form.control} name='name' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Name</Form.Label>
-                                            <Form.Control>
-                                                <Input {...field} autoFocus placeholder='Production database' />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-
-                                    <Form.Field control={form.control} name='parentRid' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Location</Form.Label>
-                                            <Form.Control>
-                                                <ResourceInput
-                                                    value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                                                    onChange={location => field.onChange(location.rid)}
-                                                    accept={['project', 'folder']}
-                                                    placeholder='Choose a project or folder…'
-                                                />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-
-                                    <Form.Field control={form.control} name='description' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Description</Form.Label>
-                                            <Form.Control>
-                                                <Textarea {...field} value={field.value ?? ''} placeholder='Optional' />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-                                </>
-                            )
-
-                        case 'connection':
-                            return (
-                                <Form.Field control={form.control} name='config' render={({ field }) => (
-                                    <JSONFieldSchemaRenderer
-                                        key={definition.id}
-                                        schema={definition.configSchema}
-                                        value={field.value}
-                                        onChange={field.onChange}
-                                    />
-                                )} />
-                            )
-
-                        case 'credential':
-                            return definition.credentialTemplateId && (
-                                <CredentialStep templateId={definition.credentialTemplateId} />
-                            )
-
-                        case 'output':
-                            return (
-                                <Form.Field control={form.control} name='outputFolderRid' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label>Output folder</Form.Label>
-                                        <Form.Description>Optional. Without one, its syncs write next to the source.</Form.Description>
-                                        <Form.Control>
-                                            <ResourceInput
-                                                value={(field.value as Library.Resource.Rid | null | undefined) ?? null}
-                                                onChange={folder => field.onChange(folder.rid)}
-                                                accept={['project', 'folder']}
-                                                placeholder='Same folder as the source'
-                                            />
-                                        </Form.Control>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )
-                    }
-                }}
             />
         </Form.Root>
     )
 }
 
-/** A credential of the source type's template, from Keychain. */
-function CredentialStep({ templateId }: { templateId: Keychain.Credential.Template.Id }) {
+function DetailsStep() {
+    const form = useFormContext<FormInput>()
+
     return (
-        <Form.Field name='credentialRid' render={({ field }) => (
+        <>
+            <Form.Field control={form.control} name='name' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Name</Form.Label>
+                    <Form.Control>
+                        <Input {...field} autoFocus placeholder='Production database' />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+
+            <Form.Field control={form.control} name='parentRid' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Location</Form.Label>
+                    <Form.Control>
+                        <ResourceInput
+                            value={(field.value as Library.Resource.Rid | undefined) ?? null}
+                            onChange={location => field.onChange(location.rid)}
+                            accept={['project', 'folder']}
+                            placeholder='Choose a project or folder…'
+                        />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+
+            <Form.Field control={form.control} name='description' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Description</Form.Label>
+                    <Form.Control>
+                        <Textarea {...field} value={field.value ?? ''} placeholder='Optional' />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+        </>
+    )
+}
+
+function ConnectionStep() {
+    const form = useFormContext<FormInput>()
+    const definition = DataConnectionSDK.useStore(state => state.definitions[form.getValues('definitionId')])
+
+    return (
+        <Form.Field control={form.control} name='config' render={({ field }) => (
+            <JSONFieldSchemaRenderer
+                key={definition.id}
+                schema={definition.configSchema}
+                value={field.value}
+                onChange={field.onChange}
+            />
+        )} />
+    )
+}
+
+/** A credential of the source type's template, from Keychain. */
+function CredentialStep() {
+    const form = useFormContext<FormInput>()
+    const definition = DataConnectionSDK.useStore(state => state.definitions[form.getValues('definitionId')])
+
+    return (
+        <Form.Field control={form.control} name='credentialRid' render={({ field }) => (
             <Form.Item>
                 <Form.Label>Credential</Form.Label>
                 <Form.Control>
                     <CredentialSelector
-                        templateId={templateId}
-                        value={field.value || null}
+                        // The step is only there for a type that logs in with one.
+                        templateId={definition.credentialTemplateId!}
+                        value={(field.value as Keychain.Credential.Rid) || null}
                         onValueChange={field.onChange}
+                    />
+                </Form.Control>
+                <Form.Message />
+            </Form.Item>
+        )} />
+    )
+}
+
+function OutputStep() {
+    const form = useFormContext<FormInput>()
+
+    return (
+        <Form.Field control={form.control} name='outputFolderRid' render={({ field }) => (
+            <Form.Item>
+                <Form.Label>Output folder</Form.Label>
+                <Form.Description>Optional. Without one, its syncs write next to the source.</Form.Description>
+                <Form.Control>
+                    <ResourceInput
+                        value={(field.value as Library.Resource.Rid | null | undefined) ?? null}
+                        onChange={folder => field.onChange(folder.rid)}
+                        accept={['project', 'folder']}
+                        placeholder='Same folder as the source'
                     />
                 </Form.Control>
                 <Form.Message />

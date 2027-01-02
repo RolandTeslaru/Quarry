@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form'
+import { useForm, useFormContext, type FieldPath } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
@@ -25,17 +25,21 @@ type FormInput  = z.input<typeof Schema>
 type FormOutput = z.output<typeof Schema>
 
 const STEPS = [
-    { id: 'details',    title: 'Details',    description: 'Its name, and where it lives in the Library.' },
-    { id: 'connection', title: 'Connection', description: 'How to reach the system, and as whom.' },
-] as const
-
-type StepId = (typeof STEPS)[number]['id']
-
-/** What each step asks for — validated before Next leaves it. */
-const FIELDS: Record<StepId, (keyof FormInput)[]> = {
-    details:    ['name', 'parentRid'],
-    connection: ['values'],
-}
+    {
+        id:          'details',
+        title:       'Details',
+        description: 'Its name, and where it lives in the Library.',
+        fields:      ['name', 'parentRid'],
+        component:   DetailsStep,
+    },
+    {
+        id:          'connection',
+        title:       'Connection',
+        description: 'How to reach the system, and as whom.',
+        fields:      ['values'],
+        component:   ConnectionStep,
+    },
+] as const satisfies readonly DialogSDK.WizardTemplate.Step<FieldPath<FormInput>>[]
 
 const GALLERY_DIALOG_ID = 'credential-gallery'
 
@@ -144,57 +148,62 @@ function CredentialWizard({ template, parentRid, onCreated, dialog }: WizardProp
                 title={template.displayName}
                 icon={isBrandIconName(template.icon) ? template.icon : undefined}
                 steps={STEPS}
-                onNext={step => form.trigger(FIELDS[step.id as StepId])}
+                onNext={step => form.trigger(step.fields)}
                 onSubmit={form.handleSubmit(submit)}
                 submitLabel='Create'
                 submitting={submitting}
                 footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
-                renderStep={step => {
-                    switch (step.id as StepId) {
-                        case 'details':
-                            return (
-                                <>
-                                    <Form.Field control={form.control} name='name' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Name</Form.Label>
-                                            <Form.Control>
-                                                <Input {...field} autoFocus placeholder='Production database' />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-
-                                    <Form.Field control={form.control} name='parentRid' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Location</Form.Label>
-                                            <Form.Control>
-                                                <ResourceInput
-                                                    value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                                                    onChange={location => field.onChange(location.rid)}
-                                                    accept={['project', 'folder']}
-                                                    placeholder='Choose a project or folder…'
-                                                />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-                                </>
-                            )
-
-                        case 'connection':
-                            return (
-                                <Form.Field control={form.control} name='values' render={({ field }) => (
-                                    <JSONFieldSchemaRenderer
-                                        key={template.id}
-                                        schema={template.fieldsSchema}
-                                        value={field.value}
-                                        onChange={field.onChange}
-                                    />
-                                )} />
-                            )
-                    }
-                }}
             />
         </Form.Root>
+    )
+}
+
+function DetailsStep() {
+    const form = useFormContext<FormInput>()
+
+    return (
+        <>
+            <Form.Field control={form.control} name='name' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Name</Form.Label>
+                    <Form.Control>
+                        <Input {...field} autoFocus placeholder='Production database' />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+
+            <Form.Field control={form.control} name='parentRid' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Location</Form.Label>
+                    <Form.Control>
+                        <ResourceInput
+                            value={(field.value as Library.Resource.Rid | undefined) ?? null}
+                            onChange={location => field.onChange(location.rid)}
+                            accept={['project', 'folder']}
+                            placeholder='Choose a project or folder…'
+                        />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+        </>
+    )
+}
+
+function ConnectionStep() {
+    const form = useFormContext<FormInput>()
+    const templateId = form.getValues('templateId') as Keychain.Credential.Template.Id
+    const template = KeychainSDK.useStore(state => state.templates[templateId])
+
+    return (
+        <Form.Field control={form.control} name='values' render={({ field }) => (
+            <JSONFieldSchemaRenderer
+                key={template.id}
+                schema={template.fieldsSchema}
+                value={field.value}
+                onChange={field.onChange}
+            />
+        )} />
     )
 }

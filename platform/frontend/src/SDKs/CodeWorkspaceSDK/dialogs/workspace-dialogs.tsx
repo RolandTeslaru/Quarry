@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form'
+import { useForm, useFormContext, type FieldPath } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useNavigate } from '@tanstack/react-router'
@@ -30,20 +30,29 @@ const Schema = CodeWorkspace.API.Create.Request.extend({
 type FormInput  = z.input<typeof Schema>
 type FormOutput = z.output<typeof Schema>
 
-type StepId = 'template' | 'details' | 'example'
-
-const STEPS: DialogSDK.WizardTemplate.Step[] = [
-    { id: 'template', title: 'Template', description: 'What the workspace starts from.' },
-    { id: 'details',  title: 'Details',  description: 'Its name, where it lives in the Library, and what it’s for.' },
-    { id: 'example',  title: 'Example',  description: 'A first transform that reads a dataset of yours — optional.' },
-]
-
-/** What each step asks for — validated before Next leaves it. */
-const FIELDS: Record<StepId, (keyof FormInput)[]> = {
-    template: ['templateId'],
-    details:  ['name', 'parentRid', 'description'],
-    example:  ['exampleInputRid'],
-}
+const STEPS = [
+    {
+        id:          'template',
+        title:       'Template',
+        description: 'What the workspace starts from.',
+        fields:      ['templateId'],
+        component:   TemplateStep,
+    },
+    {
+        id:          'details',
+        title:       'Details',
+        description: 'Its name, where it lives in the Library, and what it’s for.',
+        fields:      ['name', 'parentRid', 'description'],
+        component:   DetailsStep,
+    },
+    {
+        id:          'example',
+        title:       'Example',
+        description: 'A first transform that reads a dataset of yours — optional.',
+        fields:      ['exampleInputRid'],
+        component:   ExampleStep,
+    },
+] as const satisfies readonly DialogSDK.WizardTemplate.Step<FieldPath<FormInput>>[]
 
 interface Props {
     /** Where it goes, if known (the Library folder it was started from); chosen in the wizard otherwise. */
@@ -95,79 +104,11 @@ function WorkspaceWizard({ parentRid, dialog }: Props) {
                 {...dialog}
                 title='New code workspace'
                 steps={STEPS}
-                onNext={step => form.trigger(FIELDS[step.id as StepId])}
+                onNext={step => form.trigger(step.fields)}
                 onSubmit={form.handleSubmit(submit)}
                 submitLabel='Create workspace'
                 submitting={submitting}
                 footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
-                renderStep={step => {
-                    switch (step.id as StepId) {
-                        case 'template':
-                            return <TemplateStep />
-
-                        case 'details':
-                            return (
-                                <>
-                                    <Form.Field control={form.control} name='name' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Name</Form.Label>
-                                            <Form.Control>
-                                                <Input {...field} autoFocus placeholder='Sales cleaning' />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-
-                                    <Form.Field control={form.control} name='parentRid' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Location</Form.Label>
-                                            <Form.Control>
-                                                <ResourceInput
-                                                    value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                                                    onChange={location => field.onChange(location.rid)}
-                                                    accept={['project', 'folder']}
-                                                    placeholder='Choose a project or folder…'
-                                                />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-
-                                    <Form.Field control={form.control} name='description' render={({ field }) => (
-                                        <Form.Item>
-                                            <Form.Label>Description</Form.Label>
-                                            <Form.Control>
-                                                <Textarea {...field} value={field.value ?? ''} placeholder='Optional' />
-                                            </Form.Control>
-                                            <Form.Message />
-                                        </Form.Item>
-                                    )} />
-                                </>
-                            )
-
-                        case 'example':
-                            return (
-                                <Form.Field control={form.control} name='exampleInputRid' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label>Input dataset</Form.Label>
-                                        <Form.Description>
-                                            The example transform copies it unchanged into a new dataset beside the workspace,
-                                            ready to preview. Without one, the example is commented out.
-                                        </Form.Description>
-                                        <Form.Control>
-                                            <ResourceInput
-                                                value={(field.value as Dataset.Rid | null | undefined) ?? null}
-                                                onChange={dataset => field.onChange(dataset.rid)}
-                                                accept='dataset'
-                                                placeholder='No example input'
-                                            />
-                                        </Form.Control>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )
-                    }
-                }}
             />
         </Form.Root>
     )
@@ -217,6 +158,74 @@ function TemplateStep() {
                     ))}
                 </div>
 
+                <Form.Message />
+            </Form.Item>
+        )} />
+    )
+}
+
+function DetailsStep() {
+    const form = useFormContext<FormInput>()
+
+    return (
+        <>
+            <Form.Field control={form.control} name='name' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Name</Form.Label>
+                    <Form.Control>
+                        <Input {...field} autoFocus placeholder='Sales cleaning' />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+
+            <Form.Field control={form.control} name='parentRid' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Location</Form.Label>
+                    <Form.Control>
+                        <ResourceInput
+                            value={(field.value as Library.Resource.Rid | undefined) ?? null}
+                            onChange={location => field.onChange(location.rid)}
+                            accept={['project', 'folder']}
+                            placeholder='Choose a project or folder…'
+                        />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+
+            <Form.Field control={form.control} name='description' render={({ field }) => (
+                <Form.Item>
+                    <Form.Label>Description</Form.Label>
+                    <Form.Control>
+                        <Textarea {...field} value={field.value ?? ''} placeholder='Optional' />
+                    </Form.Control>
+                    <Form.Message />
+                </Form.Item>
+            )} />
+        </>
+    )
+}
+
+function ExampleStep() {
+    const form = useFormContext<FormInput>()
+
+    return (
+        <Form.Field control={form.control} name='exampleInputRid' render={({ field }) => (
+            <Form.Item>
+                <Form.Label>Input dataset</Form.Label>
+                <Form.Description>
+                    The example transform copies it unchanged into a new dataset beside the workspace,
+                    ready to preview. Without one, the example is commented out.
+                </Form.Description>
+                <Form.Control>
+                    <ResourceInput
+                        value={(field.value as Dataset.Rid | null | undefined) ?? null}
+                        onChange={dataset => field.onChange(dataset.rid)}
+                        accept='dataset'
+                        placeholder='No example input'
+                    />
+                </Form.Control>
                 <Form.Message />
             </Form.Item>
         )} />

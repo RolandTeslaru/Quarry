@@ -3,27 +3,18 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import { NotificationSDK } from '@quarry/standard-ui/SDKs/NotificationSDK'
 import { Form } from '@quarry/standard-ui/foundations/form'
-import { Library, Ontology } from '@quarry/shared/domain'
+import { type Library, Ontology } from '@quarry/shared/domain'
 import { errorMessage } from '@/SDKs/api'
-import { ResourceInput } from '@/SDKs/LibrarySDK/ui/ResourceInput'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { OntologySDK } from '../../sdk'
 import {
-    DELETE_STEPS,
-    FIELDS,
     KINDS,
-    STEPS,
     Schema,
-    getMappingRows,
     getSuggestedName,
     type FormInput,
     type FormOutput,
-    type Kind,
-    type StepId,
 } from './constants'
-import { ActionTypeStep } from './action-type-step'
-import { MappingStep } from './mapping-step'
-import { MetadataStep } from './metadata-step'
+import { DELETE_STEPS, STEPS, type Step } from './steps'
 
 export const ACTION_TYPE_WIZARD_DIALOG_ID = 'create-action-type'
 
@@ -62,44 +53,7 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
     const { dirtyFields } = form.formState
     const submitting = form.formState.isSubmitting
 
-    const kind = form.watch('kind')
-    const objectTypeRid = form.watch('objectTypeRid') as Ontology.ObjectType.Rid | undefined
-
-    // Only the chosen one, in full: its properties are what the mapping maps.
-    const [, [objectTypeRequest]] = OntologySDK.useWith(
-        () => null,
-        query => [query.objectType.get(objectTypeRid ?? null)],
-    )
-
-    const objectType = objectTypeRequest.data
-
-    const steps = kind === 'delete' ? DELETE_STEPS : STEPS
-
-    // Another object type: its own properties to map, and the parameter that picks one of its objects. Placed beside
-    // it unless placed already.
-    async function selectObjectType(rid: Ontology.ObjectType.Rid) {
-        form.setValue('objectTypeRid', rid, { shouldValidate: true })
-
-        const chosen = await OntologySDK.fetch(OntologySDK.query.objectType.get(rid))
-
-        form.setValue('mappings', getMappingRows(chosen, form.getValues('kind')))
-
-        form.setValue('objectParameter', {
-            apiName:     Ontology.Naming.getCamelCase(chosen.apiName),
-            displayName: chosen.name,
-        })
-
-        if (!form.getValues('parentRid'))
-            form.setValue('parentRid', chosen.parentRid)
-    }
-
-    // Another kind starts the mapping over: what a property can come from depends on it.
-    function selectKind(next: Kind) {
-        form.setValue('kind', next, { shouldValidate: true })
-
-        if (objectType)
-            form.setValue('mappings', getMappingRows(objectType, next))
-    }
+    const steps = form.watch('kind') === 'delete' ? DELETE_STEPS : STEPS
 
     // Its names and icon after what it does and to what, unless the user chose their own.
     function suggestMetadata(objectType: Ontology.ObjectType) {
@@ -118,14 +72,12 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
         }
     }
 
-    async function leaveStep(step: DialogSDK.WizardTemplate.Step): Promise<boolean> {
-        const id = step.id as StepId
-
-        if (!await form.trigger(FIELDS[id]))
+    async function leaveStep(step: Step): Promise<boolean> {
+        if (!await form.trigger(step.fields))
             return false
 
         // The chosen one, whole: its name and accent are what the suggestions follow.
-        if (id === 'action-type') {
+        if (step.id === 'action-type') {
             const rid        = form.getValues('objectTypeRid') as Ontology.ObjectType.Rid
             const objectType = await OntologySDK.fetch(OntologySDK.query.objectType.get(rid))
 
@@ -133,16 +85,6 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
         }
 
         return true
-    }
-
-    // The API name follows the name while it's still what the name suggested.
-    function rename(name: string) {
-        const previous = form.getValues('name')
-
-        form.setValue('name', name, { shouldDirty: true, shouldValidate: true })
-
-        if (form.getValues('apiName') === Ontology.Naming.getCamelCase(previous))
-            form.setValue('apiName', Ontology.Naming.getCamelCase(name), { shouldValidate: true })
     }
 
     async function submit(request: FormOutput) {
@@ -171,43 +113,6 @@ function ActionTypeWizard({ parentRid, dialog }: Props) {
                 submitLabel='Create'
                 submitting={submitting}
                 footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
-                renderStep={step => {
-                    switch (step.id as StepId) {
-                        case 'action-type':
-                            return (
-                                <ActionTypeStep
-                                    form={form}
-                                    onSelectObjectType={selectObjectType}
-                                    onSelectKind={selectKind}
-                                />
-                            )
-
-                        case 'mapping':
-                            // Chosen and read by now: the first step's Next requires and fetches it.
-                            return <MappingStep form={form} objectType={objectType!} />
-
-                        case 'metadata':
-                            return <MetadataStep form={form} onRename={rename} />
-
-                        case 'location':
-                            return (
-                                <Form.Field control={form.control} name='parentRid' render={({ field }) => (
-                                    <Form.Item>
-                                        <Form.Label help='The project or folder in the Library where it’s kept, beside the data and types it belongs with.'>Location</Form.Label>
-                                        <Form.Control>
-                                            <ResourceInput
-                                                value={(field.value as Library.Resource.Rid | undefined) ?? null}
-                                                onChange={location => field.onChange(location.rid)}
-                                                accept={['project', 'folder']}
-                                                placeholder='Choose a project or folder…'
-                                            />
-                                        </Form.Control>
-                                        <Form.Message />
-                                    </Form.Item>
-                                )} />
-                            )
-                    }
-                }}
             />
         </Form.Root>
     )

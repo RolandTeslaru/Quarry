@@ -1,6 +1,5 @@
-import type { FieldPath, UseFormReturn } from 'react-hook-form'
+import type { UseFormReturn } from 'react-hook-form'
 import { z } from 'zod'
-import type { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
 import type { IconName } from '@quarry/standard-ui/icons'
 import { Library, Ontology } from '@quarry/shared/domain'
 
@@ -65,42 +64,6 @@ export type FormOutput = z.output<typeof Schema>
 export type ActionTypeForm = UseFormReturn<FormInput, unknown, FormOutput>
 
 
-
-export const STEPS = [
-    {
-        id:          'action-type',
-        title:       'Action type',
-        description: 'The object type it changes, and what it does: create, change or delete its objects.',
-    },
-    {
-        id:          'mapping',
-        title:       'Mapping',
-        description: 'For each property, where its new value comes from when someone runs the action: a field in its form, or a fixed value.',
-    },
-    {
-        id:          'metadata',
-        title:       'Metadata',
-        description: 'Its name: what people see, and what code calls it.',
-    },
-    {
-        id:          'location',
-        title:       'Save location',
-        description: 'Where it’s kept in the Library.',
-    },
-] as const satisfies readonly DialogSDK.WizardTemplate.Step[]
-
-export type StepId = (typeof STEPS)[number]['id']
-
-// A delete writes no properties: nothing to map.
-export const DELETE_STEPS = STEPS.filter(step => step.id !== 'mapping')
-
-// What each step asks for: validated before Next leaves it.
-export const FIELDS: Record<StepId, FieldPath<FormInput>[]> = {
-    'action-type': ['objectTypeRid', 'kind'],
-    'mapping':     ['mappings'],
-    'metadata':    ['ui', 'name', 'apiName', 'description'],
-    'location':    ['parentRid'],
-}
 
 export const KINDS: Record<Kind, { icon: IconName; title: string; description: string; verb: string }> = {
     'create': {

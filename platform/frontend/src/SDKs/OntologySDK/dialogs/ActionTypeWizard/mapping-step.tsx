@@ -1,3 +1,4 @@
+import { useFormContext } from 'react-hook-form'
 import { Checkbox } from '@quarry/standard-ui/foundations/checkbox'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { HelpTip } from '@quarry/standard-ui/foundations/helpTip'
@@ -6,12 +7,15 @@ import { Select } from '@quarry/standard-ui/foundations/select'
 import { Icon, type IconName } from '@quarry/standard-ui/icons'
 import { cn } from '@quarry/standard-ui/utils/cn'
 import type { Ontology } from '@quarry/shared/domain'
+import { OntologySDK } from '../../sdk'
 import { ObjectTypeIcon } from '../../ui/OntologyIcons'
 import { PropertyTypeIcon } from '../../ui/PropertyTypeIcon'
 import {
     SOURCES,
     getSources,
     type ActionTypeForm,
+    type FormInput,
+    type FormOutput,
     type MappingRow,
 } from './constants'
 
@@ -30,16 +34,20 @@ const STATIC_PLACEHOLDERS: Record<Ontology.Property.Type, string> = {
     timestamp: '2026-01-31T09:00:00Z',
 }
 
-interface Props {
-    form:       ActionTypeForm
-    objectType: Ontology.ObjectType
-}
-
 // The object type, the parameter picking one of its objects (unless it creates), then where each property's value comes from.
-export function MappingStep({ form, objectType }: Props) {
+export function MappingStep() {
+    const form = useFormContext<FormInput, unknown, FormOutput>()
     const kind = form.watch('kind')
     const rows = form.watch('mappings')
     const objectParameter = form.watch('objectParameter')
+
+    const [, [objectTypeRequest]] = OntologySDK.useWith(
+        () => null,
+        query => [query.objectType.get(form.getValues('objectTypeRid') as Ontology.ObjectType.Rid)],
+    )
+
+    // Chosen and read by now: the first step's Next requires and fetches it.
+    const objectType = objectTypeRequest.data!
 
     return (
         <>

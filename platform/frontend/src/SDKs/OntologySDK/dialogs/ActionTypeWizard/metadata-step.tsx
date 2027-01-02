@@ -1,17 +1,26 @@
+import { useFormContext } from 'react-hook-form'
 import { Form } from '@quarry/standard-ui/foundations/form'
 import { Input } from '@quarry/standard-ui/foundations/input'
 import { Textarea } from '@quarry/standard-ui/foundations/textarea'
+import { Ontology } from '@quarry/shared/domain'
 import { ActionTypeIcon } from '../../ui/OntologyIcons'
 import { ObjectTypeUiPicker } from '../../ui/ObjectTypeUiPicker'
-import { ACTION_TYPE_ICONS, type ActionTypeForm } from './constants'
-
-interface Props {
-    form:     ActionTypeForm
-    onRename: (name: string) => void
-}
+import { ACTION_TYPE_ICONS, type FormInput, type FormOutput } from './constants'
 
 /** Its icon and name, what code calls it, and a description to find it by. */
-export function MetadataStep({ form, onRename }: Props) {
+export function MetadataStep() {
+    const form = useFormContext<FormInput, unknown, FormOutput>()
+
+    // The API name follows the name while it's still what the name suggested.
+    function rename(name: string) {
+        const previous = form.getValues('name')
+
+        form.setValue('name', name, { shouldDirty: true, shouldValidate: true })
+
+        if (form.getValues('apiName') === Ontology.Naming.getCamelCase(previous))
+            form.setValue('apiName', Ontology.Naming.getCamelCase(name), { shouldValidate: true })
+    }
+
     return (
         <>
             <div className='grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3'>
@@ -33,7 +42,7 @@ export function MetadataStep({ form, onRename }: Props) {
                         <Form.Control>
                             <Input
                                 {...field}
-                                onChange={event => onRename(event.target.value)}
+                                onChange={event => rename(event.target.value)}
                                 autoFocus
                             />
                         </Form.Control>

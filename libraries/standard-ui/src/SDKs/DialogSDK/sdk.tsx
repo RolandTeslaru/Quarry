@@ -204,24 +204,26 @@ export namespace DialogSDK {
     export namespace WizardTemplate {
 
         /** One page of the wizard; walked in order. */
-        export interface Step {
+        export interface Step<Field extends string = string> {
             id:           string
             title:        string
             description?: string
+            /** The form fields it asks for, for `onNext` to check. */
+            fields:       readonly Field[]
+            /** What it shows. It takes no props: it reads the form from the form's context. */
+            component:    React.ComponentType
         }
     }
 
-    export type WizardTemplate = React.FC<
-        TemplateProps & {
+    export type WizardTemplate = <Step extends WizardTemplate.Step>(
+        props: TemplateProps & {
             /** The dialog's title, over the steps. */
             title:      string
             /** What it creates, beside the title: the same icon as in the New menu that opens it. */
             icon?:      DialogSDK.Icon
-            steps:      readonly WizardTemplate.Step[]
-            /** The current step's fields. */
-            renderStep: (step: WizardTemplate.Step, index: number) => React.ReactNode
+            steps:      readonly Step[]
             /** Whether the step may be left forward — validate it here. Default: always. */
-            onNext?:    (step: WizardTemplate.Step) => boolean | Promise<boolean>
+            onNext?:    (step: Step) => boolean | Promise<boolean>
             /** Runs on the last step's submit. */
             onSubmit:   () => void | Promise<void>
             submitLabel?: string
@@ -230,8 +232,8 @@ export namespace DialogSDK {
             footer?:    React.ReactNode
             sidebarClassName?: string
             contentClassName?: string
-        }
-    >
+        },
+    ) => React.ReactNode
 
     export type TabsTemplate = React.FC<
         TemplateProps & {

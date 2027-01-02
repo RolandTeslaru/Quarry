@@ -1,4 +1,4 @@
-import { useForm, type UseFormReturn } from 'react-hook-form'
+import { useForm, useFormContext, type FieldPath, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { DialogSDK } from '@quarry/standard-ui/SDKs/DialogSDK'
@@ -89,19 +89,30 @@ type FormOutput = z.output<typeof Schema>
 type ScheduleForm = UseFormReturn<FormInput, unknown, FormOutput>
 
 const STEPS = [
-    { id: 'trigger',  title: 'Trigger',       description: 'When it starts a build: at set times, or when datasets change.' },
-    { id: 'target',   title: 'Target',        description: 'What each build builds, and what happens when a job fails.' },
-    { id: 'location', title: 'Save location', description: 'Its name, and where it’s kept in the Library.' },
-] as const
+    {
+        id:          'trigger',
+        title:       'Trigger',
+        description: 'When it starts a build: at set times, or when datasets change.',
+        fields:      ['triggerType', 'repeat', 'cron', 'timeZone', 'event', 'triggerDatasetRids'],
+        component:   TriggerStep,
+    },
+    {
+        id:          'target',
+        title:       'Target',
+        description: 'What each build builds, and what happens when a job fails.',
+        fields:      ['targetType', 'targetRids', 'forceBuild', 'onJobFailure', 'jobRetryCount'],
+        component:   TargetStep,
+    },
+    {
+        id:          'location',
+        title:       'Save location',
+        description: 'Its name, and where it’s kept in the Library.',
+        fields:      ['name', 'description', 'parentRid'],
+        component:   LocationStep,
+    },
+] as const satisfies readonly DialogSDK.WizardTemplate.Step<FieldPath<FormInput>>[]
 
-type StepId = (typeof STEPS)[number]['id']
-
-/** What each step asks for — validated before Next leaves it. */
-const FIELDS: Record<StepId, (keyof FormInput)[]> = {
-    trigger:  ['triggerType', 'repeat', 'cron', 'timeZone', 'event', 'triggerDatasetRids'],
-    target:   ['targetType', 'targetRids', 'forceBuild', 'onJobFailure', 'jobRetryCount'],
-    location: ['name', 'description', 'parentRid'],
-}
+type Step = (typeof STEPS)[number]
 
 // Editing one: its name and place are the Library's, so only what it fires on and builds.
 const EDIT_STEPS = STEPS.filter(step => step.id !== 'location')
@@ -219,20 +230,18 @@ interface ScheduleWizardProps {
     form:        ScheduleForm
     dialog:      DialogSDK.TemplateProps
     title:       string
-    steps:       readonly (typeof STEPS)[number][]
+    steps:       readonly Step[]
     submitLabel: string
     onSubmit:    (values: FormOutput) => Promise<void>
 }
 
 /** The steps, creating or editing: each checks its own fields before Next leaves it. */
 function ScheduleWizard({ form, dialog, title, steps, submitLabel, onSubmit }: ScheduleWizardProps) {
-    async function leaveStep(step: DialogSDK.WizardTemplate.Step): Promise<boolean> {
-        const id = step.id as StepId
-
-        if (!await form.trigger(FIELDS[id]))
+    async function leaveStep(step: Step): Promise<boolean> {
+        if (!await form.trigger(step.fields))
             return false
 
-        if (id === 'trigger')
+        if (step.id === 'trigger')
             return checkTrigger(form)
 
         return true
@@ -252,18 +261,6 @@ function ScheduleWizard({ form, dialog, title, steps, submitLabel, onSubmit }: S
                 submitLabel={submitLabel}
                 submitting={form.formState.isSubmitting}
                 footer={<ErrorNotice error={form.formState.errors.root?.message ?? null} />}
-                renderStep={step => {
-                    switch (step.id as StepId) {
-                        case 'trigger':
-                            return <TriggerStep form={form} />
-
-                        case 'target':
-                            return <TargetStep form={form} />
-
-                        case 'location':
-                            return <LocationStep form={form} />
-                    }
-                }}
             />
         </Form.Root>
     )
@@ -361,12 +358,9 @@ function getTrigger(values: FormOutput): Schedule.Trigger {
     }
 }
 
-interface StepProps {
-    form: ScheduleForm
-}
-
 /** At set times — a preset or a cron, in a time zone — or when datasets are updated or built. */
-function TriggerStep({ form }: StepProps) {
+function TriggerStep() {
+    const form = useFormContext<FormInput>()
     const triggerType = form.watch('triggerType')
     const repeat = form.watch('repeat')
 
@@ -479,7 +473,9 @@ function TriggerStep({ form }: StepProps) {
 }
 
 /** The datasets each build builds and how far up it reaches; then the build's options. */
-function TargetStep({ form }: StepProps) {
+function TargetStep() {
+    const form = useFormContext<FormInput>()
+
     return (
         <>
             <Form.Field control={form.control} name='targetRids' render={({ field }) => (
@@ -550,7 +546,9 @@ function TargetStep({ form }: StepProps) {
 }
 
 /** Its name, what it's for, and its folder. */
-function LocationStep({ form }: StepProps) {
+function LocationStep() {
+    const form = useFormContext<FormInput>()
+
     return (
         <>
             <Form.Field control={form.control} name='name' render={({ field }) => (

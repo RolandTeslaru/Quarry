@@ -14,29 +14,30 @@ import { useAnimationDelay, SPLIT_SHELL } from './motion'
  * walked in order; a step already passed can be gone back to.
  *
  * Knows nothing of forms: `onNext` decides whether a step may be left (with
- * react-hook-form, `step => form.trigger(fieldsOf[step.id])`), `onSubmit` runs
- * on the last (`form.handleSubmit(submit)`). Enter advances, like the Next button.
+ * react-hook-form, `step => form.trigger(step.fields)`), `onSubmit` runs on the
+ * last (`form.handleSubmit(submit)`). Enter advances, like the Next button.
  *
  *   <DialogSDK.WizardTemplate
  *       {...dialog}
  *       title='New credential'
- *       steps={[{ id: 'details', title: 'Details' }, { id: 'connection', title: 'Connection' }]}
- *       renderStep={step => …the step's fields…}
- *       onNext={step => form.trigger(FIELDS[step.id])}
+ *       steps={[{ id: 'details', title: 'Details', fields: ['name'], component: DetailsStep }, …]}
+ *       onNext={step => form.trigger(step.fields)}
  *       onSubmit={form.handleSubmit(submit)}
  *       submitLabel='Create'
  *       submitting={form.formState.isSubmitting}
  *   />
  */
-// Content scrolling under the footer or the dialog's top fades out over 16px instead of being cut. Inside the padding, so
+// Content scrolling under the header or the footer fades out over 16px instead of being cut. Inside the padding, so
 // nothing fades while the step isn't scrolled.
 const EDGE_FADE = '[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-16px),transparent)]'
+
+// The sidebar's and the content's, one height: their borders make one line across the dialog, as in the selector dialogs.
+const HEADER = 'flex h-11 shrink-0 items-center gap-2 border-b px-5'
 
 export const WizardTemplate: DialogSDK.WizardTemplate = ({
     title,
     icon,
     steps,
-    renderStep,
     onNext,
     onSubmit,
     submitLabel = 'Done',
@@ -61,6 +62,7 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
     const [advancing, setAdvancing] = useState(false)
 
     const step = steps[current]
+    const StepContent = step.component
     const isLast = current === steps.length - 1
     const busy = submitting || advancing
     const closable = dismissible && !busy
@@ -102,6 +104,7 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
         >
             <Dialog.Content
                 unstyled
+                layout='split'
                 style={{
                     ...delayStyle,
                     transform: `translate(-50%, -50%) translateY(${verticalOffset}px) scale(${finalScale})`,
@@ -113,18 +116,17 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
             >
                 <div
                     className={cn(
-                        'surface-elevated-sidebar flex w-60 shrink-0 flex-col gap-1 rounded-l-xl border border-r-separator px-3 pt-3 pb-4',
+                        'surface-elevated-sidebar flex w-68 shrink-0 flex-col rounded-l-xl border border-r-separator pb-4',
                         sidebarClassName,
                     )}
                     style={{ ...surfaceStyle, ...delayStyle }}
                 >
-                    {/* A long title wraps rather than cut off: the icon stays beside its first line. */}
-                    <div className='flex items-start gap-2 px-2 pb-3'>
-                        {icon && <DialogIcon icon={icon} className='mt-1 size-4 shrink-0' />}
-                        <Dialog.Title className='min-w-0 type-section-title'>{title}</Dialog.Title>
+                    <div className={HEADER}>
+                        {icon && <DialogIcon icon={icon} className='size-4 shrink-0' />}
+                        <Dialog.Title className='min-w-0 truncate text-sm'>{title}</Dialog.Title>
                     </div>
 
-                    <ol className='flex flex-col gap-1'>
+                    <ol className='flex flex-col'>
                         {steps.map((item, position) => {
                             const done = position < current
                             const active = position === current
@@ -138,7 +140,7 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
                                         onClick={() => setCurrent(position)}
                                         aria-current={active ? 'step' : undefined}
                                         className={cn(
-                                            'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm',
+                                            'flex w-full items-center gap-2.5 px-5 py-2 text-left text-sm',
                                             active && 'bg-accent font-medium text-foreground',
                                             done && 'cursor-pointer text-foreground hover:bg-accent/50',
                                             !done && !active && 'text-muted-foreground',
@@ -171,37 +173,35 @@ export const WizardTemplate: DialogSDK.WizardTemplate = ({
                     )}
                     style={{ ...surfaceStyle, ...delayStyle }}
                 >
+                    <div className={HEADER}>
+                        <h3 className='min-w-0 truncate type-section-title text-sm'>{step.title}</h3>
+                    </div>
+
                     {/*
-                      * The dialog's one scroll area: everything but the footer, the step's title included. Full width with its
+                      * The dialog's one scroll area: everything but the header and the footer. Full width with its
                       * padding inside, so its scrollbar runs along the border; a step never scrolls a box of its own.
                       */}
-                    <fieldset disabled={busy} className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-5 pb-4', EDGE_FADE)}>
-                        {/* The step's title and what it decides: no rule under it, so it reads as the form's start, not a bar over it. */}
-                        <div className='flex flex-col gap-0.5'>
-                            <h3 className='type-section-title'>{step.title}</h3>
-                            {step.description
-                                ? <Dialog.Description className='type-secondary'>{step.description}</Dialog.Description>
-                                : <Dialog.Description className='sr-only'>{`${title}: ${step.title}`}</Dialog.Description>}
-                        </div>
+                    <fieldset disabled={busy} className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4', EDGE_FADE)}>
+                        {step.description
+                            ? <Dialog.Description className='type-secondary'>{step.description}</Dialog.Description>
+                            : <Dialog.Description className='sr-only'>{`${title}: ${step.title}`}</Dialog.Description>}
 
-                        {renderStep(step, current)}
+                        <StepContent />
                     </fieldset>
 
                     {footer && <div className='shrink-0 px-5'>{footer}</div>}
 
-                    <div className='flex shrink-0 items-center gap-2 border-t px-5 py-3'>
-                        <Dialog.Cancel disabled={!closable}>Cancel</Dialog.Cancel>
-                        <div className='ml-auto flex items-center gap-2'>
-                            {current > 0 && (
-                                <Button type='button' variant='outlined' disabled={busy} onClick={() => setCurrent(position => position - 1)}>
-                                    Back
-                                </Button>
-                            )}
-                            <Button type='submit' intent='primary' loading={isLast ? submitting : advancing}>
-                                {isLast ? submitLabel : 'Next'}
+                    <Dialog.Footer className='flex-row'>
+                        <Dialog.Cancel disabled={!closable} className='mr-auto'>Cancel</Dialog.Cancel>
+                        {current > 0 && (
+                            <Button type='button' variant='outlined' disabled={busy} onClick={() => setCurrent(position => position - 1)}>
+                                Back
                             </Button>
-                        </div>
-                    </div>
+                        )}
+                        <Button type='submit' intent='primary' loading={isLast ? submitting : advancing}>
+                            {isLast ? submitLabel : 'Next'}
+                        </Button>
+                    </Dialog.Footer>
                 </form>
             </Dialog.Content>
         </Dialog.Root>
