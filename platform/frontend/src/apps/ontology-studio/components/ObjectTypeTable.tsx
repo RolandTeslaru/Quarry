@@ -1,3 +1,4 @@
+import { useEffect, useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Ontology } from '@quarry/shared/domain'
 import { Button } from '@quarry/standard-ui/foundations/button'
@@ -46,6 +47,23 @@ export function ObjectTypeTable({ list }: Props) {
         () => null,
         query => [query.objectType.list(list.params)],
     )
+
+    const { data: page } = request
+
+    // One string, so that reading the same rows again keeps the subscription.
+    const shown = useMemo(() => {
+        if (!page)
+            return ''
+
+        return page.items.map(({ rid }) => rid).sort().join()
+    }, [page])
+
+    useEffect(() => {
+        const rids = shown.split(',') as Ontology.ObjectType.Rid[]
+
+        if (shown)
+            return OntologySDK.actions.objectType.followIndexation(rids)
+    }, [shown])
 
     return (
         <DataListView.Root list={list} request={request}>

@@ -72,8 +72,8 @@ export namespace Realtime {
 
     /** What a browser sends on the socket. */
     export const ClientMessage = z.object({
-        action:  z.enum(["subscribe", "unsubscribe"]),
-        channel: Channel,
+        action:   z.enum(["subscribe", "unsubscribe"]),
+        channels: Channel.array(),
     })
     export type ClientMessage = z.infer<typeof ClientMessage>
 }

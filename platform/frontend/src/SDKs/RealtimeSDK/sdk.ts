@@ -82,8 +82,7 @@ export class RealtimeSDKImpl extends BaseSDK<RealtimeSDK.State> {
                 state.isConnected = true
             })
 
-            for (const channel of this.listeners.keys())
-                this.send({ action: 'subscribe', channel })
+            this.send({ action: 'subscribe', channels: [...this.listeners.keys()] })
         }
 
         socket.onclose = () => {
@@ -103,21 +102,20 @@ export class RealtimeSDKImpl extends BaseSDK<RealtimeSDK.State> {
     }
 
     /**
-     * Listens to a channel until the returned function is called; the last listener leaving unsubscribes on the server.
-     * Each event is parsed with the channel's `schema` first — JSON has no dates, so a `z.coerce.date()` field
-     * arrives as a string until then — and one that doesn't fit is dropped, never handed on.
+     * Listens to these channels until the returned function is called; a channel's last listener leaving unsubscribes
+     * on the server. Each event is parsed with the channels' `schema` first — JSON has no dates, so a `z.coerce.date()`
+     * field arrives as a string until then — and one that doesn't fit is dropped, never handed on.
      */
-    public subscribeToChannel<E extends Realtime.Event>(channel: Realtime.Channel, schema: z.ZodType<E>, listener: (event: E) => void): () => void {
-        if (!this.listeners.has(channel)) {
-            this.listeners.set(channel, new Set())
-            this.send({ action: 'subscribe', channel })
-        }
-
+    public subscribeToChannels<E extends Realtime.Event>(
+        channels: Realtime.Channel[],
+        schema:   z.ZodType<E>,
+        listener: (event: E) => void,
+    ): () => void {
         const channelListener: Listener = event => {
             const parsed = schema.safeParse(event)
 
             if (!parsed.success) {
-                console.warn(`[Realtime] Ignored an unexpected event on ${channel}`, parsed.error)
+                console.warn(`[Realtime] Ignored an unexpected event on ${event.channel}`, parsed.error)
 
                 return
             }
@@ -125,28 +123,42 @@ export class RealtimeSDKImpl extends BaseSDK<RealtimeSDK.State> {
             listener(parsed.data)
         }
 
-        this.listeners.get(channel)!.add(channelListener)
+        const added = channels.filter(channel => !this.listeners.has(channel))
+
+        for (const channel of added)
+            this.listeners.set(channel, new Set())
+
+        for (const channel of channels)
+            this.listeners.get(channel)!.add(channelListener)
+
+        this.send({ action: 'subscribe', channels: added })
 
         return () => {
-            const channelListeners = this.listeners.get(channel)
+            const unused: Realtime.Channel[] = []
 
-            if (!channelListeners)
-                return
+            for (const channel of channels) {
+                const channelListeners = this.listeners.get(channel)
 
-            channelListeners.delete(channelListener)
+                if (!channelListeners)
+                    continue
 
-            if (channelListeners.size === 0) {
-                this.listeners.delete(channel)
-                this.send({ action: 'unsubscribe', channel })
+                channelListeners.delete(channelListener)
+
+                if (channelListeners.size === 0) {
+                    this.listeners.delete(channel)
+                    unused.push(channel)
+                }
             }
+
+            this.send({ action: 'unsubscribe', channels: unused })
         }
     }
 
     private startSession(userRid: Identity.User.Rid): void {
         void this.connect()
 
-        this.stopNotifications = this.subscribeToChannel(
-            Identity.Event.getChannel(userRid),
+        this.stopNotifications = this.subscribeToChannels(
+            [Identity.Event.getChannel(userRid)],
             Identity.Event.Notification.Schema,
             notification => {
                 NotificationSDK.toast[notification.level](notification.title, {
@@ -198,6 +210,9 @@ export class RealtimeSDKImpl extends BaseSDK<RealtimeSDK.State> {
     }
 
     private send(message: Realtime.ClientMessage): void {
+        if (message.channels.length === 0)
+            return
+
         // Not open yet: onopen subscribes to every channel in use.
         if (this.socket?.readyState === WebSocket.OPEN)
             this.socket.send(JSON.stringify(message))

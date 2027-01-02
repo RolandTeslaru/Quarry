@@ -9,7 +9,7 @@ import Quicksearch = Ontology.Query.Quicksearch
 
 // Types change from other tabs and users: always refetched on mount.
 const TYPES_STALE_TIME       = 0
-const STATUS_POLL_MS         = 2_000
+const INITIALIZATION_POLL_MS = 2_000
 
 type ObjectTypePage  = API.ObjectType.List.Response
 type ObjectTypePages = ObjectTypePage | InfiniteData<ObjectTypePage>
@@ -24,6 +24,10 @@ export function getOntologyQueries(actions: OntologyActions) {
         // Every query about object types, link types or action types: the key prefixes to invalidate after a write.
         objectTypes: {
             queryKey: ['ontology', 'objectTypes'] as const,
+        },
+
+        objectTypeLists: {
+            queryKey: ['ontology', 'objectTypes', 'list'] as const,
         },
 
         linkTypes: {
@@ -49,7 +53,7 @@ export function getOntologyQueries(actions: OntologyActions) {
                 staleTime:       TYPES_STALE_TIME,
                 enabled:         rid !== null,
                 refetchInterval: ({ state }: { state: { data?: Ontology.ObjectType } }) => {
-                    return state.data?.initialization === 'pending' ? STATUS_POLL_MS : false
+                    return state.data?.initialization === 'pending' ? INITIALIZATION_POLL_MS : false
                 },
             }),
 
@@ -207,7 +211,7 @@ export function getOntologyQueries(actions: OntologyActions) {
 
 
 
-// Refetches while a type is still initializing, on a table's one page or a scrolled list's pages.
+// Refetches while a type is still initializing, which nothing announces, on a table's one page or a scrolled list's pages.
 function getPollInterval(data: ObjectTypePages | undefined): number | false {
 
     if (!data)
@@ -215,9 +219,9 @@ function getPollInterval(data: ObjectTypePages | undefined): number | false {
 
     const pages = 'pages' in data ? data.pages : [data]
 
-    const changing = pages.some(({ items, statuses = {} }) => {
-        return items.some(({ rid, initialization }) => initialization === 'pending' || statuses[rid] === 'indexing')
+    const pending = pages.some(page => {
+        return page.items.some(type => type.initialization === 'pending')
     })
 
-    return changing ? STATUS_POLL_MS : false
+    return pending ? INITIALIZATION_POLL_MS : false
 }

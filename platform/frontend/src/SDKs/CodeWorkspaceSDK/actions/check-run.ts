@@ -82,8 +82,8 @@ export class CheckRunActions extends ActionGroup<CodeWorkspaceSDKImpl> {
             })
         })
 
-        const unsubscribe = RealtimeSDK.subscribeToChannel(
-            CodeWorkspace.Event.getChannel(rid),
+        const unsubscribe = RealtimeSDK.subscribeToChannels(
+            [CodeWorkspace.Event.getChannel(rid)],
             CodeWorkspace.Event.CheckRunUpdated.Schema,
             event => events.add(event),
         )

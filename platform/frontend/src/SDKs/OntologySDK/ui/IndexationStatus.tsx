@@ -16,7 +16,7 @@ function useIndexation(objectTypeRid: Ontology.ObjectType.Rid) {
 
     const [, [request]] = OntologySDK.useWith(() => null, query => [query.objectType.getIndexation(objectTypeRid)])
 
-    useEffect(() => OntologySDK.actions.objectType.followIndexation(objectTypeRid), [objectTypeRid])
+    useEffect(() => OntologySDK.actions.objectType.followIndexation([objectTypeRid]), [objectTypeRid])
 
     return request.data
 }

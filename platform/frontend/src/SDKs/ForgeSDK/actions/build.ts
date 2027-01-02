@@ -44,8 +44,8 @@ export class BuildActions extends ActionGroup<ForgeSDKImpl> {
                 await this.sdk.invalidate(this.sdk.query.build.get(rid))
         })
 
-        const unsubscribe = RealtimeSDK.subscribeToChannel(
-            Forge.Event.getChannel(rid),
+        const unsubscribe = RealtimeSDK.subscribeToChannels(
+            [Forge.Event.getChannel(rid)],
             Forge.Event.Job.Updated.Schema,
             event => events.add(event),
         )

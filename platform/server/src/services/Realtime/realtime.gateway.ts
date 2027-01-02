@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { type OnGatewayConnection, type OnGatewayDisconnect, WebSocketGateway } from '@nestjs/websockets';
 import { WebSocket } from 'ws';
-import { CodeWorkspace, Forge, Holocron, Identity, Realtime } from '@quarry/shared/domain';
+import { CodeWorkspace, Forge, Holocron, Identity, type Library, Realtime } from '@quarry/shared/domain';
 import { System } from '@quarry/shared/server/system';
 import type { Principal } from '@quarry/platform-kernel/auth/principal';
 import { IdentityService } from '@quarry/platform-kernel/services/Identity/identity.service';
@@ -15,14 +15,14 @@ const log = System.log.withContext('Realtime');
 /**
  * The browser's live connection (after PretzelGraph's RealtimeGateway): one
  * WebSocket at /socket, authenticated by `?token=<GoTrue JWT>`. A client sends
- * `{ action: 'subscribe' | 'unsubscribe', channel }`; Redis messages on its
+ * `{ action: 'subscribe' | 'unsubscribe', channels }`; Redis messages on its
  * channels are relayed to it.
  *
  * Unlike PretzelGraph, every subscribe is authorized: a channel names what it's
- * about, and the user must be able to see that — discover on a resource's
- * channel, see a build (discover on one of its targets), read an object type
- * for its indexation, or be the owner of a personal channel. Unknown channels
- * are refused.
+ * about, and the user must be able to see that — read a workspace or an object
+ * type, see a build (discover on one of its targets), or be the owner of a
+ * personal channel. Unknown channels are refused, one by one: the rest of a
+ * batch still goes through.
  */
 @WebSocketGateway({ path: '/socket' })
 export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
@@ -108,51 +108,67 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
         }
 
         if (message.action === 'unsubscribe') {
-            this.remove(socket, message.channel);
+            for (const channel of message.channels)
+                this.remove(socket, channel);
 
             return;
         }
 
-        await this.subscribe(socket, message.channel);
+        await this.subscribe(socket, message.channels);
     }
 
-    private async subscribe(socket: WebSocket, channel: Realtime.Channel): Promise<void> {
-        const principal = this.principals.get(socket);
+    private async subscribe(socket: WebSocket, channels: Realtime.Channel[]): Promise<void> {
+        // Set before any message is handled.
+        const principal = this.principals.get(socket)!;
+        const allowed   = await this.getAllowed(principal, channels);
 
-        const allowed = principal && await this.mayListen(principal, channel);
+        for (const channel of channels) {
+            if (!allowed.has(channel)) {
+                const refusal: Realtime.Event.Forbidden = { channel, type: 'forbidden', message: 'Not allowed on this channel' };
 
-        if (!allowed) {
-            const refusal: Realtime.Event.Forbidden = { channel, type: 'forbidden', message: 'Not allowed on this channel' };
+                socket.send(JSON.stringify(refusal));
 
-            socket.send(JSON.stringify(refusal));
+                continue;
+            }
 
-            return;
+            if (!this.subscriptions.has(channel)) {
+                this.subscriptions.set(channel, new Set());
+                void this.redis.subscribe(channel);
+            }
+
+            this.subscriptions.get(channel)!.add(socket);
         }
-
-        if (!this.subscriptions.has(channel)) {
-            this.subscriptions.set(channel, new Set());
-            void this.redis.subscribe(channel);
-        }
-
-        this.subscriptions.get(channel)!.add(socket);
     }
 
-    /** Whether this user may hear what a channel carries. Each channel type names its resource or owner. */
+    /** The channels this user may hear. Those about a resource are checked together, in one query. */
+    private async getAllowed(principal: Principal.User, channels: Realtime.Channel[]): Promise<Set<Realtime.Channel>> {
+        const allowed      = new Set<Realtime.Channel>();
+        const resourceRids = new Map<Realtime.Channel, Library.Resource.Rid>();
+
+        for (const channel of channels) {
+            const resourceRid = CodeWorkspace.Event.workspaceOf(channel) ?? Holocron.Event.objectTypeOf(channel);
+
+            if (resourceRid)
+                resourceRids.set(channel, resourceRid);
+            else if (await this.mayListen(principal, channel))
+                allowed.add(channel);
+        }
+
+        const readable = await this.gatekeeper.filter(principal, 'read', [...resourceRids.values()]);
+
+        for (const [channel, resourceRid] of resourceRids)
+            if (readable.has(resourceRid))
+                allowed.add(channel);
+
+        return allowed;
+    }
+
+    /** Whether this user may hear a channel that isn't about a resource: a build's, or a personal one. */
     private async mayListen(principal: Principal.User, channel: Realtime.Channel): Promise<boolean> {
-        const workspaceRid = CodeWorkspace.Event.workspaceOf(channel);
-
-        if (workspaceRid)
-            return this.gatekeeper.can(principal, 'read', workspaceRid);
-
         const buildRid = Forge.Event.buildOf(channel);
 
         if (buildRid)
             return this.maySeeBuild(principal, buildRid);
-
-        const objectTypeRid = Holocron.Event.objectTypeOf(channel);
-
-        if (objectTypeRid)
-            return this.gatekeeper.can(principal, 'read', objectTypeRid);
 
         const userRid = Identity.Event.userOf(channel);
 

@@ -130,17 +130,20 @@ export class ObjectTypeActions extends ActionGroup<OntologySDKImpl> {
 
 
     /**
-     * Keeps its indexation live — a run started, went live, failed or was canceled — until the returned function is
-     * called: each status Holocron announces replaces the one in the query.
+     * Keeps these object types' indexation live — a run started, went live, failed or was canceled — until the returned
+     * function is called: each status Holocron announces replaces the one in the query, and the lists are read again, as
+     * they filter and sort by it.
      */
-    public followIndexation(rid: Ontology.ObjectType.Rid): () => void {
+    public followIndexation(rids: Ontology.ObjectType.Rid[]): () => void {
         // Events apply in arrival order, through the same queue an async handler would need.
-        const events = new AsyncEventQueueHandler<Holocron.Event.Pipeline.Updated>(event => {
-            this.sdk.seedQuery(query => query.objectType.getIndexation(rid), event.pipeline)
+        const events = new AsyncEventQueueHandler<Holocron.Event.Pipeline.Updated>(async ({ pipeline }) => {
+            this.sdk.seedQuery(query => query.objectType.getIndexation(pipeline.objectTypeRid), pipeline)
+
+            await this.sdk.invalidate(this.sdk.query.objectTypeLists)
         })
 
-        const unsubscribe = RealtimeSDK.subscribeToChannel(
-            Holocron.Event.getChannel(rid),
+        const unsubscribe = RealtimeSDK.subscribeToChannels(
+            rids.map(Holocron.Event.getChannel),
             Holocron.Event.Pipeline.Updated.Schema,
             event => events.add(event),
         )
